@@ -183,7 +183,7 @@ public class ECOStorageCell implements IECOStorageMigrationCell,
 
     @Override
     public CellState getStatus() {
-        if (!storageData().canMutate() || storageAccess.session() != null && !storageAccess.claimed()) return CellState.FULL;
+        if (!storageData().canMutate() || hasConflictingOwner()) return CellState.FULL;
         if (this.getStoredItemTypes() == 0) {
             return CellState.EMPTY;
         }
@@ -194,6 +194,10 @@ public class ECOStorageCell implements IECOStorageMigrationCell,
             return CellState.TYPES_FULL;
         }
         return CellState.FULL;
+    }
+
+    public boolean hasConflictingOwner() {
+        return storageAccess.session() != null && !storageAccess.claimed();
     }
 
     public long getRemainingItemCount() {

@@ -13,6 +13,7 @@ import cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageMember;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NEStorageCluster;
 import cn.dancingsnow.neoecoae.storage.ECOCreativeCell;
 import cn.dancingsnow.neoecoae.storage.ECOCreativeSupply;
+import cn.dancingsnow.neoecoae.storage.ECOStorageCell;
 import cn.dancingsnow.neoecoae.util.CellHostItemHandler;
 import cn.dancingsnow.neoecoae.util.ICellHost;
 import cn.dancingsnow.neoecoae.util.ServerTaskUtil;
@@ -65,15 +66,15 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
     @Getter
     @DescSynced
     private boolean mounted = false;
+    @DescSynced
     private boolean infiniteOccupied;
     private boolean infiniteCandidate;
     private boolean unloading;
     @Getter
     @DescSynced
     private boolean online = false;
-    @Getter
     @DescSynced
-    private CellState cellState = CellState.ABSENT;
+    private DriveIndicator matrixIndicator = DriveIndicator.UNMOUNTED;
     private boolean persistenceNotificationQueued;
     @Nullable
     private ItemStack cachedCellStack;
@@ -181,6 +182,40 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
     }
 
     public boolean isLockedByInfiniteMode() { return infiniteOccupied; }
+
+    public DriveIndicator getDriveIndicator() {
+        if (!getBlockState().getValue(ECODriveBlock.HAS_CELL)) return DriveIndicator.NO_CELL;
+        if (matrixIndicator == DriveIndicator.MIGRATION || matrixIndicator == DriveIndicator.CONFLICTING_OWNER
+            || matrixIndicator == DriveIndicator.UNAVAILABLE) return matrixIndicator;
+        if (infiniteOccupied) return DriveIndicator.INFINITE;
+        if (!online) return DriveIndicator.OFFLINE;
+        return mounted && matrixIndicator != DriveIndicator.NO_CELL ? matrixIndicator : DriveIndicator.UNMOUNTED;
+    }
+
+    public enum DriveIndicator {
+        NO_CELL("no_cell", 0x808080),
+        OFFLINE("offline", 0x808080),
+        UNMOUNTED("unmounted", 0x808080),
+        EMPTY("empty", CellState.EMPTY.getStateColor()),
+        IN_USE("in_use", CellState.NOT_EMPTY.getStateColor()),
+        TYPES_FULL("types_full", CellState.TYPES_FULL.getStateColor()),
+        FULL("full", CellState.FULL.getStateColor()),
+        INFINITE("infinite", 0xCA6CFF),
+        MIGRATION("migration", 0xFF80C8),
+        CONFLICTING_OWNER("conflicting_owner", 0xFF80C8),
+        UNAVAILABLE("unavailable", 0xFF80C8);
+
+        private final String translationKey;
+        private final int color;
+
+        DriveIndicator(String key, int color) {
+            this.translationKey = "jade.neoecoae.drive_status." + key;
+            this.color = color;
+        }
+
+        public String translationKey() { return translationKey; }
+        public int color() { return color; }
+    }
 
     boolean isInstalledStorageAvailable() {
         return !unloading && !isRemoved() && level != null && level.hasChunkAt(worldPosition)
@@ -460,11 +495,10 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
             persistenceNotificationQueued = true;
             ServerTaskUtil.executeIfServerRunning(serverLevel, () -> {
                 persistenceNotificationQueued = false;
-                CellState previous = cellState;
+                DriveIndicator previous = matrixIndicator;
                 updateCellState();
                 setChanged();
-                // cellState and cellStack are DescSynced; a block update is only needed for a visible state change.
-                if (cellState != previous) markForUpdate();
+                if (matrixIndicator != previous) markForUpdate();
             });
         }
     }
@@ -474,7 +508,26 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
             return;
         }
         IECOStorageCell cellInventory = getCellInventory();
-        cellState = cellInventory == null ? CellState.ABSENT : cellInventory.getStatus();
+        matrixIndicator = getMatrixIndicator(cellInventory);
+    }
+
+    private DriveIndicator getMatrixIndicator(@Nullable IECOStorageCell inventory) {
+        if (hasLegacyRestoreReceipts() || ECOInfiniteStorageMember.isSealed(cellStack)) return DriveIndicator.MIGRATION;
+        if (!unresolvedCellStack.isEmpty()) return DriveIndicator.UNAVAILABLE;
+        if (inventory instanceof ECOStorageCell ordinary) {
+            if (ordinary.hasConflictingOwner()) return DriveIndicator.CONFLICTING_OWNER;
+            if (!ordinary.storageData().canMutate() || ordinary.storageData().writeFailure() != null)
+                return DriveIndicator.UNAVAILABLE;
+        }
+        if (inventory == null) return cellStack == null || cellStack.isEmpty()
+            ? DriveIndicator.NO_CELL : DriveIndicator.UNAVAILABLE;
+        return switch (inventory.getStatus()) {
+            case EMPTY -> DriveIndicator.EMPTY;
+            case NOT_EMPTY -> DriveIndicator.IN_USE;
+            case TYPES_FULL -> DriveIndicator.TYPES_FULL;
+            case FULL -> DriveIndicator.FULL;
+            case ABSENT -> DriveIndicator.UNAVAILABLE;
+        };
     }
 
     @Nullable

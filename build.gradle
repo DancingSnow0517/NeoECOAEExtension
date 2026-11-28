@@ -92,6 +92,10 @@ repositories {
     }
     mavenCentral()
     maven {
+        url = 'https://api.modrinth.com/maven'
+        content { includeModule 'maven.modrinth', 'jade' }
+    }
+    maven {
         url = 'https://modmaven.dev'
         content { includeGroup 'appeng' }
     }
@@ -149,6 +153,7 @@ dependencies {
     modCompileOnly "mezz.jei:jei-1.20.1-common-api:${jeiVersion}"
     // EMI's favorites list is an internal client API; keep the full jar compile-only and optional.
     modCompileOnly 'dev.emi:emi-forge:1.1.24+1.20.1'
+    modCompileOnly 'maven.modrinth:jade:11.13.3+forge'
     // KubeJS
     modImplementation "dev.architectury:architectury-forge:9.2.14"
     modImplementation "dev.latvian.mods:rhino-forge:2001.2.3-build.10"

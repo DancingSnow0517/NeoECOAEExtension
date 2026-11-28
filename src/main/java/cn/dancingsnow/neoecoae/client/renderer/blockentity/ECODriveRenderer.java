@@ -1,11 +1,9 @@
 package cn.dancingsnow.neoecoae.client.renderer.blockentity;
 
-import appeng.api.storage.cells.CellState;
 import appeng.client.render.tesr.CellLedRenderer;
 import cn.dancingsnow.neoecoae.api.ECOCellModels;
 import cn.dancingsnow.neoecoae.client.rendering.IFixedBlockEntityRenderer;
 import cn.dancingsnow.neoecoae.blocks.entity.storage.ECODriveBlockEntity;
-import cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageMember;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -14,7 +12,6 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.FastColor;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
@@ -25,7 +22,6 @@ import org.joml.Quaternionf;
 
 public class ECODriveRenderer implements BlockEntityRenderer<ECODriveBlockEntity>, IFixedBlockEntityRenderer<ECODriveBlockEntity> {
     private static final ThreadLocal<RandomSource> RNG = ThreadLocal.withInitial(RandomSource::createNewThreadLocalInstance);
-    private static final int INFINITE_MEMBER_LED_COLOR = 0xCA6CFF;
 
     public ECODriveRenderer() {
     }
@@ -35,19 +31,9 @@ public class ECODriveRenderer implements BlockEntityRenderer<ECODriveBlockEntity
 
     @Override
     public void render(ECODriveBlockEntity blockEntity, float partialTick, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
-        ItemStack cellStack = blockEntity.getCellStack();
-        if (ECOInfiniteStorageMember.isMember(cellStack)) {
-            renderLed(blockEntity, poseStack, bufferSource, (0xff000000|INFINITE_MEMBER_LED_COLOR));
-            return;
-        }
-        if (!blockEntity.isMounted() || !blockEntity.isOnline()) {
-            return;
-        }
-        CellState cellState = blockEntity.getCellState();
-        if (cellState != CellState.ABSENT) {
-            int stateColor = (0xff000000|cellState.getStateColor());
-            renderLed(blockEntity, poseStack, bufferSource, stateColor);
-        }
+        var indicator = blockEntity.getDriveIndicator();
+        if (indicator != ECODriveBlockEntity.DriveIndicator.NO_CELL)
+            renderLed(blockEntity, poseStack, bufferSource, 0xff000000 | indicator.color());
     }
 
     private static void renderLed(ECODriveBlockEntity blockEntity, PoseStack poseStack, MultiBufferSource bufferSource, int stateColor) {

@@ -192,6 +192,17 @@ public class NELangGenerator {
         provider.add("jade.neoecoae.large_workstation.current_inputs.empty", "Current inputs: empty");
 
         provider.add("jade.neoecoae.drive_mounted", "ECO Drive Mounted");
+        provider.add("jade.neoecoae.drive_status.conflicting_owner", "Storage matrix unavailable: Matrix ID is already in use");
+        provider.add("jade.neoecoae.drive_status.empty", "Storage matrix: Empty");
+        provider.add("jade.neoecoae.drive_status.full", "Storage matrix: Capacity full");
+        provider.add("jade.neoecoae.drive_status.in_use", "Storage matrix: In use");
+        provider.add("jade.neoecoae.drive_status.infinite", "Storage matrix: Used by infinite storage");
+        provider.add("jade.neoecoae.drive_status.migration", "Storage matrix: Awaiting legacy storage reconciliation");
+        provider.add("jade.neoecoae.drive_status.no_cell", "No storage matrix installed");
+        provider.add("jade.neoecoae.drive_status.offline", "Storage matrix: Drive offline");
+        provider.add("jade.neoecoae.drive_status.types_full", "Storage matrix: Type limit reached");
+        provider.add("jade.neoecoae.drive_status.unavailable", "Storage matrix unavailable: Storage data is missing or not writable");
+        provider.add("jade.neoecoae.drive_status.unmounted", "Storage matrix: Not mounted");
         provider.add("jade.neoecoae.drive_unmounted", "ECO Drive Unmounted");
         provider.add("jade.neoecoae.storage_matrix_tier_too_high", "Storage matrix tier exceeds host tier");
         provider.add("jade.neoecoae.computation_cell_tier_too_high", "Computation cell tier exceeds host tier");
