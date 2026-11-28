@@ -34,6 +34,25 @@ public final class SavedDataInfiniteStorageEngine implements ECOInfiniteStorageE
     public void beginTransfer(UUID transaction) { pendingTransfers.add(transaction); }
     public void endTransfer(UUID transaction) { pendingTransfers.remove(transaction); }
     public boolean flush() { return data.flush(); }
+    public boolean initializing() { return data.initializing; }
+    public boolean hasOutstandingEscrows() { return !data.outstandingEscrows.isEmpty(); }
+    public Set<UUID> escrowSources() { return Set.copyOf(data.outstandingEscrows); }
+    public boolean prepareEscrow(UUID source) {
+        if (data.outstandingEscrows.add(source)) data.setDirty();
+        return flush();
+    }
+    public boolean finishEscrow(UUID source) {
+        if (data.outstandingEscrows.remove(source)) data.setDirty();
+        return flush();
+    }
+    public void beginInitialization() { data.initializing = true; data.setDirty(); }
+    public boolean finishInitialization() {
+        data.initializing = false;
+        data.setDirty();
+        if (flush()) return true;
+        beginInitialization();
+        return false;
+    }
 
     public UUID ownerToken() { return data.ownerToken(); }
     public boolean noteLegacyRoster(Set<UUID> sources, boolean malformed) { return data.noteLegacyRoster(sources, malformed); }
@@ -91,10 +110,7 @@ public final class SavedDataInfiniteStorageEngine implements ECOInfiniteStorageE
     public boolean importOnce(UUID transaction, cn.dancingsnow.neoecoae.storage.persistence.StorageAmounts contents,
             Map<AEKey, Set<UUID>> compatibility) {
         if (data.hasMigrationReceipt(transaction)) return true;
-        if (!data.canMigrate()) return false;
-        for (var entry : it.unimi.dsi.fastutil.objects.Object2LongMaps.fastIterable(contents.visibleAmounts())) {
-            if (entry.getKey() == null || entry.getLongValue() <= 0 || !data.canWrite(entry.getKey())) return false;
-        }
+        if (!canImport(contents)) return false;
         contents.forEach((key, amount) -> {
             Set<UUID> aliases = compatibility.get(key);
             if (aliases != null && aliases.stream().anyMatch(data::hasMigrationReceipt)) return;
@@ -102,6 +118,14 @@ public final class SavedDataInfiniteStorageEngine implements ECOInfiniteStorageE
             else insertAmount(key, amount.toLongSaturated());
         });
         data.addMigrationReceipt(transaction);
+        return true;
+    }
+
+    public boolean canImport(cn.dancingsnow.neoecoae.storage.persistence.StorageAmounts contents) {
+        if (!data.canMigrate()) return false;
+        for (var entry : it.unimi.dsi.fastutil.objects.Object2LongMaps.fastIterable(contents.visibleAmounts())) {
+            if (entry.getKey() == null || entry.getLongValue() <= 0 || !data.canWrite(entry.getKey())) return false;
+        }
         return true;
     }
 

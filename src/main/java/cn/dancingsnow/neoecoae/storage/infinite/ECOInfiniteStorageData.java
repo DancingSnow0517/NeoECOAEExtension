@@ -71,6 +71,8 @@ public final class ECOInfiniteStorageData extends cn.dancingsnow.neoecoae.storag
     private UUID domainIdentity;
     private UUID ownerToken;
     private final Set<UUID> legacyMigrationSources = new HashSet<>();
+    boolean initializing;
+    final Set<UUID> outstandingEscrows = new HashSet<>();
     private final Set<UUID> settledLegacySources = new HashSet<>();
     private final Set<UUID> settledLegacyMembers = new HashSet<>();
     private boolean legacyRosterMalformed;
@@ -124,12 +126,14 @@ public final class ECOInfiniteStorageData extends cn.dancingsnow.neoecoae.storag
         ECOInfiniteStorageData data = createNew();
         data.codec = codec;
         data.loadPersistence(tag);
+        data.initializing = tag.getBoolean("initializing");
         if (tag.contains("ownerToken")) {
             if (!tag.hasUUID("ownerToken")) { data.markUnreadable("Invalid infinite domain owner token"); return data; }
             data.ownerToken = tag.getUUID("ownerToken");
         }
         try {
             readLegacyIds(tag, "legacyMigrationSources", data.legacyMigrationSources);
+            readLegacyIds(tag, "outstandingEscrows", data.outstandingEscrows);
             readLegacyIds(tag, "settledLegacySources", data.settledLegacySources);
             readLegacyIds(tag, "settledLegacyMembers", data.settledLegacyMembers);
             data.legacyRosterMalformed = tag.getBoolean("legacyRosterMalformed");
@@ -251,7 +255,9 @@ public final class ECOInfiniteStorageData extends cn.dancingsnow.neoecoae.storag
     public CompoundTag save(CompoundTag tag) {
         if (unreadable || incompleteLegacy) throw new IllegalStateException("Refusing to save an incomplete domain");
         tag.putInt("version", CURRENT_VERSION);
+        if (initializing) tag.putBoolean("initializing", true);
         writeLegacyIds(tag, "legacyMigrationSources", legacyMigrationSources);
+        writeLegacyIds(tag, "outstandingEscrows", outstandingEscrows);
         writeLegacyIds(tag, "settledLegacySources", settledLegacySources);
         writeLegacyIds(tag, "settledLegacyMembers", settledLegacyMembers);
         if (legacyRosterMalformed) tag.putBoolean("legacyRosterMalformed", true);

@@ -13,6 +13,8 @@ public final class StorageTransferData extends StorageSavedData {
     private UUID transaction;
     private CompoundTag sourceSnapshot = new CompoundTag();
     private boolean completed;
+    private boolean escrow;
+    private long retiredSourceRevision = -1;
     private String failure;
 
     public StorageTransferData(UUID source) { this.source = source; }
@@ -20,6 +22,10 @@ public final class StorageTransferData extends StorageSavedData {
     public UUID domain() { return domain; }
     public UUID transaction() { return transaction; }
     public boolean completed() { return completed; }
+    boolean escrow() { return escrow; }
+    void escrow(boolean value) { escrow = value; setDirty(); }
+    long retiredSourceRevision() { return retiredSourceRevision; }
+    void completeEscrow(long revision) { retiredSourceRevision = revision; complete(); }
     public boolean readable() { return failure == null; }
     public CompoundTag sourceSnapshot() { return sourceSnapshot.copy(); }
     public void prepare(UUID transaction, UUID domain, ECOCellSavedData source) {
@@ -38,6 +44,7 @@ public final class StorageTransferData extends StorageSavedData {
             }
         }
         completed = false; setDirty();
+        retiredSourceRevision = -1;
     }
     public void complete() {
         if (!completed || !sourceSnapshot.isEmpty()) {
@@ -71,6 +78,8 @@ public final class StorageTransferData extends StorageSavedData {
         if (!canSaveSnapshot()) throw new IllegalStateException("Unavailable storage transfer: " + failure);
         tag.putInt("format", 1); tag.putUUID("source", source); tag.putUUID("domain", domain);
         tag.putUUID("transaction", transaction); tag.putBoolean("completed", completed);
+        if (escrow) tag.putBoolean("escrow", true);
+        if (retiredSourceRevision >= 0) tag.putLong("retiredSourceRevision", retiredSourceRevision);
         tag.put("snapshot", sourceSnapshot.copy());
         return tag;
     }
@@ -83,6 +92,10 @@ public final class StorageTransferData extends StorageSavedData {
         }
         data.domain = tag.getUUID("domain"); data.transaction = tag.getUUID("transaction");
         data.completed = tag.getBoolean("completed"); data.sourceSnapshot = tag.getCompound("snapshot").copy();
+        data.escrow = tag.getBoolean("escrow");
+        if (tag.contains("retiredSourceRevision", Tag.TAG_LONG)) data.retiredSourceRevision = tag.getLong("retiredSourceRevision");
+        if (data.escrow && data.completed && data.retiredSourceRevision < 0)
+            data.unavailable("Completed escrow is missing its source retirement revision");
         if (data.completed && !data.sourceSnapshot.isEmpty()) data.complete();
         return data;
     }
