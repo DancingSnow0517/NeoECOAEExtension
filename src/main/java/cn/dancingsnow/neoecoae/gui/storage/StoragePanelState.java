@@ -100,7 +100,7 @@ record StoragePanelState(Component title, int tier, boolean formed, boolean infi
             !config.infiniteComponentInventory().getStackInSlot(0).isEmpty(), totalCapacity(all),
             totalUsedBytes(all, types, infinite || migrating),
             migrating ? JdkCompat.clamp(config.migrationProgressPercent().getAsInt(), 0, 100) : 0,
-            migrating ? config.migrationBlockedReason().get() : null);
+            config.migrationBlockedReason().get());
     }
 
     static int pageOffset(int requested, int total, int pageSize) {

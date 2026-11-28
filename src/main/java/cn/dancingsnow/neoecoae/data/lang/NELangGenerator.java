@@ -342,9 +342,15 @@ public class NELangGenerator {
         );
         provider.add("tooltip.neoecoae.storage.infinite_component_locked", "Unresolved legacy component data");
         provider.add("tooltip.neoecoae.storage.infinite_member_locked", "This matrix has unresolved legacy domain ownership evidence");
-        provider.add("gui.neoecoae.storage.members_missing", "Missing %s member matrices");
+        provider.add("gui.neoecoae.storage.members_missing", "Need %s more qualified storage matrices");
         provider.add("gui.neoecoae.storage.members_return", "Please insert them again");
         provider.add("jade.neoecoae.storage.infinite_enabled", "Infinite storage enabled");
+        provider.add("jade.neoecoae.drive_status.independent", "Independent storage; not included in infinite migration");
+        provider.add("jade.neoecoae.drive_status.transferring", "Storage matrix: Waiting for or undergoing infinite migration");
+        provider.add("jade.neoecoae.drive_status.transfer_blocked", "Storage matrix: Infinite migration blocked; inventory protected");
+        provider.add("jade.neoecoae.infinite.requirements", "Qualified matrices: %s/%s · Infinite components: %s/%s");
+        provider.add("jade.neoecoae.infinite.paused", "Infinite storage paused; domain retained");
+        provider.add("tooltip.neoecoae.storage.infinite_required", "Matrix is needed for the infinite storage threshold or an active transfer.");
         provider.add("tooltip.neoecoae.storage.persistence_failed", "Storage data could not be saved; cell extraction is temporarily locked.");
         provider.add("tooltip.neoecoae.storage.infinite_migration_locked", "This matrix has unresolved legacy transfer evidence");
         provider.add("tooltip.neoecoae.infinite_component.header", "Infinite Storage: Activation Requirements");
