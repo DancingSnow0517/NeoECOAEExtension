@@ -68,7 +68,11 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
     private boolean mounted = false;
     @DescSynced
     private boolean infiniteOccupied;
-    private boolean infiniteCandidate;
+    @DescSynced
+    private boolean infiniteTransferBlocked;
+    @Getter
+    @DescSynced
+    private boolean independentStorage;
     private boolean unloading;
     @Getter
     @DescSynced
@@ -161,6 +165,10 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
             return CellExtractionBlockReason.INFINITE_MIGRATION;
         }
         if (ECOInfiniteStorageMember.isMember(cellStack)) return CellExtractionBlockReason.INFINITE_MEMBER;
+        var host = getStorageController();
+        if (host != null && host.blocksInfiniteDriveExtraction(this)) {
+            return CellExtractionBlockReason.INFINITE_REQUIRED;
+        }
         return CellExtractionBlockReason.NONE;
     }
 
@@ -168,6 +176,7 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
         NONE(""),
         PERSISTENCE_FAILED("tooltip.neoecoae.storage.persistence_failed"),
         INFINITE_MIGRATION("tooltip.neoecoae.storage.infinite_migration_locked"),
+        INFINITE_REQUIRED("tooltip.neoecoae.storage.infinite_required"),
         INFINITE_MEMBER("tooltip.neoecoae.storage.infinite_member_locked");
 
         private final String translationKey;
@@ -185,8 +194,11 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
 
     public DriveIndicator getDriveIndicator() {
         if (!getBlockState().getValue(ECODriveBlock.HAS_CELL)) return DriveIndicator.NO_CELL;
+        if (infiniteTransferBlocked) return DriveIndicator.TRANSFER_BLOCKED;
+        if (infiniteOccupied && matrixIndicator == DriveIndicator.MIGRATION) return DriveIndicator.TRANSFERRING;
         if (matrixIndicator == DriveIndicator.MIGRATION || matrixIndicator == DriveIndicator.CONFLICTING_OWNER
             || matrixIndicator == DriveIndicator.UNAVAILABLE) return matrixIndicator;
+        if (infiniteOccupied && matrixIndicator != DriveIndicator.EMPTY) return DriveIndicator.TRANSFERRING;
         if (infiniteOccupied) return DriveIndicator.INFINITE;
         if (!online) return DriveIndicator.OFFLINE;
         return mounted && matrixIndicator != DriveIndicator.NO_CELL ? matrixIndicator : DriveIndicator.UNMOUNTED;
@@ -201,6 +213,8 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
         TYPES_FULL("types_full", CellState.TYPES_FULL.getStateColor()),
         FULL("full", CellState.FULL.getStateColor()),
         INFINITE("infinite", 0xCA6CFF),
+        TRANSFERRING("transferring", 0x55FFFF),
+        TRANSFER_BLOCKED("transfer_blocked", 0xFF80C8),
         MIGRATION("migration", 0xFF80C8),
         CONFLICTING_OWNER("conflicting_owner", 0xFF80C8),
         UNAVAILABLE("unavailable", 0xFF80C8);
@@ -236,7 +250,6 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
             return cell != null && host.getTier().compareTo(cell.getTier()) >= 0 && isEmptyInfiniteCandidate(cell);
         }
         if (cellStack == null || cellStack.isEmpty() || hasLegacyRestoreReceipts()) {
-            infiniteCandidate = false;
             return false;
         }
         var inventory = getCellInventory();
@@ -246,15 +259,49 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
             clearSettledInfiniteMarkers();
             inventory = getCellInventory();
         }
-        infiniteCandidate = !hasLegacyRestoreReceipts() && !ECOInfiniteStorageMember.isSealed(cellStack)
-            && isEmptyInfiniteCandidate(inventory);
-        return infiniteCandidate;
+        return !hasLegacyRestoreReceipts() && inventory instanceof ECOStorageCell ordinary
+            && !ordinary.hasConflictingOwner() && (!ECOInfiniteStorageMember.isSealed(cellStack)
+                ? cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageTransfer.isEligible(inventory)
+                : isInstalledTransfer(host.infiniteDomainId()));
     }
-    void clearInfiniteOccupancy() { infiniteOccupied = false; }
+
+    boolean isInstalledTransfer(@Nullable UUID domain) {
+        if (domain == null || !(getCellInventory() instanceof ECOStorageCell ordinary)
+            || ordinary.storageSession() == null) return false;
+        var transaction = ECOInfiniteStorageMember.getMigrationId(cellStack);
+        return cn.dancingsnow.neoecoae.storage.persistence.StorageTransferCoordinator.hasInstalledTransfer(
+            ordinary.storageSession(), ordinary.storageData().id(), domain, transaction);
+    }
+
+    boolean migrateInstalledCell(UUID domain, cn.dancingsnow.neoecoae.storage.infinite.SavedDataInfiniteStorageEngine engine) {
+        if (!(getCellInventory() instanceof ECOStorageCell ordinary) || !ordinary.storageWritable()
+                || ordinary.storageSession() == null) return false;
+        var transaction = ECOInfiniteStorageMember.getMigrationId(cellStack);
+        boolean complete = false;
+        try {
+            complete = cn.dancingsnow.neoecoae.storage.persistence.StorageTransferCoordinator.migrateInstalled(
+                ordinary.storageSession(), ordinary.storageData(), domain, engine, transaction);
+            return complete;
+        } finally {
+            cn.dancingsnow.neoecoae.storage.persistence.ECOCellReference.applyMetadata(cellStack, ordinary.storageData().metadata());
+            if (complete) clearSettledInfiniteMarkers();
+            updateCellState();
+            setChanged();
+            markForUpdate();
+        }
+    }
+    void clearInfiniteOccupancy() { setInfiniteOccupied(false); }
     void setInfiniteOccupied(boolean occupied) {
         if (infiniteOccupied == occupied) return;
         infiniteOccupied = occupied;
+        if (!occupied) infiniteTransferBlocked = false;
         setChanged(); markForUpdate();
+    }
+
+    void setInfiniteTransferBlocked(boolean blocked) {
+        if (infiniteTransferBlocked == blocked) return;
+        infiniteTransferBlocked = blocked;
+        markForUpdate();
     }
     void clearSettledInfiniteMarkers() {
         if (cellStack == null || cellStack.isEmpty()) return;
@@ -409,6 +456,7 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
                 && mainTier.compareTo(cellInventory.getTier()) >= 0
                 && !cluster.getController().isStorageInterfaceTransferMode()
                 && !infiniteOccupied
+                && !cluster.getController().queuesInfiniteMigration(cellInventory)
                 && !ECOInfiniteStorageMember.isSealed(cellStack)) {
                 int priority = cn.dancingsnow.neoecoae.gui.storage.StoragePriority.mountPriority(
                     cluster.getController().getStoragePriority(), getConfiguredCellPriority());
@@ -480,12 +528,6 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
         var controller = getStorageController();
         if (controller == null) return;
         controller.storageInterfaceTransfer().cellContentsChanged(cell);
-        if (cell.getClass() == cn.dancingsnow.neoecoae.storage.ECOStorageCell.class
-                && controller.getTier() == cn.dancingsnow.neoecoae.api.ECOTier.L9 && cachedCellInventory == cell
-                && isInstalledStorageAvailable() && !ECOInfiniteStorageMember.isSealed(cellStack)
-                && infiniteCandidate != isEmptyInfiniteCandidate(cell)) {
-            controller.storageCellQualificationChanged();
-        }
     }
 
     @Override
@@ -508,6 +550,11 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
             return;
         }
         IECOStorageCell cellInventory = getCellInventory();
+        independentStorage = cellInventory != null && cellInventory.getTier() == cn.dancingsnow.neoecoae.api.ECOTier.L9
+            && (!(cellInventory instanceof ECOStorageCell ordinary)
+                || ordinary instanceof cn.dancingsnow.neoecoae.storage.bulk.ECOBulkStorageCell
+                || ordinary instanceof cn.dancingsnow.neoecoae.storage.ECOInfiniteResourceCell
+                || cn.dancingsnow.neoecoae.integration.biggerae2.BiggerAE2SingularityPowerService.isSingularity(cellStack));
         matrixIndicator = getMatrixIndicator(cellInventory);
     }
 

@@ -85,7 +85,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
             return new ArrayList<>(LOADED_STORAGE_HOSTS);
         }
     }
-    private static final int INFINITE_COMPONENT_REQUIRED = 64;
+    public static final int INFINITE_COMPONENT_REQUIRED = 64;
     private static final long STORAGE_INTERFACE_TRANSFER_NANOS_PER_TICK = 2_000_000L;
 
     private static final long PERFORMANCE_SAMPLE_WINDOW_TICKS = 20L * 3L;
@@ -813,9 +813,25 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
         infiniteModeController.membersChanged();
     }
 
-    void storageCellQualificationChanged() { infiniteModeController.markMembersDirty(); }
-
     public int getMissingInfiniteMembers() { return infiniteModeController.missingDisks(); }
+
+    public int getQualifiedInfiniteDisks() { return infiniteModeController.qualifiedDisks(); }
+    public int getRequiredInfiniteDisks() { return ECOInfiniteStorageModeController.MINIMUM_MIGRATION_SOURCES; }
+    public boolean hasPendingInfiniteMigration() { return infiniteModeController.hasPendingMigration(); }
+    public int getInfiniteComponentCount() {
+        int builtIn = getBuiltInInfiniteComponentCount();
+        var stack = infiniteComponentInventory.getStackInSlot(0);
+        return builtIn > 0 ? builtIn : isInfiniteComponent(stack) ? stack.getCount() : 0;
+    }
+
+    boolean blocksInfiniteDriveExtraction(ECODriveBlockEntity drive) {
+        return infiniteModeController.blocksExtraction(drive);
+    }
+
+    boolean queuesInfiniteMigration(IECOStorageCell inventory) {
+        return isInfiniteMode() && inventory instanceof cn.dancingsnow.neoecoae.storage.ECOStorageCell
+            && cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageTransfer.isEligible(inventory);
+    }
 
     private void saveInfiniteMembers(CompoundTag tag) {
         if (malformedLegacyRoster) tag.putBoolean("malformedLegacyRoster", true);
@@ -868,7 +884,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
         return hostMode == ECOStorageHostMode.FORMED_INFINITE;
     }
 
-    private int getInfiniteMigrationProgressPercent() {
+    public int getInfiniteMigrationProgressPercent() {
         return infiniteModeController.migrationProgressPercent();
     }
 
@@ -932,10 +948,6 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
 
     private void updateInfiniteStorageMode() {
         infiniteModeController.update();
-    }
-
-    boolean hasRequiredInfiniteComponents(ItemStack stack) {
-        return isInfiniteComponent(stack) && stack.getCount() >= INFINITE_COMPONENT_REQUIRED;
     }
 
 
@@ -1045,7 +1057,8 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
     }
 
     public boolean canExtractInfiniteComponents() {
-        return !isInfiniteComponentSlotReadOnly() && !hasLegacyCompatibilityFailure();
+        return !isInfiniteComponentSlotReadOnly() && !hasLegacyCompatibilityFailure()
+            && !infiniteModeController.blocksComponentExtraction();
     }
 
     boolean hasLegacyCompatibilityFailure() { return !legacy2042ComponentData.isEmpty(); }
@@ -1080,9 +1093,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
 
 
     boolean hasRequiredInfiniteComponents() {
-        int builtInCount = getBuiltInInfiniteComponentCount();
-        return builtInCount > 0 ? builtInCount >= INFINITE_COMPONENT_REQUIRED
-                : hasRequiredInfiniteComponents(infiniteComponentInventory.getStackInSlot(0));
+        return getInfiniteComponentCount() >= INFINITE_COMPONENT_REQUIRED;
     }
 
 

@@ -65,49 +65,61 @@ public final class StorageSavedDataServerProbe {
         MinecraftServer server = world.getServer();
         AEKey key = ECOKeyFactory.item(Items.DIAMOND);
         IActionSource action = IActionSource.empty();
+        verifyInitialMigration(world, key, action);
+        prepareInterruptedEscrow(world, root, key, action);
         UUID domainId = UUID.randomUUID();
         var domain = (SavedDataInfiniteStorageEngine) ECOInfiniteStorageDomains.acquire(world, domainId);
         check(domain.insert(key, 100, Actionable.MODULATE) == 100 && domain.flush(), "Cannot seed frozen domain");
         ECOInfiniteStorageDomains.release(server, domainId);
         var drives = recoveryDrives(world, 40);
-        var ordinary = recoveryDrive(world, new BlockPos(40, 100, 1));
+        var ordinary = recoveryDrive(world, new BlockPos(40, 100, 42));
         check(ordinary.getCellInventory().insert(key, 25, Actionable.MODULATE, action) == 25, "Cannot seed ordinary cell");
-        var all = java.util.Arrays.copyOf(drives, drives.length + 1);
-        all[drives.length] = ordinary;
-        var host = recoveryHost(world, 40, all);
+        var host = recoveryHost(world, 40, drives);
         host.tick(world, host.getBlockPos(), host.getBlockState());
         check(host.recoverInfiniteDomain(domainId) == null && host.canUseHostDomainStorage(), "Cannot claim saved infinite domain");
         check(domainId.toString().equals(host.getInfiniteDomainText()) && host.getMissingInfiniteMembers() == 0,
-            "Claim lost UUID or counted a nonempty matrix");
+            "Claim lost UUID or rejected qualified matrices");
         var view = new java.util.concurrent.atomic.AtomicReference<appeng.api.storage.MEStorage>();
         host.mountInventories((storage, priority) -> view.set(storage));
         check(view.get() != null && view.get().getAvailableStacks().get(key) == 100, "Domain did not publish its stock");
         var other = recoveryHost(world, 72);
         check(other.forceRecoverInfiniteDomain(domainId, ignored -> {}) != null, "A second loaded host claimed the same domain");
-        ItemStack removed = drives[0].HANDLER.extractItem(0, 1, false);
-        check(!removed.isEmpty() && !host.canUseHostDomainStorage() && host.getMissingInfiniteMembers() == 1,
-            "Removing the twelfth matrix did not freeze the domain");
-        check(view.get().extract(key, 1, Actionable.MODULATE, action) == 0
-            && view.get().getAvailableStacks().isEmpty(), "Retired domain view remained accessible");
-        check(domain.getAmount(key).toBigInteger().intValueExact() == 100
-            && ordinary.getCellInventory().getAvailableStacks().get(key) == 25, "Freeze moved physical stock");
-        check(drives[0].HANDLER.insertItem(0, removed, false).isEmpty() && host.canUseHostDomainStorage(), "Replacement matrix did not resume the domain");
-        var componentField = ECOStorageSystemBlockEntity.class.getDeclaredField("infiniteComponentItemHandler");
-        componentField.setAccessible(true);
-        var componentHandler = (net.minecraftforge.items.IItemHandler) componentField.get(host);
-        ItemStack components = componentHandler.extractItem(0, 1, false);
-        check(!components.isEmpty() && !host.canUseHostDomainStorage() && domain.getAmount(key).toBigInteger().intValueExact() == 100,
-            "Component removal altered the frozen domain");
-        check(componentHandler.insertItem(0, components, false).isEmpty() && host.canUseHostDomainStorage(), "Component replacement did not resume");
-        check(view.get().getAvailableStacks().isEmpty(), "Old view revived after mode change");
+        check(drives[0].HANDLER.extractItem(0, 1, false).isEmpty() && host.canUseHostDomainStorage(),
+            "The twelfth matrix could be removed from an active domain");
+        host.getCluster().addBlockEntity(ordinary);
+        ordinary.updateCluster(host.getCluster());
+        host.invalidateInfiniteMembers();
+        check(host.canUseHostDomainStorage() && domain.getAmount(key).toBigInteger().intValueExact() == 125
+            && view.get().getAvailableStacks().get(key) == 125
+            && ordinary.getCellInventory().getAvailableStacks().isEmpty(), "Adding a populated disk failed to settle into the running domain");
+        check(ordinary.canExtractCell(), "Surplus matrix locked: " + ordinary.getCellExtractionBlockReason());
+        check(!ordinary.HANDLER.extractItem(0, 1, false).isEmpty(), "A surplus ready matrix could not be removed");
+        check(host.canUseHostDomainStorage(), "Removing a surplus matrix interrupted the infinite domain");
+        var blocked = recoveryDrive(world, new BlockPos(40, 100, 48));
+        var blockedCell = (ECOStorageCell) blocked.getCellInventory();
+        check(blockedCell.insert(key, 7, Actionable.MODULATE, action) == 7, "Cannot seed blocked matrix");
+        cn.dancingsnow.neoecoae.storage.persistence.StorageTransferCoordinator.journal(
+            blockedCell.storageSession(), blockedCell.storageData().id(), true).unavailable("Probe: unreadable journal");
+        host.getCluster().addBlockEntity(blocked);
+        blocked.updateCluster(host.getCluster());
+        host.invalidateInfiniteMembers();
+        check(host.canUseHostDomainStorage() && host.getInfiniteMigrationBlockText() != null
+            && view.get().getAvailableStacks().get(key) == 125
+            && domain.getAmount(key).toBigInteger().intValueExact() == 125
+            && blockedCell.storageData().amounts().visible(key) == 7 && blockedCell.getAvailableStacks().isEmpty()
+            && blocked.HANDLER.extractItem(0, 1, false).isEmpty(),
+            "A blocked addition interrupted old storage or exposed its untransferred stock");
+        ItemStack components = componentHandler(host).extractItem(0, 1, false);
+        check(components.isEmpty() && host.canUseHostDomainStorage(), "Component removal hid a nonempty domain");
         // Exercise the actual loot table and onRemove path, not just hand-built item NBT.
         ItemStack portable = controllerDrop(world, host);
         check(domainId.equals(ECOStorageSystemBlockEntity.readControllerDomain(portable)), "Controller drop lost its domain");
         world.removeBlock(host.getBlockPos(), false);
+        check(view.get().getAvailableStacks().isEmpty(), "Old view remained available after controller removal");
         var moved = recoveryHost(world, 120, portable, recoveryDrives(world, 120));
         moved.tick(world, moved.getBlockPos(), moved.getBlockState());
         check(moved.canUseHostDomainStorage() && domainId.toString().equals(moved.getInfiniteDomainText())
-            && domain.getAmount(key).toBigInteger().intValueExact() == 100, "Moved controller did not recover its exact stock");
+            && domain.getAmount(key).toBigInteger().intValueExact() == 125, "Moved controller did not recover its exact stock");
         ItemStack renewed = controllerDrop(world, moved);
         world.removeBlock(moved.getBlockPos(), false);
         var stale = recoveryHost(world, 136, portable, recoveryDrives(world, 136));
@@ -152,6 +164,86 @@ public final class StorageSavedDataServerProbe {
             "Legacy restore did not preserve exact remaining ownership");
         check(restoredDrive.getCellInventory().getAvailableStacks().get(key) + restoring.getAmount(key).toBigInteger().longValueExact() == 100,
             "Legacy reconciliation violated conservation");
+    }
+
+    private static net.minecraftforge.items.IItemHandler componentHandler(ECOStorageSystemBlockEntity host) throws ReflectiveOperationException {
+        var field = ECOStorageSystemBlockEntity.class.getDeclaredField("infiniteComponentItemHandler");
+        field.setAccessible(true);
+        return (net.minecraftforge.items.IItemHandler) field.get(host);
+    }
+
+    private static void prepareInterruptedEscrow(ServerLevel world, Path root, AEKey key, IActionSource action) throws Exception {
+        var drive = recoveryDrive(world, new BlockPos(248, 100, 0));
+        var cell = (ECOStorageCell) drive.getCellInventory();
+        check(cell.insert(key, 31, Actionable.MODULATE, action) == 31, "Cannot seed the interrupted escrow source");
+        UUID domainId = UUID.randomUUID();
+        var domain = (SavedDataInfiniteStorageEngine) ECOInfiniteStorageDomains.acquire(world, domainId);
+        var coordinator = cn.dancingsnow.neoecoae.storage.persistence.StorageTransferCoordinator.class;
+        var transfer = coordinator.getDeclaredMethod("transfer",
+            cn.dancingsnow.neoecoae.storage.persistence.ECOStorageRepository.Session.class,
+            cn.dancingsnow.neoecoae.storage.persistence.ECOCellSavedData.class, UUID.class,
+            SavedDataInfiniteStorageEngine.class, UUID.class, java.util.function.Consumer.class, Map.class, boolean.class);
+        transfer.setAccessible(true);
+        var interruption = new IllegalStateException("Probe: source retired but destination not yet credited");
+        java.util.function.Consumer<cn.dancingsnow.neoecoae.storage.persistence.StorageTransferCoordinator.Phase> interrupt = phase -> {
+            if (phase == cn.dancingsnow.neoecoae.storage.persistence.StorageTransferCoordinator.Phase.SOURCE_SEALED) throw interruption;
+        };
+        try {
+            transfer.invoke(null, cell.storageSession(), cell.storageData(), domainId, domain, UUID.randomUUID(), interrupt, Map.of(), true);
+            throw new IllegalStateException("Escrow interruption was not reached");
+        } catch (java.lang.reflect.InvocationTargetException failure) {
+            if (failure.getCause() != interruption) throw failure;
+        }
+        check(domain.isEmpty() && domain.hasOutstandingEscrows() && cell.storageData().amounts().isEmpty(),
+            "Retired source was published before recovery");
+        var fixture = new CompoundTag();
+        fixture.putUUID("domain", domainId);
+        fixture.putUUID("source", cell.storageData().id());
+        world.removeBlock(drive.getBlockPos(), false);
+        ECOInfiniteStorageDomains.release(world.getServer(), domainId);
+        NEAtomicNbtFile.write(fixture, root.resolve("interrupted-escrow.dat"));
+    }
+
+    private static void verifyInterruptedEscrow(ServerLevel world, Path root) throws Exception {
+        var fixture = NbtIo.readCompressed(root.resolve("interrupted-escrow.dat").toFile());
+        UUID domainId = fixture.getUUID("domain");
+        UUID sourceId = fixture.getUUID("source");
+        var domain = (SavedDataInfiniteStorageEngine) ECOInfiniteStorageDomains.acquireExisting(world, domainId);
+        var session = cn.dancingsnow.neoecoae.storage.persistence.ECOStorageRepository.session(world.getServer());
+        try {
+            check(domain.isEmpty() && domain.escrowSources().contains(sourceId), "Reload lost the uncredited escrow");
+            for (int replay = 0; replay < 2; replay++) {
+                check(cn.dancingsnow.neoecoae.storage.persistence.StorageTransferCoordinator.resumeRetiredEscrow(session, sourceId, domainId, domain)
+                    && !domain.hasOutstandingEscrows()
+                    && domain.getAmount(ECOKeyFactory.item(Items.DIAMOND)).toBigInteger().intValueExact() == 31,
+                    "Detached escrow recovery lost or duplicated stock");
+            }
+        } finally {
+            ECOInfiniteStorageDomains.release(world.getServer(), domainId);
+        }
+    }
+
+    private static void verifyInitialMigration(ServerLevel world, AEKey key, IActionSource action) throws ReflectiveOperationException {
+        var drives = recoveryDrives(world, 216);
+        for (var drive : drives) {
+            check(drive.getCellInventory().insert(key, 10, Actionable.MODULATE, action) == 10, "Cannot seed populated matrix");
+        }
+        var host = recoveryHost(world, 216, drives);
+        check(host.isMigratingToInfinite() && !host.canUseHostDomainStorage() && host.getMissingInfiniteMembers() == 0,
+            "Twelve populated matrices did not begin a closed initial migration");
+        for (int pass = 0; pass < drives.length; pass++) host.tick(world, host.getBlockPos(), host.getBlockState());
+        var view = new java.util.concurrent.atomic.AtomicReference<appeng.api.storage.MEStorage>();
+        host.mountInventories((storage, priority) -> view.set(storage));
+        check(host.canUseHostDomainStorage() && view.get() != null && view.get().getAvailableStacks().get(key) == 120,
+            "Initial migration did not publish all and only the original inventory");
+        for (var drive : drives) {
+            check(drive.getCellInventory().getAvailableStacks().isEmpty() && drive.HANDLER.extractItem(0, 1, false).isEmpty(),
+                "Initial migration left a second visible copy or an unlocked threshold matrix");
+        }
+        check(view.get().extract(key, 120, Actionable.MODULATE, action) == 120 && host.canExtractInfiniteComponents(),
+            "Emptying the domain did not permit an explicit exit");
+        check(componentHandler(host).extractItem(0, 64, false).getCount() == 64 && !host.isInfiniteMode()
+            && view.get().getAvailableStacks().isEmpty(), "Removing components did not close the drained infinite domain");
     }
 
     private static ECODriveBlockEntity[] recoveryDrives(ServerLevel world, int offset) {
@@ -216,6 +308,7 @@ public final class StorageSavedDataServerProbe {
             if (phase.equals("recovery")) {
                 verifyForcedRecovery(world, root);
             } else {
+                verifyInterruptedEscrow(world, root);
                 var fixture = NbtIo.readCompressed(root.resolve("controller-relocation.dat").toFile());
                 UUID id = fixture.getUUID("domain");
                 var stale = recoveryHost(world, 168, ItemStack.of(fixture.getCompound("stale")), recoveryDrives(world, 168));
@@ -227,7 +320,7 @@ public final class StorageSavedDataServerProbe {
                 var view = new java.util.concurrent.atomic.AtomicReference<appeng.api.storage.MEStorage>();
                 current.mountInventories((storage, priority) -> view.set(storage));
                 check(id.toString().equals(current.getInfiniteDomainText()) && current.canUseHostDomainStorage()
-                    && view.get().getAvailableStacks().get(ECOKeyFactory.item(Items.DIAMOND)) == 100,
+                    && view.get().getAvailableStacks().get(ECOKeyFactory.item(Items.DIAMOND)) == 125,
                     "Restart lost the renewed claim or the exact domain contents");
             }
             return;

@@ -44,10 +44,14 @@ final class ECOInfiniteStorageModeController {
     private boolean hostAccess;
     private long generation;
     private long nextCheck;
+    private long nextEscrowRetry;
     private MinecraftServer server;
     private UUID domain;
     private SavedDataInfiniteStorageEngine engine;
     private StorageCatalogSavedData catalog;
+    private int migrationProgress;
+    private ECOInfiniteStorageEngine.MigrationBlock migrationFailure;
+    private final Map<ECODriveBlockEntity, Long> migrationRetry = new HashMap<>();
 
     ECOInfiniteStorageModeController(ECOStorageSystemBlockEntity host) { this.host = host; }
 
@@ -55,11 +59,28 @@ final class ECOInfiniteStorageModeController {
     void membersChanged() { markMembersDirty(); update(); }
     void refreshHostAccess() { membersChanged(); }
     void hostModeChanged() { invalidateViews(); }
-    int migrationProgressPercent() { return 0; }
-    @Nullable ECOInfiniteStorageEngine.MigrationBlock migrationBlock() { return null; }
+    int migrationProgressPercent() { return migrationProgress; }
+    @Nullable ECOInfiniteStorageEngine.MigrationBlock migrationBlock() { return migrationFailure; }
     int missingDisks() { return Math.max(0, MINIMUM_MIGRATION_SOURCES - candidates.size()); }
     boolean occupies(ECODriveBlockEntity drive) { return occupied.contains(drive); }
     @Nullable ECOInfiniteStorageEngine getEngine() { return engine; }
+
+    boolean blocksExtraction(ECODriveBlockEntity drive) {
+        if (!occupied.contains(drive)) return false;
+        return !ready(drive) || host.isMigratingToInfinite()
+            || occupied.stream().filter(this::ready).count() <= MINIMUM_MIGRATION_SOURCES;
+    }
+
+    boolean blocksComponentExtraction() {
+        if (host.infiniteDomainId() == null) return false;
+        return engine == null || !engine.canUseMountedStorage() || !engine.isEmpty() || engine.hasOutstandingEscrows()
+            || occupied.stream().anyMatch(drive -> !ready(drive));
+    }
+
+    private boolean ready(ECODriveBlockEntity drive) {
+        return !ECOInfiniteStorageMember.isSealed(drive.getCellStack())
+            && ECODriveBlockEntity.isEmptyInfiniteCandidate(drive.getCellInventory());
+    }
 
     void update() {
         if (!(host.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()
@@ -125,9 +146,10 @@ final class ECOInfiniteStorageModeController {
             if (eligible && saved == null && catalog.ready()) {
                 UUID id = UUID.randomUUID();
                 var fresh = (SavedDataInfiniteStorageEngine) ECOInfiniteStorageDomains.acquire(level, id);
-                host.setInfiniteDomainId(id);
+                fresh.beginInitialization();
                 try {
                     if (fresh.flush() && catalog.bindHost(id, location, false)) {
+                        host.setInfiniteDomainId(id);
                         host.setInfiniteBindingToken(catalog.claimToken(id));
                         hold(level, id, fresh);
                     } else {
@@ -138,15 +160,89 @@ final class ECOInfiniteStorageModeController {
                 }
             }
             if (engine != null && !engine.canUseMountedStorage() && level.getGameTime() % 100L == 0L) engine.flush();
-            boolean active = eligible && engine != null && catalog.ready() && location.equals(catalog.locationOf(domain))
-                    && engine.canUseMountedStorage();
-            publish(formed, active);
+            if (!eligible || engine == null || !catalog.ready() || !location.equals(catalog.locationOf(domain))) {
+                publish(formed, false);
+                return;
+            }
+            if (!hasDomainPower()) {
+                publish(true, false, false, candidates);
+                return;
+            }
+            boolean initial = engine.initializing();
+            long readyBefore = candidates.stream().filter(this::ready).count();
+            boolean serving = !initial && readyBefore >= MINIMUM_MIGRATION_SOURCES && engine.canUseMountedStorage();
+            publish(true, serving, initial, candidates);
+            if (readyBefore < candidates.size()) migrateNext(level);
+            else migrationFailure = null;
+            long readyAfter = candidates.stream().filter(this::ready).count();
+            migrationProgress = (int) (readyAfter * 100 / candidates.size());
+            if (readyAfter == candidates.size() && engine.hasOutstandingEscrows()) {
+                resumeDetachedEscrows(level);
+                if (engine.hasOutstandingEscrows()) migrationFailure = new ECOInfiniteStorageEngine.MigrationBlock("source_unavailable", "");
+            }
+            if (initial && readyAfter == candidates.size() && !engine.hasOutstandingEscrows() && engine.canUseMountedStorage()) {
+                initial = !engine.finishInitialization();
+            }
+            if (!engine.canUseMountedStorage() && migrationFailure == null) {
+                migrationFailure = engine.migrationBlock();
+                if (migrationFailure == null) migrationFailure = new ECOInfiniteStorageEngine.MigrationBlock("not_writable", "");
+            }
+            boolean active = !initial && readyAfter >= MINIMUM_MIGRATION_SOURCES && engine.canUseMountedStorage();
+            publish(true, active, initial, candidates);
         } catch (RuntimeException failure) {
             publish(false, false);
             dirty = true;
             host.storageFaults().report("domain", "Domain " + domain + ": " + failure, level.getGameTime(), failure);
         } finally {
             updating = false;
+        }
+    }
+
+    private void resumeDetachedEscrows(ServerLevel level) {
+        long now = level.getGameTime();
+        if (now < nextEscrowRetry || !engine.canUseMountedStorage()) return;
+        nextEscrowRetry = now + 20L;
+        var session = ECOStorageRepository.session(level.getServer());
+        for (UUID source : engine.escrowSources()) {
+            try {
+                if (StorageTransferCoordinator.resumeRetiredEscrow(session, source, domain, engine)) {
+                    host.invalidateStorageStatistics();
+                    return;
+                }
+            } catch (RuntimeException failure) {
+                host.storageFaults().report("retired source", source + ": " + failure, now, failure);
+            }
+        }
+    }
+
+    private void migrateNext(ServerLevel level) {
+        if (!engine.canUseMountedStorage()) {
+            migrationFailure = engine.migrationBlock();
+            if (migrationFailure == null) migrationFailure = new ECOInfiniteStorageEngine.MigrationBlock("not_writable", "");
+            return;
+        }
+        long now = level.getGameTime();
+        migrationRetry.keySet().retainAll(candidates);
+        for (var drive : candidates) {
+            if (ready(drive) || now < migrationRetry.getOrDefault(drive, Long.MIN_VALUE)) continue;
+            String stage = "migration drive " + drive.getBlockPos().toShortString();
+            try {
+                if (drive.migrateInstalledCell(domain, engine)) {
+                    drive.setInfiniteTransferBlocked(false);
+                    host.invalidateStorageStatistics();
+                    host.storageFaults().recovered(stage);
+                    if (migrationRetry.isEmpty()) migrationFailure = null;
+                    migrationRetry.remove(drive);
+                    return;
+                }
+                migrationFailure = new ECOInfiniteStorageEngine.MigrationBlock("not_durable", drive.getBlockPos().toShortString());
+            } catch (RuntimeException failure) {
+                migrationFailure = new ECOInfiniteStorageEngine.MigrationBlock("source_unavailable", drive.getBlockPos().toShortString());
+                host.storageFaults().report(stage, failure.toString(), now, failure);
+            }
+            migrationRetry.put(drive, now + 100L);
+            drive.setInfiniteTransferBlocked(true);
+            return;
         }
     }
 
@@ -216,7 +312,8 @@ final class ECOInfiniteStorageModeController {
         for (var drive : drives) {
             var stack = drive.getCellStack();
             UUID migration = ECOInfiniteStorageMember.getMigrationId(stack);
-            if (migration != null && ECOInfiniteStorageMember.getMigrationDomainId(stack).map(domain::equals).orElse(false)) {
+            if (migration != null && ECOInfiniteStorageMember.getMigrationDomainId(stack).map(domain::equals).orElse(false)
+                && !drive.isInstalledTransfer(domain)) {
                 engine.noteLegacyRoster(Set.of(migration), false);
             }
             if (drive.hasLegacyRestoreReceipts() || ECOInfiniteStorageMember.hasMalformedEvidence(stack))
@@ -325,11 +422,19 @@ final class ECOInfiniteStorageModeController {
     }
 
     private void publish(boolean formed, boolean active) {
-        var next = active ? Set.copyOf(candidates) : Set.<ECODriveBlockEntity>of();
-        var mode = active ? ECOStorageHostMode.FORMED_INFINITE : formed ? ECOStorageHostMode.FORMED_NORMAL : ECOStorageHostMode.UNFORMED;
-        if (hostAccess == active && occupied.equals(next) && host.storageHostMode() == mode) return;
-        hostAccess = false;
-        invalidateViews();
+        publish(formed, active, false, active ? candidates : Set.of());
+    }
+
+    private void publish(boolean formed, boolean active, boolean migrating, Set<ECODriveBlockEntity> locked) {
+        var mode = active ? ECOStorageHostMode.FORMED_INFINITE : migrating ? ECOStorageHostMode.MIGRATING_TO_INFINITE
+            : formed ? ECOStorageHostMode.FORMED_NORMAL : ECOStorageHostMode.UNFORMED;
+        boolean accessChanged = hostAccess != active || host.storageHostMode() != mode;
+        if (!accessChanged && occupied.equals(locked)) return;
+        var next = Set.copyOf(locked);
+        if (accessChanged) {
+            hostAccess = false;
+            invalidateViews();
+        }
         for (var drive : occupied) if (!next.contains(drive)) drive.setInfiniteOccupied(false);
         for (var drive : next) drive.setInfiniteOccupied(true);
         occupied = next;
@@ -345,6 +450,7 @@ final class ECOInfiniteStorageModeController {
         if (host.getLevel() instanceof ServerLevel && !host.isStorageServerStopping() && !host.isRemoved()) publish(false, false);
         else { hostAccess = false; invalidateViews(); }
         candidates = Set.of(); dirty = true;
+        migrationRetry.clear();
     }
     void release() {
         if (!host.isStorageServerStopping()) persistLegacyRoster();
@@ -357,6 +463,7 @@ final class ECOInfiniteStorageModeController {
         invalidateViews();
         for (var drive : occupied) drive.clearInfiniteOccupancy();
         occupied = Set.of(); candidates = Set.of(); dirty = true;
+        migrationRetry.clear();
         releaseEngine();
     }
     private void releaseEngine() {
@@ -380,8 +487,18 @@ final class ECOInfiniteStorageModeController {
     }
     boolean canInsertIntoDomain() {
         return hostAccess && engine != null && host.isFormed() && !host.isRemoved() && !host.isStorageServerStopping()
-                && host.hasRequiredInfiniteComponents() && catalog != null && catalog.ready() && engine.canUseMountedStorage();
+                && hasDomainPower() && host.hasRequiredInfiniteComponents() && catalog != null && catalog.ready()
+                && engine.canUseMountedStorage();
     }
+
+    private boolean hasDomainPower() {
+        var node = host.getMainNode();
+        return !node.isReady() || node.isOnline();
+    }
+
+    int qualifiedDisks() { return candidates.size(); }
+    boolean hasPendingMigration() { return !occupied.isEmpty() && migrationProgress < 100
+        || engine != null && engine.hasOutstandingEscrows(); }
 
     @Nullable Component recoverDomain(UUID id) {
         String prefix = "command.neoecoae.storage_recover.";
