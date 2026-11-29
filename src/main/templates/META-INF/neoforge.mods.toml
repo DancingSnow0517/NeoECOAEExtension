@@ -215,17 +215,6 @@ file="META-INF/accesstransformer.cfg"
         ignore = ["modrinth"]
 
 [[dependencies.${mod_id}]]
-    modId="molecularmanipulator"
-    type="optional"
-    versionRange="[21.3.0.3,)"
-    ordering="AFTER"
-    side="BOTH"
-    reason="OmniSequence: Transfinite 21.3.0.3 or newer is required when this mod is installed."
-    [dependencies.${mod_id}.mc-publish]
-        curseforge="omnisequence-transfinite"
-        ignore = ["modrinth"]
-
-[[dependencies.${mod_id}]]
     modId="jade"
     type="optional"
     versionRange="[0,)"

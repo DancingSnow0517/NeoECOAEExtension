@@ -211,8 +211,6 @@ dependencies {
 
     // Optional transfer fast path. Never place this on the default runtime classpath.
 
-    // OmniSequence 21.3.0.3 registers itself through NeoECOAE's API; only the post-accounting flush is compiled here.
-    compileOnly("curse.maven:omnisequence-transfinite-1624558:9737299") { transitive = false }
     // MMCR 0.2.1 uses hosted inputs and exposes read-only batch sizing.
     compileOnly("curse.maven:modular-machinery-community-refoxed-1654570:9841969") { transitive = false }
     devMods("curse.maven:modular-machinery-community-refoxed-1654570:9841969") { transitive = false }
