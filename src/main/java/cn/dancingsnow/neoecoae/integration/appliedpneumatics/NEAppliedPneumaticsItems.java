@@ -3,7 +3,9 @@ package cn.dancingsnow.neoecoae.integration.appliedpneumatics;
 import cn.dancingsnow.neoecoae.api.ECOTier;
 import cn.dancingsnow.neoecoae.integration.ExternalCellKeyTypes;
 import cn.dancingsnow.neoecoae.items.ECOStorageCellItem;
+import com.tterrag.registrate.providers.ProviderType;
 import com.tterrag.registrate.util.entry.ItemEntry;
+import com.tterrag.registrate.util.nullness.NonNullBiConsumer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Rarity;
 
@@ -12,7 +14,7 @@ import static cn.dancingsnow.neoecoae.NeoECOAE.REGISTRATE;
 final class NEAppliedPneumaticsItems {
     static final ItemEntry<Item> AIR_CELL_HOUSING = REGISTRATE
         .item("eco_air_cell_housing", Item::new)
-        .lang("ECO Storage Matrix Housing (Air)")
+        .setData(ProviderType.LANG, NonNullBiConsumer.noop())
         // Uses the imported model in models/item/cell/eco_air_cell_housing.json.
         .model((ctx, prov) -> {})
         .register();
@@ -28,7 +30,7 @@ final class NEAppliedPneumaticsItems {
                 ExternalCellKeyTypes.byId("appliedpneumatics", "air_type"),
                 NEAppliedPneumaticsCellTypes.AIR
             ))
-            .lang("ECO - LE" + tier.getTier() + " Storage Matrix (Air)")
+            .setData(ProviderType.LANG, NonNullBiConsumer.noop())
             // The registered item model aliases the matching imported model under models/item/cell.
             .model((ctx, prov) -> {})
             .register();

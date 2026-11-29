@@ -117,6 +117,9 @@ file="META-INF/accesstransformer.cfg"
     versionRange="[0,)"
     ordering="NONE"
     side="BOTH"
+    [dependencies.${mod_id}.mc-publish]
+        modrinth="ae2-pattern-disk"
+        curseforge="ae2-pattern-disk"
 
 [[dependencies.${mod_id}]]
     modId="ae2omnicells"
@@ -134,6 +137,9 @@ file="META-INF/accesstransformer.cfg"
     versionRange="[4.11.0,)"
     ordering="AFTER"
     side="BOTH"
+    [dependencies.${mod_id}.mc-publish]
+        modrinth="ae2-omni-cells"
+        curseforge="omni-cells"
 
 [[dependencies.${mod_id}]]
     modId="apprep"
@@ -141,6 +147,9 @@ file="META-INF/accesstransformer.cfg"
     versionRange="[21.1-1.2.1,)"
     ordering="AFTER"
     side="BOTH"
+    [dependencies.${mod_id}.mc-publish]
+        modrinth="applied-replicatics"
+        curseforge="applied-replicatics"
 
 [[dependencies.${mod_id}]]
     modId="rep_ae2_bridge"
@@ -148,6 +157,9 @@ file="META-INF/accesstransformer.cfg"
     versionRange="[3.2.0.0.0,)"
     ordering="AFTER"
     side="BOTH"
+    [dependencies.${mod_id}.mc-publish]
+        modrinth="replication-ae2-bridge"
+        curseforge="replication-ae2-bridge"
 
 [[dependencies.${mod_id}]]
     modId="bigger_ae2"
@@ -155,6 +167,9 @@ file="META-INF/accesstransformer.cfg"
     versionRange="[21.2.3,)"
     ordering="AFTER"
     side="BOTH"
+    [dependencies.${mod_id}.mc-publish]
+        modrinth="bigger-ae2"
+        curseforge="bigger-ae2"
 
 [[dependencies.${mod_id}]]
     modId="appliedcreate"
@@ -162,6 +177,9 @@ file="META-INF/accesstransformer.cfg"
     versionRange="[1.1.7,)"
     ordering="AFTER"
     side="BOTH"
+    [dependencies.${mod_id}.mc-publish]
+        modrinth="applied-create"
+        curseforge="applied-create"
 
 [[dependencies.${mod_id}]]
     modId="extendedae"
@@ -169,6 +187,9 @@ file="META-INF/accesstransformer.cfg"
     versionRange="[0,)"
     ordering="AFTER"
     side="BOTH"
+    [dependencies.${mod_id}.mc-publish]
+        modrinth="extended-ae"
+        curseforge="ex-pattern-provider"
 
 [[dependencies.${mod_id}]]
     modId="ae2lt"
@@ -178,6 +199,9 @@ file="META-INF/accesstransformer.cfg"
     # AFTER closes a cycle with AE2LT AFTER ExtendedAE Plus and ExtendedAE Plus AFTER NeoECOAE.
     ordering="NONE"
     side="BOTH"
+    [dependencies.${mod_id}.mc-publish]
+        modrinth="ae2-lightning-tech"
+        curseforge="ae2-lightning-tech"
 
 [[dependencies.${mod_id}]]
     modId="appliedenhancements"
@@ -186,6 +210,9 @@ file="META-INF/accesstransformer.cfg"
     ordering="AFTER"
     side="BOTH"
     reason="Applied Enhancements 1.0.9 or newer is required when this mod is installed."
+    [dependencies.${mod_id}.mc-publish]
+        curseforge="applied-enhancements"
+        ignore = ["modrinth"]
 
 [[dependencies.${mod_id}]]
     modId="molecularmanipulator"
@@ -194,6 +221,9 @@ file="META-INF/accesstransformer.cfg"
     ordering="AFTER"
     side="BOTH"
     reason="OmniSequence: Transfinite 21.3.0.3 or newer is required when this mod is installed."
+    [dependencies.${mod_id}.mc-publish]
+        curseforge="omnisequence-transfinite"
+        ignore = ["modrinth"]
 
 [[dependencies.${mod_id}]]
     modId="jade"
@@ -201,6 +231,9 @@ file="META-INF/accesstransformer.cfg"
     versionRange="[0,)"
     ordering="AFTER"
     side="CLIENT"
+    [dependencies.${mod_id}.mc-publish]
+        modrinth="jade"
+        curseforge="jade"
 
 [[dependencies.${mod_id}]]
     modId="jei"
@@ -208,6 +241,9 @@ file="META-INF/accesstransformer.cfg"
     versionRange="[0,)"
     ordering="AFTER"
     side="CLIENT"
+    [dependencies.${mod_id}.mc-publish]
+        modrinth="jei"
+        curseforge="jei"
 
 # Features are specific properties of the game environment, that you may want to declare you require. This example declares
 # that your mod requires GL version 3.2 or higher. Other features will be added. They are side aware so declaring this won't

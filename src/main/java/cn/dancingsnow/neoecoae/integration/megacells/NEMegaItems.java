@@ -108,7 +108,14 @@ public final class NEMegaItems {
 
     /** These names remain available through NELangGenerator even without their optional integrations. */
     private static boolean hasCentralizedLang(String family) {
-        return family.equals("mega_mana") || family.equals("mega_matter") || family.equals("mega_rep_matter");
+        return family.equals("mega_air")
+            || family.equals("mega_data")
+            || family.equals("mega_experience")
+            || family.equals("mega_mana")
+            || family.equals("mega_matter")
+            || family.equals("mega_rep_matter")
+            || family.equals("mega_soul")
+            || family.equals("mega_stress");
     }
 
     private static String cellName(String family, ECOTier tier) {

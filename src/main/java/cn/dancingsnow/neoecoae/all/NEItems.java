@@ -23,9 +23,11 @@ import cn.dancingsnow.neoecoae.items.ECOStorageCellItem;
 import cn.dancingsnow.neoecoae.items.ECOBulkStorageCellItem;
 import cn.dancingsnow.neoecoae.recipe.IntegratedWorkingStationRecipe;
 import cn.dancingsnow.neoecoae.util.ItemModelUtil;
+import com.tterrag.registrate.providers.ProviderType;
 import com.tterrag.registrate.providers.RegistrateRecipeProvider;
 import com.tterrag.registrate.util.DataIngredient;
 import com.tterrag.registrate.util.entry.ItemEntry;
+import com.tterrag.registrate.util.nullness.NonNullBiConsumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.data.recipes.RecipeCategory;
 import net.minecraft.data.recipes.ShapedRecipeBuilder;
@@ -103,11 +105,25 @@ public class NEItems {
         if (requiredMod != null && !ModList.get().isLoaded(requiredMod)) {
             return null;
         }
-        return REGISTRATE.item("integrated_working_station_module_" + variant, Upgrades::createUpgradeCardItem)
+        var builder = REGISTRATE.item("integrated_working_station_module_" + variant, Upgrades::createUpgradeCardItem);
+        if (isOptionalWorkstationModule(variant)) {
+            return builder
+                .setData(ProviderType.LANG, NonNullBiConsumer.noop())
+                .model((ctx, prov) -> {})
+                .register();
+        }
+        return builder
             .lang(name)
             .model((ctx, prov) -> prov.generated(ctx::get,
                 prov.modLoc("item/integrated_working_station_modules/" + variant)))
             .register();
+    }
+
+    private static boolean isOptionalWorkstationModule(String variant) {
+        return variant.equals("ae2cs")
+            || variant.equals("aelt")
+            || variant.equals("data_energistics")
+            || variant.equals("appgen");
     }
 
     public static final ItemEntry<AxeItem> ALUMINUM_AXE = REGISTRATE

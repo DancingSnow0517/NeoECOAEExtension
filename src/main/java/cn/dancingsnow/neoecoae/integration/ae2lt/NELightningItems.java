@@ -4,7 +4,9 @@ import appeng.items.materials.MaterialItem;
 import cn.dancingsnow.neoecoae.api.ECOTier;
 import cn.dancingsnow.neoecoae.items.ECOStorageCellItem;
 import com.moakiee.ae2lt.me.key.LightningKeyType;
+import com.tterrag.registrate.providers.ProviderType;
 import com.tterrag.registrate.util.entry.ItemEntry;
+import com.tterrag.registrate.util.nullness.NonNullBiConsumer;
 import net.minecraft.world.item.Rarity;
 
 import static cn.dancingsnow.neoecoae.NeoECOAE.REGISTRATE;
@@ -12,7 +14,7 @@ import static cn.dancingsnow.neoecoae.NeoECOAE.REGISTRATE;
 public final class NELightningItems {
     public static final ItemEntry<MaterialItem> ECO_LIGHTNING_CELL_HOUSING = REGISTRATE
         .item("eco_lightning_cell_housing", MaterialItem::new)
-        .lang("ECO Lightning Storage Matrix Housing")
+        .setData(ProviderType.LANG, NonNullBiConsumer.noop())
         .model((ctx, prov) -> {})
         .register();
 
@@ -37,12 +39,11 @@ public final class NELightningItems {
         long usableCapacity,
         double idleDrain
     ) {
-        String level = tier == ECOTier.L4 ? "4" : tier == ECOTier.L6 ? "6" : "9";
         return REGISTRATE.item(name, properties -> new ECOStorageCellItem(
                 properties.stacksTo(1).rarity(rarity), tier, LightningKeyType.INSTANCE,
                 NELightningCellTypes.LIGHTNING, usableCapacity + 16, 8, idleDrain
             ))
-            .lang("ECO - LE" + level + " Storage Matrix (Lightning)")
+            .setData(ProviderType.LANG, NonNullBiConsumer.noop())
             .model((ctx, prov) -> {})
             .register();
     }

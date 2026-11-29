@@ -3,8 +3,9 @@ package cn.dancingsnow.neoecoae.integration.appliedcreate;
 import cn.dancingsnow.neoecoae.api.ECOTier;
 import cn.dancingsnow.neoecoae.integration.ExternalCellKeyTypes;
 import cn.dancingsnow.neoecoae.items.ECOStorageCellItem;
-import cn.dancingsnow.neoecoae.util.ItemModelUtil;
+import com.tterrag.registrate.providers.ProviderType;
 import com.tterrag.registrate.util.entry.ItemEntry;
+import com.tterrag.registrate.util.nullness.NonNullBiConsumer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Rarity;
 
@@ -14,8 +15,8 @@ import static cn.dancingsnow.neoecoae.NeoECOAE.REGISTRATE;
 
 final class NEStressItems {
     static final ItemEntry<Item> HOUSING = REGISTRATE.item("eco_stress_cell_housing", Item::new)
-        .lang("ECO Storage Matrix Housing (Stress)")
-        .model(ItemModelUtil.compatHousingModel("applied_create", "andesite_cell_housing"))
+        .setData(ProviderType.LANG, NonNullBiConsumer.noop())
+        .model((ctx, prov) -> {})
         .register();
 
     static final ItemEntry<ECOStorageCellItem> CELL_16M = cell("16m", ECOTier.L4, Rarity.UNCOMMON);
@@ -26,9 +27,8 @@ final class NEStressItems {
         return REGISTRATE.item("eco_stress_cell_" + size, properties -> new ECOStorageCellItem(
                 properties.stacksTo(1).rarity(rarity), tier,
                 ExternalCellKeyTypes.byId("appliedcreate", "stress"), NEStressCellTypes.STRESS))
-            .lang("ECO - LE" + switch (tier) { case L4 -> "4"; case L6 -> "6"; case L9 -> "9"; }
-                + " Storage Matrix (Stress)")
-            .model(ItemModelUtil.compatCellModel("applied_create", "andesite_cell_housing", size))
+            .setData(ProviderType.LANG, NonNullBiConsumer.noop())
+            .model((ctx, prov) -> {})
             .register();
     }
 
