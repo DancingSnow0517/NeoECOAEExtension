@@ -3,7 +3,9 @@ package cn.dancingsnow.neoecoae.integration.appex;
 import cn.dancingsnow.neoecoae.api.ECOTier;
 import cn.dancingsnow.neoecoae.integration.ExternalCellKeyTypes;
 import cn.dancingsnow.neoecoae.items.ECOStorageCellItem;
+import com.tterrag.registrate.providers.ProviderType;
 import com.tterrag.registrate.util.entry.ItemEntry;
+import com.tterrag.registrate.util.nullness.NonNullBiConsumer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Rarity;
 
@@ -12,7 +14,7 @@ import static cn.dancingsnow.neoecoae.NeoECOAE.REGISTRATE;
 final class NEAppliedExperiencedItems {
     static final ItemEntry<Item> EXPERIENCE_CELL_HOUSING = REGISTRATE
         .item("eco_experience_cell_housing", Item::new)
-        .lang("ECO Storage Matrix Housing (Experience)")
+        .setData(ProviderType.LANG, NonNullBiConsumer.noop())
         .model((ctx, prov) -> {})
         .register();
 
@@ -27,7 +29,7 @@ final class NEAppliedExperiencedItems {
                 ExternalCellKeyTypes.byId("appex", "experience"),
                 NEAppliedExperiencedCellTypes.EXPERIENCE
             ))
-            .lang("ECO - LE" + tier.getTier() + " Storage Matrix (Experience)")
+            .setData(ProviderType.LANG, NonNullBiConsumer.noop())
             .model((ctx, prov) -> {})
             .register();
     }
