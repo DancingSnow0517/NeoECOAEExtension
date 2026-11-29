@@ -186,6 +186,8 @@ dependencies {
     devMods("curse.maven:another-config-manager-1719301:9018479") { transitive = false } // 1.0.0.0.0, required by Iskandert's Library
     devMods("maven.modrinth:kotlin-for-forge:uhJhCT7X") { transitive = false } // 5.12.0
     devMods("maven.modrinth:applied-create:2bWngfNH") { transitive = false } // 1.1.7
+    // Dev client frame rate only; NeoECO has no Sodium integration and does not depend on it.
+    devMods("maven.modrinth:sodium:uMOpc5uV") { transitive = false } // mc1.21.1-0.8.13-neoforge
     createDevMod("maven.modrinth:create:UjX6dr61") { transitive = false } // 6.0.10, embeds Flywheel/Ponder
     // Stable release containing the EAEP 1.6.4 API compatibility fix (upstream #417).
     devMods("github.dataenergistics:data-energistics:3.4.0@jar") { transitive = false }
