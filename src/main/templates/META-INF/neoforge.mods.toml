@@ -46,6 +46,10 @@ authors="${mod_authors}" #optional
 # The description text for the mod (multi line!) (#mandatory)
 description='''${mod_description}'''
 
+# ModernFix reports whether dynamic resources (on-demand model baking) is enabled. Ignored without ModernFix.
+[mods."modernfix:integration"]
+client_entrypoint="cn.dancingsnow.neoecoae.integration.modernfix.NEModernFixClientIntegration"
+
 [[mixins]]
 config="neoeco.mixin.json"
 

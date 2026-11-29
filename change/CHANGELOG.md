@@ -4,6 +4,7 @@
 
 - MMCR 联动适配 Minecraft 1.21.1 的 `0.2.1`。批量派发使用 MMCR 的输入托管，机器进度通过样板接口已连接的控制器读取。
 - 移除 OmniSequence: Transfinite 联动：ECO CPU 结算后不再调用 OmniSequence 的产物刷新，并取消对其 `21.3.0.3` 以上版本的依赖要求。
+- ModernFix 兼容：开启按需烘焙（`dynamic_resources`）时，成型冷却控制器与集成工作站的模型包装改为按方块状态定点替换，不再遍历整张模型表，消除 ModernFix 的 `replaceAll` 兼容警告。
 
 ## 21.3.0 (2026-11-25)
 
