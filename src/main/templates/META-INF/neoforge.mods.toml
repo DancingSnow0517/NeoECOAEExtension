@@ -46,6 +46,10 @@ authors="${mod_authors}" #optional
 # The description text for the mod (multi line!) (#mandatory)
 description='''${mod_description}'''
 
+# ModernFix reports whether dynamic resources (on-demand model baking) is enabled. Ignored without ModernFix.
+[mods."modernfix:integration"]
+client_entrypoint="cn.dancingsnow.neoecoae.integration.modernfix.NEModernFixClientIntegration"
+
 [[mixins]]
 config="neoeco.mixin.json"
 
@@ -212,17 +216,6 @@ file="META-INF/accesstransformer.cfg"
     reason="Applied Enhancements 1.0.9 or newer is required when this mod is installed."
     [dependencies.${mod_id}.mc-publish]
         curseforge="applied-enhancements"
-        ignore = ["modrinth"]
-
-[[dependencies.${mod_id}]]
-    modId="molecularmanipulator"
-    type="optional"
-    versionRange="[21.3.0.3,)"
-    ordering="AFTER"
-    side="BOTH"
-    reason="OmniSequence: Transfinite 21.3.0.3 or newer is required when this mod is installed."
-    [dependencies.${mod_id}.mc-publish]
-        curseforge="omnisequence-transfinite"
         ignore = ["modrinth"]
 
 [[dependencies.${mod_id}]]
