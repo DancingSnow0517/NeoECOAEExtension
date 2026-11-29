@@ -3,7 +3,6 @@ package cn.dancingsnow.neoecoae.integration.repae2bridge;
 import cn.dancingsnow.neoecoae.api.ECOTier;
 import cn.dancingsnow.neoecoae.integration.ExternalCellKeyTypes;
 import cn.dancingsnow.neoecoae.items.ECOStorageCellItem;
-import cn.dancingsnow.neoecoae.util.ItemModelUtil;
 import com.tterrag.registrate.providers.ProviderType;
 import com.tterrag.registrate.util.entry.ItemEntry;
 import com.tterrag.registrate.util.nullness.NonNullBiConsumer;
@@ -19,7 +18,7 @@ final class NERepBridgeItems {
     static final ItemEntry<Item> MATTER_CELL_HOUSING = REGISTRATE
         .item("eco_rep_matter_cell_housing", Item::new)
         .setData(ProviderType.LANG, NonNullBiConsumer.noop())
-        .model(ItemModelUtil.compatHousingModel("rep_ae2_bridge", "rep_matter_cell_housing"))
+        .model((ctx, prov) -> {})
         .register();
 
     static final ItemEntry<ECOStorageCellItem> MATTER_CELL_16M = cell("16m", ECOTier.L4, Rarity.UNCOMMON);
@@ -31,7 +30,7 @@ final class NERepBridgeItems {
                 properties.stacksTo(1).rarity(rarity), tier,
                 ExternalCellKeyTypes.byId("rep_ae2_bridge", "matter"), NERepBridgeCellTypes.MATTER))
             .setData(ProviderType.LANG, NonNullBiConsumer.noop())
-            .model(ItemModelUtil.compatCellModel("rep_ae2_bridge", "rep_matter_cell_housing", size))
+            .model((ctx, prov) -> {})
             .register();
     }
 
