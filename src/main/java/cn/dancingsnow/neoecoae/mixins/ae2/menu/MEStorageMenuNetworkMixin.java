@@ -1,6 +1,7 @@
 package cn.dancingsnow.neoecoae.mixins.ae2.menu;
 
 import appeng.api.networking.IGridNode;
+import appeng.api.networking.security.IActionHost;
 import appeng.api.storage.ITerminalHost;
 import appeng.menu.AEBaseMenu;
 import appeng.menu.guisync.GuiSync;
@@ -9,6 +10,7 @@ import cn.dancingsnow.neoecoae.api.me.menu.ECONetworkIdHost;
 import cn.dancingsnow.neoecoae.api.me.network.ECOCraftingNetworkSettings;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
+import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -32,20 +34,21 @@ public abstract class MEStorageMenuNetworkMixin extends AEBaseMenu implements EC
     )
     private void neoecoae$initNetworkId(
             MenuType<?> menuType, int id, Inventory ip, ITerminalHost host, boolean bindInventory, CallbackInfo ci) {
-        neoecoae$updateNetworkId();
+        // Avoid virtual getGridNode() during super(): subclasses like AE2WTLib's WETMenu/WCTMenu
+        // assign their own host field after super() returns and dereference it in getGridNode().
+        neoecoae$updateNetworkId(host instanceof IActionHost actionHost ? actionHost.getActionableNode() : null);
     }
 
     @Inject(method = "broadcastChanges", at = @At("HEAD"))
     private void neoecoae$syncNetworkId(CallbackInfo ci) {
-        neoecoae$updateNetworkId();
+        neoecoae$updateNetworkId(((MEStorageMenu) (Object) this).getGridNode());
     }
 
     @Unique
-    private void neoecoae$updateNetworkId() {
+    private void neoecoae$updateNetworkId(@Nullable IGridNode node) {
         if (!isServerSide()) {
             return;
         }
-        IGridNode node = ((MEStorageMenu) (Object) this).getGridNode();
         neoecoae$networkId = node == null ? 0L : ECOCraftingNetworkSettings.networkId(node.getGrid());
     }
 
