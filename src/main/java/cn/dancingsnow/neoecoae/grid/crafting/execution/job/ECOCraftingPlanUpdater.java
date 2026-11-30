@@ -6,7 +6,7 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPULogic;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.ECOPlanningImprovements;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ECOPlanningResult;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.PlanningStatus;
 import java.math.BigInteger;

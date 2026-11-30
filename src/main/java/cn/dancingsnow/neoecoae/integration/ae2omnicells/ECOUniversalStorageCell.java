@@ -1,6 +1,6 @@
 package cn.dancingsnow.neoecoae.integration.ae2omnicells;
 
-import static cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath.saturatingAdd;
+import static com.y271727uy.computatio.api.math.SafeMath.saturatingAdd;
 
 import appeng.api.config.Actionable;
 import appeng.api.networking.security.IActionSource;

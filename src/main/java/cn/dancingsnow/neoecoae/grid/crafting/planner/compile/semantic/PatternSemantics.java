@@ -3,7 +3,7 @@ package cn.dancingsnow.neoecoae.grid.crafting.planner.compile.semantic;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;

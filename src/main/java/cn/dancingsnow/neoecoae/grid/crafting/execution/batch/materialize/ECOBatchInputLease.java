@@ -8,7 +8,7 @@ import java.math.BigInteger;
 import java.util.Map;
 import appeng.api.stacks.AEKey;
 import cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 
 /** One-shot ownership lease for the physical inputs of one current batch. */
 public final class ECOBatchInputLease {

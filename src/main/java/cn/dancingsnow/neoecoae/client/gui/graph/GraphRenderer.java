@@ -4,7 +4,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AmountFormat;
 import cn.dancingsnow.neoecoae.grid.crafting.display.format.BigNumberFormatter;
 import cn.dancingsnow.neoecoae.grid.crafting.display.format.DisplayNumbers;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.ClientCraftingGraph;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.CraftingGraphProgress;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.GraphLayoutSnapshot;

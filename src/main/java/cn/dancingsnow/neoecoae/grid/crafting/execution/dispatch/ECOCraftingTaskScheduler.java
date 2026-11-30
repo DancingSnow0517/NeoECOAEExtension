@@ -280,7 +280,7 @@ public final class ECOCraftingTaskScheduler {
                         ? 0L : current.executionRuntime.startupSeedGeneration();
                 long reloadGenerationBeforeResolve = AE2PatternIntrospection.reloadGeneration();
                 var protectedStartupSeed = current.executionRuntime == null
-                        ? java.util.Map.<AEKey, cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount>of()
+                        ? java.util.Map.<AEKey, com.y271727uy.computatio.api.amount.PlannerAmount>of()
                         : current.executionRuntime.protectedStartupSeed(candidate);
                 var inputInventory = current.executionRuntime == null && current.fuzzyPlanningItemIds.isEmpty()
                         ? new ECOCraftingInputPreview(inventory, inputTemplateCache)

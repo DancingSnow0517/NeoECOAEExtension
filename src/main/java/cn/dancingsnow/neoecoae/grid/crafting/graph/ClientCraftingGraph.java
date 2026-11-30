@@ -43,12 +43,12 @@ public final class ClientCraftingGraph {
         }
     }
 
-    public record Link(int fromId, int toId, cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount plannerAmount,
+    public record Link(int fromId, int toId, com.y271727uy.computatio.api.amount.PlannerAmount plannerAmount,
             CraftingGraphSnapshot.EdgeKind kind, boolean selected,
             int materialNodeId) {
         public Link(int fromId, int toId, long amount, CraftingGraphSnapshot.EdgeKind kind, boolean selected,
                 int materialNodeId) {
-            this(fromId, toId, cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount.of(amount), kind, selected, materialNodeId);
+            this(fromId, toId, com.y271727uy.computatio.api.amount.PlannerAmount.of(amount), kind, selected, materialNodeId);
         }
         public Link(int fromId, int toId, long amount, CraftingGraphSnapshot.EdgeKind kind, boolean selected) {
             this(fromId, toId, amount, kind, selected, -1);

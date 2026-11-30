@@ -3,7 +3,7 @@ package cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle;
 import appeng.api.stacks.AEKey;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.graph.component.ComponentDependency;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.graph.component.CycleComponent;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;

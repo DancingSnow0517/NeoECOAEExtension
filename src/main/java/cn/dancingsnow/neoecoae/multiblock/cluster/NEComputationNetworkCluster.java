@@ -14,7 +14,7 @@ import appeng.crafting.execution.CraftingSubmitResult;
 import cn.dancingsnow.neoecoae.api.ECOTier;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationDriveBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationSystemBlockEntity;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
+import com.y271727uy.computatio.api.math.SafeMath;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
@@ -94,7 +94,7 @@ public class NEComputationNetworkCluster {
         long total = 0;
         for (NEComputationCluster member : members) {
             long multiplier = members.size() > 1 ? member.getNetworkMultiplier() : 1;
-            total = NEMath.saturatingAdd(total, NEMath.saturatingMultiply(getter.applyAsLong(member), multiplier));
+            total = SafeMath.saturatingAdd(total, SafeMath.saturatingMultiply(getter.applyAsLong(member), multiplier));
         }
         return total;
     }
@@ -245,7 +245,7 @@ public class NEComputationNetworkCluster {
     long getReservedStorage() {
         long usedBytes = 0;
         for (NEComputationCluster member : members) {
-            usedBytes = NEMath.saturatingAdd(usedBytes, member.getOwnUsedStorage());
+            usedBytes = SafeMath.saturatingAdd(usedBytes, member.getOwnUsedStorage());
         }
         return usedBytes;
     }

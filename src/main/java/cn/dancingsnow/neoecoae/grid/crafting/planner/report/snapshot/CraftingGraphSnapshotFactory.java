@@ -17,7 +17,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGra
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGraphSnapshot.Relationship;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.trace.ECOPlanTrace;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.trace.PlanTraceNode;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.semantic.PatternContractReader;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.semantic.PatternSemanticAdapters;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.semantic.PatternSemantics;

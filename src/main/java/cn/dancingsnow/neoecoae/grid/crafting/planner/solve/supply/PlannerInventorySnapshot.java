@@ -1,11 +1,11 @@
 package cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply;
 
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.PlannerCounter;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.ExactAmount;
+import com.y271727uy.computatio.api.amount.ExactAmount;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongMaps;
 

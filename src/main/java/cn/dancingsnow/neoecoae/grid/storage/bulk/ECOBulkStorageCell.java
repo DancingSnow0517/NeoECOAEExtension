@@ -13,7 +13,7 @@ import appeng.api.storage.cells.CellState;
 import appeng.api.storage.cells.ISaveProvider;
 import cn.dancingsnow.neoecoae.api.storage.IECOBulkDisplayCell;
 import cn.dancingsnow.neoecoae.api.storage.ECOBigIntegerStorage;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.ExactAmount;
+import com.y271727uy.computatio.api.amount.ExactAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.display.terminal.ExactAmountSource;
 import cn.dancingsnow.neoecoae.grid.storage.cell.ECOStorageCell;
 import cn.dancingsnow.neoecoae.items.ECOBulkStorageCellItem;

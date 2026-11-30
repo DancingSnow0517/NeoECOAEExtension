@@ -13,7 +13,7 @@ import cn.dancingsnow.neoecoae.blocks.entity.LargeWorkstationOverclock;
 import cn.dancingsnow.neoecoae.blocks.storage.ECODriveBlock;
 import cn.dancingsnow.neoecoae.blocks.storage.ECOEnergyCellBlock;
 import cn.dancingsnow.neoecoae.blocks.storage.ECOStorageSystemBlock;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
+import com.y271727uy.computatio.api.math.SafeMath;
 import cn.dancingsnow.neoecoae.grid.crafting.display.format.NEByteFormatter;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.ECOCraftingThread;
 import cn.dancingsnow.neoecoae.multiblock.placement.RequiredItem;
@@ -40,15 +40,15 @@ final class MultiBlockPreviewInfo {
             Block block = blockItem.getBlock();
             long count = item.count();
             if (block instanceof ECOComputationParallelCore core) {
-                parallel = NEMath.saturatingAdd(parallel, NEMath.saturatingMultiply(count, core.getTier().getCPUAccelerators()));
+                parallel = SafeMath.saturatingAdd(parallel, SafeMath.saturatingMultiply(count, core.getTier().getCPUAccelerators()));
                 computationTier = core.getTier();
             } else if (block instanceof ECOComputationThreadingCore core) {
-                threads = NEMath.saturatingAdd(threads, NEMath.saturatingMultiply(count, core.getTier().getCPUThreads()));
+                threads = SafeMath.saturatingAdd(threads, SafeMath.saturatingMultiply(count, core.getTier().getCPUThreads()));
             } else if (block instanceof ECOComputationDrive) {
                 drives += count;
             } else if (block instanceof ECOCraftingParallelCore core) {
                 craftingTier = core.getTier();
-                ft = NEMath.saturatingAdd(ft, NEMath.saturatingMultiply(count,
+                ft = SafeMath.saturatingAdd(ft, SafeMath.saturatingMultiply(count,
                     (long) core.getTier().getCrafterParallel() + core.getTier().getOverclockedCrafterParallel()));
             } else if (block instanceof ECOCraftingWorker) {
                 workers += count;
@@ -67,7 +67,7 @@ final class MultiBlockPreviewInfo {
         if (owner instanceof ECOStorageSystemBlock) {
             String id = BuiltInRegistries.BLOCK.getKey(owner).getPath();
             IECOTier tier = id.endsWith("_l9") ? ECOTier.L9 : id.endsWith("_l6") ? ECOTier.L6 : ECOTier.L4;
-            long power = NEMath.saturatingMultiply(energyCells, tier.getPowerStorageSize());
+            long power = SafeMath.saturatingMultiply(energyCells, tier.getPowerStorageSize());
             return List.of(row("slots", number(storage), "storage_help"),
                 row("energy", compact(power) + " AE", "energy_help"),
                 row("capacity", Component.translatable(PREFIX + "by_cells"), "storage_help"));
@@ -84,7 +84,7 @@ final class MultiBlockPreviewInfo {
     }
 
     static List<Row> computation(IECOTier tier, long parallel, long drives, long threads) {
-        long bytes = NEMath.saturatingMultiply(drives, tier.getCPUTotalBytes());
+        long bytes = SafeMath.saturatingMultiply(drives, tier.getCPUTotalBytes());
         return List.of(row("parallel", number(Math.min(Integer.MAX_VALUE, parallel)), "computation_help"),
             row("memory", NEByteFormatter.format(bytes), "memory_help"),
             row("threads", number(threads), "computation_help"));
@@ -93,7 +93,7 @@ final class MultiBlockPreviewInfo {
     static CraftingCapabilitySnapshot craftingCapacity(IECOTier tier, long workers, long ft) {
         return CraftingCapabilitySnapshot.calculate(new CraftingCapabilitySnapshot.Input(
             (int) Math.min(Integer.MAX_VALUE, workers), 0, 0, 0,
-            NEMath.saturatingMultiply(CraftingCapabilitySnapshot.BASE_BATCH_PER_FX, tier.getOverclockedCrafterQueueMultiply()),
+            SafeMath.saturatingMultiply(CraftingCapabilitySnapshot.BASE_BATCH_PER_FX, tier.getOverclockedCrafterQueueMultiply()),
             ft, 0, true, true, tier.getOverclockedCrafterPowerMultiply(), false,
             new CraftingCapabilitySnapshot.CoolantState(true, 0, 0, CraftingCapabilitySnapshot.MAX_OVERCLOCK)));
     }

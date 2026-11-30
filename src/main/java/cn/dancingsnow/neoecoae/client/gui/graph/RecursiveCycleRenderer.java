@@ -5,7 +5,7 @@ import static cn.dancingsnow.neoecoae.client.gui.graph.GraphRenderer.recursionTe
 import appeng.api.client.AEKeyRendering;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEKey;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.display.format.BigNumberFormatter;
 import cn.dancingsnow.neoecoae.grid.crafting.display.format.DisplayNumbers;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.ClientCraftingGraph;

@@ -2,7 +2,7 @@ package cn.dancingsnow.neoecoae.grid.crafting.display.terminal;
 
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.ExactAmount;
+import com.y271727uy.computatio.api.amount.ExactAmount;
 import java.util.function.BiConsumer;
 
 /** Emits the full visible contribution and its exact values in one traversal, on the server thread. */

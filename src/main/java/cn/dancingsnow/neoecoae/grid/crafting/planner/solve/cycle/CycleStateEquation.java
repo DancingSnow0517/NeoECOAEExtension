@@ -1,6 +1,6 @@
 package cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle;
 
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOCancellation;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOPlanningBudget;
 import com.y271727uy.computatio.api.cycle.CycleBudgetExhaustedException;
