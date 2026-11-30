@@ -3,6 +3,7 @@ package cn.dancingsnow.neoecoae.client.model;
 import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.api.workstation.ECOWorkstationModules;
 import cn.dancingsnow.neoecoae.blocks.entity.ECOLargeIntegratedWorkingStationBlockEntity;
+import cn.dancingsnow.neoecoae.integration.modernfix.ModernFixDynamicResources;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -32,6 +33,7 @@ import org.jetbrains.annotations.Nullable;
 public final class WorkstationModuleBakedModel extends BakedModelWrapper<BakedModel> {
     private static final ModelProperty<ResourceLocation> MODULE = new ModelProperty<>();
     private static final ModelProperty<ResourceLocation> PREVIEW_MODULE = new ModelProperty<>();
+    private static final ResourceLocation WORKSTATION = ResourceLocation.fromNamespaceAndPath(NeoECOAE.MOD_ID, "integrated_working_station");
     public WorkstationModuleBakedModel(BakedModel original) { super(original); }
 
     /** Dummy recipe worlds supply the selected addon appearance without installing a real card. */
@@ -46,9 +48,17 @@ public final class WorkstationModuleBakedModel extends BakedModelWrapper<BakedMo
         }
     }
     @SubscribeEvent public static void wrapModels(ModelEvent.ModifyBakingResult event) {
-        event.getModels().replaceAll((id, model) -> id.id().equals(ResourceLocation.fromNamespaceAndPath(NeoECOAE.MOD_ID, "integrated_working_station"))
-            && id.variant().contains("formed=true") && !(model instanceof WorkstationModuleBakedModel)
+        if (ModernFixDynamicResources.isEnabled()) {
+            TargetedModelWrapping.wrap(event, List.of(WORKSTATION), WorkstationModuleBakedModel::isFormedWorkstation,
+                WorkstationModuleBakedModel.class, WorkstationModuleBakedModel::new);
+            return;
+        }
+        event.getModels().replaceAll((id, model) -> isFormedWorkstation(id) && !(model instanceof WorkstationModuleBakedModel)
             ? new WorkstationModuleBakedModel(model) : model);
+    }
+
+    private static boolean isFormedWorkstation(ModelResourceLocation id) {
+        return id.id().equals(WORKSTATION) && id.variant().contains("formed=true");
     }
 
     @Override public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {

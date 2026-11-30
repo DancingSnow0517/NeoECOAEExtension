@@ -1,6 +1,7 @@
 package cn.dancingsnow.neoecoae.client.model;
 
 import cn.dancingsnow.neoecoae.NeoECOAE;
+import cn.dancingsnow.neoecoae.integration.modernfix.ModernFixDynamicResources;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -33,6 +34,8 @@ public final class CoolingControllerBakedModel extends BakedModelWrapper<BakedMo
     private static final Direction[] DIRECTIONS = Direction.values();
     private static final Set<String> CONTROLLERS = Set.of(
         "computation_cooling_controller_l4", "computation_cooling_controller_l6", "computation_cooling_controller_l9");
+    private static final List<ResourceLocation> CONTROLLER_IDS = CONTROLLERS.stream()
+        .map(path -> ResourceLocation.fromNamespaceAndPath(NeoECOAE.MOD_ID, path)).toList();
     private static final ResourceLocation GUIDEBOOK_LEVEL = ResourceLocation.fromNamespaceAndPath("guideme", "guidebook");
     private static final ModelProperty<Boolean> GUIDEBOOK_PREVIEW = new ModelProperty<>();
 
@@ -42,6 +45,11 @@ public final class CoolingControllerBakedModel extends BakedModelWrapper<BakedMo
 
     @SubscribeEvent
     public static void onModifyBakingResult(ModelEvent.ModifyBakingResult event) {
+        if (ModernFixDynamicResources.isEnabled()) {
+            TargetedModelWrapping.wrap(event, CONTROLLER_IDS, CoolingControllerBakedModel::isFormedController,
+                CoolingControllerBakedModel.class, CoolingControllerBakedModel::new);
+            return;
+        }
         event.getModels().replaceAll((location, model) -> isFormedController(location)
             && !(model instanceof CoolingControllerBakedModel) ? new CoolingControllerBakedModel(model) : model);
     }
