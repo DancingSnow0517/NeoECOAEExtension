@@ -101,7 +101,7 @@ final class KeyFactoryBenchmark {
         if (fixtures.isEmpty() || fixtures.size() > 2 || calls < 1 || calls > MAX_CALLS || ticks < 1 || ticks > 1200)
             throw new IllegalArgumentException("Require item/fluid/both, 1..8192 calls and 1..1200 ticks per round");
         this.epoch = generation.get();
-        if (epoch == null) throw new IllegalArgumentException("Enable [keyReuse] enabled in neoecoae-key-reuse.toml first");
+        if (epoch == null) throw new IllegalArgumentException("Enable [keyReuse] enabled in config/neoeco/key-reuse.toml first");
         this.generation = generation;
         this.callsPerBatch = calls;
         this.ticksPerRound = ticks;
