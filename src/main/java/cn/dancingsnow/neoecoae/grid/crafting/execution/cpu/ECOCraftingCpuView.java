@@ -6,7 +6,7 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import cn.dancingsnow.neoecoae.api.me.progress.ECOCraftingProgressSnapshot;
 import cn.dancingsnow.neoecoae.api.me.progress.ECOCraftingProgressView;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
+import com.y271727uy.computatio.api.math.SafeMath;
 
 import java.util.Set;
 
@@ -78,8 +78,8 @@ final class ECOCraftingCpuView {
             if (job != null) {
                 for (var task : job.tasks.entrySet()) {
                     for (var output : task.getKey().getOutputs()) {
-                        long amount = NEMath.saturatingMultiply(output.amount(), task.getValue().value);
-                        result.set(output.what(), NEMath.saturatingAdd(result.get(output.what()), amount));
+                        long amount = SafeMath.saturatingMultiply(output.amount(), task.getValue().value);
+                        result.set(output.what(), SafeMath.saturatingAdd(result.get(output.what()), amount));
                     }
                 }
             }
@@ -152,7 +152,7 @@ final class ECOCraftingCpuView {
 
     private static void addAllSaturating(KeyCounter target, KeyCounter source) {
         for (var entry : source) {
-            target.set(entry.getKey(), NEMath.saturatingAdd(target.get(entry.getKey()), entry.getLongValue()));
+            target.set(entry.getKey(), SafeMath.saturatingAdd(target.get(entry.getKey()), entry.getLongValue()));
         }
     }
 }

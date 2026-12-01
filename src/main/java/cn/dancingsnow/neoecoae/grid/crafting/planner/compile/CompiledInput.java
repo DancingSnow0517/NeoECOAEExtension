@@ -2,7 +2,7 @@ package cn.dancingsnow.neoecoae.grid.crafting.planner.compile;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 
 public record CompiledInput(
     IPatternDetails.IInput source,

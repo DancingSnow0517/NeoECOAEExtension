@@ -4,7 +4,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ComponentPlanningRes
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CycleExecutionDisposition;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CyclePlanningStatus;
 import appeng.api.crafting.IPatternDetails;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.PlanIdentity;
 
 import java.util.HashMap;

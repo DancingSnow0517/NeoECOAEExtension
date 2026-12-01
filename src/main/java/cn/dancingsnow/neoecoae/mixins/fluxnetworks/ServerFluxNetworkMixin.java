@@ -1,6 +1,6 @@
 package cn.dancingsnow.neoecoae.mixins.fluxnetworks;
 
-import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
+import com.y271727uy.computatio.api.math.SafeMath;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,6 +22,6 @@ public abstract class ServerFluxNetworkMixin {
     private static long neoecoae$limitDemandContribution(long request, @Local(name = "limiter") long total) {
         // The original LADD still runs. Bound its operand BEFORE addition, on every iteration.
         // Negative requests contribute zero; the accumulator starts at zero and stays non-negative.
-        return NEMath.saturatingAdd(total, request) - total;
+        return SafeMath.saturatingAdd(total, request) - total;
     }
 }

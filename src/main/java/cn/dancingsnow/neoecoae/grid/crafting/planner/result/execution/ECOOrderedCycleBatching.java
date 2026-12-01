@@ -1,7 +1,7 @@
 package cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution;
 
 import appeng.api.stacks.AEKey;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledPattern;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.PlanIdentity;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.semantic.PatternContractReader;

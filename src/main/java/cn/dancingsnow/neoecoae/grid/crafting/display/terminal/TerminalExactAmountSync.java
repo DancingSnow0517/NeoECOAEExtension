@@ -4,7 +4,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import appeng.menu.me.common.MEStorageMenu;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.ExactAmount;
+import com.y271727uy.computatio.api.amount.ExactAmount;
 import cn.dancingsnow.neoecoae.network.ExactMapSync;
 import cn.dancingsnow.neoecoae.network.MapDelta;
 import cn.dancingsnow.neoecoae.network.MenuDataTransport;

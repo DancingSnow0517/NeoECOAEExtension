@@ -5,7 +5,7 @@ import cn.dancingsnow.neoecoae.api.multiblock.ECOMachineKind;
 import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockDefinitions;
 import cn.dancingsnow.neoecoae.api.power.ECOPowerRole;
 
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
 import appeng.api.networking.IGrid;
@@ -27,7 +27,7 @@ import cn.dancingsnow.neoecoae.api.me.network.ECOCraftingNetworkSettings;
 import cn.dancingsnow.neoecoae.blocks.crafting.ECOCraftingSystem;
 import cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity;
 import cn.dancingsnow.neoecoae.config.NEConfig;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
+import com.y271727uy.computatio.api.math.SafeMath;
 import cn.dancingsnow.neoecoae.grid.crafting.display.CraftingOutputDisplay;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.summary.ECOCraftingTaskSummary;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.ECOCraftingThread;
@@ -265,11 +265,11 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
         if (cluster != null && !cluster.getParallelCores().isEmpty()) {
             exactThreadCount = cluster.getParallelCores()
                 .stream()
-                .mapToLong(core -> NEMath.saturatingMultiply(
+                .mapToLong(core -> SafeMath.saturatingMultiply(
                     getCoreThreadCountLong(core.getTier(), overclocked),
                     1
                 ))
-                .reduce(0L, NEMath::saturatingAdd);
+                .reduce(0L, SafeMath::saturatingAdd);
             threadCount = (int) Math.min(Integer.MAX_VALUE, exactThreadCount);
         } else {
             threadCount = 0;
@@ -352,7 +352,7 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
 
     public int getLocalThreadCountForWorker(ECOCraftingWorkerBlockEntity worker) {
         long capacity = isLocallyOverclocked()
-            ? NEMath.saturatingMultiply(NEConfig.CRAFTING_WORKER_BASE_CRAFTS,
+            ? SafeMath.saturatingMultiply(NEConfig.CRAFTING_WORKER_BASE_CRAFTS,
                 getTier().getOverclockedCrafterQueueMultiply())
             : NEConfig.CRAFTING_WORKER_BASE_CRAFTS;
         return (int) Math.min(Integer.MAX_VALUE, capacity);
@@ -361,7 +361,7 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
     private static long getCoreThreadCountLong(IECOTier coreTier, boolean overclocked) {
         long threads = Math.max(0L, coreTier.getCrafterParallel());
         if (overclocked) {
-            threads = NEMath.saturatingAdd(threads, Math.max(0L, coreTier.getOverclockedCrafterParallel()));
+            threads = SafeMath.saturatingAdd(threads, Math.max(0L, coreTier.getOverclockedCrafterParallel()));
         }
         return threads;
     }
@@ -712,7 +712,7 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
         int physicalFx = cluster == null ? 0 : cluster.getWorkers().size();
         int activeFx = cluster == null ? 0 : cluster.getActiveWorkerCount();
         int runningBatches = cluster == null ? 0 : cluster.getRunningBatchCount();
-        long standaloneOverclockedBatch = NEMath.saturatingMultiply(
+        long standaloneOverclockedBatch = SafeMath.saturatingMultiply(
             NEConfig.CRAFTING_WORKER_BASE_CRAFTS,
             getTier().getOverclockedCrafterQueueMultiply()
         );

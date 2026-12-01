@@ -1,6 +1,6 @@
 package cn.dancingsnow.neoecoae.dev;
 
-import static cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath.saturatingAdd;
+import static com.y271727uy.computatio.api.math.SafeMath.saturatingAdd;
 
 import java.math.BigInteger;
 import java.util.LinkedHashMap;

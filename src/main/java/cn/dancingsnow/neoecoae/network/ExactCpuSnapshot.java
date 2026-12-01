@@ -1,7 +1,7 @@
 package cn.dancingsnow.neoecoae.network;
 
 import appeng.api.stacks.AEKey;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.ExactAmount;
+import com.y271727uy.computatio.api.amount.ExactAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPULogic;
 import java.util.Map;
 import java.util.WeakHashMap;

@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath;
 
+import com.y271727uy.computatio.api.math.MonotoneSearch;
+
 import appeng.api.config.Actionable;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.AEKey;
@@ -213,18 +215,8 @@ public final class ECOBatchCraftingHelper {
         if (requestedBatchSize <= 1) return Math.max(0, requestedBatchSize);
         if (containsAll(inventory, inputFunction.apply(requestedBatchSize))) return requestedBatchSize;
 
-        int low = 1;
-        int high = requestedBatchSize - 1;
-        while (low < high) {
-            int difference = high - low;
-            int candidate = low + difference / 2 + difference % 2;
-            if (containsAll(inventory, inputFunction.apply(candidate))) {
-                low = candidate;
-            } else {
-                high = candidate - 1;
-            }
-        }
-        return low;
+        return (int) MonotoneSearch.largestFeasible(1L, requestedBatchSize - 1L,
+            candidate -> containsAll(inventory, inputFunction.apply((int) candidate)));
     }
 
     public static long maxBatchSizeFromAdditionalInputs(
@@ -245,18 +237,8 @@ public final class ECOBatchCraftingHelper {
         if (requestedBatchSize <= 1L) return Math.max(0L, requestedBatchSize);
         if (containsAll(inventory, inputFunction.apply(requestedBatchSize))) return requestedBatchSize;
 
-        long low = 1L;
-        long high = requestedBatchSize - 1L;
-        while (low < high) {
-            long difference = high - low;
-            long candidate = low + difference / 2L + difference % 2L;
-            if (containsAll(inventory, inputFunction.apply(candidate))) {
-                low = candidate;
-            } else {
-                high = candidate - 1L;
-            }
-        }
-        return low;
+        return MonotoneSearch.largestFeasible(1L, requestedBatchSize - 1L,
+            candidate -> containsAll(inventory, inputFunction.apply(candidate)));
     }
 
     private static boolean containsAll(ListCraftingInventory inventory, List<GenericStack> required) {
@@ -293,18 +275,8 @@ public final class ECOBatchCraftingHelper {
             return boundedRequested;
         }
 
-        long low = 0L;
-        long high = boundedRequested - 1L;
-        while (low < high) {
-            long difference = high - low;
-            long batchSize = low + difference / 2L + difference % 2L;
-            if (hasEnoughEnergy(patternPower, batchSize, simulatedExtraction)) {
-                low = batchSize;
-            } else {
-                high = batchSize - 1;
-            }
-        }
-        return low;
+        return MonotoneSearch.largestFeasible(0L, boundedRequested - 1L,
+            batchSize -> hasEnoughEnergy(patternPower, batchSize, simulatedExtraction));
     }
 
     /** Exact orders use the same rounded-up request and affordability checks as ordinary batches. */
@@ -321,14 +293,8 @@ public final class ECOBatchCraftingHelper {
             .divideToIntegralValue(new BigDecimal(patternPower)).toBigInteger());
         if (bounded.signum() <= 0) return BigInteger.ZERO;
         if (hasEnoughEnergy(patternPower, bounded, simulatedExtraction)) return bounded;
-        BigInteger low = BigInteger.ZERO;
-        BigInteger high = bounded.subtract(BigInteger.ONE);
-        while (low.compareTo(high) < 0) {
-            BigInteger count = low.add(high.subtract(low).add(BigInteger.ONE).shiftRight(1));
-            if (hasEnoughEnergy(patternPower, count, simulatedExtraction)) low = count;
-            else high = count.subtract(BigInteger.ONE);
-        }
-        return low;
+        return MonotoneSearch.largestFeasible(BigInteger.ZERO, bounded.subtract(BigInteger.ONE),
+            count -> hasEnoughEnergy(patternPower, count, simulatedExtraction));
     }
 
     /**

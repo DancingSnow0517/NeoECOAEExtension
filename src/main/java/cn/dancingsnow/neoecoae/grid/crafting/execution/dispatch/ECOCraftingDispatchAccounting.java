@@ -54,7 +54,7 @@ public final class ECOCraftingDispatchAccounting {
             job.tasks.get(request.pattern()).accept(batch.craftQuantity());
             if (job.executionRuntime != null)
                 job.executionRuntime.onAcceptedExact(request.candidate(), batch.craftQuantity(), request.inputs());
-            if (batch.craftQuantity().compareTo(cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount.ONE) > 0) {
+            if (batch.craftQuantity().compareTo(com.y271727uy.computatio.api.amount.PlannerAmount.ONE) > 0) {
                 batch.outputQuantities().forEach((key, amount) -> {
                     if (amount.signum() > 0) job.batchedOutputs.add(key);
                 });

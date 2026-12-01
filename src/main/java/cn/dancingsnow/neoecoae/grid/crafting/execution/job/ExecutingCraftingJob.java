@@ -46,8 +46,8 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.crafting.CraftingLink;
 import appeng.crafting.inv.ListCraftingInventory;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.math.SafeMath;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOGrowthDispatchBarrier;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecutionPlan;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.PlanIdentity;
@@ -146,8 +146,8 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
         for (var entry : plan.patternTimes().entrySet()) {
             tasks.computeIfAbsent(entry.getKey(), p -> new TaskProgress()).value += entry.getValue();
             for (var output : entry.getKey().getOutputs()) {
-                var amount = NEMath.saturatingMultiply(output.amount(), entry.getValue());
-                amount = NEMath.saturatingMultiply(amount, output.what().getAmountPerUnit());
+                var amount = SafeMath.saturatingMultiply(output.amount(), entry.getValue());
+                amount = SafeMath.saturatingMultiply(amount, output.what().getAmountPerUnit());
                 timeTracker.addMaxItems(amount, output.what().getType());
             }
         }

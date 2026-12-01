@@ -2,7 +2,7 @@ package cn.dancingsnow.neoecoae.client.gui.graph;
 
 import appeng.api.client.AEKeyRendering;
 import appeng.api.stacks.AEItemKey;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.ClientCraftingGraph;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.tree.CompactTreeNode;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.GraphLayoutSnapshot;

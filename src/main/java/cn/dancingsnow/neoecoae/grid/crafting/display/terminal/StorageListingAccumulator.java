@@ -3,7 +3,7 @@ package cn.dancingsnow.neoecoae.grid.crafting.display.terminal;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.ExactAmount;
+import com.y271727uy.computatio.api.amount.ExactAmount;
 import cn.dancingsnow.neoecoae.grid.storage.listing.SaturatingStackAccumulator;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.math.BigInteger;

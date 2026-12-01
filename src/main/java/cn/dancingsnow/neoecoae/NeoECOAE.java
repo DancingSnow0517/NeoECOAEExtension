@@ -109,11 +109,11 @@ public class NeoECOAE {
         StartupNotificationManager.addModMessage("[Neo ECO AE Extension] Integrations Load Complete");
         // These values govern server-authoritative gameplay and are also read by client-side
         // previews/tooltips. SERVER configs are synchronized to joining clients by NeoForge.
-        modContainer.registerConfig(ModConfig.Type.SERVER, NEConfig.SPEC);
+        modContainer.registerConfig(ModConfig.Type.SERVER, NEConfig.SPEC, "neoeco/server.toml");
         modContainer.registerConfig(ModConfig.Type.COMMON,
-            cn.dancingsnow.neoecoae.config.KeyReuseConfig.SPEC, "neoecoae-key-reuse.toml");
+            cn.dancingsnow.neoecoae.config.KeyReuseConfig.SPEC, "neoeco/key-reuse.toml");
         modContainer.registerConfig(ModConfig.Type.COMMON,
-            cn.dancingsnow.neoecoae.config.DevToolsConfig.SPEC, "neoecoae-dev-tools.toml");
+            cn.dancingsnow.neoecoae.config.DevToolsConfig.SPEC, "neoeco/dev-tools.toml");
 
         modBus.addListener(NeoECOAE::registerCapabilities);
         modBus.addListener(NeoECOAE::initUpgrades);

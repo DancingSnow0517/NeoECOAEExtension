@@ -11,7 +11,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOCancellation;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledInput;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledPattern;
 import java.math.BigInteger;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;

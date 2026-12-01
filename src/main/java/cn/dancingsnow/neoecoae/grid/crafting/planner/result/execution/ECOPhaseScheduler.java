@@ -6,7 +6,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.PlanIdentity;
 import cn.dancingsnow.neoecoae.integration.ae2.AE2PatternIntrospection;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.semantic.PatternSemanticAdapters;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.semantic.PatternSemantics;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import java.util.function.ToLongFunction;
 import java.util.function.Predicate;
 import java.util.concurrent.ConcurrentHashMap;

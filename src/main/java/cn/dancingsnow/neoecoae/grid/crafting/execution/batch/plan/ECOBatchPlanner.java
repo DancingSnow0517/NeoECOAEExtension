@@ -1,6 +1,6 @@
 package cn.dancingsnow.neoecoae.grid.crafting.execution.batch.plan;
 
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 
 /** Pure batch planner: it only reduces observed limits and never touches inventory, energy, or task state. */
 public final class ECOBatchPlanner {
