@@ -22,6 +22,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BiPredicate;
@@ -40,9 +41,13 @@ public abstract class NEClusterCalculator<C extends NECluster<C>> extends NEFoot
         if (isModificationInProgress() || target.isRemoved()) return;
         C current = target.getCluster();
         if (current != null) {
-            if (!current.isDestroyed() && !validateFootprint(level,
-                    BoundingBox.fromCorners(current.getBoundsMin(), current.getBoundsMax()))) disconnect();
-            return;
+            if (current.isDestroyed()) {
+                target.updateCluster(null);
+            } else {
+                if (!validateFootprint(level,
+                        BoundingBox.fromCorners(current.getBoundsMin(), current.getBoundsMax()))) disconnect();
+                return;
+            }
         }
         if (target instanceof MultiBlockBuildController.Host) {
             formFromController(level, pos);
@@ -50,21 +55,27 @@ public abstract class NEClusterCalculator<C extends NECluster<C>> extends NEFoot
         }
 
         // A late-loaded or newly placed part can trigger formation from any row.
+        int scanLimit = Math.max(maxLength(), 256);
+        Set<BlockPos> triedHosts = null;
         for (Direction along : Direction.Plane.HORIZONTAL) {
             Direction across = along.getClockWise();
             BlockPos row = pos;
-            for (int distance = 0; distance < maxLength(); distance++, row = row.relative(along)) {
+            for (int distance = 0; distance < scanLimit; distance++, row = row.relative(along)) {
                 if (!level.hasChunkAt(row)) break;
                 var part = level.getBlockEntity(row);
                 if (!(part instanceof NEBlockEntity<?, ?> member) || member.getCluster() != null
                         || !isValidBlockEntity(part)) break;
+                if (distance == 0 && (along == Direction.SOUTH || along == Direction.WEST)) continue;
                 for (BlockPos candidate : BlockPos.betweenClosed(row.below().relative(across),
                         row.above().relative(across.getOpposite()))) {
                     if (!level.hasChunkAt(candidate)) continue;
                     var block = level.getBlockEntity(candidate);
                     if (block instanceof NEBlockEntity<?, ?> host && host instanceof MultiBlockBuildController.Host
-                            && host.getCluster() == null && isValidBlockEntity(host)
-                            && host.getCalculator().formFromController(level, pos)) return;
+                            && host.getCluster() == null && isValidBlockEntity(host)) {
+                        if (triedHosts == null) triedHosts = new HashSet<>();
+                        if (!triedHosts.add(host.getBlockPos())) continue;
+                        if (host.getCalculator().formFromController(level, pos)) return;
+                    }
                 }
             }
         }
@@ -173,16 +184,20 @@ public abstract class NEClusterCalculator<C extends NECluster<C>> extends NEFoot
     public static BlockPos expandTowards(Level level, Direction direction, BlockPos start, Block type) {
         BlockPos.MutableBlockPos mutable = start.mutable();
         // Reuse the mutable cursor while probing long structures to avoid one allocation per block.
-        while (level.getBlockState(mutable.relative(direction)).is(type)) {
+        BlockPos pos = mutable.relative(direction);
+        while (level.hasChunkAt(pos) && level.getBlockState(pos).is(type)) {
             mutable.move(direction);
+            pos = mutable.relative(direction);
         }
         return mutable.immutable();
     }
 
     public static BlockPos expandTowards(Level level, Direction direction, BlockPos start, Predicate<BlockState> fn) {
         BlockPos.MutableBlockPos mutable = start.mutable();
-        while (fn.test(level.getBlockState(mutable.relative(direction)))) {
+        BlockPos pos = mutable.relative(direction);
+        while (level.hasChunkAt(pos) && fn.test(level.getBlockState(pos))) {
             mutable.move(direction);
+            pos = mutable.relative(direction);
         }
         return mutable.immutable();
     }

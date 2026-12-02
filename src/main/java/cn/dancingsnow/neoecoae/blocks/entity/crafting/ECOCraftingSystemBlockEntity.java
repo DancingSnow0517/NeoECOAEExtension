@@ -206,17 +206,18 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
             return;
         }
         super.updateState(updateExposed);
-        if (level != null) {
-            BlockState state = level.getBlockState(worldPosition);
-            if (state.hasProperty(ECOCraftingSystem.MIRRORED)) {
-                BlockState newState = state.setValue(ECOCraftingSystem.MIRRORED, formed && mirrored);
-                if (newState != state) {
-                    level.setBlock(
-                        worldPosition,
-                        newState,
-                        Block.UPDATE_CLIENTS
-                    );
-                }
+        if (this.level == null || this.notLoaded() || this.isRemoved()) {
+            return;
+        }
+        BlockState state = level.getBlockState(worldPosition);
+        if (state.hasProperty(ECOCraftingSystem.MIRRORED)) {
+            BlockState newState = state.setValue(ECOCraftingSystem.MIRRORED, formed && mirrored);
+            if (newState != state) {
+                level.setBlock(
+                    worldPosition,
+                    newState,
+                    Block.UPDATE_CLIENTS
+                );
             }
         }
         if (updateExposed) {

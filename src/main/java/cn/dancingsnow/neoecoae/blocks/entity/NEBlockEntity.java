@@ -218,7 +218,8 @@ public abstract class NEBlockEntity<C extends NECluster<C>, E extends NEBlockEnt
                 BlockPos adjacentPos = this.worldPosition.relative(value);
                 if (!level.hasChunkAt(adjacentPos)) continue;
                 var adjacent = level.getBlockEntity(adjacentPos);
-                if (adjacent instanceof NEBlockEntity<?, ?> member && member.getCluster() != cluster) continue;
+                if (adjacent instanceof NEBlockEntity<?, ?> member
+                    && (cluster == null || !cluster.containsBlockEntity(member))) continue;
                 if (adjacent instanceof IGridConnectedBlockEntity) {
                     directions.add(value);
                 }
@@ -316,7 +317,8 @@ public abstract class NEBlockEntity<C extends NECluster<C>, E extends NEBlockEnt
     }
 
     protected boolean isServerStopping() {
-        return this.level instanceof ServerLevel serverLevel && serverLevel.getServer().isStopped();
+        return this.level instanceof ServerLevel serverLevel
+            && (serverLevel.getServer().isStopped() || !serverLevel.getServer().isRunning());
     }
 
     @Override

@@ -8,7 +8,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 /** Validates ownership before attaching the members of a controller's footprint. */
-abstract class NEFootprintCalculator<T extends IAEMultiBlock<C>, C extends NECluster<C>> extends MBCalculator<T, C> {
+public abstract class NEFootprintCalculator<T extends IAEMultiBlock<C>, C extends NECluster<C>> extends MBCalculator<T, C> {
     protected NEFootprintCalculator(T target) {
         super(target);
     }
@@ -16,7 +16,8 @@ abstract class NEFootprintCalculator<T extends IAEMultiBlock<C>, C extends NEClu
     @Override
     public void updateMultiblockAfterNeighborUpdate(ServerLevel level, BlockPos pos, BlockPos changedPos) {
         C current = target.getCluster();
-        if (current == null || BoundingBox.fromCorners(current.getBoundsMin(), current.getBoundsMax()).isInside(changedPos)) {
+        if (current == null || current.isDestroyed()
+                || BoundingBox.fromCorners(current.getBoundsMin(), current.getBoundsMax()).isInside(changedPos)) {
             calculateMultiblock(level, pos);
         }
     }
