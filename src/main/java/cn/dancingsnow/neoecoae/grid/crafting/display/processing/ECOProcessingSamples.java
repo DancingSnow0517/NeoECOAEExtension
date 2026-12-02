@@ -29,7 +29,7 @@ public final class ECOProcessingSamples {
             double weight = Math.max(1, lane.parallel());
             work += lane.durationTicks() * weight;
             done += lane.progressTicks() * weight;
-            parallel = cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath.saturatingAdd(parallel, lane.parallel());
+            parallel = com.y271727uy.computatio.api.math.SafeMath.saturatingAdd(parallel, lane.parallel());
             running |= lane.state() == State.RUNNING;
             waiting |= lane.state() == State.WAITING;
             paused |= lane.state() == State.PAUSED;

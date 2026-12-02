@@ -28,8 +28,8 @@ import it.unimi.dsi.fastutil.objects.Reference2LongOpenHashMap;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.AEKeyTypes;
 import cn.dancingsnow.neoecoae.api.me.progress.ECOCraftingProgressSnapshot;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.math.SafeMath;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 
 public class ElapsedTimeTracker {
     private static final String NBT_ELAPSED_TIME = "elapsedTime";
@@ -109,13 +109,13 @@ public class ElapsedTimeTracker {
     public void decrementItems(long itemDiff, AEKeyType keyType) {
         updateTime();
         if (exact) exactCompleted.merge(keyType, PlannerAmount.of(itemDiff), PlannerAmount::add);
-        completedWorkByType.merge(keyType, itemDiff, NEMath::saturatingAdd);
+        completedWorkByType.merge(keyType, itemDiff, SafeMath::saturatingAdd);
     }
 
     public void addMaxItems(long itemDiff, AEKeyType keyType) {
         updateTime();
         if (exact) exactStarted.merge(keyType, PlannerAmount.of(itemDiff), PlannerAmount::add);
-        startedWorkByType.merge(keyType, itemDiff, NEMath::saturatingAdd);
+        startedWorkByType.merge(keyType, itemDiff, SafeMath::saturatingAdd);
     }
 
     /** Rebase the denominator after a suffix replacement without losing completed work or elapsed time. */

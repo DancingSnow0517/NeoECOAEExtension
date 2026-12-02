@@ -12,7 +12,7 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.crafting.CraftingPlan;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.PlanIdentity;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.ExecutionProvenance;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.trace.ECOPlanTrace;
 import java.util.List;
 import java.util.UUID;

@@ -22,7 +22,7 @@ import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationParallelC
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationSystemBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationThreadingCoreBlockEntity;
 import cn.dancingsnow.neoecoae.multiblock.network.NELogicalNetworkManager;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
+import com.y271727uy.computatio.api.math.SafeMath;
 import lombok.Getter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
@@ -275,7 +275,7 @@ public class NEComputationCluster extends NECluster<NEComputationCluster> {
             ItemStack itemStack = driveBlockEntity.getCellStack();
             if (itemStack != null && !itemStack.isEmpty()) {
                 var memory = ECOComputationCells.describe(itemStack);
-                if (memory != null) ret = NEMath.saturatingAdd(ret, memory.bytes());
+                if (memory != null) ret = SafeMath.saturatingAdd(ret, memory.bytes());
             }
         }
         return ret;
@@ -467,7 +467,7 @@ public class NEComputationCluster extends NECluster<NEComputationCluster> {
         long usedStorage = 0L;
         for (ICraftingPlan plan : new ArrayList<>(this.activeCpus.keySet())) {
             if (bigOrderPlans.contains(plan)) continue;
-            usedStorage = NEMath.saturatingAdd(
+            usedStorage = SafeMath.saturatingAdd(
                 usedStorage,
                 Math.max(0L, plan.bytes())
             );

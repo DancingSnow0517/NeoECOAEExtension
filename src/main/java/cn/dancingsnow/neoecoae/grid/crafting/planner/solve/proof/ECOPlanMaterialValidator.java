@@ -1,7 +1,7 @@
 package cn.dancingsnow.neoecoae.grid.crafting.planner.solve.proof;
 
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.SolveState;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;

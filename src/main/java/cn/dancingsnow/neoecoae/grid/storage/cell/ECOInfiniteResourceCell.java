@@ -8,7 +8,7 @@ import appeng.api.storage.cells.ISaveProvider;
 import cn.dancingsnow.neoecoae.items.ECOInfiniteResourceCellItem;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.ExactAmount;
+import com.y271727uy.computatio.api.amount.ExactAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.display.terminal.ExactAmountSource;
 
 /**

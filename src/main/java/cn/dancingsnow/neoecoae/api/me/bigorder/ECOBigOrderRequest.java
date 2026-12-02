@@ -7,7 +7,7 @@ import appeng.api.stacks.KeyCounter;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlannerOptions;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ECOPlanningResult;
 import java.math.BigInteger;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import java.util.LinkedHashMap;
 import java.util.Map;
 

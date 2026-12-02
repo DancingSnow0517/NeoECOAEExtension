@@ -4,7 +4,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledInput;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledPattern;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.Map;

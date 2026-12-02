@@ -12,7 +12,7 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
 import cn.dancingsnow.neoecoae.grid.crafting.pattern.ECOProcessingComponentMatching;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOCancellation;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.classify.ECORecipeClassifier;
 import java.util.ArrayDeque;
 import java.util.ArrayList;

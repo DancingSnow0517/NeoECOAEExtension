@@ -14,7 +14,7 @@ import cn.dancingsnow.neoecoae.grid.storage.bulk.ECOBulkStorageCell;
 import cn.dancingsnow.neoecoae.grid.storage.StorageByteAccounting;
 import cn.dancingsnow.neoecoae.integration.biggerae2.BiggerAE2SingularityPowerService;
 import cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageEngine;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
+import com.y271727uy.computatio.api.math.SafeMath;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.AEKeyTypes;
 import appeng.api.storage.cells.CellState;
@@ -167,8 +167,8 @@ final class ECOStorageHostStatistics {
         long storedEnergy = 0L;
         long maxEnergy = 0L;
         for (ECOEnergyCellBlockEntity energyCell : host.getCluster().getEnergyCells()) {
-            storedEnergy = NEMath.saturatingAdd(storedEnergy, (long) energyCell.getAECurrentPower());
-            maxEnergy = NEMath.saturatingAdd(maxEnergy, (long) energyCell.getAEMaxPower());
+            storedEnergy = SafeMath.saturatingAdd(storedEnergy, (long) energyCell.getAECurrentPower());
+            maxEnergy = SafeMath.saturatingAdd(maxEnergy, (long) energyCell.getAEMaxPower());
         }
         if (host.hasCreativeEnergy()) {
             // Negative capacity marks unlimited energy, matching the -1 convention for unbounded totals.
@@ -182,7 +182,7 @@ final class ECOStorageHostStatistics {
             var member = members.next();
             if (member != host && member instanceof cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity<?, ?> part
                 && !(member instanceof ECODriveBlockEntity)) {
-                energyConsumePerTick = NEMath.saturatingAdd(energyConsumePerTick,
+                energyConsumePerTick = SafeMath.saturatingAdd(energyConsumePerTick,
                     Math.max(0L, Math.round(part.appliedIdlePower().orElse(0))));
             }
         }
@@ -201,14 +201,14 @@ final class ECOStorageHostStatistics {
                 // count-only type so the panel shows patterns rather than an empty byte figure.
                 driveUiSnapshots.remove(drive);
                 double appliedDrivePower = drive.appliedIdlePower().orElse(-1);
-                if (appliedDrivePower >= 0) energyConsumePerTick = NEMath.saturatingAdd(
+                if (appliedDrivePower >= 0) energyConsumePerTick = SafeMath.saturatingAdd(
                     energyConsumePerTick, Math.max(0L, Math.round(appliedDrivePower)));
                 cellEntries.add(patternCellEntry(drive, stack, patternCell, storageTypes));
                 continue;
             }
             DriveUiSnapshot view = driveUiSnapshot(drive);
             double appliedDrivePower = drive.appliedIdlePower().orElse(-1);
-            if (appliedDrivePower >= 0) energyConsumePerTick = NEMath.saturatingAdd(
+            if (appliedDrivePower >= 0) energyConsumePerTick = SafeMath.saturatingAdd(
                 energyConsumePerTick, Math.max(0L, Math.round(appliedDrivePower)));
             if (view == null) {
                 cellEntries.add(StorageHostUI.CellEntry.EMPTY.atDrive(drive.getBlockPos(),
@@ -219,7 +219,7 @@ final class ECOStorageHostStatistics {
             boolean supported = view.inventory() != null && host.getTier().compareTo(view.inventory().getTier()) >= 0;
             if (supported) {
                 hasSingularity |= BiggerAE2SingularityPowerService.isSingularity(stack);
-                if (appliedDrivePower < 0) energyConsumePerTick = NEMath.saturatingAdd(
+                if (appliedDrivePower < 0) energyConsumePerTick = SafeMath.saturatingAdd(
                     energyConsumePerTick,
                     Math.max(0L, Math.round(view.inventory().getIdleDrain()))
                 );
@@ -266,7 +266,7 @@ final class ECOStorageHostStatistics {
             var grid = host.getMainNode().getGrid();
             if (grid != null) {
                 double surcharge = grid.getService(BiggerAE2SingularityPowerService.class).getAdditionalIdleDrain(host);
-                energyConsumePerTick = NEMath.saturatingAdd(energyConsumePerTick, Math.round(surcharge));
+                energyConsumePerTick = SafeMath.saturatingAdd(energyConsumePerTick, Math.round(surcharge));
             }
         }
 
@@ -442,16 +442,16 @@ final class ECOStorageHostStatistics {
 
         private StorageTypeTotals add(StorageTypeTotals other) {
             return new StorageTypeTotals(
-                NEMath.saturatingAdd(usedTypes, other.usedTypes),
+                SafeMath.saturatingAdd(usedTypes, other.usedTypes),
                 addCapacity(totalTypes, other.totalTypes),
-                NEMath.saturatingAdd(usedBytes, other.usedBytes),
+                SafeMath.saturatingAdd(usedBytes, other.usedBytes),
                 addCapacity(totalBytes, other.totalBytes),
                 displayUsedBytes.add(other.displayUsedBytes)
             );
         }
 
         private static long addCapacity(long left, long right) {
-            return left < 0L || right < 0L ? -1L : NEMath.saturatingAdd(left, right);
+            return left < 0L || right < 0L ? -1L : SafeMath.saturatingAdd(left, right);
         }
     }
 

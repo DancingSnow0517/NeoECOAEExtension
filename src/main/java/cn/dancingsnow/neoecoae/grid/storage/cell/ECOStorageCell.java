@@ -26,7 +26,7 @@ import cn.dancingsnow.neoecoae.api.storage.IBasicECOCellItem;
 import cn.dancingsnow.neoecoae.api.storage.IECOStorageMigrationCell;
 import cn.dancingsnow.neoecoae.config.NEConfig;
 import cn.dancingsnow.neoecoae.items.ECOStorageCellItem;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
+import com.y271727uy.computatio.api.math.SafeMath;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongMaps;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
@@ -125,7 +125,7 @@ public class ECOStorageCell implements IECOStorageMigrationCell, StorageListingD
             var storedStacks = getStoredStacks();
             this.storedItems = (int) storedStacks.stream().filter(stack -> stack.amount() > 0L).count();
             this.storedItemCount = storedStacks.stream().filter(stack -> stack.amount() > 0L)
-                .mapToLong(GenericStack::amount).reduce(0L, NEMath::saturatingAdd);
+                .mapToLong(GenericStack::amount).reduce(0L, SafeMath::saturatingAdd);
             this.storedAmounts = null;
             this.cellType = c;
             this.tier = c.getTier();
@@ -168,8 +168,8 @@ public class ECOStorageCell implements IECOStorageMigrationCell, StorageListingD
     }
 
     public long getRemainingItemCount() {
-        return NEMath.saturatingAdd(
-            NEMath.saturatingMultiply(getFreeBytes(), Math.max(1L, keyType.getAmountPerByte())),
+        return SafeMath.saturatingAdd(
+            SafeMath.saturatingMultiply(getFreeBytes(), Math.max(1L, keyType.getAmountPerByte())),
             getUnusedItemCount());
     }
 
@@ -196,8 +196,8 @@ public class ECOStorageCell implements IECOStorageMigrationCell, StorageListingD
         long storedAmount = Math.max(0L, getStoredItemCount());
         long amountPerByte = Math.max(1L, keyType.getAmountPerByte());
         long bytesForItems = ceilDivide(storedAmount, amountPerByte);
-        return NEMath.saturatingAdd(
-            NEMath.saturatingMultiply(getStoredItemTypes(), getBytesPerType()), bytesForItems);
+        return SafeMath.saturatingAdd(
+            SafeMath.saturatingMultiply(getStoredItemTypes(), getBytesPerType()), bytesForItems);
     }
 
     public long getTotalBytes() {
@@ -251,12 +251,12 @@ public class ECOStorageCell implements IECOStorageMigrationCell, StorageListingD
         var stacks = getStoredStacks();
         for (var stack : stacks) {
             if (stack.what() != null && stack.amount() > 0L) {
-                storedAmounts.put(stack.what(), NEMath.saturatingAdd(
+                storedAmounts.put(stack.what(), SafeMath.saturatingAdd(
                     storedAmounts.getLong(stack.what()), stack.amount()));
             }
         }
         storedItems = storedAmounts.size();
-        storedItemCount = storedAmounts.values().longStream().reduce(0L, NEMath::saturatingAdd);
+        storedItemCount = storedAmounts.values().longStream().reduce(0L, SafeMath::saturatingAdd);
     }
 
     @Override
@@ -276,7 +276,7 @@ public class ECOStorageCell implements IECOStorageMigrationCell, StorageListingD
 
         for (var entry : this.storedAmounts.object2LongEntrySet()) {
             long amount = entry.getLongValue();
-            itemCount = NEMath.saturatingAdd(itemCount, amount);
+            itemCount = SafeMath.saturatingAdd(itemCount, amount);
 
             if (amount > 0) {
                 stacks.add(new GenericStack(entry.getKey(), amount));
@@ -419,8 +419,8 @@ public class ECOStorageCell implements IECOStorageMigrationCell, StorageListingD
         long storedItemCount = 0L;
         for (Object2LongMap.Entry<AEKey> entry : simulatedContents) {
             if (entry.getLongValue() > 0L) {
-                storedTypes = NEMath.saturatingAdd(storedTypes, 1L);
-                storedItemCount = NEMath.saturatingAdd(storedItemCount, entry.getLongValue());
+                storedTypes = SafeMath.saturatingAdd(storedTypes, 1L);
+                storedItemCount = SafeMath.saturatingAdd(storedItemCount, entry.getLongValue());
             }
         }
 
@@ -440,11 +440,11 @@ public class ECOStorageCell implements IECOStorageMigrationCell, StorageListingD
             ? 0L
             : amountPerByte - storedItemCount % amountPerByte;
         long bytesForItems = ceilDivide(storedItemCount, amountPerByte);
-        long typeBytes = NEMath.saturatingMultiply(storedTypes, getBytesPerType());
-        long usedBytes = NEMath.saturatingAdd(typeBytes, bytesForItems);
+        long typeBytes = SafeMath.saturatingMultiply(storedTypes, getBytesPerType());
+        long usedBytes = SafeMath.saturatingAdd(typeBytes, bytesForItems);
         long freeBytes = Math.max(0L, getTotalBytes() - usedBytes);
-        long remainingItemCount = NEMath.saturatingAdd(
-            NEMath.saturatingMultiply(freeBytes, amountPerByte), unusedItemCount);
+        long remainingItemCount = SafeMath.saturatingAdd(
+            SafeMath.saturatingMultiply(freeBytes, amountPerByte), unusedItemCount);
         long remainingTypes = Math.min(
             getTotalItemTypes() - Math.min(getTotalItemTypes(), storedTypes),
             getBytesPerType() <= 0 ? 0L : freeBytes / getBytesPerType());
@@ -458,7 +458,7 @@ public class ECOStorageCell implements IECOStorageMigrationCell, StorageListingD
             }
             remainingItemCount = Math.max(
                 0L,
-                remainingItemCount - NEMath.saturatingMultiply(getBytesPerType(), amountPerByte));
+                remainingItemCount - SafeMath.saturatingMultiply(getBytesPerType(), amountPerByte));
         }
 
         return Math.min(amount, remainingItemCount);
@@ -485,8 +485,8 @@ public class ECOStorageCell implements IECOStorageMigrationCell, StorageListingD
         long storedItemCount = 0L;
         for (Object2LongMap.Entry<AEKey> entry : simulatedContents) {
             if (entry.getLongValue() > 0L) {
-                storedTypes = NEMath.saturatingAdd(storedTypes, 1L);
-                storedItemCount = NEMath.saturatingAdd(storedItemCount, entry.getLongValue());
+                storedTypes = SafeMath.saturatingAdd(storedTypes, 1L);
+                storedItemCount = SafeMath.saturatingAdd(storedItemCount, entry.getLongValue());
             }
         }
         long amountPerByte = Math.max(1L, keyType.getAmountPerByte());
@@ -494,8 +494,8 @@ public class ECOStorageCell implements IECOStorageMigrationCell, StorageListingD
             ? 0L
             : amountPerByte - storedItemCount % amountPerByte;
         long bytesForItems = ceilDivide(storedItemCount, amountPerByte);
-        return NEMath.saturatingAdd(
-            NEMath.saturatingMultiply(storedTypes, getBytesPerType()), bytesForItems);
+        return SafeMath.saturatingAdd(
+            SafeMath.saturatingMultiply(storedTypes, getBytesPerType()), bytesForItems);
     }
 
     private static long ceilDivide(long amount, long divisor) {
@@ -517,7 +517,7 @@ public class ECOStorageCell implements IECOStorageMigrationCell, StorageListingD
             }
 
             remainingItemCount = Math.max(0L, remainingItemCount
-                - NEMath.saturatingMultiply(this.getBytesPerType(), keyType.getAmountPerByte()));
+                - SafeMath.saturatingMultiply(this.getBytesPerType(), keyType.getAmountPerByte()));
             if (remainingItemCount <= 0) {
                 return 0;
             }
@@ -539,7 +539,7 @@ public class ECOStorageCell implements IECOStorageMigrationCell, StorageListingD
             if (currentAmount <= 0) {
                 storedItems++;
             }
-            storedItemCount = NEMath.saturatingAdd(storedItemCount, amount);
+            storedItemCount = SafeMath.saturatingAdd(storedItemCount, amount);
             this.saveKeyChange(what);
         }
 

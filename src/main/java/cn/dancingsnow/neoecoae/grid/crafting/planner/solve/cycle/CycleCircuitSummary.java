@@ -1,6 +1,6 @@
 package cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle;
 
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import java.util.Arrays;
 
 public record CycleCircuitSummary(PlannerAmount[] required, PlannerAmount[] delta,

@@ -83,20 +83,20 @@ final class ECOBatchDispatchPlanning {
             if (mode == ECOBatchMode.SINGLE) upper = Math.min(upper, 1L);
             if (upper <= 0) return null;
             long material = upper;
-            var protectedSeeds = request.job().executionRuntime == null ? Map.<AEKey, cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount>of()
+            var protectedSeeds = request.job().executionRuntime == null ? Map.<AEKey, com.y271727uy.computatio.api.amount.PlannerAmount>of()
                     : request.job().executionRuntime.protectedStartupSeed(request.candidate());
             for (var it = inputs.object2LongEntrySet().fastIterator(); it.hasNext();) {
                 var input = it.next();
-                var seed = protectedSeeds.getOrDefault(input.getKey(), cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount.ZERO);
+                var seed = protectedSeeds.getOrDefault(input.getKey(), com.y271727uy.computatio.api.amount.PlannerAmount.ZERO);
                 long available;
                 if (request.inventory() instanceof ECOExactInventory exact && exact.isEnabled()) {
-                    var amount = exact.quantity(input.getKey()).subtract(seed).max(cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount.ZERO);
+                    var amount = exact.quantity(input.getKey()).subtract(seed).max(com.y271727uy.computatio.api.amount.PlannerAmount.ZERO);
                     // Arithmetic already bounds each aggregate debit to long, so excess stock cannot limit it.
                     if (amount.bitLength() > 63) continue;
                     available = amount.longValue();
                 } else {
-                    available = cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount.of(request.inventory().list.get(input.getKey()))
-                        .subtract(seed).max(cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount.ZERO).longValueSaturated();
+                    available = com.y271727uy.computatio.api.amount.PlannerAmount.of(request.inventory().list.get(input.getKey()))
+                        .subtract(seed).max(com.y271727uy.computatio.api.amount.PlannerAmount.ZERO).longValueSaturated();
                 }
                 material = Math.min(material, available / input.getLongValue());
                 if (material == 0) return null;

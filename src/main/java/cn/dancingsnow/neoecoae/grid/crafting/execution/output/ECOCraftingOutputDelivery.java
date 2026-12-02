@@ -1,7 +1,7 @@
 package cn.dancingsnow.neoecoae.grid.crafting.execution.output;
 
 import cn.dancingsnow.neoecoae.config.NEConfig;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 
 import cn.dancingsnow.neoecoae.grid.crafting.execution.job.ExecutingCraftingJob;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPULogic;
@@ -15,7 +15,7 @@ import cn.dancingsnow.neoecoae.api.me.output.ECOCraftingOutputClaimRequest;
 import cn.dancingsnow.neoecoae.api.me.output.ECOCraftingOutputClaimResult;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.lifecycle.ECOCraftingJobLifecycle;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOPhaseScheduler;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
+import com.y271727uy.computatio.api.math.SafeMath;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -251,7 +251,7 @@ public final class ECOCraftingOutputDelivery {
             host.taskSchedulerForOutput().recordPhysicalInsert(request.actualKey());
             if (finalOutputClaim && current.finalOutput != null
                     && !request.actualKey().equals(current.finalOutput.what())) {
-                pendingFinalOutputs.mergeLong(request.actualKey(), route.storedInCpu(), NEMath::saturatingAdd);
+                pendingFinalOutputs.mergeLong(request.actualKey(), route.storedInCpu(), SafeMath::saturatingAdd);
             }
         }
         host.recordCompletedCraftingWork(claim, request.actualKey().getType());
@@ -434,7 +434,7 @@ public final class ECOCraftingOutputDelivery {
             try {
                 GenericStack stack = ECOKeyFactory.readTag(registries, entries.getCompound(index));
                 if (stack != null && stack.amount() > 0L) {
-                    pendingFinalOutputs.mergeLong(stack.what(), stack.amount(), NEMath::saturatingAdd);
+                    pendingFinalOutputs.mergeLong(stack.what(), stack.amount(), SafeMath::saturatingAdd);
                 }
             } catch (RuntimeException failure) {
                 if (NEConfig.ecoCraftingOutputDeliveryDebug) LOGGER.warn("Ignoring invalid persisted dynamic final-output delivery entry {}", index, failure);
@@ -462,7 +462,7 @@ public final class ECOCraftingOutputDelivery {
 
     private record OutputRoute(long deliveredToRequester, long deliveredToNetwork, long storedInCpu) {
         long deliveredAmount() {
-            return NEMath.saturatingAdd(deliveredToRequester, deliveredToNetwork);
+            return SafeMath.saturatingAdd(deliveredToRequester, deliveredToNetwork);
         }
     }
 }
