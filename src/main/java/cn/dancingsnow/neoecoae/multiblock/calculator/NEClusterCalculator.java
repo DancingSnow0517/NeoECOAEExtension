@@ -81,6 +81,10 @@ public abstract class NEClusterCalculator<C extends NECluster<C>> extends NEFoot
         }
     }
 
+    protected boolean isEndWallCandidate(ServerLevel level, BlockPos capPos, Direction expandSide) {
+        return validateBlock(level, capPos, BlockState::is, casing());
+    }
+
     private boolean formFromController(ServerLevel level, BlockPos member) {
         BlockPos origin = target.getBlockPos();
         Direction front = target.getBlockState().getValue(BlockStateProperties.HORIZONTAL_FACING);
@@ -88,17 +92,31 @@ public abstract class NEClusterCalculator<C extends NECluster<C>> extends NEFoot
         for (Direction end : List.of(front.getClockWise(), front.getCounterClockWise())) {
             BlockPos fixedEnd = origin.relative(end.getOpposite());
             BlockPos port = fixedEnd.relative(back);
-            if (!level.hasChunkAt(port) || !isValidBlockEntity(level.getBlockEntity(port))) continue;
+            if (!level.hasChunkAt(port)) continue;
+            var portEntity = level.getBlockEntity(port);
+            if (!(portEntity instanceof NEBlockEntity<?, ?> portMember) || portMember.getCluster() != null
+                    || !isValidBlockEntity(portEntity)) continue;
 
-            // The top front position of the end wall is casing in each extensible pattern.
+            // Prefer end-wall candidates matching casing()/custom predicates, and fall back to the end of
+            // the contiguous unowned run so addons with non-casing end walls still form cleanly.
             BlockPos cap = origin.relative(end, 2).above();
+            BlockPos lastValidCap = null;
+            BlockPos lastTriedCap = null;
             for (int offset = 2; offset < maxLength() - 1; offset++, cap = cap.relative(end)) {
-                if (!level.hasChunkAt(cap) || !isValidBlockEntity(level.getBlockEntity(cap))) break;
-                if (validateBlock(level, cap, BlockState::is, casing())) {
+                if (!level.hasChunkAt(cap)) break;
+                var capEntity = level.getBlockEntity(cap);
+                if (!(capEntity instanceof NEBlockEntity<?, ?> capMember) || capMember.getCluster() != null
+                        || !isValidBlockEntity(capEntity)) break;
+                lastValidCap = cap;
+                if (isEndWallCandidate(level, cap, end)) {
                     var bounds = BoundingBox.fromCorners(fixedEnd.below().relative(back), cap);
                     if (bounds.isInside(member) && validateFootprint(level, bounds)) return true;
-                    break;
+                    lastTriedCap = cap;
                 }
+            }
+            if (lastValidCap != null && !lastValidCap.equals(lastTriedCap)) {
+                var bounds = BoundingBox.fromCorners(fixedEnd.below().relative(back), lastValidCap);
+                if (bounds.isInside(member) && validateFootprint(level, bounds)) return true;
             }
         }
         return false;
@@ -160,10 +178,11 @@ public abstract class NEClusterCalculator<C extends NECluster<C>> extends NEFoot
     }
 
     public static boolean validateBlock(Level level, BlockPos pos, Predicate<BlockState> fn) {
-        return fn.test(level.getBlockState(pos));
+        return isWithinVerificationBounds(pos) && fn.test(level.getBlockState(pos));
     }
 
     public static <T> boolean validateBlock(Level level, BlockPos pos, BiPredicate<BlockState, T> fn, T value) {
+        if (!isWithinVerificationBounds(pos)) return false;
         BlockState actual = level.getBlockState(pos);
         boolean accepted = fn.test(actual, value);
         Block block = value instanceof Block direct ? direct
@@ -185,7 +204,7 @@ public abstract class NEClusterCalculator<C extends NECluster<C>> extends NEFoot
         BlockPos.MutableBlockPos mutable = start.mutable();
         // Reuse the mutable cursor while probing long structures to avoid one allocation per block.
         BlockPos pos = mutable.relative(direction);
-        while (level.hasChunkAt(pos) && level.getBlockState(pos).is(type)) {
+        while (isWithinVerificationBounds(pos) && level.hasChunkAt(pos) && level.getBlockState(pos).is(type)) {
             mutable.move(direction);
             pos = mutable.relative(direction);
         }
@@ -195,7 +214,7 @@ public abstract class NEClusterCalculator<C extends NECluster<C>> extends NEFoot
     public static BlockPos expandTowards(Level level, Direction direction, BlockPos start, Predicate<BlockState> fn) {
         BlockPos.MutableBlockPos mutable = start.mutable();
         BlockPos pos = mutable.relative(direction);
-        while (level.hasChunkAt(pos) && fn.test(level.getBlockState(pos))) {
+        while (isWithinVerificationBounds(pos) && level.hasChunkAt(pos) && fn.test(level.getBlockState(pos))) {
             mutable.move(direction);
             pos = mutable.relative(direction);
         }
@@ -205,7 +224,7 @@ public abstract class NEClusterCalculator<C extends NECluster<C>> extends NEFoot
     public static BlockPos expandTowards(Level level, Direction direction, BlockPos start, BiPredicate<BlockState, BlockPos> fn) {
         BlockPos.MutableBlockPos mutable = start.mutable();
         BlockPos pos = mutable.relative(direction);
-        while (level.hasChunkAt(pos) && fn.test(level.getBlockState(pos), pos)) {
+        while (isWithinVerificationBounds(pos) && level.hasChunkAt(pos) && fn.test(level.getBlockState(pos), pos)) {
             mutable.move(direction);
             pos = mutable.relative(direction);
         }
@@ -214,7 +233,7 @@ public abstract class NEClusterCalculator<C extends NECluster<C>> extends NEFoot
 
     public static boolean validateBlocks(Level level, BlockPos from, BlockPos to, Predicate<BlockState> fn) {
         for (BlockPos blockPos : BlockPos.betweenClosed(from, to)) {
-            if (!fn.test(level.getBlockState(blockPos))) {
+            if (!validateBlock(level, blockPos, fn)) {
                 return false;
             }
         }

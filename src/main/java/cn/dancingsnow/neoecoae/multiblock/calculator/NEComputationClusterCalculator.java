@@ -256,6 +256,9 @@ public class NEComputationClusterCalculator extends NEClusterCalculator<NEComput
             lowerParallelCoreEnd.relative(expandSide)
         );
         BlockPos coolerPos = connectorEnd.relative(expandSide);
+        if (!isEndWallAtVerificationBounds(coolerPos, expandSide)) {
+            return false;
+        }
         if (!validateBlock(
             level,
             coolerPos,
@@ -306,6 +309,7 @@ public class NEComputationClusterCalculator extends NEClusterCalculator<NEComput
 
     protected boolean validateCasingOrNetworkSwitch(ServerLevel level, BlockPos controllerPos, IECOTier tier, Direction top, Direction down, Direction side) {
         BlockPos center = controllerPos.relative(side);
+        if (!isWithinVerificationBounds(center)) return false;
         BlockState state = level.getBlockState(center);
         boolean sw = state.is(NEBlocks.COMPUTATION_NETWORK_SWITCH) || state.is(NEBlocks.COMPUTATION_HIGH_ENERGY_NETWORK_SWITCH);
         if (!state.is(NEBlocks.COMPUTATION_CASING) && !sw) return false;

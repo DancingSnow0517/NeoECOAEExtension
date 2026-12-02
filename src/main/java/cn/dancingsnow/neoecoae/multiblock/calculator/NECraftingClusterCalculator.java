@@ -224,6 +224,9 @@ public class NECraftingClusterCalculator extends NEClusterCalculator<NECraftingC
         if (!ensureSameSurface(endCasing)) {
             return false;
         }
+        if (!isEndWallAtVerificationBounds(endCasing.getFirst(), expandSide)) {
+            return false;
+        }
 
         return validateBlocks(level, endCasing, BlockState::is, NEBlocks.CRAFTING_CASING);
     }
@@ -267,6 +270,7 @@ public class NECraftingClusterCalculator extends NEClusterCalculator<NECraftingC
 
     protected boolean validateCasingOrNetworkSwitch(ServerLevel level, BlockPos controllerPos, IECOTier tier, Direction top, Direction down, Direction side) {
         BlockPos center = controllerPos.relative(side);
+        if (!isWithinVerificationBounds(center)) return false;
         BlockState state = level.getBlockState(center);
         boolean sw = state.is(NEBlocks.CRAFTING_NETWORK_SWITCH) || state.is(NEBlocks.CRAFTING_HIGH_ENERGY_NETWORK_SWITCH);
         if (!state.is(NEBlocks.CRAFTING_CASING) && !sw) return false;

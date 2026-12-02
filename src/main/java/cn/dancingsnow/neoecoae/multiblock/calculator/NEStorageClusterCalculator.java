@@ -179,6 +179,9 @@ public class NEStorageClusterCalculator extends NEClusterCalculator<NEStorageClu
         if (!ensureSameSurface(tailCasingPoses)) {
             return false;
         }
+        if (!isEndWallAtVerificationBounds(tailCasing, expandSide)) {
+            return false;
+        }
         return validateBlocks(level, tailCasingPoses, BlockState::is, NEBlocks.STORAGE_CASING);
     }
 
