@@ -108,13 +108,15 @@ public class NEComputationClusterCalculator extends NEClusterCalculator<NEComput
         Direction down = context.down();
         Direction left = context.left();
         Direction right = context.right();
-        if (verifyStructure(level, controllerPos, tier, front, back, top, down, right, left, right, false)) {
+        if (expandsInside(min, max, controllerPos, left)
+                && verifyStructure(level, controllerPos, tier, front, back, top, down, right, left, right, false)) {
             controller.setMirrored(false);
             setCoolingControllersMirrored(level, min, max, false);
             syncNetworkSwitchState(level, controllerPos, controllerState, false);
             return true;
         }
-        if (verifyStructure(level, controllerPos, tier, front, back, top, down, left, right, left, true)) {
+        if (expandsInside(min, max, controllerPos, right)
+                && verifyStructure(level, controllerPos, tier, front, back, top, down, left, right, left, true)) {
             controller.setMirrored(true);
             setCoolingControllersMirrored(level, min, max, true);
             syncNetworkSwitchState(level, controllerPos, controllerState, true);
@@ -275,7 +277,8 @@ public class NEComputationClusterCalculator extends NEClusterCalculator<NEComput
 
     private static boolean isNetworkSwitchAt(ServerLevel level, BlockPos switchPos) {
         for (Direction direction : Direction.Plane.HORIZONTAL) {
-            if (level.getBlockEntity(switchPos.relative(direction)) instanceof ECOComputationSystemBlockEntity controller
+            BlockPos neighbor = switchPos.relative(direction);
+            if (level.hasChunkAt(neighbor) && level.getBlockEntity(neighbor) instanceof ECOComputationSystemBlockEntity controller
                 && NENetworkSwitchUtil.canUseNetworkSwitch(controller.getTier())
                 && NENetworkSwitchUtil.isSwitchPosition(switchPos, controller.getBlockPos(), controller.getBlockState())) return true;
         }

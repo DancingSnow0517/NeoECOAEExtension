@@ -102,12 +102,14 @@ public class NECraftingClusterCalculator extends NEClusterCalculator<NECraftingC
         Direction down = context.down();
         Direction left = context.left();
         Direction right = context.right();
-        if (verifyStructure(level, controllerPos, tier, front, back, top, down, right, left, right)) {
+        if (expandsInside(min, max, controllerPos, left)
+                && verifyStructure(level, controllerPos, tier, front, back, top, down, right, left, right)) {
             controller.setMirrored(false);
             syncNetworkSwitchState(level, controllerPos, controllerState, false);
             return true;
         }
-        if (verifyStructure(level, controllerPos, tier, front, back, top, down, left, right, left)) {
+        if (expandsInside(min, max, controllerPos, right)
+                && verifyStructure(level, controllerPos, tier, front, back, top, down, left, right, left)) {
             controller.setMirrored(true);
             syncNetworkSwitchState(level, controllerPos, controllerState, true);
             return true;
@@ -236,7 +238,8 @@ public class NECraftingClusterCalculator extends NEClusterCalculator<NECraftingC
 
     private static boolean isNetworkSwitchAt(ServerLevel level, BlockPos switchPos) {
         for (Direction direction : Direction.Plane.HORIZONTAL) {
-            if (level.getBlockEntity(switchPos.relative(direction)) instanceof ECOCraftingSystemBlockEntity controller
+            BlockPos neighbor = switchPos.relative(direction);
+            if (level.hasChunkAt(neighbor) && level.getBlockEntity(neighbor) instanceof ECOCraftingSystemBlockEntity controller
                 && NENetworkSwitchUtil.canUseNetworkSwitch(controller.getTier())
                 && NENetworkSwitchUtil.isSwitchPosition(switchPos, controller.getBlockPos(), controller.getBlockState())) return true;
         }

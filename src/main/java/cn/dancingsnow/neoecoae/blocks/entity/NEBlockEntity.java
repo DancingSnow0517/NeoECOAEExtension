@@ -216,13 +216,22 @@ public abstract class NEBlockEntity<C extends NECluster<C>, E extends NEBlockEnt
         if (level != null) {
             for (Direction value : Direction.values()) {
                 BlockPos adjacentPos = this.worldPosition.relative(value);
-                if (level.hasChunkAt(adjacentPos)
-                    && level.getBlockEntity(adjacentPos) instanceof IGridConnectedBlockEntity) {
+                if (!level.hasChunkAt(adjacentPos)) continue;
+                var adjacent = level.getBlockEntity(adjacentPos);
+                if (adjacent instanceof NEBlockEntity<?, ?> member && member.getCluster() != cluster) continue;
+                if (adjacent instanceof IGridConnectedBlockEntity) {
                     directions.add(value);
                 }
             }
         }
         return directions;
+    }
+
+    @Override
+    public void onChunkUnloaded() {
+        // Releasing the footprint lets freshly loaded parts rejoin the surviving controller.
+        if (level instanceof ServerLevel && !isServerStopping()) disconnect(false);
+        super.onChunkUnloaded();
     }
 
     @MustBeInvokedByOverriders

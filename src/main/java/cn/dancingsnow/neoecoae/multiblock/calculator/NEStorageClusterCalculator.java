@@ -60,11 +60,13 @@ public class NEStorageClusterCalculator extends NEClusterCalculator<NEStorageClu
         Direction interfaceSide = context.right();
         Direction expandSide = interfaceSide.getOpposite();
 
-        if (verifyStructure(level, controllerPos, tier, front, back, top, down, interfaceSide, expandSide)) {
+        if (expandsInside(min, max, controllerPos, expandSide)
+                && verifyStructure(level, controllerPos, tier, front, back, top, down, interfaceSide, expandSide)) {
             controller.setMirrored(false);
             return true;
         }
-        if (verifyStructure(level, controllerPos, tier, front, back, top, down, expandSide, interfaceSide)) {
+        if (expandsInside(min, max, controllerPos, interfaceSide)
+                && verifyStructure(level, controllerPos, tier, front, back, top, down, expandSide, interfaceSide)) {
             controller.setMirrored(true);
             return true;
         }

@@ -3,12 +3,12 @@ package cn.dancingsnow.neoecoae.multiblock.calculator;
 import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockParts;
 import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockRequirements;
 
-import appeng.me.cluster.MBCalculator;
 import appeng.api.orientation.IOrientationStrategy;
 import appeng.api.orientation.OrientationStrategies;
 import appeng.api.orientation.RelativeSide;
 import cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NECluster;
+import cn.dancingsnow.neoecoae.multiblock.placement.MultiBlockBuildController;
 import cn.dancingsnow.neoecoae.util.MultiBlockUtil;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
@@ -20,6 +20,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 import java.util.List;
 import java.util.Set;
@@ -28,10 +29,68 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 @SuppressWarnings("BooleanMethodIsAlwaysInverted")
-public abstract class NEClusterCalculator<C extends NECluster<C>> extends MBCalculator<NEBlockEntity<C, ?>, C> {
+public abstract class NEClusterCalculator<C extends NECluster<C>> extends NEFootprintCalculator<NEBlockEntity<C, ?>, C> {
 
     public NEClusterCalculator(NEBlockEntity<C, ?> t) {
         super(t);
+    }
+
+    @Override
+    public void calculateMultiblock(ServerLevel level, BlockPos pos) {
+        if (isModificationInProgress() || target.isRemoved()) return;
+        C current = target.getCluster();
+        if (current != null) {
+            if (!current.isDestroyed() && !validateFootprint(level,
+                    BoundingBox.fromCorners(current.getBoundsMin(), current.getBoundsMax()))) disconnect();
+            return;
+        }
+        if (target instanceof MultiBlockBuildController.Host) {
+            formFromController(level, pos);
+            return;
+        }
+
+        // A late-loaded or newly placed part can trigger formation from any row.
+        for (Direction along : Direction.Plane.HORIZONTAL) {
+            Direction across = along.getClockWise();
+            BlockPos row = pos;
+            for (int distance = 0; distance < maxLength(); distance++, row = row.relative(along)) {
+                if (!level.hasChunkAt(row)) break;
+                var part = level.getBlockEntity(row);
+                if (!(part instanceof NEBlockEntity<?, ?> member) || member.getCluster() != null
+                        || !isValidBlockEntity(part)) break;
+                for (BlockPos candidate : BlockPos.betweenClosed(row.below().relative(across),
+                        row.above().relative(across.getOpposite()))) {
+                    if (!level.hasChunkAt(candidate)) continue;
+                    var block = level.getBlockEntity(candidate);
+                    if (block instanceof NEBlockEntity<?, ?> host && host instanceof MultiBlockBuildController.Host
+                            && host.getCluster() == null && isValidBlockEntity(host)
+                            && host.getCalculator().formFromController(level, pos)) return;
+                }
+            }
+        }
+    }
+
+    private boolean formFromController(ServerLevel level, BlockPos member) {
+        BlockPos origin = target.getBlockPos();
+        Direction front = target.getBlockState().getValue(BlockStateProperties.HORIZONTAL_FACING);
+        Direction back = front.getOpposite();
+        for (Direction end : List.of(front.getClockWise(), front.getCounterClockWise())) {
+            BlockPos fixedEnd = origin.relative(end.getOpposite());
+            BlockPos port = fixedEnd.relative(back);
+            if (!level.hasChunkAt(port) || !isValidBlockEntity(level.getBlockEntity(port))) continue;
+
+            // The top front position of the end wall is casing in each extensible pattern.
+            BlockPos cap = origin.relative(end, 2).above();
+            for (int offset = 2; offset < maxLength() - 1; offset++, cap = cap.relative(end)) {
+                if (!level.hasChunkAt(cap) || !isValidBlockEntity(level.getBlockEntity(cap))) break;
+                if (validateBlock(level, cap, BlockState::is, casing())) {
+                    var bounds = BoundingBox.fromCorners(fixedEnd.below().relative(back), cap);
+                    if (bounds.isInside(member) && validateFootprint(level, bounds)) return true;
+                    break;
+                }
+            }
+        }
+        return false;
     }
 
     @SuppressWarnings("unchecked")
@@ -80,6 +139,10 @@ public abstract class NEClusterCalculator<C extends NECluster<C>> extends MBCalc
 
     protected abstract Holder<Block> casing();
 
+    protected static boolean expandsInside(BlockPos min, BlockPos max, BlockPos controller, Direction expansion) {
+        return BoundingBox.fromCorners(min, max).isInside(controller.relative(expansion, 2));
+    }
+
     @FunctionalInterface
     public interface Factory<C extends NECluster<C>> {
         NEClusterCalculator<C> create(NEBlockEntity<C, ?> blockEntity);
@@ -127,7 +190,7 @@ public abstract class NEClusterCalculator<C extends NECluster<C>> extends MBCalc
     public static BlockPos expandTowards(Level level, Direction direction, BlockPos start, BiPredicate<BlockState, BlockPos> fn) {
         BlockPos.MutableBlockPos mutable = start.mutable();
         BlockPos pos = mutable.relative(direction);
-        while (fn.test(level.getBlockState(pos), pos)) {
+        while (level.hasChunkAt(pos) && fn.test(level.getBlockState(pos), pos)) {
             mutable.move(direction);
             pos = mutable.relative(direction);
         }
