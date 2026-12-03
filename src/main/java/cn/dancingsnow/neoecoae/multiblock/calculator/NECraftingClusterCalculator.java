@@ -21,12 +21,16 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.function.BiPredicate;
 import java.util.stream.Stream;
 
 public class NECraftingClusterCalculator extends NEClusterCalculator<NECraftingCluster> {
+    private @Nullable BoundingBox activeVerificationBounds;
+
     public NECraftingClusterCalculator(NEBlockEntity<NECraftingCluster, ?> t) {
         super(t);
     }
@@ -39,6 +43,11 @@ public class NECraftingClusterCalculator extends NEClusterCalculator<NECraftingC
     @Override
     protected Holder<Block> casing() {
         return NEBlocks.CRAFTING_CASING;
+    }
+
+    @Override
+    protected boolean allowsFallbackEndWallProbe() {
+        return getClass() != NECraftingClusterCalculator.class;
     }
 
     @Override
@@ -102,21 +111,30 @@ public class NECraftingClusterCalculator extends NEClusterCalculator<NECraftingC
         Direction down = context.down();
         Direction left = context.left();
         Direction right = context.right();
-        if (expandsInside(min, max, controllerPos, left)
-                && verifyStructure(level, controllerPos, tier, front, back, top, down, right, left, right)) {
+        BoundingBox bounds = BoundingBox.fromCorners(min, max);
+        BoundingBox previousBounds = this.activeVerificationBounds;
+        this.activeVerificationBounds = bounds;
+        try {
+            if (bounds.isInside(controllerPos.relative(back))
+                    && expandsInside(min, max, controllerPos, left)
+                    && verifyStructure(level, controllerPos, tier, front, back, top, down, right, left, right)) {
+                controller.setMirrored(false);
+                syncNetworkSwitchState(level, controllerPos, controllerState, false);
+                return true;
+            }
+            if (bounds.isInside(controllerPos.relative(back))
+                    && expandsInside(min, max, controllerPos, right)
+                    && verifyStructure(level, controllerPos, tier, front, back, top, down, left, right, left)) {
+                controller.setMirrored(true);
+                syncNetworkSwitchState(level, controllerPos, controllerState, true);
+                return true;
+            }
+            clearNetworkSwitchState(level, controllerPos, controllerState);
             controller.setMirrored(false);
-            syncNetworkSwitchState(level, controllerPos, controllerState, false);
-            return true;
+            return false;
+        } finally {
+            this.activeVerificationBounds = previousBounds;
         }
-        if (expandsInside(min, max, controllerPos, right)
-                && verifyStructure(level, controllerPos, tier, front, back, top, down, left, right, left)) {
-            controller.setMirrored(true);
-            syncNetworkSwitchState(level, controllerPos, controllerState, true);
-            return true;
-        }
-        clearNetworkSwitchState(level, controllerPos, controllerState);
-        controller.setMirrored(false);
-        return false;
     }
 
     protected boolean verifyStructure(
@@ -139,13 +157,17 @@ public class NECraftingClusterCalculator extends NEClusterCalculator<NECraftingC
         if (!validateHatchAndInterface(level, interfacePos, top, down)) {
             return false;
         }
+        BoundingBox bounds = this.activeVerificationBounds;
         BlockPos workerStart = controllerPos.relative(expandSide).relative(expandSide);
         Optional<BlockPos> workerEndResult = validateBlockLine(
             level,
             expandSide,
             workerStart,
-            matchingStateFacing(NEBlocks.CRAFTING_WORKER, front)
-                .or(matchingStateFacing(NEBlocks.FX_MONITOR_CORE, front))
+            withinBounds(
+                bounds,
+                matchingStateFacing(NEBlocks.CRAFTING_WORKER, front)
+                    .or(matchingStateFacing(NEBlocks.FX_MONITOR_CORE, front))
+            )
         );
         if (workerEndResult.isEmpty()) {
             return false;
@@ -157,7 +179,7 @@ public class NECraftingClusterCalculator extends NEClusterCalculator<NECraftingC
             level,
             expandSide,
             upperParallelCoreStart,
-            matchingParallelCore(level, tier, front)
+            withinBounds(bounds, matchingParallelCore(level, tier, front))
         );
         if (upperParallelCoreEndResult.isEmpty()) {
             return false;
@@ -169,7 +191,7 @@ public class NECraftingClusterCalculator extends NEClusterCalculator<NECraftingC
             level,
             expandSide,
             lowerParallelCoreStart,
-            matchingParallelCore(level, tier, front)
+            withinBounds(bounds, matchingParallelCore(level, tier, front))
         );
         if (lowerParallelCoreEndResult.isEmpty()) {
             return false;
@@ -181,7 +203,7 @@ public class NECraftingClusterCalculator extends NEClusterCalculator<NECraftingC
             level,
             expandSide,
             ventStart,
-            matchingStateFacing(NEBlocks.CRAFTING_VENT, back)
+            withinBounds(bounds, matchingStateFacing(NEBlocks.CRAFTING_VENT, back))
         );
         if (ventEndResult.isEmpty()) {
             return false;
@@ -193,7 +215,7 @@ public class NECraftingClusterCalculator extends NEClusterCalculator<NECraftingC
             level,
             expandSide,
             upperPatternBusStart,
-            matchingStateFacing(NEBlocks.CRAFTING_PATTERN_BUS, back)
+            withinBounds(bounds, matchingStateFacing(NEBlocks.CRAFTING_PATTERN_BUS, back))
         );
         if (upperPatternBusEndResult.isEmpty()) {
             return false;
@@ -205,7 +227,7 @@ public class NECraftingClusterCalculator extends NEClusterCalculator<NECraftingC
             level,
             expandSide,
             lowerPatternBusStart,
-            matchingStateFacing(NEBlocks.CRAFTING_PATTERN_BUS, back)
+            withinBounds(bounds, matchingStateFacing(NEBlocks.CRAFTING_PATTERN_BUS, back))
         );
         if (lowerPatternBusEndResult.isEmpty()) {
             return false;
@@ -224,7 +246,7 @@ public class NECraftingClusterCalculator extends NEClusterCalculator<NECraftingC
         if (!ensureSameSurface(endCasing)) {
             return false;
         }
-        if (!isEndWallAtVerificationBounds(endCasing.getFirst(), expandSide)) {
+        if (!isEndWallAtBounds(bounds, endCasing.getFirst(), expandSide)) {
             return false;
         }
 
@@ -270,7 +292,7 @@ public class NECraftingClusterCalculator extends NEClusterCalculator<NECraftingC
 
     protected boolean validateCasingOrNetworkSwitch(ServerLevel level, BlockPos controllerPos, IECOTier tier, Direction top, Direction down, Direction side) {
         BlockPos center = controllerPos.relative(side);
-        if (!isWithinVerificationBounds(center)) return false;
+        if (activeVerificationBounds != null && !activeVerificationBounds.isInside(center)) return false;
         BlockState state = level.getBlockState(center);
         boolean sw = state.is(NEBlocks.CRAFTING_NETWORK_SWITCH) || state.is(NEBlocks.CRAFTING_HIGH_ENERGY_NETWORK_SWITCH);
         if (!state.is(NEBlocks.CRAFTING_CASING) && !sw) return false;
