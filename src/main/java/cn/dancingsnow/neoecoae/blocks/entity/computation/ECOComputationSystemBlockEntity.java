@@ -116,17 +116,18 @@ public class ECOComputationSystemBlockEntity extends NEBlockEntity<NEComputation
             return;
         }
         super.updateState(updateExposed);
-        if (level != null) {
-            BlockState state = level.getBlockState(worldPosition);
-            if (state.hasProperty(ECOComputationSystem.MIRRORED)) {
-                BlockState newState = state.setValue(ECOComputationSystem.MIRRORED, formed && mirrored);
-                if (newState != state) {
-                    level.setBlock(
-                            worldPosition,
-                            newState,
-                            Block.UPDATE_CLIENTS
-                    );
-                }
+        if (this.level == null || this.notLoaded() || this.isRemoved()) {
+            return;
+        }
+        BlockState state = level.getBlockState(worldPosition);
+        if (state.hasProperty(ECOComputationSystem.MIRRORED)) {
+            BlockState newState = state.setValue(ECOComputationSystem.MIRRORED, formed && mirrored);
+            if (newState != state) {
+                level.setBlock(
+                        worldPosition,
+                        newState,
+                        Block.UPDATE_CLIENTS
+                );
             }
         }
     }
