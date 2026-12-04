@@ -31,6 +31,8 @@ import org.lwjgl.opengl.GL11;
 public final class GraphRenderer implements AutoCloseable {
     private static final ResourceLocation COMPLETED = new ResourceLocation("neoecoae",
         "textures/gui/graph/completed.png");
+    private static final float GRID_UNITS = 16;
+    private static final float GRID_MIN_PIXELS = 16;
     public record Frame(@Nullable ClientCraftingGraph.Node hovered, List<Component> tooltip) {}
     record VisiblePlan(List<GraphLayoutSnapshot.Box> nodes, List<ClientCraftingGraph.Link> edges, int nodeCount) {}
     /** Screen rectangle reserved for the graph canvas. */
@@ -95,7 +97,8 @@ public final class GraphRenderer implements AutoCloseable {
         if (cachedView) {
             canvas.prepare(graphics, layout, area, layout.bounds(), zoom,
                 (tile, pixelsPerUnit) -> new ScenePainter(graph, layout, tile, pixelsPerUnit,
-                    layout.query(tile, Integer.MAX_VALUE), layout.queryLinks(tile)));
+                    // A card just above the tile still casts its shadow into it.
+                    layout.query(tile.padded(1), Integer.MAX_VALUE), layout.queryLinks(tile)));
         }
         ClientCraftingGraph.Node hovered = null;
         if (viewport.contains(mouseX, mouseY)) {
@@ -104,6 +107,8 @@ public final class GraphRenderer implements AutoCloseable {
             hovered = hit(graph, layout, worldX, worldY);
         }
         graphics.enableScissor(viewport.left(), viewport.top(), viewport.right(), viewport.bottom());
+        // Raster tiles are opaque, so the grid only shows through the live path.
+        if (!cachedView) drawGrid(graphics, cameraX, cameraY, zoom, viewport);
         var pose = graphics.pose();
         pose.pushPose();
         try {
@@ -190,6 +195,25 @@ public final class GraphRenderer implements AutoCloseable {
         cachedView = false;
     }
 
+    /**
+     * Map-style dot grid anchored to world coordinates: it pans and zooms with the graph, and the spacing doubles
+     * whenever zooming out would bring the dots closer than {@code GRID_MIN_PIXELS}.
+     */
+    private static void drawGrid(GuiGraphics graphics, float cameraX, float cameraY, float zoom, Viewport viewport) {
+        float step = GRID_UNITS * zoom;
+        while (step < GRID_MIN_PIXELS) step *= 2;
+        float half = Math.max(0.5f, Math.min(1, zoom / 2));
+        int color = GraphTheme.current().line();
+        float firstX = cameraX + (float) Math.floor((viewport.left() - cameraX) / step) * step;
+        float firstY = cameraY + (float) Math.floor((viewport.top() - cameraY) / step) * step;
+        for (float y = firstY; y < viewport.bottom() + half; y += step) {
+            for (float x = firstX; x < viewport.right() + half; x += step) {
+                GraphDraw.fill(graphics, x - half, y - half, x + half, y + half, color);
+            }
+        }
+        graphics.flush();
+    }
+
     /** Width in world units that is never thinner than about one physical pixel. */
     static float halfWidth(double pixelsPerUnit, float preferred) {
         return (float) Math.max(preferred, 0.55 / pixelsPerUnit);
@@ -205,19 +229,20 @@ public final class GraphRenderer implements AutoCloseable {
                 if (!layout.linkBounds(link).intersects(area)) continue;
                 drawLink(graphics, graph, layout, link, theme.accent(), pixelsPerUnit);
                 int neighbor = link.fromId() == selectedId ? link.toId() : link.fromId();
-                outline(graphics, layout.box(neighbor), area, theme.muted(), thin);
+                outline(graphics, layout.box(neighbor), area, theme.muted(), thin, false);
             }
-            outline(graphics, layout.box(selectedId), area, theme.accent(), thin * 2);
+            outline(graphics, layout.box(selectedId), area, theme.accent(), thin, true);
         }
         if (hovered != null && (selectedId == null || selectedId != hovered.id())) {
-            outline(graphics, layout.box(hovered.id()), area, theme.muted(), thin);
+            outline(graphics, layout.box(hovered.id()), area, theme.muted(), thin, false);
         }
     }
 
     private static void outline(GuiGraphics graphics, @Nullable GraphLayoutSnapshot.Box box, Bounds area, int color,
-            float thickness) {
+            float thickness, boolean thick) {
         if (box == null || !box.intersects(area.left(), area.top(), area.right(), area.bottom())) return;
-        GraphDraw.frame(graphics, box.x(), box.y(), box.x() + box.width(), box.y() + box.height(), color, thickness);
+        GraphDraw.roundedFrame(graphics, box.x(), box.y(), box.x() + box.width(), box.y() + box.height(), color,
+            thickness, thick);
     }
 
     /** Execution changes never invalidate raster tiles; animate and mark completion above the cached scene. */
@@ -301,7 +326,6 @@ public final class GraphRenderer implements AutoCloseable {
         private double pixelsPerUnit;
         private final List<GraphLayoutSnapshot.Box> nodes;
         private final List<ClientCraftingGraph.Link> links;
-        private final List<Bounds> rows;
         private final List<GraphLayoutSnapshot.RecursionRegion> regions;
         private int phase, cursor;
 
@@ -312,7 +336,6 @@ public final class GraphRenderer implements AutoCloseable {
             this.pixelsPerUnit = pixelsPerUnit;
             this.nodes = nodes;
             this.links = links;
-            rows = graph.isCompactTree() ? layout.queryRowFrames(area) : List.of();
             regions = layout.recursionRegions().stream()
                 .filter(region -> region.bounds().padded(180).intersects(area)).toList();
         }
@@ -330,8 +353,7 @@ public final class GraphRenderer implements AutoCloseable {
                     case 0 -> regions.size();
                     case 1 -> links.size();
                     case 2, 3, 4 -> nodes.size();
-                    case 5 -> rows.size();
-                    case 6 -> graph.focusedCluster() == null ? 0 : graph.focusedCluster().componentIds().size();
+                    case 5 -> graph.focusedCluster() == null ? 0 : graph.focusedCluster().componentIds().size();
                     default -> -1;
                 };
                 if (size < 0) return true;
@@ -354,12 +376,7 @@ public final class GraphRenderer implements AutoCloseable {
                     case 2 -> body(graphics, nodes.get(index));
                     case 3 -> icon(graphics, nodes.get(index));
                     case 4 -> text(graphics, nodes.get(index));
-                    case 5 -> {
-                        var row = rows.get(index);
-                        GraphDraw.frame(graphics, row.left(), row.top(), row.right(), row.bottom(), GraphTheme.current().line(),
-                            halfWidth(pixelsPerUnit, 0.5f) * 2);
-                    }
-                    case 6 -> clusterLabel(graphics, graph.focusedCluster().componentIds().get(index));
+                    case 5 -> clusterLabel(graphics, graph.focusedCluster().componentIds().get(index));
                     default -> { }
                 }
                 if (++work >= 64) {
@@ -387,7 +404,8 @@ public final class GraphRenderer implements AutoCloseable {
             var node = graph.nodes().get(box.nodeId());
             if (node == null) return;
             if (node.recursion() != null) RecursiveCycleRenderer.drawBody(graphics, node, box, pixelsPerUnit);
-            else CompactTreeRenderer.drawBody(graphics, box);
+            else CompactTreeRenderer.drawBody(graphics, box, graph.isCompactTree() ? GraphTheme.current().line()
+                : CompactTreeRenderer.nodeBorder(graph, node), halfWidth(pixelsPerUnit, 0.5f) * 2);
         }
 
         private void icon(GuiGraphics graphics, GraphLayoutSnapshot.Box box) {
@@ -400,20 +418,12 @@ public final class GraphRenderer implements AutoCloseable {
         private void text(GuiGraphics graphics, GraphLayoutSnapshot.Box box) {
             var node = graph.nodes().get(box.nodeId());
             if (node == null) return;
-            float thin = halfWidth(pixelsPerUnit, 0.5f) * 2;
             if (node.recursion() != null) {
-                RecursiveCycleRenderer.drawText(graphics, graph, node, box, thin);
+                RecursiveCycleRenderer.drawText(graphics, graph, node, box, halfWidth(pixelsPerUnit, 0.5f) * 2);
                 return;
             }
             CompactTreeRenderer.drawText(graphics, graph, node, box);
-            if (!graph.isCompactTree()) {
-                GraphDraw.frame(graphics, box.x(), box.y(), box.x() + box.width(), box.y() + box.height(),
-                    CompactTreeRenderer.nodeBorder(graph, node), thin);
-            } else {
-                GraphDraw.frame(graphics, box.x(), box.y(), box.x() + box.width(), box.y() + box.height(),
-                    GraphTheme.current().line(), thin);
-                CompactTreeRenderer.drawStatusStrip(graphics, graph, node, box);
-            }
+            if (graph.isCompactTree()) CompactTreeRenderer.drawStatusStrip(graphics, graph, node, box);
             if (graph.view() == ClientCraftingGraph.View.CYCLE_CLUSTER) {
                 for (var link : layout.linksAt(node.id())) {
                     if (link.toId() == node.id()) drawEdgeAmount(graphics, graph, layout, link);
