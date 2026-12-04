@@ -28,6 +28,9 @@ public abstract class Ae2CpuJobAccessor
     @Accessor("finalOutput")
     public abstract GenericStack neoecoae$finalOutput();
 
+    @Accessor("playerId")
+    public abstract Integer neoecoae$playerId();
+
     @org.spongepowered.asm.mixin.Unique private boolean neoecoae$suspended;
     public boolean neoecoae$suspended(){return neoecoae$suspended;}
     public void neoecoae$suspended(boolean value){neoecoae$suspended=value;}

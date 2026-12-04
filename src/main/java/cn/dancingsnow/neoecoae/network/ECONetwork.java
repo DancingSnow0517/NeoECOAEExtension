@@ -38,6 +38,8 @@ public final class ECONetwork {
             ECOImportJeiBookmarksC2SPacket.STREAM_CODEC, ECOImportJeiBookmarksC2SPacket::handle);
         register(5, ECOCompressionSyncS2CPacket.class, NetworkDirection.PLAY_TO_CLIENT,
             ECOCompressionSyncS2CPacket.STREAM_CODEC, ECOCompressionSyncS2CPacket::handle);
+        register(6, ECOCraftingJobNetworkS2CPacket.class, NetworkDirection.PLAY_TO_CLIENT,
+            ECOCraftingJobNetworkS2CPacket.STREAM_CODEC, ECOCraftingJobNetworkS2CPacket::handle);
     }
 
     private static <P> void register(int id, Class<P> type, NetworkDirection direction,
@@ -59,7 +61,7 @@ public final class ECONetwork {
     }
 
     static String protocolVersion(String modVersion) {
-        // Includes exact live graph amounts and graph-context item actions.
-        return "10/" + modVersion;
+        // Includes exact live graph amounts, graph-context item actions, and network-scoped crafting pins.
+        return "11/" + modVersion;
     }
 }

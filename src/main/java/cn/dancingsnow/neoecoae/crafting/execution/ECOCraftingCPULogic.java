@@ -68,6 +68,7 @@ import appeng.hooks.ticking.TickHandler;
 import appeng.me.service.CraftingService;
 import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingPatternBusBlockEntity;
+import cn.dancingsnow.neoecoae.api.me.network.ECOCraftingNetworkSettings;
 import cn.dancingsnow.neoecoae.config.NEConfig;
 import cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOSingleCraftingExecutor;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProviders;
@@ -875,9 +876,6 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
 
     void notifyJobOwner(ExecutingCraftingJob job, CraftingJobStatusPacket.Status status) {
         this.lastModifiedOnTick = TickHandler.instance().getCurrentTick();
-        if (status == CraftingJobStatusPacket.Status.STARTED) {
-            return;
-        }
 
         var playerId = job.playerId;
         if (playerId == null || job.finalOutput == null) {
@@ -893,6 +891,13 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
         var connectedPlayer = IPlayerRegistry.getConnected(server, playerId);
         if (connectedPlayer != null) {
             var jobId = job.link.getCraftingID();
+            if (status == CraftingJobStatusPacket.Status.STARTED) {
+                long networkId = ECOCraftingNetworkSettings.networkId(cpu.getGrid());
+                if (networkId > 0L) {
+                    cn.dancingsnow.neoecoae.network.ECONetwork.sendToPlayer(connectedPlayer,
+                        new cn.dancingsnow.neoecoae.network.ECOCraftingJobNetworkS2CPacket(jobId, networkId));
+                }
+            }
             CraftingJobStatusPacket message = new CraftingJobStatusPacket(
                     jobId, job.finalOutput.what(), job.finalOutput.amount(), job.remainingAmount, status);
             NetworkHandler.instance().sendTo(message, connectedPlayer);
