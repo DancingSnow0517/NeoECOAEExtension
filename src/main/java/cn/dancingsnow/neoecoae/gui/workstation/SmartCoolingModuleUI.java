@@ -135,12 +135,12 @@ public final class SmartCoolingModuleUI {
         UIElement settings = card("settings", 7, 30, 222, 54);
         settings.addChild(text("target-label", tr("target_label"), 6, 5, 100, 9, 8, TEXT, Horizontal.LEFT));
         settings.addChild(text("target-range", tr("target_range",
-            unit.format(LargeWorkstationThermal.MIN_TEMPERATURE, 0), unit.format(LargeWorkstationThermal.MAX_TARGET_TEMPERATURE, 0)),
+            unit.format(LargeWorkstationThermal.MIN_TEMPERATURE, 0), unit.format(LargeWorkstationThermal.maxTargetTemperature(), 0)),
             110, 6, 106, 8, 7, MUTED, Horizontal.RIGHT));
         TextElement targetValue = text("target-value", Component.literal(unit.format(view.target, 1)),
-            6, 16, 128, 16, 16, ACCENT, Horizontal.LEFT);
+            6, 16, 112, 16, 16, ACCENT, Horizontal.LEFT);
         settings.addChild(targetValue);
-        settings.addChild(stepButton("target-decrease", "-", -1, adjust, unit, 138, 17));
+        settings.addChild(stepButton("target-decrease", "-", -1, adjust, unit, 122, 17));
         TextField target = new AE2TextField();
         target.setId("target");
         target.setTextRegexValidator("-?\\d{0,4}(\\.\\d{0,2})?");
@@ -153,18 +153,36 @@ public final class SmartCoolingModuleUI {
             }
         });
         target.textFieldStyle(style -> style.textColor(0xF2F2F2).textShadow(false).focusOverlay(IGuiTexture.EMPTY));
-        settings.addChild(place(target, 159, 19, 32, 12));
+        // Wide enough for the longest accepted input, seven characters such as "1234.56", in any unit.
+        settings.addChild(place(target, 143, 19, 48, 12));
         settings.addChild(stepButton("target-increase", "+", 1, adjust, unit, 194, 17));
         Bar temperatureBar = new Bar(() -> span(view.temperature),
             () -> temperatureColor(view.temperature), () -> span(view.target));
         temperatureBar.setId("temperature-bar");
         tooltip(temperatureBar, () -> List.of(
             tr("current", unit.format(view.temperature, 2)).withStyle(ChatFormatting.YELLOW),
-            tr("target_value", unit.format(view.target, 2)).withStyle(ChatFormatting.GRAY)));
+            tr("target_value", unit.format(view.target, 2)).withStyle(ChatFormatting.GRAY),
+            tr("bar_hint").withStyle(ChatFormatting.DARK_GRAY)));
+        // Click or drag along the bar to move the target marker, snapped to whole display units.
+        double[] lastSent = {Double.NaN};
+        temperatureBar.addEventListener(UIEvents.MOUSE_DOWN, event -> {
+            if (event.button != 0) return;
+            lastSent[0] = Double.NaN;
+            dragTarget(temperatureBar, event.x, unit, view, assign, lastSent);
+            if (temperatureBar.getModularUI() != null) {
+                temperatureBar.getModularUI().getDragHandler().startDrag(0f, null, temperatureBar);
+            }
+            event.hasHandler = true;
+            event.stopImmediatePropagation();
+        });
+        temperatureBar.addEventListener(UIEvents.DRAG_SOURCE_UPDATE, event -> {
+            dragTarget(temperatureBar, event.x, unit, view, assign, lastSent);
+            event.stopImmediatePropagation();
+        });
         settings.addChild(place(temperatureBar, 6, 36, 210, 6));
         settings.addChild(text("target-min", tr("range_min", unit.format(LargeWorkstationThermal.MIN_TEMPERATURE, 0)),
             6, 45, 100, 8, 7, MUTED, Horizontal.LEFT));
-        settings.addChild(text("target-max", tr("range_max", unit.format(LargeWorkstationThermal.MAX_TARGET_TEMPERATURE, 0)),
+        settings.addChild(text("target-max", tr("range_max", unit.format(LargeWorkstationThermal.maxTargetTemperature(), 0)),
             110, 45, 106, 8, 7, MUTED, Horizontal.RIGHT));
         root.addChild(settings);
 
@@ -223,8 +241,9 @@ public final class SmartCoolingModuleUI {
         UIElement energy = card("energy", 7, 150, 109, 26);
         energy.addChild(icon("energy-icon", ECOIcon.POWER_UNIT_AE, 4, 5, 16));
         energy.addChild(text("energy-label", tr("energy"), 23, 4, 82, 8, 7, MUTED, Horizontal.LEFT));
-        energy.addChild(text("energy-value", tr("energy_value",
-            number(ECOLargeIntegratedWorkingStationBlockEntity.SMART_COOLING_AE_PER_TICK)), 23, 13, 82, 9, 9, TEXT, Horizontal.LEFT));
+        TextElement energyValue = text("energy-value", tr("energy_value", number(Math.round(view.power))),
+            23, 13, 82, 9, 9, TEXT, Horizontal.LEFT);
+        energy.addChild(energyValue);
         root.addChild(energy);
         UIElement coolantUse = card("coolant-use", 120, 150, 109, 26);
         coolantUse.addChild(icon("coolant-use-icon", ECOIcon.FLUID_CELL, 4, 5, 16));
@@ -253,6 +272,7 @@ public final class SmartCoolingModuleUI {
             statusHint.setText(hintText(serverHint[0], unit, view));
             status.textStyle(style -> style.textColor(view.phase.color));
             coolantValue.setText(tr("coolant_value", number(view.coolantPerTick)));
+            energyValue.setText(tr("energy_value", number(Math.round(view.power))));
         });
         state.bind(DataBindingBuilder.tagS2C(() -> snapshot(host)).build());
         root.addChild(state);
@@ -399,6 +419,8 @@ public final class SmartCoolingModuleUI {
         tag.putInt("coolant", controller == null
             ? LargeWorkstationThermal.COOLANT_PER_TICK * ECOLargeIntegratedWorkingStationBlockEntity.SMART_COOLING_COOLANT_MULTIPLIER
             : controller.getCoolantPerTick());
+        tag.putDouble("power", controller == null
+            ? ECOLargeIntegratedWorkingStationBlockEntity.SMART_COOLING_AE_PER_TICK : controller.getSmartCoolingPower());
         return tag;
     }
 
@@ -422,17 +444,34 @@ public final class SmartCoolingModuleUI {
         return serverHint.getString().isEmpty() ? tr("current", unit.format(view.temperature, 2)) : serverHint;
     }
 
+    /** Sends a target only when the snapped value changes, so a drag costs one packet per display unit crossed. */
+    private static void dragTarget(UIElement bar, float mouseX, WorkstationTemperatureUnit unit, View view,
+        RPCEmitter assign, double[] lastSent) {
+        double inner = bar.getSizeWidth() - 2;
+        if (!(inner > 0)) return;
+        double ratio = Math.clamp((mouseX - bar.getPositionX() - 1) / inner, 0, 1);
+        double raw = LargeWorkstationThermal.MIN_TEMPERATURE + ratio * LargeWorkstationThermal.temperatureSpan();
+        double kelvin = Math.clamp(unit.toKelvin(Math.round(unit.fromKelvin(raw))),
+            LargeWorkstationThermal.MIN_TEMPERATURE, LargeWorkstationThermal.maxTargetTemperature());
+        if (kelvin == lastSent[0]) return;
+        lastSent[0] = kelvin;
+        // Move the marker at once; the next server snapshot confirms the stored value.
+        view.target = kelvin;
+        assign.send(kelvin);
+    }
+
     private static String targetText(WorkstationTemperatureUnit unit, double kelvin) {
         return DisplayNumbers.decimal(unit.fromKelvin(kelvin), 2);
     }
 
     private static double span(double kelvin) {
-        return (kelvin - LargeWorkstationThermal.MIN_TEMPERATURE) / LargeWorkstationThermal.TEMPERATURE_SPAN;
+        return (kelvin - LargeWorkstationThermal.MIN_TEMPERATURE) / LargeWorkstationThermal.temperatureSpan();
     }
 
     /** Same bands as the workstation thermometer: cold, tier 4, 6, 9 thresholds and overheated. */
     private static int temperatureColor(double value) {
-        if (value >= LargeWorkstationThermal.OVERHEAT_TEMPERATURE) return 0xFFE34D4D;
+        if (value >= LargeWorkstationThermal.overheatTemperature()) return 0xFFE34D4D;
+        if (LargeWorkstationThermal.penaltyProgress(value) > 0) return 0xFFE36A4D;
         return switch (WorkstationTextures.temperatureBand(value)) {
             case 9 -> 0xFFE79843;
             case 6 -> 0xFFE4C85A;
@@ -455,6 +494,7 @@ public final class SmartCoolingModuleUI {
         double target = ECOLargeIntegratedWorkingStationInputHatchBlockEntity.DEFAULT_TARGET_TEMPERATURE;
         double temperature = LargeWorkstationThermal.MIN_TEMPERATURE;
         int coolantPerTick;
+        double power = ECOLargeIntegratedWorkingStationBlockEntity.SMART_COOLING_AE_PER_TICK;
 
         void read(Tag value) {
             if (!(value instanceof CompoundTag tag)) return;
@@ -463,6 +503,7 @@ public final class SmartCoolingModuleUI {
             target = tag.getDouble("target");
             temperature = tag.getDouble("temperature");
             coolantPerTick = Math.max(0, tag.getInt("coolant"));
+            power = Math.max(0, tag.getDouble("power"));
         }
     }
 

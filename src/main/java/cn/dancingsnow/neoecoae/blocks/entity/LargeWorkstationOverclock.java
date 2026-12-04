@@ -53,7 +53,7 @@ public record LargeWorkstationOverclock(int coolingTier, int maxParallelism, int
 
     public boolean isTemperatureReady(double temperature) {
         return Double.isFinite(temperature) && temperature >= minimumTemperature()
-            && temperature < LargeWorkstationThermal.OVERHEAT_TEMPERATURE;
+            && temperature < LargeWorkstationThermal.overheatTemperature();
     }
 
     /** The next tier a manual preheat run stops at. */

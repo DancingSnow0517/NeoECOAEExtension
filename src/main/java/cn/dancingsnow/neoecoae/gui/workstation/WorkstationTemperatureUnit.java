@@ -47,7 +47,7 @@ public enum WorkstationTemperatureUnit {
         return switch (this) {
             case KELVIN, CELSIUS -> kelvin;
             case FAHRENHEIT -> kelvin * 9 / 5;
-            case PERCENT -> kelvin * 100 / LargeWorkstationThermal.TEMPERATURE_SPAN;
+            case PERCENT -> kelvin * 100 / LargeWorkstationThermal.temperatureSpan();
         };
     }
 
@@ -56,7 +56,7 @@ public enum WorkstationTemperatureUnit {
         return switch (this) {
             case KELVIN, CELSIUS -> value;
             case FAHRENHEIT -> value * 5 / 9;
-            case PERCENT -> value * LargeWorkstationThermal.TEMPERATURE_SPAN / 100;
+            case PERCENT -> value * LargeWorkstationThermal.temperatureSpan() / 100;
         };
     }
 

@@ -93,6 +93,7 @@ public class NELangGenerator {
         provider.add("gui.neoecoae.smart_cooling.decrease", "Lower target");
         provider.add("gui.neoecoae.smart_cooling.increase", "Raise target");
         provider.add("gui.neoecoae.smart_cooling.step_hint", "Click: ±1, Shift-click: ±10");
+        provider.add("gui.neoecoae.smart_cooling.bar_hint", "Click or drag to set the target");
         provider.add("gui.neoecoae.smart_cooling.status_title", "Status");
         provider.add("gui.neoecoae.smart_cooling.disabled", "Temperature control off");
         provider.add("gui.neoecoae.smart_cooling.unformed_hint", "Runs once the structure forms");

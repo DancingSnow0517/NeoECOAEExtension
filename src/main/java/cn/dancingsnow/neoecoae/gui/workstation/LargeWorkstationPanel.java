@@ -411,7 +411,8 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
         double temperature = state.getDouble("temperature");
         boolean overheated = state.getBoolean("overheated");
         var profile = LargeWorkstationOverclock.forTemperature(true, temperature);
-        long limit = overheated ? 0 : profile.maxParallelism();
+        double parallelShare = state.contains("parallelMultiplier") ? state.getDouble("parallelMultiplier") : 1;
+        long limit = overheated ? 0 : Math.max(1, (long) Math.floor(profile.maxParallelism() * parallelShare));
 
         var card = CraftingListCard.builder()
             .header(CraftingListCard.Glyph.THERMOMETER, tr("temperature_setting"), temperatureBandName(),
@@ -427,6 +428,19 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
         rateRow(card, "preheat", "+", state.getDouble("preheatPerSecond"), CraftingTooltipCard.WARN, false);
         rateRow(card, "cooling", "-", state.getDouble("coolingPerSecond"), CraftingTooltipCard.CYAN, true);
         rateRow(card, "natural", "-", state.getDouble("naturalCoolingPerSecond"), CraftingTooltipCard.CYAN, false);
+        double energyShare = state.contains("energyMultiplier") ? state.getDouble("energyMultiplier") : 1;
+        if (!overheated && energyShare > 1) {
+            card.banner(CraftingListCard.Glyph.WARNING, tr("status_overheat_penalty"),
+                tr("overheat_penalty_detail", DisplayNumbers.decimal(energyShare, 2),
+                    DisplayNumbers.decimal(state.getDouble("speedMultiplier") * 100, 0) + "%",
+                    DisplayNumbers.decimal(parallelShare * 100, 0) + "%"),
+                CraftingTooltipCard.WARN, CraftingListCard.WARN_BACKGROUND);
+        }
+        if (LargeWorkstationThermal.mediumRules()) {
+            card.row(null, CraftingTooltipCard.MUTED, card("overheat_range"),
+                card("overheat_range_value", unit().format(LargeWorkstationThermal.PENALTY_START_TEMPERATURE, 0),
+                    unit().format(LargeWorkstationThermal.overheatTemperature(), 0)), CraftingTooltipCard.MUTED);
+        }
         if (overheated) {
             int recoverySeconds = LargeWorkstationThermal.RECOVERY_TICKS / 20;
             card.banner(CraftingListCard.Glyph.WARNING, tr("status_overheated"),
@@ -470,7 +484,7 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
                     card("rate", unit().formatDifference(state.getDouble("coolingPerSecond"), 2), unit().symbol()),
                     CraftingTooltipCard.PRIMARY)
                 .row(null, CraftingTooltipCard.MUTED, card("cooling_capacity"), card("rate", unit().formatDifference(
-                    LargeWorkstationThermal.coolingPerSecond(state.getInt("coolantTier")) * circulation, 2), unit().symbol()),
+                    LargeWorkstationThermal.coolingPerSecond(state.getInt("coolantTier"), state.getDouble("temperature")) * circulation, 2), unit().symbol()),
                     CraftingTooltipCard.PRIMARY);
         }
         if (smart || toggle) {
@@ -587,7 +601,7 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
         centeredText(context, tr("input_short"), 203, 70, 20, 0.7f, TEXT);
         centeredText(context, tr("output_short"), 226, 70, 20, 0.7f, TEXT);
         int heatHeight = 7 + (int) Math.round(39 * ratio(temperatureEnabled()
-            ? state.getDouble("temperature") - LargeWorkstationThermal.MIN_TEMPERATURE : 0, LargeWorkstationThermal.TEMPERATURE_SPAN));
+            ? state.getDouble("temperature") - LargeWorkstationThermal.MIN_TEMPERATURE : 0, LargeWorkstationThermal.temperatureSpan()));
         sprite(context, WorkstationTextures.widget(8, 207 - heatHeight, 10, heatHeight), 175, 124 - heatHeight, 10, heatHeight);
         int energyHeight = (int) Math.round(46 * ratio(state.getDouble("energyStored"), state.getDouble("energyScale")));
         if (energyHeight > 0) sprite(context, WorkstationTextures.widget(0, 207 - energyHeight, 8, energyHeight),

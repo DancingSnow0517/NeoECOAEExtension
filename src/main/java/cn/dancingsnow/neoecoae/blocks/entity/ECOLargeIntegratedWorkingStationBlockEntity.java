@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.blocks.entity;
 
+import cn.dancingsnow.neoecoae.dev.DevWorkstationProbe;
 import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 
 import cn.dancingsnow.neoecoae.grid.crafting.display.format.DisplayNumbers;
@@ -140,9 +141,12 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     @DescSynced
     private boolean fePreferred;
     private int preheatTargetTier = 2;
-    /** A paid overclocked work tick awaiting thermal settlement; never persisted or replayed. */
-    private boolean pendingProcessingHeat;
-    private long lastProcessingHeatTick = Long.MIN_VALUE;
+    /** Crafts worked on paid overclocked ticks awaiting thermal settlement; never persisted or replayed. */
+    private long pendingProcessingCrafts;
+    /** Transient overheat slowdown accumulator; losing it on reload costs at most one tick. */
+    private double speedCredit;
+    /** Hysteretic overheat parallel step; rebuilt from the temperature after a reload. */
+    private int parallelPenaltyStep;
     @Persisted
     @DescSynced
     private boolean preheating;
@@ -424,12 +428,55 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     }
 
     public boolean isTemperatureEnabled() {
-        return NEConfig.largeWorkstationTemperatureEnabled;
+        return LargeWorkstationThermal.temperatureEnabled();
     }
 
     /** Maximum craft count advertised to AE2 for one newly submitted batch. */
     public int getMaxBatchParallelism() {
-        return isTemperatureEnabled() && overheated ? 0 : getCurrentBatchProfile().maxParallelism();
+        return isTemperatureEnabled() && overheated ? 0 : penalizedParallelism(getCurrentBatchProfile());
+    }
+
+    /** MEDIUM overheat penalty on the parallel cap; stepped so AE2 is only woken when a step changes. */
+    private int penalizedParallelism(LargeWorkstationOverclock profile) {
+        if (!isTemperatureEnabled()) return profile.maxParallelism();
+        return Math.max(1, (int) Math.floor(profile.maxParallelism() * LargeWorkstationThermal.parallelMultiplier(parallelPenaltyStep)));
+    }
+
+    private double penaltyEnergyMultiplier() {
+        return isTemperatureEnabled() ? LargeWorkstationThermal.energyMultiplier(temperature) : 1;
+    }
+
+    /** Overheat FE surcharge on top of the exact base ledger, rounded up; the ledger remainder is untouched. */
+    private long penalizedFlux(long base) {
+        double multiplier = penaltyEnergyMultiplier();
+        if (multiplier <= 1 || base == 0) return base;
+        double charged = Math.ceil(base * multiplier);
+        if (!(charged < Long.MAX_VALUE)) throw new ArithmeticException("FE surcharge overflow");
+        return (long) charged;
+    }
+
+    private double penaltySpeed() {
+        return isTemperatureEnabled() ? LargeWorkstationThermal.speedMultiplier(temperature) : 1;
+    }
+
+    /**
+     * MEDIUM overheat slowdown: a batch advances only on ticks that complete one unit of speed credit.
+     * A skipped tick banks its share; the credit is spent by {@link #spendSpeedCredit()} only once the tick is paid.
+     */
+    private boolean speedCreditReady() {
+        double speed = penaltySpeed();
+        if (speed >= 1) {
+            speedCredit = 0;
+            return true;
+        }
+        if (speedCredit + speed >= 1) return true;
+        speedCredit += speed;
+        return false;
+    }
+
+    private void spendSpeedCredit() {
+        double speed = penaltySpeed();
+        speedCredit = speed >= 1 ? 0 : Math.max(0, speedCredit + speed - 1);
     }
 
     private void updateParallelLimit() {
@@ -466,7 +513,13 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     public int getCoolantPerTick() {
         if (!hasSmartCoolingModule()) return COOLANT_PER_PROCESSING_TICK;
         int minimum = COOLANT_PER_PROCESSING_TICK * SMART_COOLING_COOLANT_MULTIPLIER;
+        if (newtonSmartCooling()) return smartCoolingCoolantDemand;
         return isTemperatureEnabled() ? Math.max(minimum, smartCoolingCoolantDemand) : minimum;
+    }
+
+    /** MEDIUM smart cooling bills coolant and power by the heat it removes instead of a flat circulation. */
+    private boolean newtonSmartCooling() {
+        return LargeWorkstationThermal.mediumRules();
     }
 
     public Component getSmartCoolingStatusText() {
@@ -484,9 +537,16 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     }
 
     private double smartCoolingOperatingPower() {
-        return hasSmartCoolingModule()
-            && (!smartCoolingPowerPaid || smartCoolingPowerPaidTick != level.getGameTime())
-            ? SMART_COOLING_AE_PER_TICK : 0;
+        if (!hasSmartCoolingModule() || smartCoolingPowerPaid && smartCoolingPowerPaidTick == level.getGameTime()) return 0;
+        return getSmartCoolingPower();
+    }
+
+    /** Smart-cooling operating power in AE per tick at the current circulation, excluding module preheating. */
+    public double getSmartCoolingPower() {
+        if (!newtonSmartCooling()) return SMART_COOLING_AE_PER_TICK;
+        // Pump power grows with the square of the circulation relative to the standard smart flow.
+        double flow = (double) smartCoolingCoolantDemand / (COOLANT_PER_PROCESSING_TICK * SMART_COOLING_COOLANT_MULTIPLIER);
+        return SMART_COOLING_AE_PER_TICK * flow * flow;
     }
 
     private void recordSmartCoolingPayment(double amount) {
@@ -835,6 +895,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         snapshot.putInt("coolantTier", getCoolingTierId());
         snapshot.putInt("coolantPerTick", getCoolantPerTick());
         snapshot.putDouble("temperature", isTemperatureEnabled() ? temperature : LargeWorkstationThermal.MIN_TEMPERATURE);
+        snapshot.putDouble("energyMultiplier", penaltyEnergyMultiplier());
+        snapshot.putDouble("speedMultiplier", penaltySpeed());
+        snapshot.putDouble("parallelMultiplier", isTemperatureEnabled() ? LargeWorkstationThermal.parallelMultiplier(parallelPenaltyStep) : 1);
         var thermalRates = isTemperatureEnabled()
             ? uiThermalUsage.rates(level == null ? 0 : level.getGameTime()) : LargeWorkstationThermalUsage.Rates.ZERO;
         snapshot.putDouble("processingHeatPerSecond", thermalRates.processing());
@@ -1075,8 +1138,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         temperature = thermal.temperature();
         overheated = thermal.overheated();
         recoveryTicks = thermal.recoveryTicks();
-        pendingProcessingHeat = false;
-        lastProcessingHeatTick = Long.MIN_VALUE;
+        pendingProcessingCrafts = 0;
         preheatTargetTier = LargeWorkstationOverclock.nextPreheatTier(temperature);
         if (overheated) preheating = false;
         double restoredRefund = data.getDouble("pendingPowerRefund");
@@ -1147,6 +1209,13 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
     @Override
     public TickRateModulation tickingRequest(IGridNode node, int ticksSinceLastCall) {
+        long probe = DevWorkstationProbe.start(this);
+        TickRateModulation rate = tickingRequestBody(node, ticksSinceLastCall);
+        DevWorkstationProbe.tickTime(this, false, probe);
+        return rate;
+    }
+
+    private TickRateModulation tickingRequestBody(IGridNode node, int ticksSinceLastCall) {
         retryPendingPowerRefund();
         if (!formed) return super.tickingRequest(node, ticksSinceLastCall);
         refreshModuleAppearance();
@@ -1356,6 +1425,13 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             return TickRateModulation.URGENT;
         }
 
+        if (thermal && !speedCreditReady()) {
+            // Overheat slowdown: skipped ticks advance nothing, so they generate no processing heat either.
+            DevWorkstationProbe.speedSkip(this, temperature);
+            setPauseReason(PauseReason.NONE);
+            return TickRateModulation.URGENT;
+        }
+
         CoolingTickPlan legacyCooling = null;
         if (!thermal && batch.coolingTier > 0 && !batch.segmented) {
             legacyCooling = prepareLegacyCoolingTick(batch.coolingTier);
@@ -1368,19 +1444,20 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         long work = batch.segmented
             ? Math.min(Math.max(0L, portionWork - completedWork), (batch.legacyTiming ? (long) getParallelism() : 1L) * portionCount)
             : (long) advance * batch.craftCount - batch.progressRemainder;
+        double energyPerCraft = batch.energyPerCraft * penaltyEnergyMultiplier();
         double operatingPower = smartCoolingOperatingPower();
-        double required = (double) batch.energyPerCraft * work / batch.processingTicks + operatingPower;
+        double required = energyPerCraft * work / batch.processingTicks + operatingPower;
         IEnergySource source = processingEnergySource(required);
 
         double available = source.extractAEPower(required, Actionable.SIMULATE, PowerMultiplier.CONFIG);
         if (required > 0.0D && available + 0.001D < required) {
             available = Math.max(0, available - operatingPower);
             if (batch.segmented) {
-                work = Math.min(work, Math.max(0L, (long) Math.floor(available * batch.processingTicks / batch.energyPerCraft)));
+                work = Math.min(work, Math.max(0L, (long) Math.floor(available * batch.processingTicks / energyPerCraft)));
             } else {
                 advance = (int) Math.min(
                     (long) advance,
-                    Math.max(0L, (long) Math.floor((available * batch.processingTicks / batch.energyPerCraft
+                    Math.max(0L, (long) Math.floor((available * batch.processingTicks / energyPerCraft
                         + batch.progressRemainder) / batch.craftCount))
                 );
                 work = (long) advance * batch.craftCount - batch.progressRemainder;
@@ -1389,7 +1466,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 setPauseReason(PauseReason.POWER_MISSING);
                 return TickRateModulation.SLOWER;
             }
-            required = (double) batch.energyPerCraft * work / batch.processingTicks + operatingPower;
+            required = energyPerCraft * work / batch.processingTicks + operatingPower;
         }
 
         LargeWorkstationProcessing.FluxPayment flux;
@@ -1400,10 +1477,12 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             return TickRateModulation.SLOWER;
         }
         ProcessingEnergySource paymentSource;
+        long billedFlux;
         try {
-            paymentSource = processingEnergySource(required, flux.amount());
+            billedFlux = penalizedFlux(flux.amount());
+            paymentSource = processingEnergySource(required, billedFlux);
             required = paymentSource.requiredAE;
-        } catch (IllegalArgumentException invalidConversion) {
+        } catch (IllegalArgumentException | ArithmeticException invalidConversion) {
             setPauseReason(PauseReason.POWER_MISSING);
             return TickRateModulation.SLOWER;
         }
@@ -1425,18 +1504,21 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             return TickRateModulation.SLOWER;
         }
 
+        DevWorkstationProbe.processing(this, temperature, batch.energyPerCraft * work / batch.processingTicks,
+            energyPerCraft * work / batch.processingTicks, operatingPower, smartCoolingCoolantDemand, flux.amount(), billedFlux,
+            required, paymentSource.networkPaid + paymentSource.localPaid, paymentSource.fluxPaid, batch.craftCount,
+            penalizedParallelism(getCurrentBatchProfile()), getCurrentBatchProfile().maxParallelism(), parallelPenaltyStep,
+            thermal && overclocked ? work : 0);
         batch.feRemainder = flux.remainder();
+        if (thermal) spendSpeedCredit();
         paymentSource.recordUsage();
         recordUiEnergy(required);
         recordSmartCoolingPayment(operatingPower);
         preheating = false;
 
         if (thermal && overclocked && work > 0) {
-            long tick = level.getGameTime();
-            if (lastProcessingHeatTick != tick) {
-                lastProcessingHeatTick = tick;
-                pendingProcessingHeat = true;
-            }
+            // Every batch worked this tick adds its crafts; the thermal tick turns the sum into a heat load.
+            pendingProcessingCrafts = pendingProcessingCrafts > Long.MAX_VALUE - work ? Long.MAX_VALUE : pendingProcessingCrafts + work;
         }
         if (batch.segmented) {
             completedWork += work;
@@ -1576,8 +1658,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     private void refillPendingBatch(PendingBatch batch) {
         if (batch.segmented) return;
         LargeWorkstationOverclock profile = getCurrentBatchProfile();
+        int limit = penalizedParallelism(profile);
         if (batch.recipeId == null || profile.coolingTier() < batch.coolingTier
-            || batch.craftCount >= profile.maxParallelism() || batch.progress >= batch.processingTicks) return;
+            || batch.craftCount >= limit || batch.progress >= batch.processingTicks) return;
         KeyCounter inputsPerCraft = divideCounter(batch.inputTotal, batch.craftCount);
         KeyCounter outputsPerCraft = divideCounter(batch.outputTotal, batch.craftCount);
         if (inputsPerCraft == null || outputsPerCraft == null) return;
@@ -1586,7 +1669,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         if (!iterator.hasNext() || iterator.next() != batch) return;
         boolean changed = false;
         boolean consecutive = true;
-        while (iterator.hasNext() && batch.craftCount < profile.maxParallelism()) {
+        while (iterator.hasNext() && batch.craftCount < limit) {
             PendingBatch next = iterator.next();
             if (next.awaitingRecipeOutputs != null || next.segmented || next.progress != 0
                 || next.progressRemainder != 0 || next.feRemainder != 0
@@ -1606,7 +1689,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 continue;
             }
 
-            long taken = Math.min(profile.maxParallelism() - batch.craftCount, next.craftCount);
+            long taken = Math.min(limit - batch.craftCount, next.craftCount);
             if (!consecutive && !canPowerRefilledStep(batch, batch.craftCount + taken)) continue;
             KeyCounter ownedInputs;
             KeyCounter ownedOutputs;
@@ -1665,10 +1748,11 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         int progress = (int) (paidWork / count);
         int advance = Math.min(batch.legacyTiming ? getParallelism() : 1, batch.processingTicks - progress);
         long work = (long) advance * count - paidWork % count;
-        double required = (double) batch.energyPerCraft * work / batch.processingTicks + smartCoolingOperatingPower();
+        double required = batch.energyPerCraft * penaltyEnergyMultiplier() * work / batch.processingTicks
+            + smartCoolingOperatingPower();
         try {
-            long flux = LargeWorkstationProcessing.fluxPayment(batch.fePerCraft, work,
-                batch.processingTicks, batch.feRemainder).amount();
+            long flux = penalizedFlux(LargeWorkstationProcessing.fluxPayment(batch.fePerCraft, work,
+                batch.processingTicks, batch.feRemainder).amount());
             var source = processingEnergySource(required, flux);
             return Double.isFinite(source.requiredAE) && source.extractAEPower(source.requiredAE,
                 Actionable.SIMULATE, PowerMultiplier.CONFIG) + 0.001D >= source.requiredAE;
@@ -1776,6 +1860,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         temperature = next.temperature();
         overheated = next.overheated();
         recoveryTicks = next.recoveryTicks();
+        parallelPenaltyStep = LargeWorkstationThermal.parallelStep(parallelPenaltyStep, temperature);
         if (overheated) preheating = false;
         if (changed) setChanged();
         if (formed) updateParallelLimit();
@@ -1784,8 +1869,14 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     /** Runs independently of AE2's adaptive processing scheduler, including paused and idle machines. */
     public void tickThermal(Level tickLevel, BlockPos pos, BlockState state) {
         if (tickLevel.isClientSide) return;
-        double processingLoad = pendingProcessingHeat ? 1 : 0;
-        pendingProcessingHeat = false;
+        long probe = DevWorkstationProbe.start(this);
+        tickThermalBody(tickLevel);
+        DevWorkstationProbe.tickTime(this, true, probe);
+    }
+
+    private void tickThermalBody(Level tickLevel) {
+        double processingLoad = LargeWorkstationThermal.processingLoad(pendingProcessingCrafts);
+        pendingProcessingCrafts = 0;
         if (formed && hasSmartCoolingModule() && cluster.getInputHatch() != null) {
             var manual = cluster.getInputHatch().tank;
             if (cluster.getSmartCoolingController().acceptsManualCoolant(manual.getFluid())) {
@@ -1799,7 +1890,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             if (preheating || recoveryTicks > 0) {
                 preheating = false;
                 recoveryTicks = 0;
-                if (overheated) temperature = LargeWorkstationThermal.OVERHEAT_TEMPERATURE;
+                if (overheated) temperature = LargeWorkstationThermal.overheatTemperature();
                 setChanged();
             }
             coolingProblemId = 0;
@@ -1861,6 +1952,10 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     private void tickSmartTemperature(double processingLoad) {
         var before = thermalState();
         var result = LargeWorkstationThermal.step(before, processingLoad, 0, 0, false);
+        boolean regulated = false;
+        double regulatedTarget = Double.NaN;
+        int regulatedTier = 0;
+        int regulatedCoolant = -1;
         preheating = false;
         coolingProblemId = PauseReason.NONE.ordinal();
         RecipeHolder<CoolingRecipe> holder = getCoolingRecipeForInput();
@@ -1878,21 +1973,27 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 cluster.getSmartCoolingController().getTargetTemperature(), holder.value().maxOverclock(),
                 COOLANT_PER_PROCESSING_TICK * SMART_COOLING_COOLANT_MULTIPLIER);
             smartCoolingCoolantDemand = regulation.coolantAmount();
-            CoolingTickPlan coolant = prepareCoolingTick(holder, regulation.coolantAmount());
-            if (coolant != null) {
-                double required = smartCoolingOperatingPower();
+            // MEDIUM holds and heats without circulating coolant; EASY always circulates its minimum.
+            boolean circulates = regulation.coolantAmount() > 0;
+            CoolingTickPlan coolant = circulates ? prepareCoolingTick(holder, regulation.coolantAmount()) : null;
+            if (!circulates || coolant != null) {
+                double required = smartCoolingOperatingPower() + smartPreheatPower(before, regulation.result());
                 ProcessingEnergySource source = processingEnergySource(required);
                 if (source.extractAEPower(required, Actionable.SIMULATE, PowerMultiplier.CONFIG) + 0.001D < required) {
                     coolingProblemId = PauseReason.POWER_MISSING.ordinal();
                 } else {
                     var payment = LargeWorkstationTickPayment.commit(source, required,
-                        () -> consumeCoolingTick(coolant), amount -> refundProcessingPower(source, amount));
+                        () -> coolant == null || consumeCoolingTick(coolant), amount -> refundProcessingPower(source, amount));
                     if (payment == LargeWorkstationTickPayment.Result.PAID) {
                         source.recordUsage();
                         recordUiEnergy(required);
                         recordSmartCoolingPayment(required);
                         result = regulation.result();
                         preheating = result.preheatHeat() > 0;
+                        regulated = true;
+                        regulatedTarget = cluster.getSmartCoolingController().getTargetTemperature();
+                        regulatedTier = holder.value().maxOverclock();
+                        regulatedCoolant = regulation.coolantAmount();
                     } else {
                         coolingProblemId = (payment == LargeWorkstationTickPayment.Result.POWER_MISSING
                             ? PauseReason.POWER_MISSING : PauseReason.COOLANT_OUTPUT_BLOCKED).ordinal();
@@ -1900,13 +2001,23 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 }
             }
         }
+        DevWorkstationProbe.smartThermal(this, before, processingLoad, regulated, regulatedTarget, regulatedTier,
+            regulatedCoolant, result.state());
         uiThermalUsage.record(level.getGameTime(), before, result);
         applyThermalState(result.state());
+    }
+
+    /** MEDIUM smart preheating pays the manual preheat price; EASY's flat operating power already covers it. */
+    private double smartPreheatPower(LargeWorkstationThermal.State before, LargeWorkstationThermal.TickResult result) {
+        if (!newtonSmartCooling() || result.preheatHeat() <= 0) return 0;
+        double fullTick = LargeWorkstationThermal.preheatPerSecond(before.temperature()) / LargeWorkstationThermal.TICKS_PER_SECOND;
+        return LargeWorkstationThermal.PREHEAT_AE_PER_TICK * Math.min(1, result.preheatHeat() / fullTick);
     }
 
     private void settleThermalTick(long tick, double processingLoad, double preheatFraction, int coolingTier, boolean consumed) {
         var before = thermalState();
         var result = LargeWorkstationThermal.step(before, processingLoad, preheatFraction, coolingTier, consumed);
+        DevWorkstationProbe.manualThermal(this, before, processingLoad, preheatFraction, coolingTier, consumed, result.state());
         uiThermalUsage.record(tick, before, result);
         applyThermalState(result.state());
     }
@@ -1986,6 +2097,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             }
         }
         coolingOutput.commit(plan.output);
+        DevWorkstationProbe.coolant(this, drained.getFluid(), coolantPerTick);
         return true;
     }
 
@@ -2129,7 +2241,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     ) {
         if (!formed || level == null) return null;
         LargeWorkstationOverclock profile = preferInstalledModule ? getCurrentBatchProfile() : LargeWorkstationOverclock.NORMAL;
-        if (!profile.acceptsCraftCount(craftCount)) return null;
+        if (!profile.acceptsCraftCount(craftCount) || craftCount > penalizedParallelism(profile)) return null;
         // Inputs delivered by AE2 are retained in the workstation's unbounded ledger while
         // the batch runs. Recipe lookup is performed against one encoded pattern's actual input set,
         // while the owned ledger keeps the complete scaled amount for cancellation/refund.

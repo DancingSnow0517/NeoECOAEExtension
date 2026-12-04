@@ -313,6 +313,8 @@ public class GuiLangs {
         provider.add("gui.neoecoae.workstation.temperature_slowing_hint", "Heating slows as temperature rises; rates show the last second of actual changes.");
         provider.add("gui.neoecoae.workstation.card.current_temperature", "Current temperature");
         provider.add("gui.neoecoae.workstation.card.current_parallel", "Current parallel");
+        provider.add("gui.neoecoae.workstation.card.overheat_range", "Overheat zone");
+        provider.add("gui.neoecoae.workstation.card.overheat_range_value", "%s – %s");
         provider.add("gui.neoecoae.workstation.card.band_unlock", "Band unlocks");
         provider.add("gui.neoecoae.workstation.card.tile_caption", "Tier %s · parallel");
         provider.add("gui.neoecoae.workstation.card.net_change", "Net temperature change");
@@ -468,6 +470,8 @@ public class GuiLangs {
         provider.add("gui.neoecoae.workstation.status_running", "Processing");
         provider.add("gui.neoecoae.workstation.status_paused", "Paused");
         provider.add("gui.neoecoae.workstation.status_overheated", "Overheated");
+        provider.add("gui.neoecoae.workstation.status_overheat_penalty", "Core overheat");
+        provider.add("gui.neoecoae.workstation.overheat_penalty_detail", "Energy ×%s · Speed %s · Parallel %s");
         provider.add("gui.neoecoae.workstation.controls_heading", "Controls");
         provider.add("gui.neoecoae.workstation.overclock_short", "OC");
         provider.add("gui.neoecoae.workstation.preheat_short", "Heat");

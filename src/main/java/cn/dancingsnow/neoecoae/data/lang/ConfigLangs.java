@@ -39,11 +39,12 @@ public class ConfigLangs {
             "Post a vanilla crafting event (ItemCraftedEvent) when the Crafting System finishes a recipe.\n" +
                 "May introduce extra event/listener overhead; can be more noticeable with mods like Balm installed."
         );
-        provider.add("neoecoae.configuration.largeWorkstationTemperatureEnabled", "Enable Large Workstation Temperature");
-        provider.add("neoecoae.configuration.largeWorkstationTemperatureEnabled.tooltip",
-            "Enabled by default. Disable temperature, preheating and overheat recovery to use coolant-based parallelism.\n" +
-                "Enable overclock and active cooling: water / sodium / cryotheum provide 16,384 / 65,536 / 262,144 parallel; normal is 256.\n" +
-                "Consumes 100 mB per advancing overclocked processing tick; all tiers use x1 recipe energy.\n" +
+        provider.add("neoecoae.configuration.largeWorkstationThermalDifficulty", "Large Workstation Thermal Difficulty");
+        provider.add("neoecoae.configuration.largeWorkstationThermalDifficulty.tooltip",
+            "MEDIUM by default.\n" +
+                "NONE: no temperature; coolant mode. Overclock plus active cooling selects 16,384 / 65,536 / 262,144 parallel from water / sodium / cryotheum (normal 256), consuming 100 mB per advancing overclocked tick at x1 recipe energy.\n" +
+                "EASY: 100 °C overheat shutdown, fixed coolant cooling rates and no overheat penalty.\n" +
+                "MEDIUM: above 85 °C energy, speed and parallel limit are penalised progressively, shutting down at 125 °C; cooling grows with temperature.\n" +
                 "Reopen the world or restart the server after changing this option.");
         provider.add("neoecoae.configuration.workstationTemperatureUnit", "Workstation Temperature Unit");
         provider.add("neoecoae.configuration.workstationTemperatureUnit.tooltip",

@@ -57,7 +57,7 @@ public class ECOLargeIntegratedWorkingStationInputHatchBlockEntity
     public void setTargetTemperature(double target) {
         if (!Double.isFinite(target)) return;
         double bounded = Math.clamp(target, LargeWorkstationThermal.MIN_TEMPERATURE,
-            LargeWorkstationThermal.MAX_TARGET_TEMPERATURE);
+            LargeWorkstationThermal.maxTargetTemperature());
         if (targetTemperature != bounded) {
             targetTemperature = bounded;
             setChanged();
@@ -205,10 +205,10 @@ public class ECOLargeIntegratedWorkingStationInputHatchBlockEntity
         tank.readFromNBT(registries, data);
         // Saves before the kelvin scale stored an integer 0–99 percentage under "targetTemperature".
         double target = data.contains("targetKelvin") ? data.getDouble("targetKelvin")
-            : data.contains("targetTemperature") ? LargeWorkstationThermal.fromPercent(data.getInt("targetTemperature"))
+            : data.contains("targetTemperature") ? LargeWorkstationThermal.fromLegacyPercent(data.getInt("targetTemperature"))
             : DEFAULT_TARGET_TEMPERATURE;
         targetTemperature = Double.isFinite(target) ? Math.clamp(target, LargeWorkstationThermal.MIN_TEMPERATURE,
-            LargeWorkstationThermal.MAX_TARGET_TEMPERATURE) : DEFAULT_TARGET_TEMPERATURE;
+            LargeWorkstationThermal.maxTargetTemperature()) : DEFAULT_TARGET_TEMPERATURE;
         // Old saves keep their real buffer but require an explicit mark before any new extraction.
         markedCoolant = FluidStack.parseOptional(registries, data.getCompound("markedCoolant"));
         if (!markedCoolant.isEmpty()) markedCoolant.setAmount(1);

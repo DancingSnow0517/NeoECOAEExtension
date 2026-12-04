@@ -189,7 +189,7 @@ The tier is read-only and follows the current temperature. **Left-click** the Ov
 
 The three lower rows of the controller screen show tier and temperature, coolant and actual cooling rate, then overclock status and parallel capacity. Hover for details, including last-second processing heat, preheating, cooling and net change.
 
-**Temperature unit.** The temperature unit button below the power priority button on the left side cycles the display between Kelvin, Celsius, Fahrenheit and Percent; the smart cooling controller panel uses the same unit. The unit only changes your own display, and the temperature mechanic always runs in kelvin. This page gives values in kelvin; Percent shows the position within the 273.15–373.15 K range.
+**Temperature unit.** The temperature unit button below the power priority button on the left side cycles the display between Kelvin, Celsius, Fahrenheit and Percent; the smart cooling controller panel uses the same unit. The unit only changes your own display, and the temperature mechanic always runs in kelvin. This page gives values in kelvin; Percent shows the position between 273.15 K and the shutdown point of the active difficulty.
 
 **Tier up.** New batches use the highest temperature-ready tier. Available parallelism is filled from ready tasks in the same crafting job with the same recipe and identical per-craft inputs and outputs. Fully owned, unstarted tasks for other recipes may be skipped and retain their positions in the queue. Before crossing another recipe, a simulation checks whether current AE, buffered FE and network FE can pay the enlarged next processing step; otherwise the runnable smaller batch is retained. Scanning stops at another crafting job, progressed or downgraded work, blocked output or missing compatibility inputs; later compatibility inputs are never acquired ahead of another recipe. Any portion that does not fit stays on its original task. Refilling works in temperature and coolant modes, preserving paid work, fractional progress and remaining input/output ledgers across save/reload without charging twice.
 
@@ -281,9 +281,31 @@ Each successfully regulated tick costs a fixed **100,000 AE**, including holding
 
 Craft the smart cooling controller in the Large Integrated Working Station using 12 ingredient types and 512 buckets of Cryotheum Solution. See JEI/EMI for the full ingredient list.
 
+## Thermal difficulty: MEDIUM, EASY and NONE
+
+The server option `largeWorkstationThermalDifficulty` selects the temperature rules, `NONE`, `EASY` or `MEDIUM`, and defaults to **MEDIUM**; `NONE` turns the temperature mechanic off, as described in the next section. Reopen the world or restart the server after changing it. The heating, cooling, overheating and smart cooling figures elsewhere on this page are the **EASY** rules; MEDIUM differs as follows:
+
+| | EASY | MEDIUM (default) |
+|---|---|---|
+| Overheat shutdown | 373.15 K (100 °C) | **398.15 K (125 °C)** |
+| Active cooling | Fixed: water / sodium / cryotheum remove 0.1 / 0.3 / 0.6 K/s | Scales with temperature: rate = fixed rate × (temperature − 273.15) / 85, equal to EASY at 358.15 K and faster when hotter |
+| Overheat penalty | None | Above **358.15 K (85 °C)** the machine enters the overheat zone |
+| Smart cooling | Flat 100000 AE/t, at least 300 mB/t | Billed by the heat it removes, see below |
+| Processing heat | Any work heats at full load, regardless of craft count | **Linear in crafts**: load = crafts worked this tick ÷ 291,271, at most 100%; a full 9-tier batch of 262,144 crafts heats at 90% and 256 crafts barely heat |
+
+**Overheat zone.** As the temperature rises from 358.15 K towards 398.15 K, three penalties grow:
+
+- **Energy**: recipe AE and FE costs are multiplied by `e^(7413 × (1/358.15 − 1/temperature))` — about ×2.3 at 100 °C, ×3.7 at 109 °C and ×8 at 125 °C. FE is taken from the original ledger, multiplied and rounded up.
+- **Speed**: falls linearly to 40% at the shutdown point; skipped ticks neither advance nor generate processing heat.
+- **Parallel limit**: falls with the energy multiplier to the power of −2/3 (`parallel = energy multiplier^(−2/3)`) in 5% steps. It drops fastest just above 85 °C and flattens out, reaching 25% at the shutdown point (262,144 down to 65,536 on tier 9); the lowest share while running is 30%. It only affects newly accepted and refilled work, never shrinking a running batch.
+
+Processing heat in the overheat zone also ripples irregularly with temperature. The ripple only changes the temperature, never the energy bill. Combined with cooling that grows with temperature, manually cooled machines settle at different equilibrium points: the same load and coolant may settle somewhere completely different depending on the starting temperature, and crossing certain temperatures can push the machine to a much hotter equilibrium or into shutdown. The workstation temperature card shows the current energy multiplier, speed and parallel share.
+
+**Smart cooling on MEDIUM.** Holding or heating consumes no coolant. Cooling uses `300 × heat to remove ÷ cooling per 100 mB at the current temperature` mB, so targets closer to 273.15 K and heavier loads cost more; operating power is `100000 AE × (coolant used ÷ 300)²`. Module heating is billed at the manual preheat price. Targets inside the overheat zone still incur the overheat penalties on recipes.
+
 ## Disabling temperature: coolant mode
 
-The server option `largeWorkstationTemperatureEnabled` defaults to `true`. Set it to `false` and reopen the world or restart the server to use **coolant mode**: no heating, no overheating, and the batch limit comes directly from the coolant.
+Set `largeWorkstationThermalDifficulty` to `NONE` and reopen the world or restart the server to use **coolant mode**: no heating, no overheating, and the batch limit comes directly from the coolant.
 
 | Coolant | Batch limit |
 | --- | ---: |
