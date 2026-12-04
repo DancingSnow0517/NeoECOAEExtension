@@ -344,12 +344,6 @@ public final class ECOCraftingPlannerService {
 
         PlannerInventorySnapshot inventorySnapshot() { return inventorySnapshot; }
 
-        boolean isConfirmationCurrent(ICraftingService service) {
-            return service == craftingService && compiled != null && condensation != null
-                && compiledProviderRevision == CompiledStructureCache.providerRevision(service)
-                && compiledContractGeneration == AE2PatternIntrospection.reloadGeneration();
-        }
-
         private void logTotal(long startedNanos, ECOPlanningResult result) {
             if (NEConfig.ecoPlanningStageDebug) result.trace().diagnostics().stream()
                 .filter(d -> d.code() == PlannerDiagnostic.Code.CYCLE_BUDGET_EXHAUSTED)

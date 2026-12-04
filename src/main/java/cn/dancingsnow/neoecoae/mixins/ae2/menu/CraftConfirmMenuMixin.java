@@ -160,7 +160,6 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
             neoecoae$rejectPreview("plan_changed");
             return false;
         }
-        if (!neoecoae$checkPlanningSnapshot()) return false;
         if (displayed != result) {
             result = displayed;
             neoecoae$applyPlannerDiagnostics(result);
@@ -178,14 +177,6 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
     @Inject(method = "clearError", at = @At("HEAD"))
     private void neoecoae$clearPlanRejection(CallbackInfo ci) {
         neoecoae$planRejection = "";
-    }
-
-    @Unique private boolean neoecoae$checkPlanningSnapshot() {
-        if (neoecoae$planningRequest == null) return true;
-        var grid = getGrid();
-        if (grid != null && neoecoae$planningRequest.isConfirmationCurrent(grid.getCraftingService())) return true;
-        neoecoae$rejectPreview("plan_stale");
-        return false;
     }
 
     @Unique private void neoecoae$rejectPreview(String reason) {
@@ -222,10 +213,6 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
     @Inject(method = "startJob*", at = @At("HEAD"), cancellable = true)
     private void neoecoae$freezeSubmittedPreview(CallbackInfo ci) {
         if (((CraftConfirmMenu) (Object) this).isClientSide()) return;
-        if (result != null && !neoecoae$checkPlanningSnapshot()) {
-            ci.cancel();
-            return;
-        }
         neoecoae$stopOptimization();
     }
 
@@ -393,7 +380,6 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
         var menu = (CraftConfirmMenu) (Object) this;
         if (menu.isClientSide()) return;
         menu.clearError();
-        if (!neoecoae$checkPlanningSnapshot()) return;
         neoecoae$stopOptimization();
         if (result == null || neoecoae$originalOptions == null) {
             neoecoae$rejectBigOrder(result == null ? "NO_PLAN" : "NO_PLANNER_OPTIONS",

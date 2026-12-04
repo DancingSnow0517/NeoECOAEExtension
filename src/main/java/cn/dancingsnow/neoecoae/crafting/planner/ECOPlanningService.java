@@ -130,10 +130,6 @@ public final class ECOPlanningService {
                 && completion.getNow(null) == displayed ? session.inventorySnapshot() : null;
         }
 
-        public boolean isConfirmationCurrent(ICraftingService service) {
-            return session.isConfirmationCurrent(service);
-        }
-
         private synchronized void attach(Future<?> task) {
             worker = task;
             if (stopped) task.cancel(true);

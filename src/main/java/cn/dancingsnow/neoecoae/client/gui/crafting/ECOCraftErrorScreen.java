@@ -86,7 +86,7 @@ public final class ECOCraftErrorScreen extends AESubScreen<CraftConfirmMenu, ECO
             : Component.translatable("gui.neoecoae.craft_error.review_plan"), () -> {
             returnToParent();
             if (planRejection.isEmpty()) parent.retrySubmission();
-        }).visible = !planRejection.equals("gui.neoecoae.craft_error.plan_stale");
+        });
         widgets.addButton("cancel", GuiText.Cancel.text(), () -> {
             returnToParent();
             menu.goBack();
