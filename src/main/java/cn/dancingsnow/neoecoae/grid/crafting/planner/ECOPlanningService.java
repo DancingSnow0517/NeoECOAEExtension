@@ -4,7 +4,6 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOCancellation;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.CalculationStrategy;
 import appeng.api.networking.crafting.ICraftingPlan;
-import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlannerOptions;
@@ -124,14 +123,6 @@ public final class ECOPlanningService {
 
         private Request(ECOCraftingPlannerService.Session session) {
             this.session = session;
-        }
-
-        public boolean isConfirmationCurrent(ICraftingService service) {
-            return session.isConfirmationCurrent(service, candidateResult != null ? candidateResult.plan() : candidate);
-        }
-
-        public boolean isConfirmationCurrent(ICraftingService service, @Nullable ICraftingPlan plan) {
-            return session.isConfirmationCurrent(service, plan);
         }
 
         private synchronized void attach(Future<?> task) {

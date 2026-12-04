@@ -5,6 +5,7 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.KeyCounter;
 
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,6 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -63,6 +65,7 @@ public final class ECOParallelCraftingProviders {
             new ConcurrentHashMap<>();
 
     private static final Map<Class<?>, JobPush<ICraftingProvider>> JOB_PUSH_ADAPTERS = new ConcurrentHashMap<>();
+    private static final Map<Class<?>, Consumer<ICraftingProvider>> POST_ACCOUNTING = new ConcurrentHashMap<>();
 
     @FunctionalInterface
     public interface JobPush<T extends ICraftingProvider> {
@@ -100,6 +103,34 @@ public final class ECOParallelCraftingProviders {
         registerFastPath(providerType, adapter);
         JOB_PUSH_ADAPTERS.put(providerType,
             (provider, pattern, inputs, jobId) -> jobPush.push(providerType.cast(provider), pattern, inputs, jobId));
+    }
+
+    /**
+     * Registers a hook for providers whose output is ready before an ECO CPU records what it is waiting for.
+     *
+     * <p>An ECO CPU calls {@code flush} once it has settled an accepted dispatch to that provider. The hook
+     * may only hand over output the provider already owns: it must not run a recipe again, and whatever the
+     * network rejects stays with the provider for its own retry.</p>
+     */
+    public static <T extends ICraftingProvider> void registerPostAccounting(Class<T> providerType,
+            Consumer<? super T> flush) {
+        POST_ACCOUNTING.put(providerType, provider -> flush.accept(providerType.cast(provider)));
+    }
+
+    /** Runs the registered post-accounting hooks of {@code provider}; the dispatch is already settled. */
+    @ApiStatus.Internal
+    public static void afterCpuAccounting(@Nullable ICraftingProvider provider) {
+        if (provider == null || POST_ACCOUNTING.isEmpty()) return;
+        for (var entry : POST_ACCOUNTING.entrySet()) {
+            if (!entry.getKey().isInstance(provider)) continue;
+            try {
+                entry.getValue().accept(provider);
+            } catch (RuntimeException broken) {
+                // The provider keeps unflushed output for its own retry; accounting must not be undone.
+                if (NEConfig.ecoDispatchWatchdogDebug) LOGGER.warn("Post-accounting hook for {} failed",
+                        entry.getKey().getName(), broken);
+            }
+        }
     }
 
     public static boolean ownsJobPush(ICraftingProvider provider) {
