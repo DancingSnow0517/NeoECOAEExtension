@@ -877,7 +877,8 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         setChanged();
     }
 
-    private CompoundTag getUiStatus() {
+    /** Read-only status snapshot shared by the panel and the Jade tooltip; excludes the task list. */
+    public CompoundTag getUiStatus() {
         CompoundTag snapshot = new CompoundTag();
         snapshot.putInt("totalTasks", pendingBatches.size());
         snapshot.putBoolean("overclocked", overclocked);

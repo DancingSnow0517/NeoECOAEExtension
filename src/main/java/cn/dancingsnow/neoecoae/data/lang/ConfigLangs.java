@@ -4,6 +4,22 @@ import com.tterrag.registrate.providers.RegistrateLangProvider;
 
 public class ConfigLangs {
     public static void accept(RegistrateLangProvider provider) {
+        // Cloth Config screen (integration/clothconfig).
+        provider.add("neoecoae.configuration.cloth.title", "%s Config");
+        provider.add("neoecoae.configuration.cloth.file", "File: %s");
+        provider.add("neoecoae.configuration.cloth.file.server", "Server");
+        provider.add("neoecoae.configuration.cloth.file.key_reuse", "Key Reuse");
+        provider.add("neoecoae.configuration.cloth.file.dev_tools", "Development Tools");
+        provider.add("neoecoae.configuration.cloth.file.client", "Client");
+        provider.add("neoecoae.configuration.cloth.locked.server_not_loaded", "Server config is loaded only inside a world. Open a singleplayer world to edit it.");
+        provider.add("neoecoae.configuration.cloth.locked.not_loaded", "This config is not loaded yet.");
+        provider.add("neoecoae.configuration.cloth.locked.remote", "Server config of a multiplayer server cannot be edited from the client.");
+        provider.add("neoecoae.configuration.cloth.locked.lan", "Server config cannot be edited while the world is open to LAN.");
+        provider.add("neoecoae.configuration.cloth.invalid", "Invalid value");
+        provider.add("neoecoae.configuration.cloth.file_only", " (edit it in the config file)");
+        provider.add("neoecoae.configuration.cloth.restart.world", "Takes effect after reopening the world or restarting the server.");
+        provider.add("neoecoae.configuration.cloth.restart.game", "Takes effect after restarting the game.");
+
         provider.add("neoecoae.configuration.structure", "Structure");
         provider.add("neoecoae.configuration.structure.tooltip", "Multiblock structure size limits.");
         provider.add("neoecoae.configuration.craftingSystemMaxLength", "Max Length of Crafting System");

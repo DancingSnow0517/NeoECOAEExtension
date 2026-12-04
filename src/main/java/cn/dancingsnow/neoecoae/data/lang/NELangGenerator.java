@@ -189,6 +189,14 @@ public class NELangGenerator {
         provider.add("config.jade.plugin_neoecoae.large_workstation_current_inputs", "Large Workstation Current Inputs");
         provider.add("jade.neoecoae.large_workstation.current_inputs", "Current inputs:");
         provider.add("jade.neoecoae.large_workstation.current_inputs.empty", "Current inputs: empty");
+        provider.add("config.jade.plugin_neoecoae.large_workstation_core", "Large Workstation Core");
+        provider.add("jade.neoecoae.large_workstation.status", "Status: %s");
+        provider.add("jade.neoecoae.large_workstation.parallel", "Parallel: %s / %s");
+        provider.add("jade.neoecoae.large_workstation.energy", "Power draw: %s");
+        provider.add("jade.neoecoae.large_workstation.recipe", "Recipe: %s");
+        provider.add("jade.neoecoae.large_workstation.recipe.none", "None");
+        provider.add("config.jade.plugin_neoecoae.smart_cooling_module", "Smart Cooling Module");
+        provider.add("jade.neoecoae.smart_cooling.target", "Target temperature: %s");
 
         provider.add("jade.neoecoae.drive_mounted", "ECO Drive Mounted");
         provider.add("jade.neoecoae.drive_unmounted", "ECO Drive Unmounted");
