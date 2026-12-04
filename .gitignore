@@ -46,3 +46,4 @@ src/generated/resources/.cache/
 logs/
 STORAGE_RELIABILITY.md
 bench/
+refar/

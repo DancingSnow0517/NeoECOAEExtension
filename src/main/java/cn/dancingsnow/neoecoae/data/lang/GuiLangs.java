@@ -316,8 +316,8 @@ public class GuiLangs {
         provider.add("gui.neoecoae.workstation.card.band_unlock", "Band unlocks");
         provider.add("gui.neoecoae.workstation.card.tile_caption", "Tier %s · parallel");
         provider.add("gui.neoecoae.workstation.card.net_change", "Net temperature change");
-        provider.add("gui.neoecoae.workstation.card.rate", "%s pp/s");
-        provider.add("gui.neoecoae.workstation.card.rate_short", "%s /s");
+        provider.add("gui.neoecoae.workstation.card.rate", "%s %s/s");
+        provider.add("gui.neoecoae.workstation.card.rate_short", "%s %s/s");
         provider.add("gui.neoecoae.workstation.card.processing", "Processing heat");
         provider.add("gui.neoecoae.workstation.card.preheat", "Electric preheat");
         provider.add("gui.neoecoae.workstation.card.cooling", "Active cooling");
@@ -422,7 +422,13 @@ public class GuiLangs {
         provider.add("gui.neoecoae.workstation.parallel_used", "Current batch: %s");
         provider.add("gui.neoecoae.workstation.parallel_capacity", "Parallel limit: %s");
         provider.add("gui.neoecoae.workstation.parallel_hint", "Available parallelism refills the current batch from matching queued tasks; paid work is retained.");
-        provider.add("gui.neoecoae.workstation.temperature_short", "Heat %s%%");
+        provider.add("gui.neoecoae.workstation.temperature_short", "Heat %s");
+        provider.add("gui.neoecoae.workstation.temperature_unit", "Temperature Unit");
+        provider.add("gui.neoecoae.workstation.temperature_unit.kelvin", "Kelvin");
+        provider.add("gui.neoecoae.workstation.temperature_unit.celsius", "Celsius");
+        provider.add("gui.neoecoae.workstation.temperature_unit.fahrenheit", "Fahrenheit");
+        provider.add("gui.neoecoae.workstation.temperature_unit.percent", "Percent");
+        provider.add("gui.neoecoae.workstation.temperature_unit.hint", "Left-click to cycle; affects only your display");
         provider.add("gui.neoecoae.workstation.temperature_setting", "Temperature and automatic bands");
         provider.add("gui.neoecoae.workstation.temperature_band_limits", "Band %s: at least %s%% · %s parallel");
         provider.add("gui.neoecoae.workstation.temperature_overheat_hint", "At 100%, recovery needs 15 seconds of continuous cryotheum cooling.");
@@ -468,7 +474,7 @@ public class GuiLangs {
         provider.add("gui.neoecoae.workstation.cooling_water", "Water cooling");
         provider.add("gui.neoecoae.workstation.cooling_sodium", "Liquid sodium");
         provider.add("gui.neoecoae.workstation.cooling_cryotheum", "Cryotheum");
-        provider.add("gui.neoecoae.workstation.cooling_rate_short", "-%s%%/s");
+        provider.add("gui.neoecoae.workstation.cooling_rate_short", "-%s %s/s");
         provider.add("gui.neoecoae.workstation.cooling_rate", "Actual cooling: %s percentage points/s");
         provider.add("gui.neoecoae.workstation.cooling_capacity", "Coolant cooling rate: %s percentage points/s");
         provider.add("gui.neoecoae.workstation.overclock_on", "Overclock: on");

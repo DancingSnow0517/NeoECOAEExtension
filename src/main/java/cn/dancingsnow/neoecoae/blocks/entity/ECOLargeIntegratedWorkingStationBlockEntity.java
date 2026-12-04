@@ -472,7 +472,8 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     public Component getSmartCoolingStatusText() {
         if (coolingProblemId > 0) return Component.translatable(PauseReason.values()[coolingProblemId].translationKey);
         if (overheated) return Component.translatable(PauseReason.OVERHEATED.translationKey);
-        int target = hasSmartCoolingModule() ? cluster.getSmartCoolingController().getTargetTemperature() : 75;
+        double target = hasSmartCoolingModule() ? cluster.getSmartCoolingController().getTargetTemperature()
+            : ECOLargeIntegratedWorkingStationInputHatchBlockEntity.DEFAULT_TARGET_TEMPERATURE;
         return Component.translatable(temperature < target ? "gui.neoecoae.smart_cooling.heating"
             : temperature > target ? "gui.neoecoae.smart_cooling.cooling" : "gui.neoecoae.smart_cooling.holding");
     }
@@ -520,14 +521,19 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         if (!isTemperatureEnabled() || overheated) return;
         preheating = !preheating;
         if (preheating) {
-            preheatTargetTier = temperature < 20 ? 2 : temperature < 50 ? 6 : 9;
+            preheatTargetTier = LargeWorkstationOverclock.nextPreheatTier(temperature);
             overclocked = true;
             activeCooling = false;
         }
         settingsChanged();
     }
 
-    public double getTemperature() { return temperature; }
+    /** Current temperature in kelvin. */
+    public double getTemperatureKelvin() { return temperature; }
+
+    /** @deprecated Legacy 0–100 scale retained for addon binaries; read {@link #getTemperatureKelvin()} instead. */
+    @Deprecated(since = "21.3.1", forRemoval = false)
+    public double getTemperature() { return LargeWorkstationThermal.toPercent(temperature); }
 
     /** @deprecated Legacy display formatter retained for addon binaries; read {@link #getCoolingTierText()} instead. */
     @Deprecated(since = "21.2.15", forRemoval = false)
@@ -545,11 +551,11 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             : "gui.neoecoae.large_integrated_working_station.preheat.off");
     }
 
-    /** @deprecated Legacy display formatter; use {@link #getTemperature()} and thermal status for new panels. */
+    /** @deprecated Legacy display formatter; use {@link #getTemperatureKelvin()} and thermal status for new panels. */
     @Deprecated(since = "21.2.15", forRemoval = false)
     public Component getTemperatureText() {
         if (!isTemperatureEnabled()) return coolantModeText();
-        String heat = DisplayNumbers.decimal(temperature, 2);
+        String heat = DisplayNumbers.decimal(getTemperature(), 2);
         return overheated ? Component.translatable("gui.neoecoae.large_integrated_working_station.recovery",
             heat, DisplayNumbers.decimal(recoveryTicks / 20.0, 1))
             : Component.translatable("gui.neoecoae.large_integrated_working_station.temperature", heat);
@@ -818,7 +824,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         snapshot.putBoolean("activeCooling", activeCooling);
         snapshot.putBoolean("smartCooling", hasSmartCoolingModule());
         snapshot.putBoolean("fePreferred", fePreferred);
-        if (hasSmartCoolingModule()) snapshot.putInt("coolingTarget", cluster.getSmartCoolingController().getTargetTemperature());
+        if (hasSmartCoolingModule()) snapshot.putDouble("coolingTarget", cluster.getSmartCoolingController().getTargetTemperature());
         snapshot.putBoolean("temperatureEnabled", isTemperatureEnabled());
         snapshot.putBoolean("preheating", isTemperatureEnabled() && preheating);
         snapshot.putBoolean("overheated", isTemperatureEnabled() && overheated);
@@ -828,7 +834,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             ? LargeWorkstationOverclock.forTemperature(true, temperature).coolingTier() : getCurrentBatchProfile().coolingTier());
         snapshot.putInt("coolantTier", getCoolingTierId());
         snapshot.putInt("coolantPerTick", getCoolantPerTick());
-        snapshot.putDouble("temperature", isTemperatureEnabled() ? temperature : 0);
+        snapshot.putDouble("temperature", isTemperatureEnabled() ? temperature : LargeWorkstationThermal.MIN_TEMPERATURE);
         var thermalRates = isTemperatureEnabled()
             ? uiThermalUsage.rates(level == null ? 0 : level.getGameTime()) : LargeWorkstationThermalUsage.Rates.ZERO;
         snapshot.putDouble("processingHeatPerSecond", thermalRates.processing());
@@ -1071,7 +1077,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         recoveryTicks = thermal.recoveryTicks();
         pendingProcessingHeat = false;
         lastProcessingHeatTick = Long.MIN_VALUE;
-        preheatTargetTier = temperature < 20 ? 2 : temperature < 50 ? 6 : 9;
+        preheatTargetTier = LargeWorkstationOverclock.nextPreheatTier(temperature);
         if (overheated) preheating = false;
         double restoredRefund = data.getDouble("pendingPowerRefund");
         pendingPowerRefund = Double.isFinite(restoredRefund) && restoredRefund > 0.0D ? restoredRefund : 0.0D;
@@ -1793,7 +1799,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             if (preheating || recoveryTicks > 0) {
                 preheating = false;
                 recoveryTicks = 0;
-                if (overheated) temperature = 100;
+                if (overheated) temperature = LargeWorkstationThermal.OVERHEAT_TEMPERATURE;
                 setChanged();
             }
             coolingProblemId = 0;
@@ -1811,7 +1817,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         double preheatFraction = 0;
         if (preheating && !overheated && getMainNode().isActive()) {
             LargeWorkstationOverclock selected = LargeWorkstationOverclock.forCoolingTier(preheatTargetTier);
-            double target = selected == null ? 20 : selected.minimumTemperature();
+            double target = selected.minimumTemperature();
             if (temperature >= target) {
                 preheating = false;
                 setChanged();
@@ -1829,7 +1835,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         int coolingTier = 0;
         boolean consumed = false;
         coolingProblemId = 0;
-        if (activeCooling && !preheating && temperature > 0) {
+        if (activeCooling && !preheating && temperature > LargeWorkstationThermal.MIN_TEMPERATURE) {
             RecipeHolder<CoolingRecipe> holder = getCoolingRecipeForInput();
             // Only the real cryotheum fluid can clear the safety latch, even with custom cooling recipes.
             boolean recoveryFluid = ResourceLocation.fromNamespaceAndPath("neoecoae", "cryotheum_solution")

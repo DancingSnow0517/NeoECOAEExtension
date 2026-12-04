@@ -45,6 +45,10 @@ public class ConfigLangs {
                 "Enable overclock and active cooling: water / sodium / cryotheum provide 16,384 / 65,536 / 262,144 parallel; normal is 256.\n" +
                 "Consumes 100 mB per advancing overclocked processing tick; all tiers use x1 recipe energy.\n" +
                 "Reopen the world or restart the server after changing this option.");
+        provider.add("neoecoae.configuration.workstationTemperatureUnit", "Workstation Temperature Unit");
+        provider.add("neoecoae.configuration.workstationTemperatureUnit.tooltip",
+            "Temperature display unit for the large workstation and smart cooling controller.\n" +
+                "Display only; the temperature mechanic always runs in kelvin.");
         provider.add("neoecoae.configuration.largeWorkstationIgnoreUpgradeCards", "Ignore Large Workstation Upgrade Cards");
         provider.add(
             "neoecoae.configuration.largeWorkstationIgnoreUpgradeCards.tooltip",

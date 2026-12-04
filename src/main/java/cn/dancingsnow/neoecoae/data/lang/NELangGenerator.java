@@ -85,11 +85,11 @@ public class NELangGenerator {
         provider.add("gui.neoecoae.smart_cooling.badge.active", "Active");
         provider.add("gui.neoecoae.smart_cooling.badge.alert", "Alert");
         provider.add("gui.neoecoae.smart_cooling.target_label", "Target temperature");
-        provider.add("gui.neoecoae.smart_cooling.target_range", "Range 0–99%%");
-        provider.add("gui.neoecoae.smart_cooling.range_min", "0%% · Min");
-        provider.add("gui.neoecoae.smart_cooling.range_max", "99%% · Max");
-        provider.add("gui.neoecoae.smart_cooling.target_value", "Target: %s%%");
-        provider.add("gui.neoecoae.smart_cooling.current", "Current: %s%%");
+        provider.add("gui.neoecoae.smart_cooling.target_range", "Range %s–%s");
+        provider.add("gui.neoecoae.smart_cooling.range_min", "%s · Min");
+        provider.add("gui.neoecoae.smart_cooling.range_max", "%s · Max");
+        provider.add("gui.neoecoae.smart_cooling.target_value", "Target: %s");
+        provider.add("gui.neoecoae.smart_cooling.current", "Current: %s");
         provider.add("gui.neoecoae.smart_cooling.decrease", "Lower target");
         provider.add("gui.neoecoae.smart_cooling.increase", "Raise target");
         provider.add("gui.neoecoae.smart_cooling.step_hint", "Click: ±1, Shift-click: ±10");
