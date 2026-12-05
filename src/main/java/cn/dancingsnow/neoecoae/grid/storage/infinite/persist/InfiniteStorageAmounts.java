@@ -1,9 +1,9 @@
 package cn.dancingsnow.neoecoae.grid.storage.infinite.persist;
 
-import cn.dancingsnow.neoecoae.grid.storage.infinite.HugeAmount;
+import com.y271727uy.computatio.api.amount.HugeAmount;
 import appeng.api.stacks.AEKey;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.U128;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.UnsignedLongArray;
+import com.y271727uy.computatio.api.amount.U128;
+import com.y271727uy.computatio.api.amount.UnsignedLongArray;
 import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import java.math.BigInteger;

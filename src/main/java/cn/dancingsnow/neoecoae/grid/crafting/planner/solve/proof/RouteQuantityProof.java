@@ -3,7 +3,7 @@ package cn.dancingsnow.neoecoae.grid.crafting.planner.solve.proof;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.OptimisticSupplyModel;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.PlannerInventorySnapshot;
 import appeng.api.stacks.AEKey;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOCancellation;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOPlanningBudget;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledNetwork;

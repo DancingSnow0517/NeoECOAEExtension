@@ -1,6 +1,6 @@
 package cn.dancingsnow.neoecoae.api.me.bigorder;
 
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ECOPlanningResult;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.PlanningStatus;
 import java.math.BigInteger;

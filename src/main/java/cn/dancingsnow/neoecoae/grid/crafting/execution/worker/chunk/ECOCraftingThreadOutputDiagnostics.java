@@ -4,7 +4,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingWorkerBlockEntity;
 import cn.dancingsnow.neoecoae.config.NEConfig;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
+import com.y271727uy.computatio.api.math.SafeMath;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -121,7 +121,7 @@ public final class ECOCraftingThreadOutputDiagnostics {
         for (Object2LongMap.Entry<AEKey> entry : pending) {
             if (entry.getLongValue() <= 0L) continue;
             keys = keys == Integer.MAX_VALUE ? keys : keys + 1;
-            amount = NEMath.saturatingAdd(amount, entry.getLongValue());
+            amount = SafeMath.saturatingAdd(amount, entry.getLongValue());
         }
         return new Lane(position, reason, tick, keys, amount, false);
     }
@@ -140,7 +140,7 @@ public final class ECOCraftingThreadOutputDiagnostics {
             positions.add(lane.workerPosition());
             keys = lane.pendingKeys() > 0 && keys > Integer.MAX_VALUE - lane.pendingKeys()
                     ? Integer.MAX_VALUE : keys + lane.pendingKeys();
-            amount = NEMath.saturatingAdd(amount, lane.pendingAmount());
+            amount = SafeMath.saturatingAdd(amount, lane.pendingAmount());
             unknown |= lane.pendingUnknown();
         }
         return new Aggregated(jobId, blockedTicks, new ArrayList<>(reasons), positions.size(), threads,

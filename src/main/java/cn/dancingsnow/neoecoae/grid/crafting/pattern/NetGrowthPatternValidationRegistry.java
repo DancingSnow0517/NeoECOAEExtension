@@ -3,7 +3,7 @@ package cn.dancingsnow.neoecoae.grid.crafting.pattern;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEItemKey;
 import cn.dancingsnow.neoecoae.integration.ae2.AE2PatternIntrospection;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.semantic.PatternSemanticAdapters;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.semantic.PatternSemantics;
 import java.lang.ref.Reference;

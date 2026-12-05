@@ -4,7 +4,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.route.ActiveRouteSele
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.route.CandidateResolver;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.route.JointOutputDemandQueue;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.PlannerInventorySnapshot;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;

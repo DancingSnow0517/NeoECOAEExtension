@@ -4,7 +4,7 @@ import appeng.api.config.CpuSelectionMode;
 import cn.dancingsnow.neoecoae.network.MenuDataTransport;
 import cn.dancingsnow.neoecoae.network.MapDelta;
 import cn.dancingsnow.neoecoae.network.ExactMapSync;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.ExactAmount;
+import com.y271727uy.computatio.api.amount.ExactAmount;
 import java.util.Map;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.AEKey;

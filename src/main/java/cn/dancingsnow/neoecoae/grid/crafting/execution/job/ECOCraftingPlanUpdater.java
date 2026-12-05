@@ -6,7 +6,7 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPULogic;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.ECOPlanningImprovements;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ECOPlanningResult;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.PlanningStatus;
 import java.math.BigInteger;
@@ -43,7 +43,7 @@ public final class ECOCraftingPlanUpdater {
         var job = host.getJob();
         if (job != owner) { reset(); owner = job; }
         if (job == null || job.improvements == null) return;
-        if (!job.improvements.isCurrent() || job.link.isCanceled()) { reset(); return; }
+        if (!isCurrent(job) || job.link.isCanceled()) { reset(); return; }
         if (search != null && search.isDone()) {
             try {
                 if (snapshot != null) install(job, snapshot, search.get());
@@ -64,6 +64,13 @@ public final class ECOCraftingPlanUpdater {
         if (search == null) { snapshot = null; nextAttempt = tick + 20; }
     }
 
+    /** A rebuilt grid leaves the old session's provider revision frozen, so its structure looks current forever. */
+    private boolean isCurrent(ExecutingCraftingJob job) {
+        var grid = host.cpu.getGrid();
+        return job.improvements != null && grid != null
+                && job.improvements.belongsTo(grid.getCraftingService()) && job.improvements.isCurrent();
+    }
+
     private boolean quiescent(ExecutingCraftingJob job) {
         return !job.exactOrder && !job.suspended && job.permanentExecutionError == null
                 && !job.link.isCanceled() && !job.link.isDone()
@@ -74,7 +81,7 @@ public final class ECOCraftingPlanUpdater {
 
     boolean install(ExecutingCraftingJob job, Snapshot expected, @Nullable ECOPlanningResult candidate) {
         if (host.getJob() != job || !quiescent(job) || !expected.matches(job, host.getInventory().list)
-                || job.improvements == null || !job.improvements.isCurrent()
+                || !isCurrent(job)
                 || candidate == null || !candidate.executable()
                 || candidate.status() != PlanningStatus.SUCCESS) return false;
         var plan = candidate.plan();
@@ -97,7 +104,7 @@ public final class ECOCraftingPlanUpdater {
         } catch (RuntimeException unsupported) {
             return false;
         }
-        if (!job.improvements.isCurrent()) return false;
+        if (!isCurrent(job)) return false;
         Set<AEKey> changed = new HashSet<>();
         job.tasks.keySet().forEach(pattern -> pattern.getOutputs().forEach(output -> changed.add(output.what())));
         prepared.tasks.keySet().forEach(pattern -> pattern.getOutputs().forEach(output -> changed.add(output.what())));

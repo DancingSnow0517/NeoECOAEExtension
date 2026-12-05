@@ -8,12 +8,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOFastPathDispatchProvider;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOIndeterminateBatchException;
-import cn.dancingsnow.neoecoae.api.me.provider.ECOBatchDispatchContext;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.verify.ECOFastPathStacks;
-import appeng.menu.AutoCraftingMenu;
-import net.minecraft.world.inventory.TransientCraftingContainer;
-import java.util.ArrayList;
-import net.minecraft.world.item.ItemStack;
+import cn.dancingsnow.neoecoae.integration.common.ECOMolecularBatchVerification;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -39,7 +34,8 @@ public final class ECOExtendedAEPlusMatrixBridge {
         if (!supportsProvider(provider)) return null;
         return context -> {
             if (!supports(provider, context.pattern()) || provider.isBusy()
-                    || !context.containerItems().isEmpty() || !verify(context)) return null;
+                    || !context.containerItems().isEmpty()
+                    || !ECOMolecularBatchVerification.matchesOneCopy(context)) return null;
             return new ECOFastPathDispatchProvider.Preparation(Long.MAX_VALUE, null, false, batch -> {
                 // A pattern core can move back to an ordinary ExtendedAE matrix after preparation.
                 if (!supports(provider, context.pattern()) || provider.isBusy()) return false;
@@ -54,27 +50,6 @@ public final class ECOExtendedAEPlusMatrixBridge {
                 }
             });
         };
-    }
-
-    static boolean verify(ECOBatchDispatchContext context) {
-        var pattern = (IMolecularAssemblerSupportedPattern) context.pattern();
-        var grid = new TransientCraftingContainer(new AutoCraftingMenu(), 3, 3);
-        var counters = context.inputCounters();
-        pattern.fillCraftingGrid(counters, grid::setItem);
-        for (var counter : counters) {
-            counter.removeZeros();
-            if (!counter.isEmpty()) return false;
-        }
-        var materialized = new ArrayList<ItemStack>();
-        for (int slot = 0; slot < grid.getContainerSize(); slot++) {
-            if (!grid.getItem(slot).isEmpty()) materialized.add(grid.getItem(slot).copy());
-        }
-        var input = grid.asPositionedCraftInput().input();
-        var output = ECOFastPathStacks.fromItemStack(pattern.assemble(input, context.level()));
-        var consumed = ECOFastPathStacks.fromItemStacks(materialized);
-        return output.isPresent() && output.get().equals(context.outputs())
-            && consumed.isPresent() && consumed.get().equals(context.inputItems())
-            && pattern.getRemainingItems(input).stream().allMatch(ItemStack::isEmpty);
     }
 
     /** Returns whether this provider/pattern pair can use the EAP counted dispatch contract. */

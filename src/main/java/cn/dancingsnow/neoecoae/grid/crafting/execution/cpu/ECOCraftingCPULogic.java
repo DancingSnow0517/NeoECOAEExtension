@@ -15,7 +15,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOCraftingDispa
 import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOCraftingEnergyTransaction;
 import cn.dancingsnow.neoecoae.grid.crafting.display.processing.ECOProcessingProgress;
 
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 
 import cn.dancingsnow.neoecoae.api.me.attachment.ECOCraftingJobAttachments;
 import cn.dancingsnow.neoecoae.api.me.completion.ECOVirtualCraftingCompletionSink;

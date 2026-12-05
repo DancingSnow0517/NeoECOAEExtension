@@ -3,7 +3,7 @@ package cn.dancingsnow.neoecoae.grid.crafting.display.terminal;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.ExactAmount;
+import com.y271727uy.computatio.api.amount.ExactAmount;
 import cn.dancingsnow.neoecoae.grid.storage.listing.NetworkInventoryCache;
 import cn.dancingsnow.neoecoae.grid.storage.listing.StorageListingDelta;
 import cn.dancingsnow.neoecoae.grid.storage.listing.StorageListingVersion;

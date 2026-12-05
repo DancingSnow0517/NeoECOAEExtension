@@ -5,7 +5,9 @@
 - 多方块归属与重载校验修复：相邻或端墙紧贴的 ECO 多方块结构现可独立成型与重载，不再误抢占相邻结构部件或因外部方块变动解散；**注意：相邻的不同 ECO 多方块不再靠外壳/部件直接贴面导通 ME 网络**，老存档中依赖贴面连网的布局需通过 ME 线缆、接口或网络交换机连接。
 - MMCR 联动适配 Minecraft 1.21.1 的 `0.2.1`。批量派发使用 MMCR 的输入托管，机器进度通过样板接口已连接的控制器读取。
 - 移除 OmniSequence: Transfinite 联动：ECO CPU 结算后不再调用 OmniSequence 的产物刷新，并取消对其 `21.3.0.3` 以上版本的依赖要求。
+- 附属 API：新增 `ECOParallelCraftingProviders.registerPostAccounting`，供应器可注册 ECO CPU 记账后的产物刷出回调；新增 `ECOFastPathFacade.isBlocked` 与 `ECOBatchDispatchContext.isNormalRecipe`，供自行发配的外部 CPU 使用。
 - ModernFix 兼容：开启按需烘焙（`dynamic_resources`）时，成型冷却控制器与集成工作站的模型包装改为按方块状态定点替换，不再遍历整张模型表，消除 ModernFix 的 `replaceAll` 兼容警告。
+- 修复合成确认页频繁提示「合成网络或样板已变更，请重新规划」：网络重建、`/reload` 或样板变动后不再拒绝提交，与原版 AE2 一致直接提交到当前网络；样板暂时缺失时任务在执行阶段等待其恢复。
 
 ## 21.3.0 (2026-11-25)
 

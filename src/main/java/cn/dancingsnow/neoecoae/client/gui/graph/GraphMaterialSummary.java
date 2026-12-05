@@ -1,6 +1,6 @@
 package cn.dancingsnow.neoecoae.client.gui.graph;
 
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.ClientCraftingGraph;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.CraftingGraphProgress;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.GraphLayoutSnapshot;
@@ -117,7 +117,8 @@ final class GraphMaterialSummary {
         }
         for (var panel : panels) for (int column = 0; column < panel.columns(); column++) {
             var item = item(panel, column);
-            if (item != null) CompactTreeRenderer.drawBody(graphics, box(panel, column, item));
+            if (item != null) CompactTreeRenderer.drawBody(graphics, box(panel, column, item),
+                item == hovered ? theme.accent() : theme.line(), 1);
         }
         graphics.flush();
         for (var panel : panels) {
@@ -139,8 +140,6 @@ final class GraphMaterialSummary {
                 var item = item(panel, column);
                 if (item == null) continue;
                 var box = box(panel, column, item);
-                GraphDraw.frame(graphics, box.x(), box.y(), box.x() + box.width(), box.y() + box.height(),
-                    item == hovered ? theme.accent() : theme.line(), 1);
                 CompactTreeRenderer.drawAmount(graphics, font, item.compact(), box.x(), box.y() + 20,
                     box.x() + box.width(), box.y() + box.height(), theme.text());
             }

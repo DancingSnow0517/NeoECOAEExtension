@@ -8,15 +8,16 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.semantic.PatternSem
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.PlanIdentity;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.ExecutionProvenance;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.MaterialSource;
+import com.y271727uy.computatio.api.graph.Graphs;
+import java.util.Comparator;
+import java.util.stream.IntStream;
 import java.util.List;
 import java.util.Set;
 import java.util.Map;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
-import java.util.PriorityQueue;
 import java.util.HashSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -174,7 +175,6 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
         }
 
         List<Set<Integer>> outgoing = new ArrayList<>(phases.size());
-        int[] indegree = new int[phases.size()];
         Map<PhaseDependency, Set<String>> edgeKeys = new LinkedHashMap<>();
         for (int i = 0; i < phases.size(); i++) outgoing.add(new LinkedHashSet<>());
         if (provenance != null) {
@@ -213,7 +213,7 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
                     throw new IllegalStateException("Unresolved selected task self-cycle: demand=" + demand
                         + " allocation=" + allocation);
                 }
-                addAttributedDependency(phases, outgoing, indegree, edgeKeys, producer, consumer,
+                addAttributedDependency(phases, outgoing, edgeKeys, producer, consumer,
                     demand.consumer(), allocation.material(), null, allocation.toString());
             }
         } else {
@@ -226,7 +226,7 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
                         Set<Integer> fallbackProducers = primaryProducersByKey.getOrDefault(
                             key, producersByKey.getOrDefault(key, Set.of()));
                         for (int producer : fallbackProducers) {
-                            addAttributedDependency(phases, outgoing, indegree, edgeKeys, producer, consumer,
+                            addAttributedDependency(phases, outgoing, edgeKeys, producer, consumer,
                                 pattern, key, semantics, "legacy");
                         }
                     }
@@ -234,19 +234,14 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
             }
         }
 
-        PriorityQueue<Integer> ready = new PriorityQueue<>();
-        for (int i = 0; i < indegree.length; i++) if (indegree[i] == 0) ready.add(i);
+        // Kahn with the lowest ready phase index first; outgoing sets hold each dependency once.
+        List<Integer> phaseIndices = IntStream.range(0, phases.size()).boxed().toList();
+        Graphs.TopologicalOrder<Integer> sorted = Graphs.topologicalSort(phaseIndices, outgoing::get,
+            Comparator.naturalOrder());
+        List<Integer> orderedIndices = sorted.order();
         List<ComponentExecutionPhase> ordered = new ArrayList<>(phases.size());
-        List<Integer> orderedIndices = new ArrayList<>(phases.size());
-        while (!ready.isEmpty()) {
-            int phaseIndex = ready.remove();
-            ordered.add(phases.get(phaseIndex));
-            orderedIndices.add(phaseIndex);
-            for (int dependent : outgoing.get(phaseIndex)) {
-                if (--indegree[dependent] == 0) ready.add(dependent);
-            }
-        }
-        if (ordered.size() != phases.size()) {
+        for (int phaseIndex : orderedIndices) ordered.add(phases.get(phaseIndex));
+        if (!sorted.acyclic()) {
             String cycles = describeResidualCycles(phases, outgoing, edgeKeys, orderedIndices);
             throw new IllegalStateException(
                 "Final executable pattern dependencies contain a cycle outside a solved cycle phase: " + cycles);
@@ -277,7 +272,8 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
             Map<PhaseDependency, Set<String>> edgeKeys, List<Integer> orderedIndices) {
         Set<Integer> remaining = new LinkedHashSet<>();
         for (int i = 0; i < phases.size(); i++) if (!orderedIndices.contains(i)) remaining.add(i);
-        List<List<Integer>> cycles = stronglyConnectedComponents(remaining, outgoing).stream()
+        List<List<Integer>> cycles = Graphs.stronglyConnectedComponents(remaining,
+                node -> outgoing.get(node).stream().filter(remaining::contains).toList()).stream()
             .filter(scc -> scc.size() > 1).toList();
         StringBuilder text = new StringBuilder("remainingPhases=").append(remaining.size())
             .append(" cyclicGroups=").append(cycles.size());
@@ -308,45 +304,19 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
         return text.toString();
     }
 
-    private static List<List<Integer>> stronglyConnectedComponents(Set<Integer> nodes, List<Set<Integer>> outgoing) {
-        List<List<Integer>> result = new ArrayList<>();
-        Map<Integer, Integer> index = new HashMap<>(), low = new HashMap<>();
-        Set<Integer> onStack = new HashSet<>();
-        java.util.ArrayDeque<Integer> stack = new java.util.ArrayDeque<>();
-        int[] next = {0};
-        for (int node : nodes) if (!index.containsKey(node)) tarjan(node, nodes, outgoing, index, low, onStack, stack, next, result);
-        return result;
-    }
-
-    private static void tarjan(int v, Set<Integer> nodes, List<Set<Integer>> outgoing, Map<Integer,Integer> index,
-            Map<Integer,Integer> low, Set<Integer> onStack, java.util.ArrayDeque<Integer> stack, int[] next,
-            List<List<Integer>> result) {
-        index.put(v, next[0]); low.put(v, next[0]++); stack.push(v); onStack.add(v);
-        for (int w : outgoing.get(v)) if (nodes.contains(w)) {
-            if (!index.containsKey(w)) { tarjan(w,nodes,outgoing,index,low,onStack,stack,next,result); low.put(v, Math.min(low.get(v), low.get(w))); }
-            else if (onStack.contains(w)) low.put(v, Math.min(low.get(v), index.get(w)));
-        }
-        if (low.get(v).equals(index.get(v))) { List<Integer> scc = new ArrayList<>(); int w; do { w=stack.pop(); onStack.remove(w); scc.add(w); } while (w!=v); result.add(scc); }
-    }
-
-    private static boolean addDependency(List<Set<Integer>> outgoing, int[] indegree,
-            int producer, int consumer) {
+    private static boolean addDependency(List<Set<Integer>> outgoing, int producer, int consumer) {
         if (producer == consumer) return false;
-        if (outgoing.get(producer).add(consumer)) {
-            indegree[consumer]++;
-            return true;
-        }
-        return false;
+        return outgoing.get(producer).add(consumer);
     }
 
     private static void addAttributedDependency(List<ComponentExecutionPhase> phases,
-            List<Set<Integer>> outgoing, int[] indegree, Map<PhaseDependency, Set<String>> edgeKeys,
+            List<Set<Integer>> outgoing, Map<PhaseDependency, Set<String>> edgeKeys,
             int producer, int consumer, IPatternDetails consumerPattern, AEKey key,
             PatternSemantics semantics, String source) {
         if (producer == consumer) return;
         edgeKeys.computeIfAbsent(new PhaseDependency(producer, consumer), ignored -> new LinkedHashSet<>())
             .add(key + " (" + source + ")");
-        addDependency(outgoing, indegree, producer, consumer);
+        addDependency(outgoing, producer, consumer);
     }
 
     private static Integer matchingPhase(IPatternDetails pattern, PatternIndex phaseOfPattern) {

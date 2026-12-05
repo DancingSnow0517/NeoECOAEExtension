@@ -1,7 +1,7 @@
 package cn.dancingsnow.neoecoae.grid.crafting.display.terminal;
 
 import appeng.api.stacks.AEKey;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.ExactAmount;
+import com.y271727uy.computatio.api.amount.ExactAmount;
 import java.util.function.BiConsumer;
 import org.jetbrains.annotations.Nullable;
 

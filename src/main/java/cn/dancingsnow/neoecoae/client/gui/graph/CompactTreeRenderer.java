@@ -2,7 +2,7 @@ package cn.dancingsnow.neoecoae.client.gui.graph;
 
 import appeng.api.client.AEKeyRendering;
 import appeng.api.stacks.AEItemKey;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.ClientCraftingGraph;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.tree.CompactTreeNode;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.GraphLayoutSnapshot;
@@ -23,12 +23,17 @@ import org.jetbrains.annotations.Nullable;
 final class CompactTreeRenderer {
     private CompactTreeRenderer() {}
 
-    static void drawBody(GuiGraphics graphics, GraphLayoutSnapshot.Box box) {
-        GraphDraw.fill(graphics, box.x(), box.y(), box.x() + box.width(), box.y() + box.height(),
-            GraphTheme.current().panel());
+    /** Rounded card; at one world unit per border it also casts a one-unit shadow below. */
+    static void drawBody(GuiGraphics graphics, GraphLayoutSnapshot.Box box, int border, float thickness) {
+        var theme = GraphTheme.current();
+        float right = box.x() + box.width(), bottom = box.y() + box.height();
+        if (thickness <= 1) {
+            GraphDraw.rounded(graphics, box.x(), box.y() + 1, right, bottom + 1, GraphTheme.alpha(theme.line(), 0x66), 1);
+        }
+        GraphDraw.card(graphics, box.x(), box.y(), right, bottom, border, theme.panel(), thickness);
     }
 
-    /** Material status as a bottom strip; the node frame itself stays neutral. */
+    /** Material status as a bottom strip between the rounded corners; the node frame itself stays neutral. */
     static void drawStatusStrip(GuiGraphics graphics, ClientCraftingGraph graph, ClientCraftingGraph.Node node,
             GraphLayoutSnapshot.Box box) {
         if (node.material() == null && node.kind() != ClientCraftingGraph.Kind.FOLDER) return;

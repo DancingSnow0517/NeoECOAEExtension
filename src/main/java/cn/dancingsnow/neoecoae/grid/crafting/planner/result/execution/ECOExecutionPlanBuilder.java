@@ -2,7 +2,7 @@ package cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution;
 
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ComponentPlanningResult;
 import appeng.api.crafting.IPatternDetails;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.PatternRun;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.RepeatLayout;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.PlanIdentity;

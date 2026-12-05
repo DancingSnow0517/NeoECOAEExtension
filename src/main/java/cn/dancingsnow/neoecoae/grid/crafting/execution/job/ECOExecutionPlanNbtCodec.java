@@ -24,7 +24,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecuti
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecutionSchedule;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ExecutionMode;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.PlannedInputAllocation;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 
 /** NBT codec for the validated planner-to-CPU execution contract. */
 public final class ECOExecutionPlanNbtCodec {

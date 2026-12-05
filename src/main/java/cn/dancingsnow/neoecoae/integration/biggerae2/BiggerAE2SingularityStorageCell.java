@@ -7,11 +7,11 @@ import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.cells.CellState;
 import appeng.api.storage.cells.ISaveProvider;
 import cn.dancingsnow.neoecoae.api.storage.ECOBigIntegerStorage;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.ExactAmount;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
+import com.y271727uy.computatio.api.amount.ExactAmount;
+import com.y271727uy.computatio.api.math.SafeMath;
 import cn.dancingsnow.neoecoae.grid.crafting.display.terminal.CombinedExactAmountSource;
 import cn.dancingsnow.neoecoae.grid.storage.cell.ECOStorageCell;
-import cn.dancingsnow.neoecoae.grid.storage.infinite.HugeAmount;
+import com.y271727uy.computatio.api.amount.HugeAmount;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import net.minecraft.world.item.ItemStack;
@@ -204,7 +204,7 @@ final class BiggerAE2SingularityStorageCell extends ECOStorageCell implements EC
     }
 
     private static void addVisible(KeyCounter out, AEKey key, HugeAmount amount) {
-        out.set(key, NEMath.saturatingAdd(out.get(key), amount.toLongSaturated()));
+        out.set(key, SafeMath.saturatingAdd(out.get(key), amount.toLongSaturated()));
     }
 
     private static long saturated(BigInteger amount) { return amount.min(BigInteger.valueOf(Long.MAX_VALUE)).longValueExact(); }

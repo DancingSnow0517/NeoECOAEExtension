@@ -71,13 +71,13 @@ public final class ECOCraftingTaskSummary {
             long crafts = Math.max(1L, snapshot.craftCount());
             int maxProgress = Math.max(1, snapshot.maxProgress());
             int progress = Mth.clamp(snapshot.progress(), 0, maxProgress);
-            outputAmount = cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath.saturatingAdd(
+            outputAmount = com.y271727uy.computatio.api.math.SafeMath.saturatingAdd(
                 outputAmount, Math.max(1L, snapshot.outputAmount()));
-            craftCount = cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath.saturatingAdd(craftCount, crafts);
-            totalProgress = cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath.saturatingAdd(
-                totalProgress, cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath.saturatingMultiply(maxProgress, crafts));
-            remainingProgress = cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath.saturatingAdd(
-                remainingProgress, cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath.saturatingMultiply(
+            craftCount = com.y271727uy.computatio.api.math.SafeMath.saturatingAdd(craftCount, crafts);
+            totalProgress = com.y271727uy.computatio.api.math.SafeMath.saturatingAdd(
+                totalProgress, com.y271727uy.computatio.api.math.SafeMath.saturatingMultiply(maxProgress, crafts));
+            remainingProgress = com.y271727uy.computatio.api.math.SafeMath.saturatingAdd(
+                remainingProgress, com.y271727uy.computatio.api.math.SafeMath.saturatingMultiply(
                     Math.max(0, maxProgress - progress), crafts));
             waitingOutput &= snapshot.outputsReady();
             fastPathReasons.add(snapshot.fastPathReason() == null ? "NOT_RECORDED" : snapshot.fastPathReason());

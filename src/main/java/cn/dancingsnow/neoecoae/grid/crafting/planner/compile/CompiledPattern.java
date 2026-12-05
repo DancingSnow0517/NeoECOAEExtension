@@ -6,7 +6,7 @@ import appeng.api.stacks.GenericStack;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.semantic.AE2PatternSemanticAdapter;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.semantic.PatternSemantics;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.semantic.SpecialPatternAnalysis;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import java.util.ArrayList;
 import java.util.List;
 

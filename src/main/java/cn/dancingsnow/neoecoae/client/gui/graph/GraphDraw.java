@@ -26,6 +26,55 @@ final class GraphDraw {
         fill(graphics, right - t, top + t, right, bottom - t, color);
     }
 
+    /** Corner step shared by the rounded shapes; small boxes keep a visible body. */
+    private static float cornerUnit(float left, float top, float right, float bottom, float thickness) {
+        return Math.min(thickness, Math.min(right - left, bottom - top) / 5);
+    }
+
+    /** Pixel-rounded fill: each corner steps in by two units, then one. The parts never overlap. */
+    static void rounded(GuiGraphics graphics, float left, float top, float right, float bottom, int color,
+            float thickness) {
+        if (right <= left || bottom <= top) return;
+        float u = cornerUnit(left, top, right, bottom, thickness);
+        fill(graphics, left + 2 * u, top, right - 2 * u, top + u, color);
+        fill(graphics, left + u, top + u, right - u, top + 2 * u, color);
+        fill(graphics, left, top + 2 * u, right, bottom - 2 * u, color);
+        fill(graphics, left + u, bottom - 2 * u, right - u, bottom - u, color);
+        fill(graphics, left + 2 * u, bottom - u, right - 2 * u, bottom, color);
+    }
+
+    /** Rounded card: a border of the given thickness around a body that follows the same corners. */
+    static void card(GuiGraphics graphics, float left, float top, float right, float bottom, int border, int body,
+            float thickness) {
+        if (right <= left || bottom <= top) return;
+        float u = cornerUnit(left, top, right, bottom, thickness);
+        rounded(graphics, left, top, right, bottom, border, thickness);
+        fill(graphics, left + 2 * u, top + u, right - 2 * u, top + 2 * u, body);
+        fill(graphics, left + u, top + 2 * u, right - u, bottom - 2 * u, body);
+        fill(graphics, left + 2 * u, bottom - 2 * u, right - 2 * u, bottom - u, body);
+    }
+
+    /** Outline along the corners of {@link #rounded}; a thick one is two units wide. */
+    static void roundedFrame(GuiGraphics graphics, float left, float top, float right, float bottom, int color,
+            float thickness, boolean thick) {
+        if (right <= left || bottom <= top) return;
+        float u = cornerUnit(left, top, right, bottom, thickness);
+        float edge = thick ? 2 * u : u;
+        fill(graphics, left + 2 * u, top, right - 2 * u, top + u, color);
+        fill(graphics, left + 2 * u, bottom - u, right - 2 * u, bottom, color);
+        fill(graphics, left, top + 2 * u, left + edge, bottom - 2 * u, color);
+        fill(graphics, right - edge, top + 2 * u, right, bottom - 2 * u, color);
+        if (thick) {
+            fill(graphics, left + u, top + u, right - u, top + 2 * u, color);
+            fill(graphics, left + u, bottom - 2 * u, right - u, bottom - u, color);
+        } else {
+            fill(graphics, left + u, top + u, left + 2 * u, top + 2 * u, color);
+            fill(graphics, right - 2 * u, top + u, right - u, top + 2 * u, color);
+            fill(graphics, left + u, bottom - 2 * u, left + 2 * u, bottom - u, color);
+            fill(graphics, right - 2 * u, bottom - 2 * u, right - u, bottom - u, color);
+        }
+    }
+
     /** Axis-aligned segments become square-capped rectangles so orthogonal corners have no gaps. */
     static void segment(GuiGraphics graphics, float x1, float y1, float x2, float y2, int color, float halfWidth) {
         if (x1 == x2 || y1 == y2) {

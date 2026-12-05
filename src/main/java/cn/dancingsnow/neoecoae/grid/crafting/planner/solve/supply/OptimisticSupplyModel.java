@@ -1,6 +1,6 @@
 package cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply;
 
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;

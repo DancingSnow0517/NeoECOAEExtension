@@ -12,7 +12,7 @@ import cn.dancingsnow.neoecoae.api.storage.ECOBigIntegerStorage;
 import java.math.BigInteger;
 import java.util.function.BooleanSupplier;
 import net.minecraft.network.chat.Component;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.ExactAmount;
+import com.y271727uy.computatio.api.amount.ExactAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.display.terminal.CombinedExactAmountSource;
 import cn.dancingsnow.neoecoae.grid.crafting.display.terminal.SparseExactAmountSource;
 

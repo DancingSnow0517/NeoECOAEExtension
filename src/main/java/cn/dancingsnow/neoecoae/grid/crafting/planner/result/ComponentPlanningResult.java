@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import appeng.api.crafting.IPatternDetails;
 import org.jetbrains.annotations.Nullable;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 
 public record ComponentPlanningResult(
     Map<AEKey, PlannerAmount> plannerRequiredOutputs,
