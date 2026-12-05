@@ -1606,7 +1606,7 @@
   "jade.neoecoae.large_workstation.parallel": "Parallel: %s / %s",
   "jade.neoecoae.large_workstation.recipe": "Recipe: %s",
   "jade.neoecoae.large_workstation.recipe.none": "None",
-  "jade.neoecoae.large_workstation.status": "Status: %s",
+  "jade.neoecoae.large_workstation.temperature": "Temperature: %s",
   "jade.neoecoae.network_composition": "Network: %d %s+%d %s",
   "jade.neoecoae.normal_switch": "normal exchange(s)",
   "jade.neoecoae.overclock_disabled": "Overclock Disabled",

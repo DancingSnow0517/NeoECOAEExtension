@@ -190,7 +190,7 @@ public class NELangGenerator {
         provider.add("jade.neoecoae.large_workstation.current_inputs", "Current inputs:");
         provider.add("jade.neoecoae.large_workstation.current_inputs.empty", "Current inputs: empty");
         provider.add("config.jade.plugin_neoecoae.large_workstation_core", "Large Workstation Core");
-        provider.add("jade.neoecoae.large_workstation.status", "Status: %s");
+        provider.add("jade.neoecoae.large_workstation.temperature", "Temperature: %s");
         provider.add("jade.neoecoae.large_workstation.parallel", "Parallel: %s / %s");
         provider.add("jade.neoecoae.large_workstation.energy", "Power draw: %s");
         provider.add("jade.neoecoae.large_workstation.recipe", "Recipe: %s");

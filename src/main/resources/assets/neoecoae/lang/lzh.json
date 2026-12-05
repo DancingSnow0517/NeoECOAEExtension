@@ -805,7 +805,7 @@
   "jade.neoecoae.large_workstation.current_inputs": "今投料：",
   "jade.neoecoae.large_workstation.current_inputs.empty": "今無投料",
   "config.jade.plugin_neoecoae.large_workstation_core": "綜合工坊之核",
-  "jade.neoecoae.large_workstation.status": "狀：%s",
+  "jade.neoecoae.large_workstation.temperature": "溫：%s",
   "jade.neoecoae.large_workstation.parallel": "並行：%s／%s",
   "jade.neoecoae.large_workstation.energy": "耗能：%s",
   "jade.neoecoae.large_workstation.recipe": "所行之方：%s",

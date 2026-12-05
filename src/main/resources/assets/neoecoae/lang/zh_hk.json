@@ -805,7 +805,7 @@
   "jade.neoecoae.large_workstation.current_inputs": "目前投料：",
   "jade.neoecoae.large_workstation.current_inputs.empty": "目前沒有投料",
   "config.jade.plugin_neoecoae.large_workstation_core": "大型工作站核心",
-  "jade.neoecoae.large_workstation.status": "狀態：%s",
+  "jade.neoecoae.large_workstation.temperature": "溫度：%s",
   "jade.neoecoae.large_workstation.parallel": "並行：%s / %s",
   "jade.neoecoae.large_workstation.energy": "耗電：%s",
   "jade.neoecoae.large_workstation.recipe": "執行配方：%s",

@@ -1606,7 +1606,7 @@
   "jade.neoecoae.large_workstation.parallel": "並行：%s／%s",
   "jade.neoecoae.large_workstation.recipe": "所行之方：%s",
   "jade.neoecoae.large_workstation.recipe.none": "無",
-  "jade.neoecoae.large_workstation.status": "狀：%s",
+  "jade.neoecoae.large_workstation.temperature": "溫：%s",
   "jade.neoecoae.network_composition": "網絡組成：%d臺%s+%d臺%s",
   "jade.neoecoae.normal_switch": "普通交換",
   "jade.neoecoae.overclock_disabled": "超頻未啓用",
