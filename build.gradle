@@ -75,7 +75,10 @@ def pinned = { String mod ->
 repositories {
     exclusiveContent {
         forRepository {
-            maven { url = uri('https://y271727uy.github.io/Computatio/') }
+            maven {
+                url = uri('https://server.cjsah.net:1002/maven/releases')
+                mavenContent { releasesOnly() }
+            }
         }
         filter { includeModule('com.y271727uy', 'computatio') }
     }
@@ -130,9 +133,9 @@ repositories {
 }
 
 dependencies {
-    implementation('com.y271727uy:computatio:0.1.3') { transitive = false }
-    jarJar('com.y271727uy:computatio:0.1.3') {
-        version { strictly '[0.1.3]' }
+    implementation('com.y271727uy:computatio:0.1.5') { transitive = false }
+    jarJar('com.y271727uy:computatio:0.1.5') {
+        version { strictly '[0.1.5]' }
         transitive = false
     }
     ['ae2', 'guideme', 'ldlib'].each { modImplementation pinned(it) }
