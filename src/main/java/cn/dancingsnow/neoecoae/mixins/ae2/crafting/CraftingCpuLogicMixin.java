@@ -6,6 +6,7 @@ import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.crafting.execution.ExecutingCraftingJob;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import cn.dancingsnow.neoecoae.api.me.network.ECOCraftingNetworkSettings;
+import cn.dancingsnow.neoecoae.crafting.execution.ECOExternalCpuJob;
 import cn.dancingsnow.neoecoae.network.ECOCraftingJobNetworkS2CPacket;
 import cn.dancingsnow.neoecoae.network.ECONetwork;
 import org.spongepowered.asm.mixin.Final;
@@ -30,7 +31,7 @@ public abstract class CraftingCpuLogicMixin {
         if (status != CraftingJobStatusPacket.Status.STARTED) {
             return;
         }
-        var accessor = (Ae2CpuJobAccessor) (Object) job;
+        var accessor = (ECOExternalCpuJob) (Object) job;
         Integer playerId = accessor.neoecoae$playerId();
         if (playerId == null || accessor.neoecoae$finalOutput() == null) {
             return;

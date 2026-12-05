@@ -13,6 +13,9 @@ public interface ECOExternalCpuJob {
     ListCraftingInventory neoecoae$waitingFor();
     CraftingLink neoecoae$link();
     GenericStack neoecoae$finalOutput();
+    default Integer neoecoae$playerId() {
+        return null;
+    }
     boolean neoecoae$suspended();
     void neoecoae$suspended(boolean value);
     void neoecoae$addRemainderItems(long amount, AEKeyType type);
