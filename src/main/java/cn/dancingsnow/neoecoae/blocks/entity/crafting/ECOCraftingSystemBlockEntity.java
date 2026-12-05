@@ -1019,7 +1019,7 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
 
     /**
      * Idle workers drop out and each busy worker keeps its own cell, so the panel shows per-worker batch amounts.
-     * Only workers beyond the available cells fold into a cell already showing the same item.
+     * Only workers beyond the available cells fold into the least-loaded cell already showing the same item.
      */
     static List<CraftingOutputDisplay> packOutputs(List<CraftingOutputDisplay> perWorker, int cells) {
         List<CraftingOutputDisplay> packed = new ArrayList<>();
@@ -1029,13 +1029,18 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
                 packed.add(output);
                 continue;
             }
+            int targetIndex = -1;
             for (int index = 0; index < packed.size(); index++) {
                 CraftingOutputDisplay shown = packed.get(index);
-                if (ItemStack.isSameItemSameComponents(shown.item(), output.item())) {
-                    packed.set(index, new CraftingOutputDisplay(shown.item(), PlannerAmount.of(shown.amount())
-                        .add(PlannerAmount.of(output.amount())).toBigInteger()));
-                    break;
+                if (!ItemStack.isSameItemSameComponents(shown.item(), output.item())) continue;
+                if (targetIndex < 0 || shown.amount().compareTo(packed.get(targetIndex).amount()) < 0) {
+                    targetIndex = index;
                 }
+            }
+            if (targetIndex >= 0) {
+                CraftingOutputDisplay shown = packed.get(targetIndex);
+                packed.set(targetIndex, new CraftingOutputDisplay(shown.item(), PlannerAmount.of(shown.amount())
+                    .add(PlannerAmount.of(output.amount())).toBigInteger()));
             }
         }
         return packed;
