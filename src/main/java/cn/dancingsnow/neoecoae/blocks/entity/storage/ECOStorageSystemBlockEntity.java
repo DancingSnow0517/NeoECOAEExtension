@@ -173,6 +173,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
     // Transient derived state rebuilt by the calculator; the BlockState property is render-only persistence.
     @Setter
     private boolean mirrored;
+    private boolean chunkUnloaded;
 
     public ECOStorageSystemBlockEntity(
             BlockEntityType<?> type,
@@ -212,6 +213,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
 
     @Override
     public void onReady() {
+        chunkUnloaded = false;
         super.onReady();
         if (level instanceof ServerLevel) {
             synchronized (LOADED_STORAGE_HOSTS) {
@@ -230,21 +232,22 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
         }
         super.updateState(updateExposed);
         infiniteModeController.refreshHostAccess();
-        if (level != null) {
-            BlockState state = level.getBlockState(worldPosition);
-            if (state.hasProperty(ECOStorageSystemBlock.MIRRORED)) {
-                var interfaceMode = getStorageInterface();
-                var mode = interfaceMode == null ? cn.dancingsnow.neoecoae.grid.storage.transfer.ECOStorageInterfaceMode.STORAGE
-                        : interfaceMode.getStorageInterfaceMode();
-                BlockState newState = state.setValue(ECOStorageSystemBlock.MIRRORED, formed && mirrored)
-                        .setValue(ECOStorageSystemBlock.STORAGE_MODE, mode);
-                if (newState != state) {
-                    level.setBlock(
-                            worldPosition,
-                            newState,
-                            Block.UPDATE_CLIENTS
-                    );
-                }
+        if (this.level == null || this.notLoaded() || this.isRemoved()) {
+            return;
+        }
+        BlockState state = level.getBlockState(worldPosition);
+        if (state.hasProperty(ECOStorageSystemBlock.MIRRORED)) {
+            var interfaceMode = getStorageInterface();
+            var mode = interfaceMode == null ? cn.dancingsnow.neoecoae.grid.storage.transfer.ECOStorageInterfaceMode.STORAGE
+                    : interfaceMode.getStorageInterfaceMode();
+            BlockState newState = state.setValue(ECOStorageSystemBlock.MIRRORED, formed && mirrored)
+                    .setValue(ECOStorageSystemBlock.STORAGE_MODE, mode);
+            if (newState != state) {
+                level.setBlock(
+                        worldPosition,
+                        newState,
+                        Block.UPDATE_CLIENTS
+                );
             }
         }
     }
@@ -687,10 +690,11 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
                 instanceof cn.dancingsnow.neoecoae.grid.pattern.PatternCatalog catalog) catalog.enqueueBulkPublication(this);
     }
     public void refreshBulkCraftingPublication() {
-        if (!isRemoved() && !isServerStopping()) bulkCrafting.refreshPublication();
+        if (!chunkUnloaded && !isRemoved() && !isServerStopping()) bulkCrafting.refreshPublication();
     }
 
     void storageDriveChanged(ECODriveBlockEntity drive, boolean removed) {
+        if (chunkUnloaded) return;
         bulkCrafting.driveChanged(drive, removed);
         interfaceTransfer.invalidateInfiniteStorageView();
     }
@@ -953,6 +957,11 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
 
     @Override
     public void updateCluster(@Nullable NEStorageCluster nextCluster) {
+        if (chunkUnloaded) {
+            // releaseForUnload() already detached infinite storage; the owning cluster is only being torn down.
+            super.updateCluster(nextCluster);
+            return;
+        }
         infiniteModeController.topologyChanging();
         if (nextCluster == null) infiniteModeController.release();
         super.updateCluster(nextCluster);
@@ -962,6 +971,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
 
     @Override
     public void onChunkUnloaded() {
+        chunkUnloaded = true;
         bulkCrafting.detach();
         synchronized (LOADED_STORAGE_HOSTS) {
             LOADED_STORAGE_HOSTS.remove(this);
@@ -972,6 +982,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
 
     @Override
     public void setRemoved() {
+        chunkUnloaded = true;
         bulkCrafting.detach();
         synchronized (LOADED_STORAGE_HOSTS) {
             LOADED_STORAGE_HOSTS.remove(this);
@@ -1129,6 +1140,10 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
 
     ECOStorageInterfaceTransfer storageInterfaceTransfer() {
         return interfaceTransfer;
+    }
+
+    boolean isChunkUnloaded() {
+        return chunkUnloaded;
     }
 
     boolean isStorageServerStopping() {

@@ -22,11 +22,15 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.function.BiPredicate;
 
 public class NEComputationClusterCalculator extends NEClusterCalculator<NEComputationCluster> {
+    private @Nullable BoundingBox activeVerificationBounds;
+
     public NEComputationClusterCalculator(NEBlockEntity<NEComputationCluster, ?> t) {
         super(t);
     }
@@ -39,6 +43,11 @@ public class NEComputationClusterCalculator extends NEClusterCalculator<NEComput
     @Override
     protected java.util.function.Supplier<? extends Block> casing() {
         return NEBlocks.COMPUTATION_CASING;
+    }
+
+    @Override
+    protected boolean allowsFallbackEndWallProbe() {
+        return getClass() != NEComputationClusterCalculator.class;
     }
 
     @Override
@@ -106,21 +115,32 @@ public class NEComputationClusterCalculator extends NEClusterCalculator<NEComput
         Direction down = context.down();
         Direction left = context.left();
         Direction right = context.right();
-        if (verifyStructure(level, controllerPos, tier, front, back, top, down, right, left, right, false)) {
+        BoundingBox bounds = BoundingBox.fromCorners(min, max);
+        BoundingBox previousBounds = this.activeVerificationBounds;
+        this.activeVerificationBounds = bounds;
+        try {
+            if (bounds.isInside(controllerPos.relative(back))
+                    && expandsInside(min, max, controllerPos, left)
+                    && verifyStructure(level, controllerPos, tier, front, back, top, down, right, left, right, false)) {
+                controller.setMirrored(false);
+                setCoolingControllersMirrored(level, min, max, false);
+                syncNetworkSwitchState(level, controllerPos, controllerState, false);
+                return true;
+            }
+            if (bounds.isInside(controllerPos.relative(back))
+                    && expandsInside(min, max, controllerPos, right)
+                    && verifyStructure(level, controllerPos, tier, front, back, top, down, left, right, left, true)) {
+                controller.setMirrored(true);
+                setCoolingControllersMirrored(level, min, max, true);
+                syncNetworkSwitchState(level, controllerPos, controllerState, true);
+                return true;
+            }
+            clearNetworkSwitchState(level, controllerPos, controllerState);
             controller.setMirrored(false);
-            setCoolingControllersMirrored(level, min, max, false);
-            syncNetworkSwitchState(level, controllerPos, controllerState, false);
-            return true;
+            return false;
+        } finally {
+            this.activeVerificationBounds = previousBounds;
         }
-        if (verifyStructure(level, controllerPos, tier, front, back, top, down, left, right, left, true)) {
-            controller.setMirrored(true);
-            setCoolingControllersMirrored(level, min, max, true);
-            syncNetworkSwitchState(level, controllerPos, controllerState, true);
-            return true;
-        }
-        clearNetworkSwitchState(level, controllerPos, controllerState);
-        controller.setMirrored(false);
-        return false;
     }
 
     private static void setCoolingControllersMirrored(ServerLevel level, BlockPos min, BlockPos max, boolean mirrored) {
@@ -157,14 +177,18 @@ public class NEComputationClusterCalculator extends NEClusterCalculator<NEComput
             NEBlocks.COMPUTATION_INTERFACE,
             NEBlocks.COMPUTATION_CASING
         )) return false;
+        BoundingBox bounds = this.activeVerificationBounds;
         BlockPos connectorStart = controllerPos.relative(expandSide).relative(expandSide);
         Optional<BlockPos> connectorEndResult = validateBlockLine(
             level,
             expandSide,
             connectorStart,
-            matchingStateFacing(
-                NEBlocks.COMPUTATION_TRANSMITTER,
-                front
+            withinBounds(
+                bounds,
+                matchingStateFacing(
+                    NEBlocks.COMPUTATION_TRANSMITTER,
+                    front
+                )
             )
         );
         if (connectorEndResult.isEmpty()) {
@@ -177,7 +201,7 @@ public class NEComputationClusterCalculator extends NEClusterCalculator<NEComput
             level,
             expandSide,
             threadingCoreStart,
-            matchingThreadingCore(level, tier, back)
+            withinBounds(bounds, matchingThreadingCore(level, tier, back))
         );
         if (threadingCoreEndResult.isEmpty()) {
             return false;
@@ -189,7 +213,7 @@ public class NEComputationClusterCalculator extends NEClusterCalculator<NEComput
             level,
             expandSide,
             upperParallelCoreStart,
-            matchingParallelCore(level, tier, back)
+            withinBounds(bounds, matchingParallelCore(level, tier, back))
         );
         if (upperParallelCoreEndResult.isEmpty()) {
             return false;
@@ -201,7 +225,7 @@ public class NEComputationClusterCalculator extends NEClusterCalculator<NEComput
             level,
             expandSide,
             lowerParallelCoreStart,
-            matchingParallelCore(level, tier, back)
+            withinBounds(bounds, matchingParallelCore(level, tier, back))
         );
         if (lowerParallelCoreEndResult.isEmpty()) {
             return false;
@@ -213,7 +237,7 @@ public class NEComputationClusterCalculator extends NEClusterCalculator<NEComput
             level,
             expandSide,
             upperDriveStart,
-            matchingStateFacing(NEBlocks.COMPUTATION_DRIVE, front)
+            withinBounds(bounds, matchingStateFacing(NEBlocks.COMPUTATION_DRIVE, front))
         );
         if (upperDriveEndResult.isEmpty()) {
             return false;
@@ -225,7 +249,7 @@ public class NEComputationClusterCalculator extends NEClusterCalculator<NEComput
             level,
             expandSide,
             lowerDriveStart,
-            matchingStateFacing(NEBlocks.COMPUTATION_DRIVE, front)
+            withinBounds(bounds, matchingStateFacing(NEBlocks.COMPUTATION_DRIVE, front))
         );
         if (lowerDriveEndResult.isEmpty()) {
             return false;
@@ -252,6 +276,9 @@ public class NEComputationClusterCalculator extends NEClusterCalculator<NEComput
             lowerParallelCoreEnd.relative(expandSide)
         );
         BlockPos coolerPos = connectorEnd.relative(expandSide);
+        if (!isEndWallAtBounds(bounds, coolerPos, expandSide)) {
+            return false;
+        }
         if (!validateBlock(
             level,
             coolerPos,
@@ -273,7 +300,8 @@ public class NEComputationClusterCalculator extends NEClusterCalculator<NEComput
 
     private static boolean isNetworkSwitchAt(ServerLevel level, BlockPos switchPos) {
         for (Direction direction : Direction.Plane.HORIZONTAL) {
-            if (level.getBlockEntity(switchPos.relative(direction)) instanceof ECOComputationSystemBlockEntity controller
+            BlockPos neighbor = switchPos.relative(direction);
+            if (level.hasChunkAt(neighbor) && level.getBlockEntity(neighbor) instanceof ECOComputationSystemBlockEntity controller
                 && NENetworkSwitchUtil.canUseNetworkSwitch(controller.getTier())
                 && NENetworkSwitchUtil.isSwitchPosition(switchPos, controller.getBlockPos(), controller.getBlockState())) return true;
         }
@@ -301,6 +329,7 @@ public class NEComputationClusterCalculator extends NEClusterCalculator<NEComput
 
     private boolean validateCasingOrNetworkSwitch(ServerLevel level, BlockPos controllerPos, IECOTier tier, Direction top, Direction down, Direction side) {
         BlockPos center = controllerPos.relative(side);
+        if (activeVerificationBounds != null && !activeVerificationBounds.isInside(center)) return false;
         BlockState state = level.getBlockState(center);
         boolean sw = NENetworkSwitchUtil.isCompatibleSwitch(state, NEBlocks.COMPUTATION_CASING.getDefaultState());
         if (!state.is(NEBlocks.COMPUTATION_CASING.get()) && !sw) return false;

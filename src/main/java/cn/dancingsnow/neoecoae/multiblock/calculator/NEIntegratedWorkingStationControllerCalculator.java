@@ -3,23 +3,34 @@ package cn.dancingsnow.neoecoae.multiblock.calculator;
 import cn.dancingsnow.neoecoae.all.NEBlocks;
 import cn.dancingsnow.neoecoae.blocks.ECOIntegratedWorkingStation;
 import cn.dancingsnow.neoecoae.blocks.entity.ECOLargeIntegratedWorkingStationBlockEntity;
-import cn.dancingsnow.neoecoae.blocks.entity.ECOMachineInterfaceBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NEIntegratedWorkingStationCluster;
-import appeng.me.cluster.MBCalculator;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 /** MBCalculator target for the powered large workstation controller. */
 public class NEIntegratedWorkingStationControllerCalculator
-    extends MBCalculator<ECOLargeIntegratedWorkingStationBlockEntity, NEIntegratedWorkingStationCluster> {
+    extends NEFootprintCalculator<ECOLargeIntegratedWorkingStationBlockEntity, NEIntegratedWorkingStationCluster> {
 
     public NEIntegratedWorkingStationControllerCalculator(ECOLargeIntegratedWorkingStationBlockEntity target) {
         super(target);
+    }
+
+    static BoundingBox footprint(ECOLargeIntegratedWorkingStationBlockEntity controller) {
+        Direction front = controller.getBlockState().getValue(ECOIntegratedWorkingStation.FACING);
+        BlockPos origin = controller.getBlockPos();
+        return BoundingBox.fromCorners(origin.below().relative(front.getCounterClockWise()),
+            origin.relative(front.getClockWise()).relative(front.getOpposite()));
+    }
+
+    @Override
+    public void calculateMultiblock(ServerLevel level, BlockPos pos) {
+        if (isModificationInProgress() || target.isRemoved()) return;
+        if (!validateFootprint(level, footprint(target))) disconnect();
     }
 
     @Override
@@ -38,20 +49,13 @@ public class NEIntegratedWorkingStationControllerCalculator
     @Override
     public boolean verifyInternalStructure(ServerLevel level, BlockPos min, BlockPos max) {
         BlockPos controller = target.getBlockPos();
-        if (controller.getY() != max.getY()) return false;
-        BlockState state = target.getBlockState();
-        Direction front = state.getValue(ECOIntegratedWorkingStation.FACING);
+        if (!footprint(target).equals(BoundingBox.fromCorners(min, max))) return false;
+        Direction front = target.getBlockState().getValue(ECOIntegratedWorkingStation.FACING);
         Direction back = front.getOpposite();
         Direction left = front.getCounterClockWise();
         Direction right = left.getOpposite();
         if (!is(level, controller.relative(left), NEBlocks.LARGE_INTEGRATED_WORKING_STATION_CASING)
             || !is(level, controller.relative(right), NEBlocks.LARGE_INTEGRATED_WORKING_STATION_CASING)) return false;
-        BlockPos expectedMin = controller.below().relative(left);
-        BlockPos expectedMax = controller.relative(right).relative(back);
-        if (Math.min(expectedMin.getX(), expectedMax.getX()) != min.getX()
-            || Math.max(expectedMin.getX(), expectedMax.getX()) != max.getX()
-            || Math.min(expectedMin.getZ(), expectedMax.getZ()) != min.getZ()
-            || Math.max(expectedMin.getZ(), expectedMax.getZ()) != max.getZ()) return false;
         BlockPos lowerCenter = controller.below();
         if (!is(level, lowerCenter, NEBlocks.LARGE_INTEGRATED_WORKING_STATION_CASING)
             || !is(level, lowerCenter.relative(left), NEBlocks.LARGE_INTEGRATED_WORKING_STATION_CASING)

@@ -84,7 +84,7 @@ final class ECOInfiniteStorageModeController {
 
     void update() {
         if (!(host.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()
-                || host.isRemoved() || removing || host.isStorageServerStopping() || updating) return;
+                || host.isChunkUnloaded() || host.isRemoved() || removing || host.isStorageServerStopping() || updating) return;
         updating = true;
         try {
             var cluster = host.getCluster();
@@ -486,7 +486,8 @@ final class ECOInfiniteStorageModeController {
             () -> issued == generation && backend == engine && canInsertIntoDomain());
     }
     boolean canInsertIntoDomain() {
-        return hostAccess && engine != null && host.isFormed() && !host.isRemoved() && !host.isStorageServerStopping()
+        return hostAccess && engine != null && host.isFormed() && !host.isChunkUnloaded() && !host.isRemoved()
+                && !host.isStorageServerStopping()
                 && hasDomainPower() && host.hasRequiredInfiniteComponents() && catalog != null && catalog.ready()
                 && engine.canUseMountedStorage();
     }
