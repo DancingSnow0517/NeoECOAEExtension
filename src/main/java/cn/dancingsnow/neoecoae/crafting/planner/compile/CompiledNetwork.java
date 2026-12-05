@@ -21,22 +21,56 @@ public record CompiledNetwork(
     }
 
     public CompiledNetwork {
-        Map<AEKey, List<CompiledPattern>> all = new Object2ObjectLinkedOpenHashMap<>(producers.size());
-        Map<AEKey, List<CompiledPattern>> fast = new Object2ObjectLinkedOpenHashMap<>(producers.size());
-        multiplePaths = false;
-        for (var entry : producers.entrySet()) {
-            List<CompiledPattern> patterns = List.copyOf(entry.getValue());
-            all.put(entry.getKey(), patterns);
-            fast.put(entry.getKey(), patterns.stream().filter(CompiledPattern::fastSupported).toList());
-            multiplePaths |= patterns.size() > 1;
+        // Tables frozen by an earlier construction are already copied and classified; reuse them as they are.
+        if (!(producers instanceof Frozen && fastProducers instanceof Frozen)) {
+            Map<AEKey, List<CompiledPattern>> all = new Object2ObjectLinkedOpenHashMap<>(producers.size());
+            Map<AEKey, List<CompiledPattern>> fast = new Object2ObjectLinkedOpenHashMap<>(producers.size());
+            multiplePaths = false;
+            for (var entry : producers.entrySet()) {
+                List<CompiledPattern> patterns = List.copyOf(entry.getValue());
+                all.put(entry.getKey(), patterns);
+                fast.put(entry.getKey(), patterns.stream().filter(CompiledPattern::fastSupported).toList());
+                multiplePaths |= patterns.size() > 1;
+            }
+            producers = new Frozen<>(all);
+            fastProducers = new Frozen<>(fast);
         }
-        producers = java.util.Collections.unmodifiableMap(all);
-        fastProducers = java.util.Collections.unmodifiableMap(fast);
         emittable = Set.copyOf(emittable);
+    }
 
+    /**
+     * The same immutable producer tables rooted at another goal. Unlike the public constructors this does not copy
+     * or re-classify every producer of the network, so per-goal views of one filtered network stay cheap.
+     */
+    public CompiledNetwork withGoal(AEKey newGoal) {
+        if (newGoal.equals(goal)) return this;
+        return new CompiledNetwork(newGoal, producers, emittable, reachablePatternCount, edgeCount,
+            fastProducers, multiplePaths);
     }
 
     public Set<AEKey> keys() { return producers.keySet(); }
     public List<CompiledPattern> producersOf(AEKey key) { return producers.getOrDefault(key, List.of()); }
     public List<CompiledPattern> fastProducersOf(AEKey key) { return fastProducers.getOrDefault(key, List.of()); }
+
+    /** Read-only producer table owned by a compiled network; its type marks it as already normalized. */
+    private static final class Frozen<K, V> extends java.util.AbstractMap<K, V> {
+        private final Map<K, V> delegate;
+
+        Frozen(Map<K, V> delegate) { this.delegate = java.util.Collections.unmodifiableMap(delegate); }
+
+        @Override public int size() { return delegate.size(); }
+        @Override public boolean isEmpty() { return delegate.isEmpty(); }
+        @Override public boolean containsKey(Object key) { return delegate.containsKey(key); }
+        @Override public boolean containsValue(Object value) { return delegate.containsValue(value); }
+        @Override public V get(Object key) { return delegate.get(key); }
+        @Override public V getOrDefault(Object key, V defaultValue) { return delegate.getOrDefault(key, defaultValue); }
+        @Override public Set<K> keySet() { return delegate.keySet(); }
+        @Override public java.util.Collection<V> values() { return delegate.values(); }
+        @Override public Set<Entry<K, V>> entrySet() { return delegate.entrySet(); }
+        @Override public void forEach(java.util.function.BiConsumer<? super K, ? super V> action) {
+            delegate.forEach(action);
+        }
+        @Override public boolean equals(Object other) { return other == this || delegate.equals(other); }
+        @Override public int hashCode() { return delegate.hashCode(); }
+    }
 }

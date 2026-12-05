@@ -28,6 +28,18 @@ final class CycleFailureCache {
     private final CycleSolver solver;
     private final Map<Fingerprint, CycleSolveResult> failures = new HashMap<>();
     private final Map<Structure, List<Proof>> proofsByStructure = new HashMap<>();
+    /**
+     * Verified witnesses for identical requests. Startup recovery, candidate supply and route fallback re-ask the
+     * same exact cycle question; re-running the rational simplex for it was most of the deep-search time.
+     */
+    private static final int MAX_SUCCESSES = 32;
+    private final Map<Fingerprint, CycleSolveResult> successes = new java.util.LinkedHashMap<>(16, 0.75F, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Fingerprint, CycleSolveResult> eldest) {
+            return size() > MAX_SUCCESSES;
+        }
+    };
+    private int reusedSuccesses;
     private int reusedFailures;
     private int solverCalls;
 
@@ -36,6 +48,8 @@ final class CycleFailureCache {
     int solverCalls() { return solverCalls; }
 
     int reusedFailures() { return reusedFailures; }
+
+    int reusedSuccesses() { return reusedSuccesses; }
 
     CycleSolveResult solve(CycleSolveRequest request, ECOCancellation cancellation) throws InterruptedException {
         cancellation.checkpoint();
@@ -47,8 +61,15 @@ final class CycleFailureCache {
                 CycleSolveDiagnostic.Code.PROVEN_FAILURE_REUSED,
                 "Reused current-stock impossibility proof for identical structure, targets, stock and boundary")));
         }
+        CycleSolveResult verified = successes.get(key);
+        if (verified != null) {
+            // Results are immutable; the same request against the same structure keeps the same witness.
+            reusedSuccesses++;
+            return verified;
+        }
         solverCalls++;
         CycleSolveResult result = solver.solve(request, cancellation);
+        if (result.status() == CycleSolveStatus.SUCCESS) successes.put(key, result);
         // This status is a proof under the CycleSolver contract. UNKNOWN_BUDGET and capability
         // failures never become nogoods, and a cached seed proposal never bypasses recovery.
         if (result.status() == CycleSolveStatus.INSUFFICIENT_EXTERNAL_INPUT) {
@@ -117,8 +138,10 @@ final class CycleFailureCache {
                 new HashSet<>(request.component().internalEdges()),
                 request.externalResourceBoundary().stream().flatMap(edge -> edge.relationships().stream())
                     .collect(Collectors.toSet()),
-                request.plannerRequiredOutputs(), request.plannerRelevantStock(), request.unboundedStock(), request.options().limits(),
-                request.boundaryImportCaps());
+                // Frozen: callers build these maps locally and a cached key must not change with them later.
+                Map.copyOf(request.plannerRequiredOutputs()), Map.copyOf(request.plannerRelevantStock()),
+                Set.copyOf(request.unboundedStock()), request.options().limits(),
+                Map.copyOf(request.boundaryImportCaps()));
         }
 
         Structure structure() {

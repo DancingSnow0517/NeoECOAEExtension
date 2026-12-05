@@ -38,6 +38,39 @@ public final class PlannerInventorySnapshot {
         this.exactAmounts = java.util.Map.copyOf(inventory);
     }
 
+    /** Lazily computed content hash; 0 means not yet computed (a real 0 is merely recomputed). */
+    private int contentHash;
+
+    /** Content hash of amounts and unbounded keys, computed once per immutable snapshot. */
+    int contentHash() {
+        int hash = contentHash;
+        if (hash == 0) {
+            hash = 31 * exactAmounts.hashCode() + unboundedKeys.hashCode();
+            contentHash = hash;
+        }
+        return hash;
+    }
+
+    /** Same exact stock; identity and the cached hashes short-cut the common cases without a full scan. */
+    boolean sameContent(PlannerInventorySnapshot other) {
+        if (other == this) return true;
+        return other != null && contentHash() == other.contentHash()
+            && unboundedKeys.equals(other.unboundedKeys) && exactAmounts.equals(other.exactAmounts);
+    }
+
+    /** Trusted derivation: arrays and map are freshly built by this class and never escape mutable. */
+    private PlannerInventorySnapshot(AEKey[] keys, PlannerAmount[] amounts,
+            java.util.Map<AEKey, PlannerAmount> exactAmounts, java.util.Set<AEKey> unboundedKeys,
+            int positiveEntries, boolean negativeStock, @Nullable Integer captureServerTick) {
+        this.keys = keys;
+        this.amounts = amounts;
+        this.exactAmounts = java.util.Collections.unmodifiableMap(exactAmounts);
+        this.unboundedKeys = unboundedKeys;
+        this.positiveEntries = positiveEntries;
+        this.negativeStock = negativeStock;
+        this.captureServerTick = captureServerTick;
+    }
+
     public static PlannerInventorySnapshot of(KeyCounter inventory) {
         return of(inventory, java.util.Set.of());
     }
@@ -107,6 +140,49 @@ public final class PlannerInventorySnapshot {
             remaining.put(keys[i], amount);
         }
         return new PlannerInventorySnapshot(remaining, unboundedKeys, captureServerTick);
+    }
+
+    /**
+     * Stock left after {@code consumed}, built in one pass instead of counter + map copy + {@code Map.copyOf}.
+     * Equals {@code exact(counter.asMap(), unbounded)} for a counter filled from this stock, debited by
+     * {@code consumed} (clamped at zero) and then marked {@code unbounded}: key order is preserved, exhausted
+     * finite keys are dropped and unbounded keys carry {@link PlannerCounter#UNBOUNDED_MARKER}.
+     */
+    PlannerInventorySnapshot remainingAfter(java.util.Map<AEKey, PlannerAmount> consumed,
+            java.util.Set<AEKey> unbounded) {
+        int capacity = keys.length + unbounded.size();
+        AEKey[] resultKeys = new AEKey[capacity];
+        PlannerAmount[] resultAmounts = new PlannerAmount[capacity];
+        var exact = new java.util.HashMap<AEKey, PlannerAmount>(Math.max(16, capacity * 4 / 3 + 1));
+        int size = 0, positive = 0;
+        for (int i = 0; i < keys.length; i++) {
+            AEKey key = keys[i];
+            PlannerAmount amount;
+            if (unbounded.contains(key)) {
+                amount = PlannerCounter.UNBOUNDED_MARKER;
+            } else {
+                amount = amounts[i];
+                PlannerAmount used = consumed.get(key);
+                if (used != null) amount = amount.subtract(used);
+                if (amount.signum() <= 0) continue;
+            }
+            if (exact.putIfAbsent(key, amount) != null) continue;
+            resultKeys[size] = key;
+            resultAmounts[size++] = amount;
+            positive++;
+        }
+        for (AEKey key : unbounded) {
+            if (exact.putIfAbsent(key, PlannerCounter.UNBOUNDED_MARKER) != null) continue;
+            resultKeys[size] = key;
+            resultAmounts[size++] = PlannerCounter.UNBOUNDED_MARKER;
+            positive++;
+        }
+        if (size < capacity) {
+            resultKeys = java.util.Arrays.copyOf(resultKeys, size);
+            resultAmounts = java.util.Arrays.copyOf(resultAmounts, size);
+        }
+        return new PlannerInventorySnapshot(resultKeys, resultAmounts, exact, java.util.Set.copyOf(unbounded),
+            positive, false, captureServerTick);
     }
 
     /** Independent bounded projection for APIs that still require long-valued stock. */
