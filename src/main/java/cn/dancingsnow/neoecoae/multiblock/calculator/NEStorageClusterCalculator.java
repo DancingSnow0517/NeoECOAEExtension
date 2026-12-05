@@ -19,6 +19,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 import java.util.List;
 
@@ -44,6 +45,11 @@ public class NEStorageClusterCalculator extends NEClusterCalculator<NEStorageClu
     }
 
     @Override
+    protected boolean allowsFallbackEndWallProbe() {
+        return getClass() != NEStorageClusterCalculator.class;
+    }
+
+    @Override
     public boolean verifyInternalStructure(ServerLevel level, BlockPos min, BlockPos max) {
         Optional<ControllerContext<ECOStorageSystemBlockEntity>> contextResult = findUniqueController(
             level, min, max, ECOStorageSystemBlockEntity.class
@@ -59,12 +65,17 @@ public class NEStorageClusterCalculator extends NEClusterCalculator<NEStorageClu
         Direction down = context.down();
         Direction interfaceSide = context.right();
         Direction expandSide = interfaceSide.getOpposite();
+        BoundingBox bounds = BoundingBox.fromCorners(min, max);
 
-        if (verifyStructure(level, controllerPos, tier, front, back, top, down, interfaceSide, expandSide)) {
+        if (bounds.isInside(controllerPos.relative(back))
+                && expandsInside(min, max, controllerPos, expandSide)
+                && verifyStructure(level, bounds, controllerPos, tier, front, back, top, down, interfaceSide, expandSide)) {
             controller.setMirrored(false);
             return true;
         }
-        if (verifyStructure(level, controllerPos, tier, front, back, top, down, expandSide, interfaceSide)) {
+        if (bounds.isInside(controllerPos.relative(back))
+                && expandsInside(min, max, controllerPos, interfaceSide)
+                && verifyStructure(level, bounds, controllerPos, tier, front, back, top, down, expandSide, interfaceSide)) {
             controller.setMirrored(true);
             return true;
         }
@@ -74,6 +85,7 @@ public class NEStorageClusterCalculator extends NEClusterCalculator<NEStorageClu
 
     private boolean verifyStructure(
         ServerLevel level,
+        BoundingBox bounds,
         BlockPos controllerPos,
         IECOTier tier,
         Direction front,
@@ -102,7 +114,7 @@ public class NEStorageClusterCalculator extends NEClusterCalculator<NEStorageClu
             level,
             expandSide,
             firstStorageColumn.relative(down),
-            matchingStateFacing(NEBlocks.ECO_DRIVE, front)
+            withinBounds(bounds, matchingStateFacing(NEBlocks.ECO_DRIVE, front))
         );
         if (!validateBlocks(
             level,
@@ -118,7 +130,7 @@ public class NEStorageClusterCalculator extends NEClusterCalculator<NEStorageClu
             level,
             expandSide,
             ventStart,
-            matchingStateFacing(NEBlocks.STORAGE_VENT, back)
+            withinBounds(bounds, matchingStateFacing(NEBlocks.STORAGE_VENT, back))
         );
         if (ventEndResult.isEmpty()) {
             return false;
@@ -130,10 +142,13 @@ public class NEStorageClusterCalculator extends NEClusterCalculator<NEStorageClu
             level,
             expandSide,
             upperEnergyCellStart,
-            (state, pos) -> ECOMultiblockParts.matchesTiered(
-                ECOMultiblockParts.context(level, pos), ECOMultiblockParts.Role.ENERGY_CELL, tier,
-                state.getBlock() instanceof ECOEnergyCellBlock, back,
-                cn.dancingsnow.neoecoae.blocks.entity.storage.ECOEnergyCellBlockEntity.class)
+            withinBounds(
+                bounds,
+                (state, pos) -> ECOMultiblockParts.matchesTiered(
+                    ECOMultiblockParts.context(level, pos), ECOMultiblockParts.Role.ENERGY_CELL, tier,
+                    state.getBlock() instanceof ECOEnergyCellBlock, back,
+                    cn.dancingsnow.neoecoae.blocks.entity.storage.ECOEnergyCellBlockEntity.class)
+            )
         );
         if (upperEnergyCellResult.isEmpty()) {
             return false;
@@ -155,10 +170,13 @@ public class NEStorageClusterCalculator extends NEClusterCalculator<NEStorageClu
             level,
             expandSide,
             lowerEnergyCellStart,
-            (state, pos) -> ECOMultiblockParts.matchesTiered(
-                ECOMultiblockParts.context(level, pos), ECOMultiblockParts.Role.ENERGY_CELL, tier,
-                state.getBlock() instanceof ECOEnergyCellBlock, back,
-                cn.dancingsnow.neoecoae.blocks.entity.storage.ECOEnergyCellBlockEntity.class)
+            withinBounds(
+                bounds,
+                (state, pos) -> ECOMultiblockParts.matchesTiered(
+                    ECOMultiblockParts.context(level, pos), ECOMultiblockParts.Role.ENERGY_CELL, tier,
+                    state.getBlock() instanceof ECOEnergyCellBlock, back,
+                    cn.dancingsnow.neoecoae.blocks.entity.storage.ECOEnergyCellBlockEntity.class)
+            )
         );
         if (lowerEnergyCellResult.isEmpty()) {
             return false;
@@ -175,6 +193,9 @@ public class NEStorageClusterCalculator extends NEClusterCalculator<NEStorageClu
             tailCasing.relative(down)
         );
         if (!ensureSameSurface(tailCasingPoses)) {
+            return false;
+        }
+        if (!isEndWallAtBounds(bounds, tailCasing, expandSide)) {
             return false;
         }
         return validateBlocks(level, tailCasingPoses, BlockState::is, NEBlocks.STORAGE_CASING);
