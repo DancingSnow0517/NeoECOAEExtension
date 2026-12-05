@@ -4,6 +4,22 @@ import com.tterrag.registrate.providers.RegistrateLangProvider;
 
 public class ConfigLangs {
     public static void accept(RegistrateLangProvider provider) {
+        // Cloth Config screen (integration/clothconfig).
+        provider.add("neoecoae.configuration.cloth.title", "%s Config");
+        provider.add("neoecoae.configuration.cloth.file", "File: %s");
+        provider.add("neoecoae.configuration.cloth.file.server", "Server");
+        provider.add("neoecoae.configuration.cloth.file.key_reuse", "Key Reuse");
+        provider.add("neoecoae.configuration.cloth.file.dev_tools", "Development Tools");
+        provider.add("neoecoae.configuration.cloth.file.client", "Client");
+        provider.add("neoecoae.configuration.cloth.locked.server_not_loaded", "Server config is loaded only inside a world. Open a singleplayer world to edit it.");
+        provider.add("neoecoae.configuration.cloth.locked.not_loaded", "This config is not loaded yet.");
+        provider.add("neoecoae.configuration.cloth.locked.remote", "Server config of a multiplayer server cannot be edited from the client.");
+        provider.add("neoecoae.configuration.cloth.locked.lan", "Server config cannot be edited while the world is open to LAN.");
+        provider.add("neoecoae.configuration.cloth.invalid", "Invalid value");
+        provider.add("neoecoae.configuration.cloth.file_only", " (edit it in the config file)");
+        provider.add("neoecoae.configuration.cloth.restart.world", "Takes effect after reopening the world or restarting the server.");
+        provider.add("neoecoae.configuration.cloth.restart.game", "Takes effect after restarting the game.");
+
         provider.add("neoecoae.configuration.structure", "Structure");
         provider.add("neoecoae.configuration.structure.tooltip", "Multiblock structure size limits.");
         provider.add("neoecoae.configuration.craftingSystemMaxLength", "Max Length of Crafting System");
@@ -39,12 +55,17 @@ public class ConfigLangs {
             "Post a vanilla crafting event (ItemCraftedEvent) when the Crafting System finishes a recipe.\n" +
                 "May introduce extra event/listener overhead; can be more noticeable with mods like Balm installed."
         );
-        provider.add("neoecoae.configuration.largeWorkstationTemperatureEnabled", "Enable Large Workstation Temperature");
-        provider.add("neoecoae.configuration.largeWorkstationTemperatureEnabled.tooltip",
-            "Enabled by default. Disable temperature, preheating and overheat recovery to use coolant-based parallelism.\n" +
-                "Enable overclock and active cooling: water / sodium / cryotheum provide 16,384 / 65,536 / 262,144 parallel; normal is 256.\n" +
-                "Consumes 100 mB per advancing overclocked processing tick; all tiers use x1 recipe energy.\n" +
+        provider.add("neoecoae.configuration.largeWorkstationThermalDifficulty", "Large Workstation Thermal Difficulty");
+        provider.add("neoecoae.configuration.largeWorkstationThermalDifficulty.tooltip",
+            "MEDIUM by default.\n" +
+                "NONE: no temperature; coolant mode. Overclock plus active cooling selects 16,384 / 65,536 / 262,144 parallel from water / sodium / cryotheum (normal 256), consuming 100 mB per advancing overclocked tick at x1 recipe energy.\n" +
+                "EASY: 100 °C overheat shutdown, fixed coolant cooling rates and no overheat penalty.\n" +
+                "MEDIUM: above 85 °C energy, speed and parallel limit are penalised progressively, shutting down at 125 °C; cooling grows with temperature.\n" +
                 "Reopen the world or restart the server after changing this option.");
+        provider.add("neoecoae.configuration.workstationTemperatureUnit", "Workstation Temperature Unit");
+        provider.add("neoecoae.configuration.workstationTemperatureUnit.tooltip",
+            "Temperature display unit for the large workstation and smart cooling controller.\n" +
+                "Display only; the temperature mechanic always runs in kelvin.");
         provider.add("neoecoae.configuration.largeWorkstationIgnoreUpgradeCards", "Ignore Large Workstation Upgrade Cards");
         provider.add(
             "neoecoae.configuration.largeWorkstationIgnoreUpgradeCards.tooltip",
