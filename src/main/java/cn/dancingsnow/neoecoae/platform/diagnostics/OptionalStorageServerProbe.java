@@ -12,7 +12,7 @@ import cn.dancingsnow.neoecoae.api.storage.ECOBigIntegerStorage;
 import cn.dancingsnow.neoecoae.api.storage.ECOStorageCells;
 import cn.dancingsnow.neoecoae.api.storage.IECOStorageCell;
 import cn.dancingsnow.neoecoae.api.storage.IECOStorageCellItem;
-import cn.dancingsnow.neoecoae.crafting.display.terminal.ExactAmountSource;
+import cn.dancingsnow.neoecoae.grid.crafting.display.terminal.ExactAmountSource;
 import cn.dancingsnow.neoecoae.recipe.StorageCellDisassemblyRecipe;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;

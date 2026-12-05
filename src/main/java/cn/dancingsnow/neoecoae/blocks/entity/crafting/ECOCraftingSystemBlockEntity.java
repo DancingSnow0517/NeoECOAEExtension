@@ -1,6 +1,6 @@
 package cn.dancingsnow.neoecoae.blocks.entity.crafting;
 
-import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
+import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
 import appeng.api.networking.IGrid;
@@ -22,10 +22,10 @@ import cn.dancingsnow.neoecoae.api.me.network.ECOCraftingNetworkSettings;
 import cn.dancingsnow.neoecoae.blocks.crafting.ECOCraftingSystem;
 import cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity;
 import cn.dancingsnow.neoecoae.config.NEConfig;
-import cn.dancingsnow.neoecoae.crafting.amount.NEMath;
-import cn.dancingsnow.neoecoae.crafting.display.CraftingOutputDisplay;
-import cn.dancingsnow.neoecoae.crafting.execution.worker.ECOCraftingTaskSummary;
-import cn.dancingsnow.neoecoae.crafting.execution.worker.ECOCraftingThread;
+import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
+import cn.dancingsnow.neoecoae.grid.crafting.display.CraftingOutputDisplay;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.summary.ECOCraftingTaskSummary;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.ECOCraftingThread;
 import cn.dancingsnow.neoecoae.gui.common.ECOModularUI;
 import cn.dancingsnow.neoecoae.gui.common.GuideButton;
 import cn.dancingsnow.neoecoae.gui.crafting.CraftingControllerPanelState;

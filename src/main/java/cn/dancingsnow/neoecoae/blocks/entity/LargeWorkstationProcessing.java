@@ -1,6 +1,6 @@
 package cn.dancingsnow.neoecoae.blocks.entity;
 
-import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
+import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
 
 /** Integer FE accounting, with fractional FE carried across ticks, refills, portions and saves. */
 final class LargeWorkstationProcessing {

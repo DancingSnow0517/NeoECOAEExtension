@@ -1,6 +1,6 @@
 package cn.dancingsnow.neoecoae.gui.crafting;
 
-import cn.dancingsnow.neoecoae.crafting.display.CraftingOutputDisplay;
+import cn.dancingsnow.neoecoae.grid.crafting.display.CraftingOutputDisplay;
 import java.math.BigInteger;
 import java.util.List;
 import net.minecraftforge.fluids.FluidStack;

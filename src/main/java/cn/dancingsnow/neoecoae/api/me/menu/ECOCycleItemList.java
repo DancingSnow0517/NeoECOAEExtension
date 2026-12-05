@@ -7,8 +7,8 @@ import appeng.menu.guisync.PacketWritable;
 import java.util.ArrayList;
 import java.util.List;
 import java.math.BigInteger;
-import cn.dancingsnow.neoecoae.crafting.planner.cycle.CycleSolveStatus;
-import cn.dancingsnow.neoecoae.crafting.planner.result.ExecutionCountKnowledge;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolveStatus;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ExecutionCountKnowledge;
 import net.minecraft.network.FriendlyByteBuf;
 
 /** Cycle members synchronized with the crafting confirmation screen. */

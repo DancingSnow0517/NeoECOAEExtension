@@ -2,7 +2,7 @@ package cn.dancingsnow.neoecoae.network;
 
 import appeng.menu.me.common.MEStorageMenu;
 import cn.dancingsnow.neoecoae.api.me.menu.ECOBigOrderStatusHost;
-import cn.dancingsnow.neoecoae.crafting.display.terminal.ExactAmountClientCache;
+import cn.dancingsnow.neoecoae.grid.crafting.display.terminal.ExactAmountClientCache;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.factory.BlockUIMenuType;
 import com.lowdragmc.lowdraglib.gui.modular.ModularUIContainer;
 import net.minecraft.network.FriendlyByteBuf;

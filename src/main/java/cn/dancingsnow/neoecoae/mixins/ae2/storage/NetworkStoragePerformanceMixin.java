@@ -1,7 +1,7 @@
 package cn.dancingsnow.neoecoae.mixins.ae2.storage;
 
 import appeng.me.storage.NetworkStorage;
-import cn.dancingsnow.neoecoae.storage.StoragePerformance;
+import cn.dancingsnow.neoecoae.grid.storage.StoragePerformance;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;

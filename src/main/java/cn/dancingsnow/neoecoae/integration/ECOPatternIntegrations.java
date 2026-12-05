@@ -16,7 +16,7 @@ public final class ECOPatternIntegrations {
 
     public static synchronized void initialize() {
         if (initialized) return;
-        cn.dancingsnow.neoecoae.crafting.execution.ECOProcessingMonitor.initialize();
+        cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOProcessingMonitor.initialize();
         cn.dancingsnow.neoecoae.integration.ae2.ECORemoteProviderLocator.initialize();
         cn.dancingsnow.neoecoae.integration.thunderbolt.ECOOverloadCpuAccountingBridge.initialize();
         if (ThunderboltApi.OVERLOAD != null) {

@@ -1,6 +1,6 @@
 package cn.dancingsnow.neoecoae.gui.common;
 
-import cn.dancingsnow.neoecoae.crafting.display.format.DisplayNumbers;
+import cn.dancingsnow.neoecoae.grid.crafting.display.format.DisplayNumbers;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.UIElement;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.data.TextWrap;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.elements.TextElement;

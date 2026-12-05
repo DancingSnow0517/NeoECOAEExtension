@@ -18,14 +18,14 @@ import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import cn.dancingsnow.neoecoae.api.storage.IECOStorageCell;
 import cn.dancingsnow.neoecoae.blocks.entity.ECOMachineInterfaceBlockEntity;
-import cn.dancingsnow.neoecoae.crafting.amount.ExactAmount;
-import cn.dancingsnow.neoecoae.crafting.display.terminal.CombinedExactAmountSource;
-import cn.dancingsnow.neoecoae.crafting.display.terminal.ExactAmountCollector;
-import cn.dancingsnow.neoecoae.storage.SaturatingStackAccumulator;
-import cn.dancingsnow.neoecoae.storage.NetworkInventoryCache;
-import cn.dancingsnow.neoecoae.storage.ECOStorageCell;
-import cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageEngine;
-import cn.dancingsnow.neoecoae.storage.transfer.ECOIOPortTransfer;
+import cn.dancingsnow.neoecoae.grid.crafting.amount.ExactAmount;
+import cn.dancingsnow.neoecoae.grid.crafting.display.terminal.CombinedExactAmountSource;
+import cn.dancingsnow.neoecoae.grid.crafting.display.terminal.ExactAmountCollector;
+import cn.dancingsnow.neoecoae.grid.storage.listing.SaturatingStackAccumulator;
+import cn.dancingsnow.neoecoae.grid.storage.listing.NetworkInventoryCache;
+import cn.dancingsnow.neoecoae.grid.storage.cell.ECOStorageCell;
+import cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageEngine;
+import cn.dancingsnow.neoecoae.grid.storage.transfer.ECOIOPortTransfer;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NEStorageCluster;
 
 /** Moves storage contents in full-key batches using AE2 ME IO Port transfer semantics. */
@@ -66,8 +66,8 @@ final class ECOStorageInterfaceTransfer {
         long bulkMoved = 0;
         if (storageInterface.isStorageInputMode() && host.isFormedInfiniteMode()
                 && host.canUseHostDomainStorage()
-                && host.getInfiniteEngine() instanceof cn.dancingsnow.neoecoae.storage.infinite.SavedDataInfiniteStorageEngine saved) {
-            bulkMoved = cn.dancingsnow.neoecoae.storage.transfer.GTLFastInfinityTransfer.transfer(
+                && host.getInfiniteEngine() instanceof cn.dancingsnow.neoecoae.grid.storage.infinite.persist.SavedDataInfiniteStorageEngine saved) {
+            bulkMoved = cn.dancingsnow.neoecoae.grid.storage.transfer.GTLFastInfinityTransfer.transfer(
                 grid.getStorageService().getInventory(), host.infiniteDomainId(), saved,
                 storageInterface.isExcludingStorageBusContainers(), IActionSource.ofMachine(storageInterface),
                 storageInterface::acceptsStorageResource);
@@ -118,7 +118,7 @@ final class ECOStorageInterfaceTransfer {
             if (cell != null
                 && host.getTier().compareTo(cell.getTier()) >= 0
                 && !drive.isLockedByInfiniteMode()
-                && !cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageMember.isSealed(drive.getCellStack())) {
+                && !cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageMember.isSealed(drive.getCellStack())) {
                 cells.add(cell);
             }
         }
@@ -135,7 +135,7 @@ final class ECOStorageInterfaceTransfer {
     }
 
     static final class CombinedStorage
-        implements MEStorage, CombinedExactAmountSource, cn.dancingsnow.neoecoae.storage.StorageListingDelta,
+        implements MEStorage, CombinedExactAmountSource, cn.dancingsnow.neoecoae.grid.storage.listing.StorageListingDelta,
             NetworkInventoryCache.Mounts {
         private final List<MEStorage> inventories;
         private final List<MEStorage> itemInserts;
@@ -199,18 +199,18 @@ final class ECOStorageInterfaceTransfer {
 
         @Override public long neoecoae$listingVersion() {
             if (!allowAccess.getAsBoolean()) return -1;
-            return inventories.size() == 1 && inventories.get(0) instanceof cn.dancingsnow.neoecoae.storage.StorageListingVersion source
+            return inventories.size() == 1 && inventories.get(0) instanceof cn.dancingsnow.neoecoae.grid.storage.listing.StorageListingVersion source
                 ? source.neoecoae$listingVersion() : UNKNOWN;
         }
 
         @Override public Object neoecoae$listingIdentity() {
-            return inventories.size() == 1 && inventories.get(0) instanceof cn.dancingsnow.neoecoae.storage.StorageListingVersion source
+            return inventories.size() == 1 && inventories.get(0) instanceof cn.dancingsnow.neoecoae.grid.storage.listing.StorageListingVersion source
                 ? source.neoecoae$listingIdentity() : this;
         }
 
         @Override public boolean neoecoae$visitListingChanges(long since, long current, java.util.function.ObjLongConsumer<AEKey> visitor) {
             return allowAccess.getAsBoolean() && since >= 0 && current >= 0 && inventories.size() == 1
-                && inventories.get(0) instanceof cn.dancingsnow.neoecoae.storage.StorageListingDelta source
+                && inventories.get(0) instanceof cn.dancingsnow.neoecoae.grid.storage.listing.StorageListingDelta source
                 && source.neoecoae$visitListingChanges(since,current,visitor);
         }
 
@@ -223,7 +223,7 @@ final class ECOStorageInterfaceTransfer {
             for (int pass = 0; pass < 2 && inserted < amount; pass++) {
                 for (MEStorage inventory : candidates) {
                     if (inserted >= amount) break;
-                    if (cn.dancingsnow.neoecoae.storage.transfer.ECOCreativeExtractionFilter.excludesInsert(inventory)) continue;
+                    if (cn.dancingsnow.neoecoae.grid.storage.transfer.ECOCreativeExtractionFilter.excludesInsert(inventory)) continue;
                     boolean bulk = inventory instanceof IECOStorageCell cell && cell.prioritizesMarkedInserts();
                     if (bulk != (pass == 0)) continue;
                     inserted += inventory.insert(key, amount - inserted, mode, source);
@@ -240,8 +240,8 @@ final class ECOStorageInterfaceTransfer {
             for (MEStorage inventory : inventories) {
                 if (extracted >= amount) break;
                 long requested = amount - extracted;
-                extracted += cn.dancingsnow.neoecoae.storage.transfer.ECOCreativeExtractionFilter.isActive(mode)
-                    ? cn.dancingsnow.neoecoae.storage.transfer.ECOCreativeExtractionFilter.extractSource(inventory,
+                extracted += cn.dancingsnow.neoecoae.grid.storage.transfer.ECOCreativeExtractionFilter.isActive(mode)
+                    ? cn.dancingsnow.neoecoae.grid.storage.transfer.ECOCreativeExtractionFilter.extractSource(inventory,
                         key, mode, () -> inventory.extract(key, requested, mode, source))
                     : inventory.extract(key, requested, mode, source);
             }
@@ -251,7 +251,7 @@ final class ECOStorageInterfaceTransfer {
         @Override
         public void getAvailableStacks(KeyCounter out) {
             if (!allowAccess.getAsBoolean()) return;
-            var accumulator = new cn.dancingsnow.neoecoae.crafting.display.terminal.StorageListingAccumulator();
+            var accumulator = new cn.dancingsnow.neoecoae.grid.crafting.display.terminal.StorageListingAccumulator();
             for (MEStorage inventory : inventories) {
                 accumulator.append(inventory, out, inventory::getAvailableStacks);
             }

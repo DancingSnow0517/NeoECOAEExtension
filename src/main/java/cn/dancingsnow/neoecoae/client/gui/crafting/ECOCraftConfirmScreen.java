@@ -18,10 +18,10 @@ import cn.dancingsnow.neoecoae.api.me.menu.ECOCraftConfirmMenuMode;
 import cn.dancingsnow.neoecoae.api.me.menu.ECOCycleItemList;
 import cn.dancingsnow.neoecoae.client.gui.graph.ECOCraftingGraphScreen;
 import cn.dancingsnow.neoecoae.client.gui.widget.NEAe2Button;
-import cn.dancingsnow.neoecoae.crafting.display.format.NEByteFormatter;
-import cn.dancingsnow.neoecoae.crafting.planner.ECOPlanningService;
-import cn.dancingsnow.neoecoae.crafting.planner.result.PlanningStatus;
-import cn.dancingsnow.neoecoae.crafting.planner.snapshot.CraftingGraphSnapshot;
+import cn.dancingsnow.neoecoae.grid.crafting.display.format.NEByteFormatter;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.ECOPlanningService;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.PlanningStatus;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGraphSnapshot;
 import cn.dancingsnow.neoecoae.gui.theme.ECOIcon;
 import cn.dancingsnow.neoecoae.integration.common.xei.RecipeViewerBookmarkAccess;
 import cn.dancingsnow.neoecoae.network.ECOForceCraftStartFlagC2SPacket;
@@ -347,9 +347,9 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
             if (graphSummary != null) {
                 var tooltip = new ArrayList<>(reportSummary.tooltip());
                 tooltip.add(Component.translatable("gui.neoecoae.crafting_report.total_patterns",
-                    cn.dancingsnow.neoecoae.crafting.display.format.DisplayNumbers.grouped(graphSummary.patternNodes())));
+                    cn.dancingsnow.neoecoae.grid.crafting.display.format.DisplayNumbers.grouped(graphSummary.patternNodes())));
                 tooltip.add(Component.translatable("gui.neoecoae.crafting_report.total_cycles",
-                    cn.dancingsnow.neoecoae.crafting.display.format.DisplayNumbers.grouped(graphSummary.cycleGroups())));
+                    cn.dancingsnow.neoecoae.grid.crafting.display.format.DisplayNumbers.grouped(graphSummary.cycleGroups())));
                 reportSummary = new ECOCraftReportHeaderRenderer.Summary(
                     reportSummary.elapsed(), reportSummary.bytes(), List.copyOf(tooltip));
             }
@@ -574,14 +574,14 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
         var graph = state == null ? null : state.graphSummary();
         var unknown = Component.translatable("gui.neoecoae.crafting_report.card.unknown");
         var elapsed = state == null || state.loadingSummary() ? reportSummary.elapsed()
-            : Component.literal(cn.dancingsnow.neoecoae.crafting.display.format.DisplayNumbers.grouped(
+            : Component.literal(cn.dancingsnow.neoecoae.grid.crafting.display.format.DisplayNumbers.grouped(
                 java.math.BigDecimal.valueOf(Math.max(0L, state.nanos()), 6)) + " ms");
         var bytes = state == null || state.bytes() == null ? unknown
-            : Component.literal(cn.dancingsnow.neoecoae.crafting.display.format.DisplayNumbers.grouped(state.bytes()) + " B");
+            : Component.literal(cn.dancingsnow.neoecoae.grid.crafting.display.format.DisplayNumbers.grouped(state.bytes()) + " B");
         var header = new ECOCraftingListImageExport.Header(target, requested, elapsed, bytes,
             state != null && state.incompleteBytes(),
-            graph == null ? unknown : Component.literal(cn.dancingsnow.neoecoae.crafting.display.format.DisplayNumbers.grouped(graph.patternNodes())),
-            graph == null ? unknown : Component.literal(cn.dancingsnow.neoecoae.crafting.display.format.DisplayNumbers.grouped(graph.cycleGroups())));
+            graph == null ? unknown : Component.literal(cn.dancingsnow.neoecoae.grid.crafting.display.format.DisplayNumbers.grouped(graph.patternNodes())),
+            graph == null ? unknown : Component.literal(cn.dancingsnow.neoecoae.grid.crafting.display.format.DisplayNumbers.grouped(graph.cycleGroups())));
         ECOCraftingListImageExport.save(this, entries, header);
     }
 

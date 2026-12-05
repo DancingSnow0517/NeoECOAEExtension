@@ -19,8 +19,8 @@ import appeng.crafting.CraftingLink;
 import appeng.crafting.pattern.AECraftingPattern;
 import appeng.me.service.CraftingService;
 import appeng.me.service.helpers.NetworkCraftingProviders;
-import cn.dancingsnow.neoecoae.crafting.execution.ECOCraftingCPU;
-import cn.dancingsnow.neoecoae.crafting.execution.ECOProviderStateSnapshot;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOProviderStateSnapshot;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOCraftingProviderRevision;
 import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOCraftingPlanDiagnostics;
 import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOCraftingServiceDiagnostics;
@@ -81,7 +81,7 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
             appeng.api.networking.crafting.ICraftingSimulationRequester requester, AEKey what, long amount,
             appeng.api.networking.crafting.CalculationStrategy strategy, CallbackInfoReturnable<?> cir) {
         if (!(level instanceof net.minecraft.server.level.ServerLevel serverLevel) || !serverLevel.getServer().isSameThread()) return;
-        if (grid.getService(cn.dancingsnow.neoecoae.api.IECOPatternStorageService.class) instanceof cn.dancingsnow.neoecoae.grid.PatternCatalog catalog)
+        if (grid.getService(cn.dancingsnow.neoecoae.api.IECOPatternStorageService.class) instanceof cn.dancingsnow.neoecoae.grid.pattern.PatternCatalog catalog)
             catalog.flushBulkPublications();
     }
 
@@ -764,7 +764,7 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
         // ECO's phased/cycle or exact-order runtime must stay on an ECO CPU.
         boolean ecoOwnedPlan = ECOPlanningResultRegistry.isECOOwnedPlan(job);
         if (ecoOwnedPlan && target != null && !(target instanceof ECOCraftingCPU)
-                && !cn.dancingsnow.neoecoae.crafting.execution.ECOExternalCpuSupport.accepts(target, job)) {
+                && !cn.dancingsnow.neoecoae.grid.crafting.execution.external.ECOExternalCpuSupport.accepts(target, job)) {
             neoecoae$traceSubmissionRoute("eco-owned-plan-rejected-non-eco-cpu", job,
                     CraftingSubmitResult.NO_CPU_FOUND);
             cir.setReturnValue(CraftingSubmitResult.NO_CPU_FOUND);
@@ -805,7 +805,7 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
             ICraftingSubmitResult result = cluster.submitJob(this.grid, job, src, requestingMachine);
             neoecoae$traceSubmissionRoute("automatic-eco-cluster", job, result);
             cir.setReturnValue(result);
-        } else if (ecoOwnedPlan && !cn.dancingsnow.neoecoae.crafting.execution.ECOExternalCpuSupport.supportsPlan(job)) {
+        } else if (ecoOwnedPlan && !cn.dancingsnow.neoecoae.grid.crafting.execution.external.ECOExternalCpuSupport.supportsPlan(job)) {
             // Runtime-dependent plans cannot fall through when no eligible ECO CPU exists.
             neoecoae$traceSubmissionRoute("eco-owned-plan-no-eco-cpu", job,
                     CraftingSubmitResult.NO_CPU_FOUND);

@@ -7,13 +7,13 @@ import cn.dancingsnow.neoecoae.api.storage.IECOStorageCellItem;
 import cn.dancingsnow.neoecoae.api.storage.IECOStorageCell;
 import cn.dancingsnow.neoecoae.gui.storage.StorageHostUI;
 import cn.dancingsnow.neoecoae.gui.common.HostText;
-import cn.dancingsnow.neoecoae.storage.ECOStorageCell;
-import cn.dancingsnow.neoecoae.storage.ECOInfiniteResourceCell;
-import cn.dancingsnow.neoecoae.storage.bulk.ECOBulkStorageCell;
-import cn.dancingsnow.neoecoae.storage.StorageByteAccounting;
-import cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageEngine;
-import cn.dancingsnow.neoecoae.crafting.amount.NEMath;
-import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
+import cn.dancingsnow.neoecoae.grid.storage.cell.ECOStorageCell;
+import cn.dancingsnow.neoecoae.grid.storage.cell.ECOInfiniteResourceCell;
+import cn.dancingsnow.neoecoae.grid.storage.bulk.ECOBulkStorageCell;
+import cn.dancingsnow.neoecoae.grid.storage.StorageByteAccounting;
+import cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageEngine;
+import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
+import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.AEKeyTypes;
 import appeng.api.storage.cells.CellState;
@@ -272,7 +272,7 @@ final class ECOStorageHostStatistics {
             IECOStorageCell inventory = drive.getCellInventory();
             if (inventory == null) { driveUiSnapshots.remove(drive); return null; }
             long revision = inventory instanceof ECOStorageCell cell ? cell.contentRevision() : -1L;
-            boolean member = drive.isLockedByInfiniteMode() || cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageMember.isSealed(drive.getCellStack());
+            boolean member = drive.isLockedByInfiniteMode() || cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageMember.isSealed(drive.getCellStack());
             boolean infiniteResource = inventory instanceof ECOInfiniteResourceCell;
             if (previous != null && previous.inventory() == inventory && previous.revision() == revision
                 && previous.member() == member && previous.infiniteResource() == infiniteResource

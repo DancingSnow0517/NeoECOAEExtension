@@ -2,9 +2,9 @@ package cn.dancingsnow.neoecoae.mixins.ae2.storage;
 
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
-import cn.dancingsnow.neoecoae.crafting.display.terminal.TerminalInventorySnapshot.Contents;
-import cn.dancingsnow.neoecoae.crafting.display.terminal.TerminalInventorySnapshot.SnapshotCounter;
-import cn.dancingsnow.neoecoae.storage.StoragePerformance;
+import cn.dancingsnow.neoecoae.grid.crafting.display.terminal.TerminalInventorySnapshot.Contents;
+import cn.dancingsnow.neoecoae.grid.crafting.display.terminal.TerminalInventorySnapshot.SnapshotCounter;
+import cn.dancingsnow.neoecoae.grid.storage.StoragePerformance;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mutable;

@@ -1,6 +1,6 @@
 package cn.dancingsnow.neoecoae.platform.nbt;
 
-import cn.dancingsnow.neoecoae.storage.StoragePerformance;
+import cn.dancingsnow.neoecoae.grid.storage.StoragePerformance;
 
 import java.io.IOException;
 import java.nio.channels.FileChannel;

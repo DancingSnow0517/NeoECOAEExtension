@@ -7,7 +7,7 @@ import appeng.api.config.CpuSelectionMode;
 import cn.dancingsnow.neoecoae.gui.theme.ECOIcon;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.core.localization.GuiText;
-import cn.dancingsnow.neoecoae.crafting.execution.ECOCraftingCPU;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU;
 import cn.dancingsnow.neoecoae.gui.common.HostText;
 import cn.dancingsnow.neoecoae.gui.common.HostProgressAnimation;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.sync.bindings.SyncStrategy;

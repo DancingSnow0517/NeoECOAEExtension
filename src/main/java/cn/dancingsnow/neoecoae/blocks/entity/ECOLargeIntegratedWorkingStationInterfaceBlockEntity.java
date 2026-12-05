@@ -274,7 +274,7 @@ public final class ECOLargeIntegratedWorkingStationInterfaceBlockEntity
         if (!(level instanceof ServerLevel) || workstationProvider == null) return;
         var grid = getMainNode().getGrid();
         if (grid != null && grid.getService(cn.dancingsnow.neoecoae.api.IECOPatternStorageService.class)
-                instanceof cn.dancingsnow.neoecoae.grid.PatternCatalog catalog) {
+                instanceof cn.dancingsnow.neoecoae.grid.pattern.PatternCatalog catalog) {
             catalog.onHostPatternSlotsChanged(this, previous + workstationProvider.getAdvertisementRevision(), new int[] {slot});
         }
     }

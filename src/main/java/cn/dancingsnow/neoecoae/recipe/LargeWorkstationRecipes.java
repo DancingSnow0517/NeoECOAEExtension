@@ -37,7 +37,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.stream.Collectors;
 
-import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
+import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
 import java.util.LinkedHashMap;
 
 /** Grouped viewer recipes with complete original and borrowed execution contracts. */

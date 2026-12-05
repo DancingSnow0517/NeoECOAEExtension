@@ -2,8 +2,8 @@ package cn.dancingsnow.neoecoae.network;
 
 import cn.dancingsnow.neoecoae.api.me.menu.ECOCraftConfirmMenuMode;
 import cn.dancingsnow.neoecoae.api.me.menu.ECOCycleItemList;
-import cn.dancingsnow.neoecoae.crafting.planner.snapshot.CraftingGraphSnapshot;
-import cn.dancingsnow.neoecoae.crafting.graph.CraftingGraphProgress;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGraphSnapshot;
+import cn.dancingsnow.neoecoae.grid.crafting.graph.CraftingGraphProgress;
 import io.netty.buffer.Unpooled;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;

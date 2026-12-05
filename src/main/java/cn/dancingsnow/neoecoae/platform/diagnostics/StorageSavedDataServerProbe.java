@@ -8,15 +8,15 @@ import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.cells.ISaveProvider;
-import cn.dancingsnow.neoecoae.storage.ECOCellMutationBatch;
-import cn.dancingsnow.neoecoae.storage.ECOStorageCell;
-import cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageDomains;
-import cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageEngine;
-import cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageMember;
-import cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageTransfer;
-import cn.dancingsnow.neoecoae.storage.infinite.SavedDataInfiniteStorageEngine;
-import cn.dancingsnow.neoecoae.storage.persistence.ECOCellReference;
-import cn.dancingsnow.neoecoae.storage.persistence.ECOStorageRepository;
+import cn.dancingsnow.neoecoae.grid.storage.cell.ECOCellMutationBatch;
+import cn.dancingsnow.neoecoae.grid.storage.cell.ECOStorageCell;
+import cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageDomains;
+import cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageEngine;
+import cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageMember;
+import cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageTransfer;
+import cn.dancingsnow.neoecoae.grid.storage.infinite.persist.SavedDataInfiniteStorageEngine;
+import cn.dancingsnow.neoecoae.grid.storage.persistence.ECOCellReference;
+import cn.dancingsnow.neoecoae.grid.storage.persistence.ECOStorageRepository;
 import cn.dancingsnow.neoecoae.blocks.entity.storage.ECODriveBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.storage.ECOStorageSystemBlockEntity;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NEStorageCluster;
@@ -98,7 +98,7 @@ public final class StorageSavedDataServerProbe {
         var blocked = recoveryDrive(world, new BlockPos(40, 100, 48));
         var blockedCell = (ECOStorageCell) blocked.getCellInventory();
         check(blockedCell.insert(key, 7, Actionable.MODULATE, action) == 7, "Cannot seed blocked matrix");
-        cn.dancingsnow.neoecoae.storage.persistence.StorageTransferCoordinator.journal(
+        cn.dancingsnow.neoecoae.grid.storage.persistence.StorageTransferCoordinator.journal(
             blockedCell.storageSession(), blockedCell.storageData().id(), true).unavailable("Probe: unreadable journal");
         host.getCluster().addBlockEntity(blocked);
         blocked.updateCluster(host.getCluster());
@@ -178,15 +178,15 @@ public final class StorageSavedDataServerProbe {
         check(cell.insert(key, 31, Actionable.MODULATE, action) == 31, "Cannot seed the interrupted escrow source");
         UUID domainId = UUID.randomUUID();
         var domain = (SavedDataInfiniteStorageEngine) ECOInfiniteStorageDomains.acquire(world, domainId);
-        var coordinator = cn.dancingsnow.neoecoae.storage.persistence.StorageTransferCoordinator.class;
+        var coordinator = cn.dancingsnow.neoecoae.grid.storage.persistence.StorageTransferCoordinator.class;
         var transfer = coordinator.getDeclaredMethod("transfer",
-            cn.dancingsnow.neoecoae.storage.persistence.ECOStorageRepository.Session.class,
-            cn.dancingsnow.neoecoae.storage.persistence.ECOCellSavedData.class, UUID.class,
+            cn.dancingsnow.neoecoae.grid.storage.persistence.ECOStorageRepository.Session.class,
+            cn.dancingsnow.neoecoae.grid.storage.persistence.ECOCellSavedData.class, UUID.class,
             SavedDataInfiniteStorageEngine.class, UUID.class, java.util.function.Consumer.class, Map.class, boolean.class);
         transfer.setAccessible(true);
         var interruption = new IllegalStateException("Probe: source retired but destination not yet credited");
-        java.util.function.Consumer<cn.dancingsnow.neoecoae.storage.persistence.StorageTransferCoordinator.Phase> interrupt = phase -> {
-            if (phase == cn.dancingsnow.neoecoae.storage.persistence.StorageTransferCoordinator.Phase.SOURCE_SEALED) throw interruption;
+        java.util.function.Consumer<cn.dancingsnow.neoecoae.grid.storage.persistence.StorageTransferCoordinator.Phase> interrupt = phase -> {
+            if (phase == cn.dancingsnow.neoecoae.grid.storage.persistence.StorageTransferCoordinator.Phase.SOURCE_SEALED) throw interruption;
         };
         try {
             transfer.invoke(null, cell.storageSession(), cell.storageData(), domainId, domain, UUID.randomUUID(), interrupt, Map.of(), true);
@@ -209,11 +209,11 @@ public final class StorageSavedDataServerProbe {
         UUID domainId = fixture.getUUID("domain");
         UUID sourceId = fixture.getUUID("source");
         var domain = (SavedDataInfiniteStorageEngine) ECOInfiniteStorageDomains.acquireExisting(world, domainId);
-        var session = cn.dancingsnow.neoecoae.storage.persistence.ECOStorageRepository.session(world.getServer());
+        var session = cn.dancingsnow.neoecoae.grid.storage.persistence.ECOStorageRepository.session(world.getServer());
         try {
             check(domain.isEmpty() && domain.escrowSources().contains(sourceId), "Reload lost the uncredited escrow");
             for (int replay = 0; replay < 2; replay++) {
-                check(cn.dancingsnow.neoecoae.storage.persistence.StorageTransferCoordinator.resumeRetiredEscrow(session, sourceId, domainId, domain)
+                check(cn.dancingsnow.neoecoae.grid.storage.persistence.StorageTransferCoordinator.resumeRetiredEscrow(session, sourceId, domainId, domain)
                     && !domain.hasOutstandingEscrows()
                     && domain.getAmount(ECOKeyFactory.item(Items.DIAMOND)).toBigInteger().intValueExact() == 31,
                     "Detached escrow recovery lost or duplicated stock");
@@ -424,7 +424,7 @@ public final class StorageSavedDataServerProbe {
             "Exact extraction simulation truncated quantity");
         var listing = new appeng.api.stacks.KeyCounter(); listing.set(diamond, Long.MAX_VALUE);
         bigCell.getAvailableStacks(listing); check(listing.get(diamond) == Long.MAX_VALUE, "AE2 quantity projection wrapped");
-        var exactListing = new java.util.HashMap<AEKey, cn.dancingsnow.neoecoae.crafting.amount.ExactAmount>();
+        var exactListing = new java.util.HashMap<AEKey, cn.dancingsnow.neoecoae.grid.crafting.amount.ExactAmount>();
         bigCell.neoecoae$visitExactAmounts(exactListing::put);
         check(exactListing.get(diamond).value().equals(bigFixtureAmount()), "Exact terminal listing truncated quantity");
         // Benchmark actual production cell methods. Only the final batch close updates the item summary.
@@ -494,13 +494,13 @@ public final class StorageSavedDataServerProbe {
         source.persistMigrationContents(server.overworld());
         UUID domain = UUID.randomUUID(), transaction = UUID.randomUUID();
         var destination = (SavedDataInfiniteStorageEngine) ECOInfiniteStorageDomains.acquire(server.overworld(), domain);
-        var method = cn.dancingsnow.neoecoae.storage.persistence.StorageTransferCoordinator.class.getDeclaredMethod(
+        var method = cn.dancingsnow.neoecoae.grid.storage.persistence.StorageTransferCoordinator.class.getDeclaredMethod(
             "transfer", ECOStorageRepository.Session.class,
-            cn.dancingsnow.neoecoae.storage.persistence.ECOCellSavedData.class, UUID.class,
+            cn.dancingsnow.neoecoae.grid.storage.persistence.ECOCellSavedData.class, UUID.class,
             SavedDataInfiniteStorageEngine.class, UUID.class, java.util.function.Consumer.class);
         method.setAccessible(true);
-        java.util.function.Consumer<cn.dancingsnow.neoecoae.storage.persistence.StorageTransferCoordinator.Phase> interrupt = phase -> {
-            if (phase == cn.dancingsnow.neoecoae.storage.persistence.StorageTransferCoordinator.Phase.DESTINATION_SAVED)
+        java.util.function.Consumer<cn.dancingsnow.neoecoae.grid.storage.persistence.StorageTransferCoordinator.Phase> interrupt = phase -> {
+            if (phase == cn.dancingsnow.neoecoae.grid.storage.persistence.StorageTransferCoordinator.Phase.DESTINATION_SAVED)
                 throw new ProbeInterruption();
         };
         try {

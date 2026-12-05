@@ -29,7 +29,7 @@ public final class BlockUIMenuType {
         return holder.player.level().hasChunkAt(holder.pos)
             && (holder.player.distanceToSqr(holder.pos.getCenter()) <= 64
                 // Opened from the crafting status page; the exemption ends with the menu it produced.
-                || cn.dancingsnow.neoecoae.crafting.display.processing.ECORemoteMachineReach.allows(holder.player, holder.pos));
+                || cn.dancingsnow.neoecoae.grid.crafting.display.processing.ECORemoteMachineReach.allows(holder.player, holder.pos));
     }
 
     public interface MenuData {

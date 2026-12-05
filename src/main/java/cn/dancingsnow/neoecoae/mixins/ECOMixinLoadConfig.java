@@ -17,14 +17,14 @@ import org.spongepowered.asm.service.MixinService;
 
 public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
     private static final String MIXIN_PACKAGE = "cn.dancingsnow.neoecoae.mixins";
-    private static final String THUNDERBOLT_MIXINS = "compat.thunderbolt.";
+    private static final String THUNDERBOLT_MIXINS = "thunderbolt.";
     private static final String THUNDERBOLT_BATCH = "com/moakiee/thunderbolt/api/crafting/batch/";
     private static final Map<String, String> ADDON_ANCHORS = Map.of(
-        "compat.advancedae.", "net/pedroksl/advanced_ae/common/logic/AdvCraftingCPULogic.class",
-        "compat.ae2omnicells.", "com/wintercogs/ae2omnicells/common/me/IAEUniversalCell.class",
-        "compat.appmek.", "me/ramidzkh/mekae2/ae2/stack/MekanismExternalStorageStrategy.class",
-        "compat.extendedae.", "com/glodblock/github/extendedae/common/tileentities/TileExIOPort.class",
-        "compat.gregtech.", "com/gregtechceu/gtceu/integration/ae2/machine/MEPatternBufferPartMachine.class"
+        "advanced_ae.", "net/pedroksl/advanced_ae/common/logic/AdvCraftingCPULogic.class",
+        "ae2omnicells.", "com/wintercogs/ae2omnicells/common/me/IAEUniversalCell.class",
+        "appmek.", "me/ramidzkh/mekae2/ae2/stack/MekanismExternalStorageStrategy.class",
+        "extendedae.", "com/glodblock/github/extendedae/common/tileentities/TileExIOPort.class",
+        "gregtech.", "com/gregtechceu/gtceu/integration/ae2/machine/MEPatternBufferPartMachine.class"
     );
     private static final Set<String> AE2_VERSION_CHECKED = Set.of(
         "ae2.accessor.PrecisePriorityListAccessor",
@@ -58,8 +58,8 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
                 default -> false;
             };
         }
-        if (mixin.startsWith("jei.client.") || mixin.startsWith("compat.merequester.")
-                || mixin.startsWith("compat.ae2wtlib.")) {
+        if (mixin.startsWith("jei.client.") || mixin.startsWith("merequester.")
+                || mixin.startsWith("ae2wtlib.")) {
             return hasTarget(targetClassName);
         }
         return switch (mixin) {
@@ -67,13 +67,13 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
             case "ae2.storage.StorageServiceMixin" ->
                 !hasClassResource("org/gtlcore/gtlcore/integration/ae2/InventorySnapshotVersion.class");
             case "ae2.storage.NetworkStoragePerformanceMixin" -> Boolean.getBoolean("neoecoae.storagePerformance");
-            case "compat.gregtech.GTLFastInfinityCellTransferMixin" -> hasTarget(targetClassName);
-            case "compat.gregtech.GTLInfinityCellInventoryMixin" ->
+            case "gregtech.GTLFastInfinityCellTransferMixin" -> hasTarget(targetClassName);
+            case "gregtech.GTLInfinityCellInventoryMixin" ->
                 hasClassResource("org/gtlcore/gtlcore/integration/ae2/storage/PreciseStorageAmount.class")
                     && hasTarget(targetClassName);
-            case "compat.appmek.MekanismExternalStorageStrategyMixin" ->
+            case "appmek.MekanismExternalStorageStrategyMixin" ->
                 hasClassResource("mekanism/api/chemical/IChemicalHandler.class") && hasAddonAnchor(mixin);
-            case "compat.ae2omnicells.OmniWasteCellRecognitionMixin" ->
+            case "ae2omnicells.OmniWasteCellRecognitionMixin" ->
                 hasClassResource("me/ramidzkh/mekae2/ae2/MekanismKey.class") && hasAddonAnchor(mixin);
             default -> hasAddonAnchor(mixin);
         };

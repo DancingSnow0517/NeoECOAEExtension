@@ -2,7 +2,7 @@ package cn.dancingsnow.neoecoae.mixins.ae2.crafting;
 
 import appeng.api.networking.IGridNode;
 import appeng.me.service.helpers.NetworkCraftingProviders;
-import cn.dancingsnow.neoecoae.crafting.execution.ECOProviderStateSnapshot;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOProviderStateSnapshot;
 import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;

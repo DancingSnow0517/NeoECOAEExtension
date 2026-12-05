@@ -26,17 +26,17 @@ import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOCraftingPlanDiagnostics;
 import cn.dancingsnow.neoecoae.api.me.network.ECOCraftingNetworkSettings;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlannerOptions;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationSystemBlockEntity;
-import cn.dancingsnow.neoecoae.crafting.execution.ECOExternalCpuSupport;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.external.ECOExternalCpuSupport;
 import cn.dancingsnow.neoecoae.command.CraftingPlanExport;
-import cn.dancingsnow.neoecoae.crafting.planner.ECOPlanningService;
-import cn.dancingsnow.neoecoae.crafting.planner.ECOPlanningStageLogger;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.ECOPlanningService;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOPlanningStageLogger;
 import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOCraftingServiceDiagnostics;
 import cn.dancingsnow.neoecoae.api.me.menu.ECOCycleItemList;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlanningResultRegistry;
-import cn.dancingsnow.neoecoae.crafting.planner.result.ECOPlanningResult;
-import cn.dancingsnow.neoecoae.crafting.planner.result.PlanningStatus;
-import cn.dancingsnow.neoecoae.crafting.planner.snapshot.CraftingGraphSnapshot;
-import cn.dancingsnow.neoecoae.crafting.planner.snapshot.CraftingGraphSnapshotFactory;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ECOPlanningResult;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.PlanningStatus;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGraphSnapshot;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGraphSnapshotFactory;
 import cn.dancingsnow.neoecoae.config.NEConfig;
 import cn.dancingsnow.neoecoae.platform.mixin.CraftConfirmPlanningBridge;
 import cn.dancingsnow.neoecoae.platform.mixin.RouteCraftingPlanning;
@@ -308,7 +308,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
 
     @Inject(method = "onCPUSelectionChanged", at = @At("TAIL"))
     private void neoecoae$syncSelectedCpuOwnership(CallbackInfo ci) {
-        neoecoae$selectedCpuEco = selectedCpu instanceof cn.dancingsnow.neoecoae.crafting.execution.ECOCraftingCPU;
+        neoecoae$selectedCpuEco = selectedCpu instanceof cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU;
     }
 
     @Inject(method = "broadcastChanges", at = @At(value = "INVOKE",
@@ -327,7 +327,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
         if (cpu == null) {
             cpu = neoecoae$resolveBigOrderCpu();
         }
-        if (!(cpu instanceof cn.dancingsnow.neoecoae.crafting.execution.ECOCraftingCPU eco)) return 0;
+        if (!(cpu instanceof cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU eco)) return 0;
         return switch (eco.getTier().getTier()) {
             case 1 -> 4;
             case 2 -> 6;
@@ -337,15 +337,15 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
     }
 
     @Unique
-    private cn.dancingsnow.neoecoae.crafting.execution.ECOCraftingCPU neoecoae$resolveBigOrderCpu() {
+    private cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU neoecoae$resolveBigOrderCpu() {
         var grid = getGrid();
         if (grid == null) return null;
-        if (selectedCpu instanceof cn.dancingsnow.neoecoae.crafting.execution.ECOCraftingCPU eco) {
+        if (selectedCpu instanceof cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU eco) {
             return !eco.isBusy() && eco.isActive() && grid.getCraftingService().getCpus().contains(eco) ? eco : null;
         }
         return grid.getCraftingService().getCpus().stream()
-                .filter(cpu -> cpu instanceof cn.dancingsnow.neoecoae.crafting.execution.ECOCraftingCPU)
-                .map(cpu -> (cn.dancingsnow.neoecoae.crafting.execution.ECOCraftingCPU) cpu)
+                .filter(cpu -> cpu instanceof cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU)
+                .map(cpu -> (cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU) cpu)
                 .filter(cpu -> !cpu.isBusy() && cpu.isActive()
                     && cpu.getSelectionMode() != appeng.api.config.CpuSelectionMode.MACHINE_ONLY)
                 .findFirst().orElse(null);
@@ -356,7 +356,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
         if (neoecoae$confirmedPlanningResult != null
                 && cn.dancingsnow.neoecoae.api.me.bigorder.ECOBigOrderAdmission.allows(
                     neoecoae$confirmedPlanningResult.status(), true)) {
-            if (cpu instanceof cn.dancingsnow.neoecoae.crafting.execution.ECOCraftingCPU eco) {
+            if (cpu instanceof cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU eco) {
                 cir.setReturnValue(eco.isActive() && !eco.isBusy());
                 return;
             }
@@ -371,7 +371,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
 
     @Unique
     private boolean neoecoae$incompatibleCpu(@Nullable ICraftingCPU cpu, @Nullable ICraftingPlan plan) {
-        return cpu != null && !(cpu instanceof cn.dancingsnow.neoecoae.crafting.execution.ECOCraftingCPU)
+        return cpu != null && !(cpu instanceof cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU)
             && plan != null && ECOPlanningResultRegistry.isECOOwnedPlan(plan)
             && !ECOExternalCpuSupport.accepts(cpu, plan);
     }
@@ -416,9 +416,9 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
                 "[big-order-submit] Admission denied: container={}, status={}, forced={}, hasPlan={}, components={}, missingNodes={}",
                 menu.containerId, exact.status(), forced, exact.plan() != null,
                 exact.components().stream().filter(component -> component.status()
-                        != cn.dancingsnow.neoecoae.crafting.planner.result.ComponentPlanningResult.Status.PLANNED
+                        != cn.dancingsnow.neoecoae.grid.crafting.planner.result.ComponentPlanningResult.Status.PLANNED
                     && component.status()
-                        != cn.dancingsnow.neoecoae.crafting.planner.result.ComponentPlanningResult.Status.NOT_REQUIRED)
+                        != cn.dancingsnow.neoecoae.grid.crafting.planner.result.ComponentPlanningResult.Status.NOT_REQUIRED)
                     .map(component -> component.componentId() + ":" + component.status()).toList(),
                 exact.trace().nodes().stream().filter(node -> node.exactMissing().signum() > 0).count());
             neoecoae$rejectBigOrder("ADMISSION_DENIED", appeng.crafting.execution.CraftingSubmitResult.INCOMPLETE_PLAN);
@@ -433,7 +433,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
             return;
         }
         if (!forced) {
-            var inventory = cn.dancingsnow.neoecoae.crafting.planner.ECOPlannerInventory.capture(grid);
+            var inventory = cn.dancingsnow.neoecoae.grid.crafting.planner.ECOPlannerInventory.capture(grid);
             for (var entry : exact.exactUsedItems().entrySet()) {
                 var key = entry.getKey();
                 var required = entry.getValue();
@@ -464,7 +464,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
                     cpu.getCluster().submitJob(grid, carrier, getActionSrc(), null));
             } else {
                 var admission = forced
-                    ? new cn.dancingsnow.neoecoae.crafting.adapter.ae2.ECOExactCraftingPlan(exact, true)
+                    ? new cn.dancingsnow.neoecoae.grid.crafting.planner.ae2.ECOExactCraftingPlan(exact, true)
                     : exact.exactPlan();
                 if (admission == null) throw new IllegalArgumentException(exact.exactPlanError());
                 submitted = cpu.getCluster().submitJob(grid, admission, getActionSrc(), null);
@@ -801,7 +801,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
             for (var cycle : snapshot.cycleGroups()) {
                 java.util.Map<AEKey, Long> seedParallelism = planningResult.components().stream()
                     .filter(component -> component.componentId() == cycle.componentId() && component.cycleResult() != null
-                        && component.status() == cn.dancingsnow.neoecoae.crafting.planner.result.ComponentPlanningResult.Status.PLANNED)
+                        && component.status() == cn.dancingsnow.neoecoae.grid.crafting.planner.result.ComponentPlanningResult.Status.PLANNED)
                     .findFirst().map(component -> component.cycleResult().seedParallelism(component.cycleResult().requiredSeed()))
                     .orElse(java.util.Map.of());
                 LinkedHashSet<AEKey> keys = new LinkedHashSet<>();
@@ -1186,7 +1186,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
 
     @Unique
     private static java.math.BigInteger neoecoae$exactAmountFor(
-            List<cn.dancingsnow.neoecoae.crafting.planner.snapshot.ExactKeyAmount> values, AEKey key) {
+            List<cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.ExactKeyAmount> values, AEKey key) {
         return values.stream().filter(value -> value.key().equals(key)).map(value -> value.amount().value())
             .findFirst().orElse(java.math.BigInteger.ZERO);
     }

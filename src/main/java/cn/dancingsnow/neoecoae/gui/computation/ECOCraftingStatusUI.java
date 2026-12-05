@@ -9,7 +9,7 @@ import appeng.api.storage.ITerminalHost;
 import appeng.menu.ISubMenu;
 import appeng.menu.locator.MenuLocator;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationSystemBlockEntity;
-import cn.dancingsnow.neoecoae.crafting.execution.ECOCraftingCPU;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU;
 import cn.dancingsnow.neoecoae.gui.common.ECOModularUI;
 import cn.dancingsnow.neoecoae.grid.NEMachineLookup;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.factory.PlayerUIMenuType;

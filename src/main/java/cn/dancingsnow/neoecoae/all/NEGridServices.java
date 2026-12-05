@@ -2,7 +2,7 @@ package cn.dancingsnow.neoecoae.all;
 
 import appeng.api.networking.GridServices;
 import cn.dancingsnow.neoecoae.api.IECOPatternStorageService;
-import cn.dancingsnow.neoecoae.grid.PatternCatalog;
+import cn.dancingsnow.neoecoae.grid.pattern.PatternCatalog;
 
 public class NEGridServices {
     public static void register() {

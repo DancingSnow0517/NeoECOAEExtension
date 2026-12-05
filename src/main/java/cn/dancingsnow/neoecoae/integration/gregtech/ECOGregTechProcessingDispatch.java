@@ -6,7 +6,7 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
-import cn.dancingsnow.neoecoae.crafting.execution.batch.ECOBatchInputScaling;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.ECOBatchInputScaling;
 import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;

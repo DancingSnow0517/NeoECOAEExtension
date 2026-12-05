@@ -1,7 +1,7 @@
 {
   "required": false,
   "minVersion": "0.8",
-  "package": "cn.dancingsnow.neoecoae.mixins.compat.appmek",
+  "package": "cn.dancingsnow.neoecoae.mixins.appmek",
   "plugin": "cn.dancingsnow.neoecoae.mixins.ECOMixinLoadConfig",
   "compatibilityLevel": "JAVA_17",
   "mixins": [

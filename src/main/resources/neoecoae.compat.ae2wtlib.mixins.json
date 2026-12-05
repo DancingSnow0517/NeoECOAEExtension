@@ -1,7 +1,7 @@
 {
   "required": false,
   "minVersion": "0.8",
-  "package": "cn.dancingsnow.neoecoae.mixins.compat.ae2wtlib",
+  "package": "cn.dancingsnow.neoecoae.mixins.ae2wtlib",
   "plugin": "cn.dancingsnow.neoecoae.mixins.ECOMixinLoadConfig",
   "compatibilityLevel": "JAVA_17",
   "client": [

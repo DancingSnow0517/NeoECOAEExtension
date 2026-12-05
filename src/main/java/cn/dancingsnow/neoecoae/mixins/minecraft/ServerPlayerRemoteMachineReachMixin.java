@@ -1,6 +1,6 @@
 package cn.dancingsnow.neoecoae.mixins.minecraft;
 
-import cn.dancingsnow.neoecoae.crafting.display.processing.ECORemoteMachineReach;
+import cn.dancingsnow.neoecoae.grid.crafting.display.processing.ECORemoteMachineReach;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.server.level.ServerPlayer;

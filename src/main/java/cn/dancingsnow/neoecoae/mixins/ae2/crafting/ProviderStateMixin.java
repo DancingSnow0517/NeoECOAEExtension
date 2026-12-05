@@ -3,7 +3,7 @@ package cn.dancingsnow.neoecoae.mixins.ae2.crafting;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEKey;
-import cn.dancingsnow.neoecoae.crafting.execution.ECOProviderStateSnapshot;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOProviderStateSnapshot;
 import java.util.List;
 import java.util.Set;
 import org.spongepowered.asm.mixin.Final;

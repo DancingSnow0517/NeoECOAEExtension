@@ -1,7 +1,7 @@
 package cn.dancingsnow.neoecoae.integration.extendedaeplus;
 
 import appeng.api.crafting.IPatternDetails;
-import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
+import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
 import java.math.BigInteger;
 import java.util.*;
 

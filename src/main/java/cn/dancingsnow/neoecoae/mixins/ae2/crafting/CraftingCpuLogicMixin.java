@@ -6,7 +6,7 @@ import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.crafting.execution.ExecutingCraftingJob;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import cn.dancingsnow.neoecoae.api.me.network.ECOCraftingNetworkSettings;
-import cn.dancingsnow.neoecoae.crafting.execution.ECOExternalCpuJob;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.external.ECOExternalCpuJob;
 import cn.dancingsnow.neoecoae.network.ECOCraftingJobNetworkS2CPacket;
 import cn.dancingsnow.neoecoae.network.ECONetwork;
 import org.spongepowered.asm.mixin.Final;

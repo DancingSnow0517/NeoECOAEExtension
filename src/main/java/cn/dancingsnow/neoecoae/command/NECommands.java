@@ -4,13 +4,13 @@ import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
 
 import appeng.api.networking.IGrid;
-import cn.dancingsnow.neoecoae.crafting.execution.ECOCraftingCPU;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationSystemBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingWorkerBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.storage.ECOStorageSystemBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.storage.ECOStorageSystemBlock;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NEComputationCluster;
-import cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageDomains;
+import cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageDomains;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -140,7 +140,7 @@ public final class NECommands {
 
     private static int storageReport(net.minecraft.commands.CommandSourceStack source, net.minecraft.core.BlockPos pos) {
         try {
-            var report = cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageDomains.diagnosticReport(source.getServer());
+            var report = cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageDomains.diagnosticReport(source.getServer());
             if (pos != null && source.getLevel().getBlockEntity(pos)
                 instanceof cn.dancingsnow.neoecoae.blocks.entity.storage.ECOStorageSystemBlockEntity controller) {
                 report.addProperty("controller", pos.toShortString());

@@ -110,8 +110,8 @@ public final class ECOKeyFactory {
 
     /** Never publishes an externally owned key. Content equality remains authoritative across generations. */
     public static AEKey canonicalize(AEKey key) {
-        cn.dancingsnow.neoecoae.storage.StoragePerformance.count(
-            cn.dancingsnow.neoecoae.storage.StoragePerformance.Counter.KEY_CANONICALIZE);
+        cn.dancingsnow.neoecoae.grid.storage.StoragePerformance.count(
+            cn.dancingsnow.neoecoae.grid.storage.StoragePerformance.Counter.KEY_CANONICALIZE);
         if (key == null || KeyReuse.epoch() == null) return key;
         AEKey owned;
         if (key instanceof AEItemKey || key instanceof AEFluidKey) {

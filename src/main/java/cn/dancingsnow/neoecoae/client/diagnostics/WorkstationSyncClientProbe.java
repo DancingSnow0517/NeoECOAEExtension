@@ -311,9 +311,9 @@ final class WorkstationSyncClientProbe {
                 tag.putInt("energyMultiplier", 1);
                 tag.putInt("progress", index == 0 ? 40 : 0);
                 tag.putLong("progressRemainder", index == 0 ? 123 : 0);
-                tag.put("inputTotal", cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOFastPathStacks.writeGenericStacks(
+                tag.put("inputTotal", cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.verify.ECOFastPathStacks.writeGenericStacks(
                     java.util.List.of(new appeng.api.stacks.GenericStack(ECOKeyFactory.item(net.minecraft.world.item.Items.STONE), 256))));
-                tag.put("outputTotal", cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOFastPathStacks.writeGenericStacks(
+                tag.put("outputTotal", cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.verify.ECOFastPathStacks.writeGenericStacks(
                     java.util.List.of(new appeng.api.stacks.GenericStack(ECOKeyFactory.item(net.minecraft.world.item.Items.DIAMOND), 256))));
                 Object batch = load.invoke(null, tag, host.getLevel().getGameTime());
                 require(batch != null, "Persisted task fixture was rejected");

@@ -4,7 +4,7 @@ import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 
 import appeng.api.config.FuzzyMode;
 import appeng.api.stacks.GenericStack;
-import cn.dancingsnow.neoecoae.storage.persistence.Legacy2042Storage;
+import cn.dancingsnow.neoecoae.grid.storage.persistence.Legacy2042Storage;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
