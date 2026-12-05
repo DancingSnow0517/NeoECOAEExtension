@@ -45,7 +45,7 @@ final class ECOInfiniteStorageModeController {
 
     void update() {
         if (!(host.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()
-                || host.isRemoved() || host.isStorageServerStopping() || updating) return;
+                || host.isChunkUnloaded() || host.isRemoved() || host.isStorageServerStopping() || updating) return;
         updating = true;
         try {
             var cluster = host.getCluster();
@@ -256,7 +256,8 @@ final class ECOInfiniteStorageModeController {
     }
 
     boolean canAccess() {
-        return hostAccess && engine != null && host.isFormed() && !host.isRemoved() && !host.isStorageServerStopping()
+        return hostAccess && engine != null && host.isFormed() && !host.isChunkUnloaded() && !host.isRemoved()
+                && !host.isStorageServerStopping()
                 && host.hasRequiredInfiniteComponents() && engine.canUseMountedStorage();
     }
 

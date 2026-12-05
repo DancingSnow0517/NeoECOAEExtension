@@ -232,10 +232,15 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         }
     }
 
-    private boolean canUpdateMultiblock() {
+    private boolean isServerStopping() {
         return level instanceof ServerLevel serverLevel
+            && (serverLevel.getServer().isStopped() || !serverLevel.getServer().isRunning());
+    }
+
+    private boolean canUpdateMultiblock() {
+        return level instanceof ServerLevel
             && !isRemoved()
-            && !serverLevel.getServer().isStopped()
+            && !isServerStopping()
             && !notLoaded();
     }
 
@@ -344,7 +349,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
     @Override
     public void onChunkUnloaded() {
-        disconnect(false);
+        if (level instanceof ServerLevel && !isServerStopping()) {
+            disconnect(false);
+        }
         super.onChunkUnloaded();
     }
 
