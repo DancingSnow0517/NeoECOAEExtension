@@ -69,6 +69,18 @@ public final class ExternalDemandPlanner {
     /** Pure structure only: a different quantity or stock still requires a fresh numeric solve. */
     private final Map<FilteredRouteKey, FilteredRoute> filteredRoutes = new LinkedHashMap<>(16, 0.75F, true);
     private int filteredRouteWeight;
+    private static final int MAX_FILTERED_NETWORKS = 4;
+    private record FilteredNetworkKey(Set<AEKey> members, Set<IPatternDetails> excluded) {}
+    /**
+     * Whole-network producer filter per component, independent of the boundary root. Each entry holds a table
+     * as large as the compiled network, so only the few components currently being planned are kept.
+     */
+    private final Map<FilteredNetworkKey, CompiledNetwork> filteredNetworks = new LinkedHashMap<>(8, 0.75F, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<FilteredNetworkKey, CompiledNetwork> eldest) {
+            return size() > MAX_FILTERED_NETWORKS;
+        }
+    };
     private final Map<CacheKey, Outcome> demandCache = new LinkedHashMap<>(64, 0.75F, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<CacheKey, Outcome> eldest) {
@@ -120,19 +132,23 @@ public final class ExternalDemandPlanner {
         if (cachedNetwork != network) {
             demandCache.clear();
             filteredRoutes.clear();
+            filteredNetworks.clear();
             filteredRouteWeight = 0;
             cachedNetwork = network;
         }
-        PlannerCounter available = remainingInventory(inventory, base);
-        CacheKey cacheKey = new CacheKey(Set.copyOf(cycle.members()), cycle.patterns().stream()
-            .map(pattern -> pattern.details()).collect(java.util.stream.Collectors.toSet()),
+        // The remaining stock is a pure function of (snapshot, base.used, unbounded keys). Key on the immutable
+        // snapshot's identity plus the usually small ledger instead of copying and hashing the whole network's
+        // inventory on every startup candidate; the full stock view is only materialized on a cache miss.
+        Set<AEKey> unbounded = Set.copyOf(base.stored.unboundedKeys());
+        Map<AEKey, PlannerAmount> consumed = Map.copyOf(base.used.asMap());
+        CacheKey cacheKey = new CacheKey(Set.copyOf(cycle.members()), forbiddenPatterns(cycle),
             demands.entrySet().stream().map(entry -> new BoundaryDemand(entry.getKey(), entry.getValue())).toList(),
-            Map.copyOf(available.asMap()),
-            Set.copyOf(base.stored.unboundedKeys()), Map.copyOf(additionalCycleReservations),
+            new InventoryKey(inventory), consumed, unbounded, Map.copyOf(additionalCycleReservations),
             Set.copyOf(delegatedCycleInputs), ignorePatternSubstitutions);
         Outcome cached = demandCache.get(cacheKey);
         if (cached != null) return cached.copy();
 
+        RemainingStock available = new RemainingStock(inventory, consumed, unbounded);
         Outcome result = solveDemandsUncached(network, cycle, demands, available, base,
             additionalCycleReservations, delegatedCycleInputs, ignorePatternSubstitutions, cancellation);
         if (cacheable(result.status())) demandCache.put(cacheKey, result.copy());
@@ -146,7 +162,7 @@ public final class ExternalDemandPlanner {
     }
 
     private Outcome solveDemandsUncached(CompiledNetwork network, CycleComponent cycle, Map<AEKey, PlannerAmount> demands,
-            PlannerCounter available, SolveState base, Map<AEKey, PlannerAmount> additionalCycleReservations,
+            RemainingStock available, SolveState base, Map<AEKey, PlannerAmount> additionalCycleReservations,
             Set<AEKey> delegatedCycleInputs, boolean ignorePatternSubstitutions,
             ECOCancellation cancellation) throws InterruptedException {
         for (var reservation : additionalCycleReservations.entrySet()) {
@@ -186,8 +202,8 @@ public final class ExternalDemandPlanner {
         }
         if (!deficits.isEmpty()) {
             // All roots are in the same solve: full outputs and finite raw stock are credited exactly once.
-            Outcome one = solveDeficits(network, cycle, deficits, available,
-                base.stored.unboundedKeys(), ignorePatternSubstitutions, cancellation);
+            Outcome one = solveDeficits(network, cycle, deficits, available.snapshot(),
+                ignorePatternSubstitutions, cancellation);
             if (!one.solved()) {
                 // Keep the stock already credited to these boundary roots. A failed cycle is explanatory,
                 // but dropping these reservations makes its report look as though all inventory was ignored.
@@ -222,18 +238,72 @@ public final class ExternalDemandPlanner {
 
     private record BoundaryDemand(AEKey key, PlannerAmount amount) {}
 
+    /**
+     * Snapshots are immutable and shared by every probe of one component: hash once, compare by identity first,
+     * and fall back to content so an equal stock rebuilt for another route attempt still hits.
+     */
+    private record InventoryKey(PlannerInventorySnapshot snapshot) {
+        @Override public boolean equals(Object other) {
+            return other instanceof InventoryKey key && snapshot.sameContent(key.snapshot);
+        }
+        @Override public int hashCode() { return snapshot.contentHash(); }
+    }
+
     /** Component numbering/dependency metadata is irrelevant to the filtered external DAG; root order is not. */
     private record CacheKey(Set<AEKey> members, Set<IPatternDetails> forbiddenPatterns,
-            List<BoundaryDemand> demands, Map<AEKey, PlannerAmount> available,
+            List<BoundaryDemand> demands, InventoryKey inventory, Map<AEKey, PlannerAmount> consumed,
             Set<AEKey> unbounded, Map<AEKey, PlannerAmount> additionalReservations, Set<AEKey> delegatedInputs,
             boolean ignorePatternSubstitutions) {
     }
 
+    private static Set<IPatternDetails> forbiddenPatterns(CycleComponent cycle) {
+        return cycle.patterns().stream().map(pattern -> pattern.details())
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
+    /**
+     * Stock still free for this boundary: the shared snapshot minus a local debit ledger. Reads and debits touch
+     * only the requested keys, so a probe no longer pays for copying the complete network inventory up front.
+     */
+    private static final class RemainingStock {
+        private final PlannerInventorySnapshot inventory;
+        private final Map<AEKey, PlannerAmount> debit;
+        private final Set<AEKey> unbounded;
+
+        RemainingStock(PlannerInventorySnapshot inventory, Map<AEKey, PlannerAmount> consumed, Set<AEKey> unbounded) {
+            this.inventory = inventory;
+            this.debit = new java.util.HashMap<>(consumed);
+            this.unbounded = unbounded;
+        }
+
+        boolean isUnbounded(AEKey key) { return unbounded.contains(key); }
+
+        PlannerAmount get(AEKey key) {
+            if (unbounded.contains(key)) return PlannerCounter.UNBOUNDED_MARKER;
+            PlannerAmount used = debit.get(key);
+            PlannerAmount amount = inventory.amountOf(key);
+            return (used == null ? amount : amount.subtract(used)).max(PlannerAmount.ZERO);
+        }
+
+        PlannerAmount available(AEKey key, PlannerAmount requested) {
+            return isUnbounded(key) ? requested : requested.min(get(key));
+        }
+
+        void remove(AEKey key, PlannerAmount amount) {
+            if (amount.signum() < 0) throw new IllegalArgumentException("negative removal");
+            if (isUnbounded(key)) return;
+            if (get(key).compareTo(amount) < 0) throw new IllegalArgumentException("counter underflow");
+            debit.merge(key, amount, PlannerAmount::add);
+        }
+
+        /** Exact stock view for the acyclic solver; built once per uncached solve. */
+        PlannerInventorySnapshot snapshot() { return inventory.remainingAfter(debit, unbounded); }
+    }
+
     private Outcome solveDeficits(CompiledNetwork network, CycleComponent cycle, Map<AEKey, PlannerAmount> demands,
-            PlannerCounter inventory, Set<AEKey> unboundedKeys, boolean ignorePatternSubstitutions,
+            PlannerInventorySnapshot inventory, boolean ignorePatternSubstitutions,
             ECOCancellation cancellation) throws InterruptedException {
-        Set<IPatternDetails> forbiddenPatterns = cycle.patterns().stream()
-            .map(pattern -> pattern.details()).collect(java.util.stream.Collectors.toSet());
+        Set<IPatternDetails> forbiddenPatterns = forbiddenPatterns(cycle);
         List<AEKey> forbiddenMembers = cycle.members();
         FilteredRoute route = filteredRoute(network, Set.copyOf(forbiddenMembers), forbiddenPatterns,
             demands.keySet().iterator().next(), cancellation);
@@ -242,8 +312,7 @@ public final class ExternalDemandPlanner {
         Set<IPatternDetails> deferredCyclePatterns = selection.cyclicComponents().stream()
             .flatMap(component -> component.patterns().stream())
             .map(pattern -> pattern.details()).collect(java.util.stream.Collectors.toSet());
-        var solved = acyclicSolver.solveExactDemands(filtered,
-            PlannerInventorySnapshot.exact(inventory.asMap(), unboundedKeys), demands,
+        var solved = acyclicSolver.solveExactDemands(filtered, inventory, demands,
             selection.choices(), deferredCyclePatterns, ignorePatternSubstitutions, cancellation);
         // A complete exact DAG is usable internally even when its cumulative totals do not fit AE2's fields.
         // Keep genuine shortages/unsupported routes out of the cycle transaction.
@@ -283,19 +352,17 @@ public final class ExternalDemandPlanner {
         FilteredRouteKey key = new FilteredRouteKey(forbiddenMembers, Set.copyOf(forbiddenPatterns), goal);
         FilteredRoute cached = filteredRoutes.get(key);
         if (cached != null) return cached;
-        Map<AEKey, List<cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledPattern>> producers =
-            new LinkedHashMap<>();
-        // Exclude only physical patterns owned by this component, retaining independent seed producers.
-        network.producers().forEach((material, candidates) -> producers.put(material, candidates.stream()
-            .filter(pattern -> !forbiddenPatterns.contains(pattern.details())).toList()));
-        int patterns = producers.values().stream().mapToInt(List::size).sum();
-        int edges = producers.values().stream().flatMap(List::stream).mapToInt(p -> p.inputs().size()).sum();
-        CompiledNetwork filtered = new CompiledNetwork(goal, producers,
-            network.emittable().stream().filter(material -> !forbiddenMembers.contains(material))
-                .collect(java.util.stream.Collectors.toSet()), patterns, edges);
+        // Startup candidates of one component differ only in their first boundary root; the whole-network
+        // producer filter depends on the component alone, so only the goal-reachable graph is rebuilt per root.
+        CompiledNetwork base = filteredNetworks.computeIfAbsent(
+            new FilteredNetworkKey(key.members(), key.excluded()),
+            ignored -> filterNetwork(network, goal, forbiddenMembers, forbiddenPatterns));
+        CompiledNetwork filtered = base.withGoal(goal);
         var graph = graphBuilder.build(filtered, cancellation);
         var selection = routeSelector.select(graph, cancellation);
-        long weight = (long) patterns + edges + producers.size();
+        // The producer tables are shared with every other goal of this component; an entry only retains its
+        // goal-reachable graph and selection. Weighing it by the whole network meant large packs never cached.
+        long weight = (long) graph.nodes().size() + graph.edges().size();
         FilteredRoute result = new FilteredRoute(filtered, selection,
             (int) Math.min(Integer.MAX_VALUE, weight));
         if (!selection.budgetExhausted() && weight <= MAX_FILTERED_ROUTE_WEIGHT) {
@@ -311,14 +378,21 @@ public final class ExternalDemandPlanner {
         return result;
     }
 
+    private static CompiledNetwork filterNetwork(CompiledNetwork network, AEKey goal, Set<AEKey> forbiddenMembers,
+            Set<IPatternDetails> forbiddenPatterns) {
+        Map<AEKey, List<cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledPattern>> producers =
+            new LinkedHashMap<>();
+        // Exclude only physical patterns owned by this component, retaining independent seed producers.
+        network.producers().forEach((material, candidates) -> producers.put(material, candidates.stream()
+            .filter(pattern -> !forbiddenPatterns.contains(pattern.details())).toList()));
+        int patterns = producers.values().stream().mapToInt(List::size).sum();
+        int edges = producers.values().stream().flatMap(List::stream).mapToInt(p -> p.inputs().size()).sum();
+        return new CompiledNetwork(goal, producers,
+            network.emittable().stream().filter(material -> !forbiddenMembers.contains(material))
+                .collect(java.util.stream.Collectors.toSet()), patterns, edges);
+    }
+
     private static Outcome failure(CycleExternalDemandStatus status, Map<AEKey, PlannerAmount> missing, String diagnostic) {
         return new Outcome(status, Map.of(), List.of(), missing, Set.of(), Map.of(), diagnostic);
-    }
-    private static PlannerCounter remainingInventory(PlannerInventorySnapshot inventory, SolveState base) {
-        PlannerCounter result = new PlannerCounter();
-        inventory.amounts().forEach((key, amount) -> result.set(key,
-            amount.subtract(base.used.get(key)).max(PlannerAmount.ZERO)));
-        base.stored.unboundedKeys().forEach(result::setUnbounded);
-        return result;
     }
 }
