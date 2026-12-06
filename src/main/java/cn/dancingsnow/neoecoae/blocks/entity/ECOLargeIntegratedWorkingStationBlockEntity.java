@@ -1251,6 +1251,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     }
 
     private void enqueueBatch(PendingBatch batch, @Nullable KeyCounter[] consumedInputs) {
+        ECOCraftingJobLifecycle.retainForRecovery(level, batch.craftingJobId);
         pendingBatches.addLast(batch);
         taskPageRevision++;
         if (consumedInputs != null) {

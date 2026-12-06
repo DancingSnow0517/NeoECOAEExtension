@@ -5,8 +5,10 @@ import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtJobDispatch;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.KeyCounter;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import java.util.UUID;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
@@ -22,6 +24,13 @@ public abstract class Ae2LtTimeWheelCraftingCpuLogicMixin {
     private boolean neoecoae$preserveJobOnReleasedEngine(ICraftingProvider provider, IPatternDetails pattern,
             KeyCounter[] inputs, Operation<Boolean> ordinary) {
         return ECOAe2LtJobDispatch.push(this, provider, pattern, inputs, () -> ordinary.call(provider, pattern, inputs));
+    }
+
+    @ModifyExpressionValue(method = "trySubmitJob", at = @At(value = "INVOKE",
+        target = "Ljava/util/UUID;randomUUID()Ljava/util/UUID;"), remap = false, require = 0)
+    private UUID neoecoae$trackNewJob(UUID jobId) {
+        ECOAe2LtCancellationBridge.start(this, jobId);
+        return jobId;
     }
 
     @Inject(method = "finishJob", at = @At("HEAD"))

@@ -28,6 +28,7 @@ import cn.dancingsnow.neoecoae.command.NECommands;
 import cn.dancingsnow.neoecoae.config.NEConfig;
 import cn.dancingsnow.neoecoae.data.NEDataGen;
 import cn.dancingsnow.neoecoae.event.ECOStorageLifecycleEvents;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.lifecycle.ECOCraftingJobLifecycle;
 import cn.dancingsnow.neoecoae.util.DrainOnlyFluidHandler;
 import cn.dancingsnow.neoecoae.items.ECOStorageCellItem;
 import cn.dancingsnow.neoecoae.grid.storage.cell.ECOCreativeCell;
@@ -133,6 +134,10 @@ public class NeoECOAE {
         NeoForge.EVENT_BUS.addListener(ECOStorageLifecycleEvents::onServerStopped);
         NeoForge.EVENT_BUS.addListener(ECOStorageLifecycleEvents::onServerStopping);
         NeoForge.EVENT_BUS.addListener(ECOStorageLifecycleEvents::onServerTick);
+        NeoForge.EVENT_BUS.addListener(ECOCraftingJobLifecycle::onServerAboutToStart);
+        NeoForge.EVENT_BUS.addListener(ECOCraftingJobLifecycle::onLevelSave);
+        NeoForge.EVENT_BUS.addListener(ECOCraftingJobLifecycle::onServerTick);
+        NeoForge.EVENT_BUS.addListener(ECOCraftingJobLifecycle::onServerStopped);
     }
 
     public static ResourceLocation id(String path) {

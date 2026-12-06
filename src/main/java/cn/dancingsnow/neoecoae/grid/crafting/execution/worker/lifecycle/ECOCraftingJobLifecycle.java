@@ -1,48 +1,132 @@
 package cn.dancingsnow.neoecoae.grid.crafting.execution.worker.lifecycle;
 
 import cn.dancingsnow.neoecoae.api.me.ECOExternalCrafting;
+import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingWorkerBlockEntity;
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingWorkerBlockEntity;
-import net.minecraft.core.HolderLookup;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.storage.LevelResource;
+import net.neoforged.neoforge.event.level.LevelEvent;
+import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
 
-/** Durable terminal decisions shared by CPU owners and workers, including unloaded workers. */
-public final class ECOCraftingJobLifecycle extends SavedData {
-    private static final String DATA_NAME = "neoecoae_crafting_job_lifecycle";
-    private static final Factory<ECOCraftingJobLifecycle> FACTORY =
-        new Factory<>(ECOCraftingJobLifecycle::new, ECOCraftingJobLifecycle::load, null);
+/** Server-thread-owned job decisions and indexes, shared across dimensions without opening chunk storage. */
+public final class ECOCraftingJobLifecycle {
+    private static final Map<MinecraftServer, ECOCraftingJobLifecycle> SERVERS = new ConcurrentHashMap<>();
 
-    // Do not expire decisions by time: a worker can remain unloaded for arbitrarily long.
-    // Unknown jobs remain resumable; absence of a live CPU is never evidence of cancellation.
-    private final Map<UUID, Boolean> terminatedJobs = new HashMap<>();
+    private final ECOCraftingJobDecisions decisions;
+    private final Set<UUID> jobsWithoutRecoveryReferences = new HashSet<>();
+    private final Map<UUID, TransientDecision> transientDecisions = new HashMap<>();
+    private final Set<ECOCraftingWorkerBlockEntity> loadedWorkers = new HashSet<>();
     private final Map<UUID, Set<ECOCraftingWorkerBlockEntity>> loadedWorkersByJob = new HashMap<>();
 
+    private ECOCraftingJobLifecycle(ECOCraftingJobDecisions decisions) {
+        this.decisions = decisions;
+    }
+
+    public static void onServerAboutToStart(ServerAboutToStartEvent event) {
+        MinecraftServer server = event.getServer();
+        var directory = server.getWorldPath(LevelResource.ROOT).resolve("data");
+        try {
+            SERVERS.put(server, new ECOCraftingJobLifecycle(new ECOCraftingJobDecisions(directory)));
+        } catch (IOException | RuntimeException failure) {
+            throw new IllegalStateException("Cannot load ECO crafting terminal decisions from " + directory, failure);
+        }
+    }
+
+    public static void onServerStopped(ServerStoppedEvent event) {
+        var lifecycle = SERVERS.remove(event.getServer());
+        if (lifecycle != null) {
+            lifecycle.retainUnclearedOwners();
+            lifecycle.decisions.close();
+        }
+    }
+
+    public static void onLevelSave(LevelEvent.Save event) {
+        if (event.getLevel() instanceof ServerLevel level) {
+            var lifecycle = require(level.getServer());
+            lifecycle.retainUnclearedOwners();
+            lifecycle.decisions.checkpoint();
+        }
+    }
+
+    public static void onServerTick(ServerTickEvent.Post event) {
+        var lifecycle = require(event.getServer());
+        lifecycle.retainUnclearedOwners();
+        lifecycle.transientDecisions.clear();
+    }
+
+    private void retainUnclearedOwners() {
+        transientDecisions.forEach((jobId, decision) -> {
+            if (decision.ownerStillAttached().getAsBoolean()) decisions.finish(jobId, decision.completed());
+        });
+    }
+
+    private static ECOCraftingJobLifecycle require(MinecraftServer server) {
+        if (!server.isSameThread()) throw new IllegalStateException("ECO crafting lifecycle requires the server thread");
+        var lifecycle = SERVERS.get(server);
+        if (lifecycle == null) throw new IllegalStateException("ECO crafting lifecycle was not initialized");
+        return lifecycle;
+    }
+
     private static @Nullable ECOCraftingJobLifecycle get(@Nullable Level level) {
-        if (!(level instanceof ServerLevel serverLevel)) return null;
-        return serverLevel.getServer().overworld().getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
+        return level instanceof ServerLevel serverLevel ? require(serverLevel.getServer()) : null;
     }
 
     public static boolean isTerminated(@Nullable Level level, @Nullable UUID jobId) {
         if (jobId == null) return false;
         var data = get(level);
-        return data != null && data.terminatedJobs.containsKey(jobId);
+        return data != null && (data.decisions.contains(jobId) || data.transientDecisions.containsKey(jobId));
+    }
+
+    /** Only actual new submissions can be proven not to have older recovery references. */
+    public static void startNewJob(@Nullable Level level, UUID jobId) {
+        var data = get(level);
+        if (data != null && !data.decisions.contains(jobId) && !data.transientDecisions.containsKey(jobId)) {
+            data.jobsWithoutRecoveryReferences.add(jobId);
+        }
+    }
+
+    /** Durable references may remain in unloaded chunks or items even after the last loaded worker clears. */
+    public static void retainForRecovery(@Nullable Level level, @Nullable UUID jobId) {
+        if (jobId == null) return;
+        var data = get(level);
+        if (data != null) data.retain(jobId);
+    }
+
+    private void retain(UUID jobId) {
+        jobsWithoutRecoveryReferences.remove(jobId);
+        var outcome = transientDecisions.remove(jobId);
+        if (outcome != null) decisions.finish(jobId, outcome.completed());
+    }
+
+    public static void trackLoadedWorker(ServerLevel level, ECOCraftingWorkerBlockEntity worker, boolean loaded) {
+        var workers = require(level.getServer()).loadedWorkers;
+        if (loaded) workers.add(worker);
+        else workers.remove(worker);
+    }
+
+    public static List<ECOCraftingWorkerBlockEntity> loadedWorkers(MinecraftServer server) {
+        return List.copyOf(require(server).loadedWorkers);
     }
 
     public static void trackWorker(Level level, UUID jobId, ECOCraftingWorkerBlockEntity worker, boolean holding) {
         var data = get(level);
         if (data == null) return;
         if (holding) {
+            data.retain(jobId);
             data.loadedWorkersByJob.computeIfAbsent(jobId, ignored -> new HashSet<>()).add(worker);
         } else {
             var workers = data.loadedWorkersByJob.get(jobId);
@@ -56,14 +140,35 @@ public final class ECOCraftingJobLifecycle extends SavedData {
         return workers == null ? List.of() : List.copyOf(workers);
     }
 
-    /** Publish before clearing the owner's job or detaching its grid. First terminal decision wins. */
+    /** Explicit cancellation or termination of work already holding recoverable state. */
     public static void finish(@Nullable Level level, @Nullable UUID jobId, boolean completed) {
+        publish(level, jobId, completed, null);
+    }
+
+    /** Owner hook; only a proven reference-free job can avoid a durable decision. */
+    public static void finishOwner(@Nullable Level level, @Nullable UUID jobId, boolean completed,
+            BooleanSupplier ownerStillAttached) {
+        publish(level, jobId, completed, ownerStillAttached);
+    }
+
+    private static void publish(@Nullable Level level, @Nullable UUID jobId, boolean completed,
+            @Nullable BooleanSupplier ownerStillAttached) {
         if (jobId == null) return;
         var data = get(level);
-        if (data == null || data.terminatedJobs.putIfAbsent(jobId, completed) != null) return;
-        data.setDirty();
+        if (data == null) return;
+        if (data.transientDecisions.containsKey(jobId)) {
+            if (ownerStillAttached == null) data.retain(jobId);
+            return;
+        }
+        if (data.jobsWithoutRecoveryReferences.remove(jobId) && ownerStillAttached != null) {
+            data.transientDecisions.put(jobId, new TransientDecision(completed, ownerStillAttached));
+        } else if (!data.decisions.finish(jobId, completed)) {
+            return;
+        }
         if (!completed) ECOExternalCrafting.jobCanceled(level, jobId);
-        for (var worker : loadedWorkersForJob(level, jobId)) {
+        var workers = data.loadedWorkersByJob.get(jobId);
+        if (workers == null) return;
+        for (var worker : List.copyOf(workers)) {
             if (completed) worker.releaseCompletedJobOutputs(jobId);
             else worker.recoverTerminatedJob(jobId);
         }
@@ -85,43 +190,15 @@ public final class ECOCraftingJobLifecycle extends SavedData {
         if (link.hasUUID("craftId")) finish(level, link.getUUID("craftId"), false);
     }
 
-    /**
-     * Repairs the obsolete restore-failure cancellation marker once the complete persisted CPU has decoded again.
-     * Completed jobs remain terminal; only the false marker formerly written by the quarantine path is removed.
-     */
+    /** Restoring a snapshot cannot revoke a terminal decision, including an untyped legacy cancellation. */
     public static void resumePersistedJob(@Nullable Level level, CompoundTag cpuData) {
         CompoundTag link = cpuData.getCompound("job").getCompound("link");
         if (!link.hasUUID("craftId")) return;
-        var data = get(level);
-        if (data == null) return;
         var jobId = link.getUUID("craftId");
-        if (Boolean.FALSE.equals(data.terminatedJobs.get(jobId))) {
-            data.terminatedJobs.remove(jobId);
-            data.setDirty();
+        if (level instanceof ServerLevel && !isTerminated(level, jobId)) {
+            ECOExternalCrafting.jobRestored(level, jobId);
         }
-        if (!data.terminatedJobs.containsKey(jobId)) ECOExternalCrafting.jobRestored(level, jobId);
     }
 
-    private static ECOCraftingJobLifecycle load(CompoundTag tag, HolderLookup.Provider registries) {
-        var data = new ECOCraftingJobLifecycle();
-        ListTag jobs = tag.getList("jobs", Tag.TAG_COMPOUND);
-        for (int i = 0; i < jobs.size(); i++) {
-            CompoundTag job = jobs.getCompound(i);
-            if (job.hasUUID("id")) data.terminatedJobs.put(job.getUUID("id"), job.getBoolean("completed"));
-        }
-        return data;
-    }
-
-    @Override
-    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
-        ListTag jobs = new ListTag();
-        terminatedJobs.forEach((id, completed) -> {
-            CompoundTag job = new CompoundTag();
-            job.putUUID("id", id);
-            job.putBoolean("completed", completed);
-            jobs.add(job);
-        });
-        tag.put("jobs", jobs);
-        return tag;
-    }
+    private record TransientDecision(boolean completed, BooleanSupplier ownerStillAttached) {}
 }
