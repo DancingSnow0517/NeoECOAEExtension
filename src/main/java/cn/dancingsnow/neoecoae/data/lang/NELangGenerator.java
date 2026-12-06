@@ -85,14 +85,15 @@ public class NELangGenerator {
         provider.add("gui.neoecoae.smart_cooling.badge.active", "Active");
         provider.add("gui.neoecoae.smart_cooling.badge.alert", "Alert");
         provider.add("gui.neoecoae.smart_cooling.target_label", "Target temperature");
-        provider.add("gui.neoecoae.smart_cooling.target_range", "Range 0–99%%");
-        provider.add("gui.neoecoae.smart_cooling.range_min", "0%% · Min");
-        provider.add("gui.neoecoae.smart_cooling.range_max", "99%% · Max");
-        provider.add("gui.neoecoae.smart_cooling.target_value", "Target: %s%%");
-        provider.add("gui.neoecoae.smart_cooling.current", "Current: %s%%");
+        provider.add("gui.neoecoae.smart_cooling.target_range", "Range %s–%s");
+        provider.add("gui.neoecoae.smart_cooling.range_min", "%s · Min");
+        provider.add("gui.neoecoae.smart_cooling.range_max", "%s · Max");
+        provider.add("gui.neoecoae.smart_cooling.target_value", "Target: %s");
+        provider.add("gui.neoecoae.smart_cooling.current", "Current: %s");
         provider.add("gui.neoecoae.smart_cooling.decrease", "Lower target");
         provider.add("gui.neoecoae.smart_cooling.increase", "Raise target");
         provider.add("gui.neoecoae.smart_cooling.step_hint", "Click: ±1, Shift-click: ±10");
+        provider.add("gui.neoecoae.smart_cooling.bar_hint", "Click or drag to set the target");
         provider.add("gui.neoecoae.smart_cooling.status_title", "Status");
         provider.add("gui.neoecoae.smart_cooling.disabled", "Temperature control off");
         provider.add("gui.neoecoae.smart_cooling.unformed_hint", "Runs once the structure forms");
@@ -188,6 +189,14 @@ public class NELangGenerator {
         provider.add("config.jade.plugin_neoecoae.large_workstation_current_inputs", "Large Workstation Current Inputs");
         provider.add("jade.neoecoae.large_workstation.current_inputs", "Current inputs:");
         provider.add("jade.neoecoae.large_workstation.current_inputs.empty", "Current inputs: empty");
+        provider.add("config.jade.plugin_neoecoae.large_workstation_core", "Large Workstation Core");
+        provider.add("jade.neoecoae.large_workstation.temperature", "Temperature: %s");
+        provider.add("jade.neoecoae.large_workstation.parallel", "Parallel: %s / %s");
+        provider.add("jade.neoecoae.large_workstation.energy", "Power draw: %s");
+        provider.add("jade.neoecoae.large_workstation.recipe", "Recipe: %s");
+        provider.add("jade.neoecoae.large_workstation.recipe.none", "None");
+        provider.add("config.jade.plugin_neoecoae.smart_cooling_module", "Smart Cooling Module");
+        provider.add("jade.neoecoae.smart_cooling.target", "Target temperature: %s");
 
         provider.add("jade.neoecoae.drive_mounted", "ECO Drive Mounted");
         provider.add("jade.neoecoae.drive_unmounted", "ECO Drive Unmounted");

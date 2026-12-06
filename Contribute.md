@@ -5,6 +5,7 @@
 - 任何新功能均必须交予策划进行审核。
 - 项目介绍见 [README_ZH_CN.md](README_ZH_CN.md)，附属接入见 [中文 API](docs/API_ZH_CN.md) / [English API](docs/API.md)。
 - `docs/` 只维护 API；不新增开发流程、机制介绍、性能报告或历史记录。
+- 策划**必须知情**任何新玩法(参考两次预期之外的内容)
 - 玩法内容维护在 `guidebook/`，版本更新维护在 `change/CHANGELOG.md`。
 
 ## 代码
