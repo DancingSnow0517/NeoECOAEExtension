@@ -629,7 +629,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
     public Component getPauseReasonText() {
         PendingBatch batch = pendingBatches.peekFirst();
-        if (batch != null && batch.awaitingRecipeOutputs != null) {
+        if (batch != null && (batch.returningInputs || batch.awaitingRecipeOutputs != null)) {
             return batch.returningInputs
                 ? Component.translatable(PauseReason.INPUT_RETURN_BLOCKED.translationKey)
                     .append(Component.translatable(OutputBlockedReason.INPUT_RETURN.translationKey))
@@ -934,7 +934,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         String status = !current ? "gui.neoecoae.workstation.task_queued"
             : batch.progress >= batch.processingTicks ? "gui.neoecoae.workstation.task_output"
             : pauseTranslationKey();
-        if (!current && batch.awaitingRecipeOutputs != null) {
+        if (!current && (batch.returningInputs || batch.awaitingRecipeOutputs != null)) {
             status = (batch.returningInputs ? PauseReason.INPUT_RETURN_BLOCKED : PauseReason.MODULE_MISMATCH).translationKey;
         }
         entry.putString("status", status);
@@ -1304,6 +1304,20 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             return delivered ? TickRateModulation.URGENT : TickRateModulation.SLOWER;
         }
 
+        if (batch.returningInputs) {
+            // A partially refunded batch no longer owns its full input contract; it may only finish refunding.
+            if (!returnBatchInputs(batch)) {
+                setInputReturnBlockedReason();
+                return TickRateModulation.SLOWER;
+            }
+            if (batch.craftingJobId != null) ECOCraftingJobLifecycle.finish(level, batch.craftingJobId, false);
+            notifyPatternAborted(batch.unlockStack);
+            removeFirstBatch(batch);
+            setPauseReason(PauseReason.NONE);
+            setChanged();
+            return TickRateModulation.URGENT;
+        }
+
         if (batch.awaitingRecipeOutputs != null) {
             if (!activateWaitingBatch(batch)) {
                 if (batch.returningInputs) setInputReturnBlockedReason();
@@ -1589,7 +1603,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         boolean consecutive = true;
         while (iterator.hasNext() && batch.craftCount < profile.maxParallelism()) {
             PendingBatch next = iterator.next();
-            if (next.awaitingRecipeOutputs != null || next.segmented || next.progress != 0
+            if (next.awaitingRecipeOutputs != null || next.returningInputs || next.segmented || next.progress != 0
                 || next.progressRemainder != 0 || next.feRemainder != 0
                 || !isCounterEmpty(next.pendingOutput)
                 || !Objects.equals(next.craftingJobId, batch.craftingJobId)) break;
@@ -2112,7 +2126,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
     private boolean returnBatchInputs(PendingBatch batch) {
         if (recoverCounterToNetwork(batch.inputTotal)) return true;
-        if (batch.awaitingRecipeOutputs != null && !batch.returningInputs) {
+        if (!batch.returningInputs) {
             batch.returningInputs = true;
             taskPageRevision++;
         }
@@ -2620,8 +2634,8 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             if (awaitingRecipeOutputs != null) {
                 tag.put("awaitingRecipeOutputs", ECOFastPathStacks.writeGenericStacks(registries,
                     ECOFastPathStacks.copyCounter(awaitingRecipeOutputs)));
-                if (returningInputs) tag.putBoolean("returningInputs", true);
             }
+            if (returningInputs) tag.putBoolean("returningInputs", true);
             if (unlockStack != null) tag.put("unlockStack", GenericStack.writeTag(registries, unlockStack));
             return tag;
         }
@@ -2683,7 +2697,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             batch.pendingOutput.addAll(pendingOutput);
             batch.missingExtras.addAll(missingExtras);
             batch.awaitingRecipeOutputs = awaitingRecipeOutputs;
-            batch.returningInputs = awaitingModule && tag.getBoolean("returningInputs");
+            batch.returningInputs = tag.getBoolean("returningInputs");
             batch.processingTicks = processingTicks;
             batch.fePerCraft = fePerCraft;
             batch.feRemainder = feRemainder;
