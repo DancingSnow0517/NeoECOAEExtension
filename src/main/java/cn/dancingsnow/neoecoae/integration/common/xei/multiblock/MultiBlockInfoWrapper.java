@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.integration.common.xei.multiblock;
 
+import cn.dancingsnow.neoecoae.all.NEMultiBlocks;
 import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.blocks.ECOIntegratedWorkingStation;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationDriveBlockEntity;
@@ -75,7 +76,7 @@ public class MultiBlockInfoWrapper {
                                                RenderType layer, float partialTicks) {
             var blockEntity = world.getBlockEntity(pos);
             if (blockEntity != null) {
-                FixedBlockEntityRenderers.renderPreviewLayer(blockEntity, layer, buffer, partialTicks);
+                FixedBlockEntityRenderers.renderPreviewLayer(world, blockEntity, layer, buffer, partialTicks);
             }
         }
     };
@@ -93,12 +94,15 @@ public class MultiBlockInfoWrapper {
     private Button expandButton;
     private Button layerButton;
     private Button formedButton;
+    private Button smartCoolingButton;
     private UIElement selectedSlot;
 
     private int expand = 1;
     private int layer = -1;
     private int layerMax = 0;
     private boolean formed = false;
+    @Getter
+    private boolean smartCooling;
     private LargeWorkstationModule previewModule = LargeWorkstationModule.REGULAR;
 
     private ItemStack selectedItem = ItemStack.EMPTY;
@@ -173,12 +177,17 @@ public class MultiBlockInfoWrapper {
 
         UIElement controls = new UIElement().style(style -> style.backgroundTexture(IGuiTexture.EMPTY));
         root.addChild(HostElements.absolute(controls, 132, 1, 32, CONTROL_SIZE));
+        int controlOffset = isWorkstation() ? 12 : 0;
+        if (isWorkstation()) {
+            smartCoolingButton = new MiniButton(4).setOnClick(event -> setSmartCooling(!smartCooling));
+            controls.addChild(HostElements.absolute(smartCoolingButton, 0, 0, CONTROL_SIZE, CONTROL_SIZE));
+        }
         expandButton = isWorkstation() ? cycleButton(this::cycleModule, 3) : cycleButton(this::cycleExpand, 0);
         layerButton = cycleButton(this::cycleLayer, 1);
         formedButton = new MiniButton(2).setOnClick(event -> toggleFormed());
-        controls.addChildren(HostElements.absolute(expandButton, 0, 0, CONTROL_SIZE, CONTROL_SIZE),
-            HostElements.absolute(layerButton, 12, 0, CONTROL_SIZE, CONTROL_SIZE),
-            HostElements.absolute(formedButton, 24, 0, CONTROL_SIZE, CONTROL_SIZE));
+        controls.addChildren(HostElements.absolute(expandButton, controlOffset, 0, CONTROL_SIZE, CONTROL_SIZE),
+            HostElements.absolute(layerButton, controlOffset + 12, 0, CONTROL_SIZE, CONTROL_SIZE),
+            HostElements.absolute(formedButton, controlOffset + 24, 0, CONTROL_SIZE, CONTROL_SIZE));
 
         UIElement info = new UIElement().style(style -> style.backgroundTexture(IGuiTexture.EMPTY));
         artwork.addChild(HostElements.absolute(info, 5, 99, 62, 34));
@@ -233,7 +242,7 @@ public class MultiBlockInfoWrapper {
     }
 
     public List<RequiredItem> getRequiredItems() {
-        var items = new java.util.ArrayList<>(definition.getRequiredItems(clampExpand(expand)));
+        var items = new java.util.ArrayList<>(previewDefinition().getRequiredItems(clampExpand(expand)));
         if (isWorkstation()) {
             var card = WorkstationPreviewModules.requiredCard(previewModule);
             if (!card.isEmpty()) items.add(new RequiredItem(card, 1));
@@ -257,6 +266,16 @@ public class MultiBlockInfoWrapper {
         return definition.getOwner().value() instanceof ECOIntegratedWorkingStation;
     }
 
+    private MultiBlockDefinition previewDefinition() {
+        return smartCooling && isWorkstation() ? NEMultiBlocks.SMART_COOLING_WORKING_STATION_PREVIEW : definition;
+    }
+
+    public void setSmartCooling(boolean enabled) {
+        if (!isWorkstation() || smartCooling == enabled) return;
+        smartCooling = enabled;
+        if (scene != null) createScene();
+    }
+
     private void addPreviewCard(MultiBlockContext.DummyDelegated context) {
         if (isWorkstation()) context.addRequiredItem(WorkstationPreviewModules.requiredCard(previewModule));
     }
@@ -268,14 +287,15 @@ public class MultiBlockInfoWrapper {
     }
 
     private void toggleFormed() {
+        if (layer != -1) return;
         setFormed(!formed);
         createScene();
     }
 
     private void setFormed(boolean formed) {
-        this.formed = formed;
+        this.formed = formed && layer == -1;
         formedButton.buttonStyle(style -> style
-            .baseTexture(formed ? NETextures.BUTTON_HIGHLIGHTED : NETextures.BUTTON)
+            .baseTexture(this.formed ? NETextures.BUTTON_HIGHLIGHTED : NETextures.BUTTON)
             .hoverTexture(NETextures.BUTTON_HIGHLIGHTED)
             .pressedTexture(NETextures.BUTTON_HIGHLIGHTED));
     }
@@ -290,7 +310,6 @@ public class MultiBlockInfoWrapper {
     private void cycleModule(int step) {
         previewModule = WorkstationPreviewModules.cycle(previewModule, step);
         setFormed(true);
-        layer = -1;
         createScene();
     }
 
@@ -301,6 +320,9 @@ public class MultiBlockInfoWrapper {
     }
 
     private void updateControlText() {
+        if (smartCoolingButton != null) setControlTooltip(smartCoolingButton, List.of(
+            Component.translatable("gui.neoecoae.multiblock.preview.smart_cooling." + (smartCooling ? "on" : "off")),
+            Component.translatable("gui.neoecoae.multiblock.preview.smart_cooling.tooltip")));
         if (isWorkstation()) {
             setControlTooltip(expandButton, List.of(
                 Component.translatable("gui.neoecoae.multiblock.preview.module", previewModule.title()),
@@ -339,7 +361,7 @@ public class MultiBlockInfoWrapper {
         world.clear();
         MultiBlockContext.DummyDelegated context = MultiBlockContext.dummyDelegated(expand, world);
         context.setFormed(formed);
-        definition.createLevel(context);
+        previewDefinition().createLevel(context);
         ISceneBlockRenderHook renderHook = null;
         if (formed && world.getBlockEntity(MultiBlockRotation.CONTROLLER_ANCHOR) instanceof ECOComputationSystemBlockEntity controller) {
             for (BlockPos pos : context.allBlocks()) {
@@ -361,7 +383,8 @@ public class MultiBlockInfoWrapper {
             addPreviewCard(context);
         }
         this.layerMax = context.getYMax();
-        layer = Math.max(-1, Math.min(layer, layerMax));
+        layer = cn.dancingsnow.neoecoae.platform.JdkCompat.clamp(layer, -1, layerMax);
+        formedButton.setDisplay(layer == -1);
         if (layer == -1) {
             scene.setRenderedCore(context.allBlocks(), renderHook);
             world.setRenderFilter(context.allBlocks()::contains);
@@ -390,7 +413,7 @@ public class MultiBlockInfoWrapper {
         requiredItemSlots.clear();
         // Builder instructions have fixed material types. One repeated section
         // includes every type, regardless of the configured maximum length.
-        int size = definition.getRequiredItems(1).size() + (isWorkstation() ? 1 : 0);
+        int size = previewDefinition().getRequiredItems(1).size() + (isWorkstation() ? 1 : 0);
         requiredItems.viewContainer(view -> view.layout(layout -> layout.height(Math.max(36, ((size + 4) / 5) * 18))));
         for (int i = 0; i < size; i++) {
             RequiredItemSlot slot = new RequiredItemSlot(0);
@@ -453,7 +476,10 @@ public class MultiBlockInfoWrapper {
             graphics.fill(x + 1, y + 1, x + 7, y + 7,
                 icon == 2 && formed ? 0xffb9d4c4 : getState() == State.DEFAULT ? 0xffcbccd4 : 0xfff2f2f2);
             int ink = 0xff3f3d52;
-            if (icon == 0) {
+            if (icon == 4) {
+                graphics.fill(x + 3, y + 1, x + 5, y + 7, ink);
+                graphics.fill(x + 1, y + 3, x + 7, y + 5, ink);
+            } else if (icon == 0) {
                 graphics.fill(x + 1, y + 3, x + 7, y + 4, ink);
                 graphics.fill(x + 1, y + 2, x + 2, y + 5, ink);
                 graphics.fill(x + 6, y + 2, x + 7, y + 5, ink);

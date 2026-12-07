@@ -74,29 +74,17 @@ public class FixedBlockEntityRenderers {
             BlockPos pos = blockEntity.getBlockPos();
             poseStack.translate(pos.getX() - origin.getX(), pos.getY() - origin.getY(), pos.getZ() - origin.getZ());
             try (var lighting = new FixedModelLighting(level, pos, blockEntity.getBlockState(), poseStack.last(), bufferSource)) {
-                renderer.renderFixed(
-                    blockEntity,
-                    partialTick,
-                    poseStack,
-                    lighting,
-                    packedLight,
-                    packedOverlay
-                );
+                renderer.renderFixed(blockEntity, partialTick, poseStack, lighting, packedLight, packedOverlay);
             } finally {
                 poseStack.popPose();
             }
         }
     }
 
-    public static void renderPreviewLayer(BlockEntity blockEntity, RenderType layer, VertexConsumer vertices, float partialTick) {
-        var renderer = getRenderer(blockEntity);
-        if (renderer == null) return;
-
-        BlockPos pos = blockEntity.getBlockPos();
-        PoseStack pose = new PoseStack();
-        pose.translate(pos.getX(), pos.getY(), pos.getZ());
-        renderer.renderFixed(blockEntity, partialTick, pose, type -> type == layer ? vertices : DISCARD_QUADS,
-            LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+    public static void renderPreviewLayer(BlockAndTintGetter level, BlockEntity blockEntity, RenderType layer,
+                                          VertexConsumer vertices, float partialTick) {
+        render(level, blockEntity, partialTick, new PoseStack(), type -> type == layer ? vertices : DISCARD_QUADS,
+            LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, BlockPos.ZERO);
     }
 
     @SuppressWarnings("unchecked")

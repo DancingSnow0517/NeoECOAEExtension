@@ -940,6 +940,9 @@ public class GuiLangs {
         provider.add("gui.neoecoae.crafting_graph.open", "Planning Graph");
         provider.add("gui.neoecoae.crafting_graph.title", "ECO Crafting Planning Graph");
         provider.add("gui.neoecoae.crafting_graph.search", "Search");
+        provider.add("gui.neoecoae.multiblock.preview.smart_cooling.on", "Smart cooling: on");
+        provider.add("gui.neoecoae.multiblock.preview.smart_cooling.off", "Smart cooling: off");
+        provider.add("gui.neoecoae.multiblock.preview.smart_cooling.tooltip", "Toggle the smart cooling controller in this preview.");
         provider.add("gui.neoecoae.crafting_graph.search_hint", "Search AEKey / item");
         provider.add("gui.neoecoae.crafting_graph.node.pending_craft", "Pending craft");
         provider.add("gui.neoecoae.crafting_graph.toolbar.fit_all", "Fit All");

@@ -22,13 +22,16 @@ public class MultiblockEmiRecipe extends ModularUIEMIRecipe {
     }
 
     private MultiblockEmiRecipe(MultiBlockDefinition definition, RecipeState recipeState) {
-        super(recipe -> new MultiBlockInfoWrapper(
-            definition,
-            recipe.getDisplayWidth(),
-            recipe.getDisplayHeight(),
-            recipeState::setExpand,
-            recipeState::setRequiredItems
-        ).createModularUI());
+        super(recipe -> {
+            var preview = new MultiBlockInfoWrapper(
+                definition, recipe.getDisplayWidth(), recipe.getDisplayHeight(),
+                recipeState::setExpand, recipeState::setRequiredItems);
+            if (recipeState.preview != null) {
+                preview.setSmartCooling(recipeState.preview.isSmartCooling());
+            }
+            recipeState.preview = preview;
+            return preview.createModularUI();
+        });
         this.definition = definition;
         this.recipeState = recipeState;
     }
@@ -64,6 +67,7 @@ public class MultiblockEmiRecipe extends ModularUIEMIRecipe {
     }
 
     private static final class RecipeState {
+        private MultiBlockInfoWrapper preview;
         private int expand = 1;
         private List<RequiredItem> requiredItems;
 
