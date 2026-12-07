@@ -1,0 +1,18 @@
+gradle.projectsEvaluated {
+    def project = gradle.rootProject
+    def main = project.sourceSets.main
+    def output = project.layout.buildDirectory.dir('ordinary-dag-benchmark')
+    def compileProbe = project.tasks.register('compileOrdinaryDagBenchmark', JavaCompile) {
+        dependsOn project.tasks.named('compileJava')
+        source project.file('benchmarks/ordinary-dag/OrdinaryDagBenchmark.java')
+        classpath = main.compileClasspath + main.output.classesDirs
+        destinationDirectory.set(output)
+    }
+    project.tasks.register('ordinaryDagBenchmark', JavaExec) {
+        dependsOn compileProbe
+        classpath = main.compileClasspath + main.output.classesDirs + project.files(output)
+        classpath += project.fileTree('build/moddev/artifacts') { include '*-client-extra-aka-minecraft-resources.jar' }
+        mainClass.set('OrdinaryDagBenchmark')
+        javaLauncher.set(project.javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
+    }
+}
