@@ -72,6 +72,7 @@ public final class ClientCraftingGraph {
     private final Set<Integer> boundaryOutputIds;
     private final Map<Integer, Set<Integer>> upstream;
     private final Map<Integer, Set<Integer>> downstream;
+    private final Map<Integer, Link> compactCycleInputs;
 
     private ClientCraftingGraph(CraftingGraphSnapshot source, View view, int rootId, int focusedCycleId,
             Map<Integer, Node> nodes, List<Link> links) {
@@ -107,10 +108,17 @@ public final class ClientCraftingGraph {
         this.boundaryOutputIds = boundaryOutputIds;
         Map<Integer, Set<Integer>> up = new HashMap<>();
         Map<Integer, Set<Integer>> down = new HashMap<>();
+        Map<Integer, Link> cycleInputs = new HashMap<>();
         for (Link link : links) {
             down.computeIfAbsent(link.fromId(), ignored -> new LinkedHashSet<>()).add(link.toId());
             up.computeIfAbsent(link.toId(), ignored -> new LinkedHashSet<>()).add(link.fromId());
+            if (compactTree && link.kind() == CraftingGraphSnapshot.EdgeKind.PATTERN_INPUT) {
+                var parent = nodes.get(link.fromId());
+                if (parent != null && (parent.kind() == Kind.CYCLE_GROUP || parent.kind() == Kind.CYCLE_CLUSTER))
+                    cycleInputs.put(link.toId(), link);
+            }
         }
+        this.compactCycleInputs = Map.copyOf(cycleInputs);
         this.upstream = freeze(up);
         this.downstream = freeze(down);
     }
@@ -133,9 +141,12 @@ public final class ClientCraftingGraph {
     }
 
     private static ClientCraftingGraph main(CraftingGraphSnapshot snapshot, boolean advanced, boolean groupClusters) {
+        var activeCycles = snapshot.cycleGroups().stream().filter(CraftingGraphSnapshot.CycleGroup::relevantToOrder).toList();
+        Set<Integer> cycleMembers = new HashSet<>();
+        for (var cycle : snapshot.cycleGroups()) cycleMembers.addAll(cycle.memberNodeIds());
         Map<Integer, CraftingGraphSnapshot.CycleGroup> cycleByMember = new HashMap<>();
         Map<Integer, CraftingGraphSnapshot.CycleGroup> cycleByComponent = new HashMap<>();
-        for (var cycle : snapshot.cycleGroups()) {
+        for (var cycle : activeCycles) {
             cycleByComponent.put(cycle.componentId(), cycle);
             for (int member : cycle.memberNodeIds()) cycleByMember.put(member, cycle);
         }
@@ -155,12 +166,14 @@ public final class ClientCraftingGraph {
             cycleByNode.putIfAbsent(flow.materialNodeId(), cycleByComponent.get(flow.fromComponentId()));
         }
         Map<Integer, Node> nodes = new LinkedHashMap<>();
+        Map<AEKey, Integer> materialIds = new HashMap<>();
         for (var material : snapshot.nodes()) {
+            materialIds.put(material.key(), material.nodeId());
             if (!cycleByNode.containsKey(material.nodeId())) {
                 nodes.put(material.nodeId(), materialNode(material));
             }
         }
-        for (var cycle : snapshot.cycleGroups()) {
+        for (var cycle : activeCycles) {
             if (clusterByComponent.containsKey(cycle.componentId())) continue;
             int id = cycleVisualId(cycle.componentId());
             nodes.put(id, new Node(id, Kind.CYCLE_GROUP, "递归模块 #" + cycle.componentId(), null, null, null, cycle));
@@ -181,6 +194,8 @@ public final class ClientCraftingGraph {
         List<Link> links = new ArrayList<>();
         Set<String> dedupe = new HashSet<>();
         for (var edge : snapshot.edges()) {
+            if (edge.kind() == CraftingGraphSnapshot.EdgeKind.PATTERN_INPUT
+                    && (cycleByNode.containsKey(edge.fromId()) || cycleMembers.contains(edge.fromId()))) continue;
             int from = collapse(edge.fromId(), cycleByNode, clusterByComponent);
             int to = collapse(edge.toId(), cycleByNode, clusterByComponent);
             if (from == to || !nodes.containsKey(from) || !nodes.containsKey(to)) continue;
@@ -190,9 +205,27 @@ public final class ClientCraftingGraph {
             if (dedupe.add(identity)) links.add(new Link(from, to, edge.plannerAmount(), edge.kind(), edge.selected(),
                 materialId));
         }
+        Map<CycleBoundary, Link> boundaries = new LinkedHashMap<>();
+        for (var cycle : activeCycles) {
+            var cluster = clusterByComponent.get(cycle.componentId());
+            int from = cluster == null ? cycleVisualId(cycle.componentId()) : clusterVisualId(cluster.clusterId());
+            for (var input : cycle.externalInputs()) {
+                Integer materialId = materialIds.get(input.key());
+                if (materialId == null || input.plannerAmount().signum() <= 0) continue;
+                int to = collapse(materialId, cycleByNode, clusterByComponent);
+                if (from == to || !nodes.containsKey(to)) continue;
+                var key = new CycleBoundary(from, to, materialId);
+                var existing = boundaries.get(key);
+                var amount = existing == null ? input.plannerAmount() : existing.plannerAmount().add(input.plannerAmount());
+                boundaries.put(key, new Link(from, to, amount, CraftingGraphSnapshot.EdgeKind.PATTERN_INPUT, true, materialId));
+            }
+        }
+        links.addAll(boundaries.values());
         int root = collapse(snapshot.rootNodeId(), cycleByNode, clusterByComponent);
         return new ClientCraftingGraph(snapshot, View.MAIN, root, -1, nodes, links);
     }
+
+    private record CycleBoundary(int from, int to, int materialId) {}
 
     public static ClientCraftingGraph cycle(CraftingGraphSnapshot snapshot, int componentId, boolean advanced) {
         return cycle(snapshot, componentId, advanced, null);
@@ -327,6 +360,7 @@ public final class ClientCraftingGraph {
     public Map<Integer, CompactTreeNode> compactTreeNodes() { return compactTreeNodes; }
     public CompactTreeNode compactTreeNode(int id) { return compactTreeNodes.get(id); }
     public Set<Integer> upstream(int id) { return upstream.getOrDefault(id, Set.of()); }
+    public @Nullable Link compactCycleInput(int id) { return compactCycleInputs.get(id); }
     public Set<Integer> downstream(int id) { return downstream.getOrDefault(id, Set.of()); }
 
     public Set<Integer> neighborhood(int id) {

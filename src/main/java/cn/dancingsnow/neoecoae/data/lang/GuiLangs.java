@@ -943,6 +943,8 @@ public class GuiLangs {
         provider.add("gui.neoecoae.multiblock.preview.smart_cooling.on", "Smart cooling: on");
         provider.add("gui.neoecoae.multiblock.preview.smart_cooling.off", "Smart cooling: off");
         provider.add("gui.neoecoae.multiblock.preview.smart_cooling.tooltip", "Toggle the smart cooling controller in this preview.");
+        provider.add("gui.neoecoae.crafting_graph.summary.workstation", "Machine / workstation / pattern: %s");
+        provider.add("gui.neoecoae.crafting_graph.summary.workstation_unknown", "Unknown");
         provider.add("gui.neoecoae.crafting_graph.search_hint", "Search AEKey / item");
         provider.add("gui.neoecoae.crafting_graph.node.pending_craft", "Pending craft");
         provider.add("gui.neoecoae.crafting_graph.toolbar.fit_all", "Fit All");
@@ -954,15 +956,16 @@ public class GuiLangs {
         provider.add("gui.neoecoae.crafting_graph.toolbar.expand", "Expand");
         provider.add("gui.neoecoae.crafting_graph.toolbar.collapse", "Collapse");
         provider.add("gui.neoecoae.crafting_graph.toolbar.expand_all", "All");
-        provider.add("gui.neoecoae.crafting_graph.toolbar.depth", "Depth: %s");
-        provider.add("gui.neoecoae.crafting_graph.toolbar.depth_all", "Depth: All");
-        provider.add("gui.neoecoae.crafting_graph.toolbar.depth_four", "D4");
+        provider.add("gui.neoecoae.crafting_graph.toolbar.depth", "Expanded layers: %s");
+        provider.add("gui.neoecoae.crafting_graph.toolbar.depth_all", "Expanded layers: All");
+        provider.add("gui.neoecoae.crafting_graph.toolbar.depth_input", "Scroll up or left click: +1. Scroll down or right click: -1. Middle click: enter a layer count; leave blank for all.");
         provider.add("gui.neoecoae.crafting_graph.toolbar.fold_four", "Fold4");
         provider.add("gui.neoecoae.crafting_graph.toolbar.view_tree", "View: Tree");
         provider.add("gui.neoecoae.crafting_graph.toolbar.view_graph", "View: Graph");
         provider.add("gui.neoecoae.crafting_graph.toolbar.debug_on", "Debug: ON");
         provider.add("gui.neoecoae.crafting_graph.toolbar.debug_off", "Debug: OFF");
         provider.add("gui.neoecoae.crafting_graph.breadcrumb.plan", "ECO Plan");
+        provider.add("gui.neoecoae.crafting_graph.breadcrumb.thunderbolt", "Thunderbolt Plan");
         provider.add("gui.neoecoae.crafting_graph.breadcrumb.cycle", "ECO Plan  >  Recursive Module #%s");
         provider.add("gui.neoecoae.crafting_graph.breadcrumb.cluster", "ECO Plan  >  Recursive Modules #%s");
         provider.add("gui.neoecoae.crafting_graph.details.cycle_title", "Recursive Module #%s");

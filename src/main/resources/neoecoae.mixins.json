@@ -96,6 +96,7 @@
     "ae2.client.RepoPinnedKeysMixin",
     "ae2.client.CraftConfirmForceStartMixin",
     "ae2.client.CraftingCpuScreenMixin",
+    "ae2ct.client.CraftingTreeSwitchMixin",
     "ae2.client.CraftingStatusTableMixin",
     "ae2.client.PatternEncodingTermScreenMixin",
     "minecraft.client.ModelBakeryMixin",

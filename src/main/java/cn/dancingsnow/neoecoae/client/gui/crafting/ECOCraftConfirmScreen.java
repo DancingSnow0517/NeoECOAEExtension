@@ -18,6 +18,7 @@ import cn.dancingsnow.neoecoae.api.me.menu.ECOCraftConfirmMenuMode;
 import cn.dancingsnow.neoecoae.api.me.menu.ECOCycleItemList;
 import cn.dancingsnow.neoecoae.client.gui.graph.ECOCraftingGraphScreen;
 import cn.dancingsnow.neoecoae.client.gui.widget.NEAe2Button;
+import cn.dancingsnow.neoecoae.api.client.ECOCraftingGraphClient;
 import cn.dancingsnow.neoecoae.grid.crafting.display.format.NEByteFormatter;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.ECOPlanningService;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.PlanningStatus;
@@ -116,7 +117,7 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
         bookmarkMissing = addTextButton("bookmarkMissing",
             Component.translatable("gui.neoecoae.crafting_report.bookmark_missing"), this::bookmarkMissing);
         bookmarkMissing.active = false;
-        graph = addToLeftToolbar(new CraftingGraphButton(this::openGraph));
+        graph = addToLeftToolbar(createGraphButton(this::openGraph));
         exportImage = addToLeftToolbar(new ExportImageButton(this::exportImage));
         exportImage.active = false;
     }
@@ -625,11 +626,16 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
             return;
         }
         ECONetwork.sendToServer(new ECOForceCraftStartFlagC2SPacket(menu.containerId, forceStart,
-            (Object) menu instanceof ECOCraftConfirmMenuMode mode ? mode.neoecoae$getDisplayedPlanRevision() : -1L));
+            (Object) menu instanceof ECOCraftConfirmMenuMode mode && !mode.neoecoae$isThunderboltGraph()
+                ? mode.neoecoae$getDisplayedPlanRevision() : -1L));
     }
 
     private void openGraph() {
         if (!((Object) menu instanceof ECOCraftConfirmMenuMode mode)) return;
+        if (mode.neoecoae$isThunderboltGraph()) {
+            ECOCraftingGraphClient.openThunderboltGraph(this, menu);
+            return;
+        }
         if (!mode.neoecoae$diagnosticsReady() || !mode.neoecoae$graphReady()) return;
         CraftingGraphSnapshot snapshot = mode.neoecoae$getCraftingGraphSnapshot();
         if (snapshot.rootNodeId() < 0 && snapshot.cycleGroups().isEmpty()) return;
@@ -769,6 +775,8 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
         return key instanceof AEItemKey itemKey
             && materialData.isFuzzyItem(BuiltInRegistries.ITEM.getKey(itemKey.getItem()));
     }
+
+    public static IconButton createGraphButton(Runnable onPress) { return new CraftingGraphButton(onPress); }
 
     private static final class CraftingGraphButton extends IconButton {
         private CraftingGraphButton(Runnable onPress) {

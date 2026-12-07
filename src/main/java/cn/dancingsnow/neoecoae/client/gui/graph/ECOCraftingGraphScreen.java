@@ -1,6 +1,9 @@
 package cn.dancingsnow.neoecoae.client.gui.graph;
 
 import appeng.api.stacks.AEKey;
+import appeng.client.gui.style.StyleManager;
+import cn.dancingsnow.neoecoae.client.gui.widget.NEAe2Button;
+import appeng.client.gui.widgets.AETextField;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.ClientCraftingGraph;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.CraftingGraphProgress;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.tree.CompactTreeNode;
@@ -27,7 +30,6 @@ import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -37,8 +39,11 @@ import org.lwjgl.glfw.GLFW;
 /** Full-screen immediate-mode ECO crafting DAG and SCC viewer. */
 public final class ECOCraftingGraphScreen extends Screen {
     private static final int INFO_HEIGHT = 18;
+    private static final int ALL_LAYERS = Integer.MAX_VALUE;
+    private static final int MAX_ENTERED_LAYERS = 999_999_999;
     private int toolbarHeight = 30;
     private Button depthButton;
+    private AETextField depthInput;
     private Button missingButton;
     private int toolbarX, toolbarY;
     private int previousWidth, previousHeight;
@@ -46,6 +51,7 @@ public final class ECOCraftingGraphScreen extends Screen {
     private int lastSearchIndex = -1;
 
     private final Screen previous;
+    private final Component plannerLabel;
     private final CraftingGraphSnapshot snapshot;
     private final GraphLayoutCache layoutCache = new GraphLayoutCache(GraphLayout.Mode.COMPACT_TREE);
     private final GraphRenderer renderer = new GraphRenderer();
@@ -58,7 +64,7 @@ public final class ECOCraftingGraphScreen extends Screen {
     private ClientCraftingGraph baseGraph;
     private ClientCraftingGraph graph;
     private GraphLayoutSnapshot layout;
-    private EditBox search;
+    private AETextField search;
     private final List<ClientCraftingGraph.Node> searchSuggestions = new ArrayList<>();
     private @Nullable Integer selectedId;
     private @Nullable ClientCraftingGraph.Node hovered;
@@ -107,8 +113,14 @@ public final class ECOCraftingGraphScreen extends Screen {
 
     public ECOCraftingGraphScreen(Screen previous, CraftingGraphSnapshot snapshot,
             @Nullable Integer initialCycleComponentId, @Nullable AEKey focusedMaterial) {
+        this(previous, snapshot, initialCycleComponentId, focusedMaterial, tr("breadcrumb.plan"));
+    }
+
+    public ECOCraftingGraphScreen(Screen previous, CraftingGraphSnapshot snapshot,
+            @Nullable Integer initialCycleComponentId, @Nullable AEKey focusedMaterial, Component plannerLabel) {
         super(Component.translatable("gui.neoecoae.crafting_graph.title"));
         this.previous = previous;
+        this.plannerLabel = plannerLabel;
         this.snapshot = snapshot;
         this.materialSummary = new GraphMaterialSummary(snapshot);
         this.baseGraph = initialCycleComponentId == null ? ClientCraftingGraph.main(snapshot, false)
@@ -129,20 +141,25 @@ public final class ECOCraftingGraphScreen extends Screen {
         toolbarY = 5;
         addButton(tr("toolbar.root"), this::goRoot);
         addButton(tr("toolbar.fit_all"), this::fitAll);
-        depthButton = addButton(depthLabel(), this::cycleDepth);
+        depthButton = addButton(depthLabel(), this::increaseDepth);
         missingButton = addButton(tr(missingOnly ? "toolbar.missing_on" : "toolbar.missing_off"), this::toggleMissingOnly);
         addButton(tr(GraphTheme.current().light() ? "toolbar.theme_light" : "toolbar.theme_dark"), this::toggleTheme);
-        int searchWidth = Math.min(180, Math.max(60, width - toolbarX - 8));
+        int searchWidth = Math.min(128, Math.max(60, width - toolbarX - 5));
         if (toolbarX + searchWidth + 5 > width) {
             toolbarX = 5;
             toolbarY += 24;
-            searchWidth = Math.min(180, Math.max(1, width - 10));
+            searchWidth = Math.min(128, Math.max(12, width - 10));
         }
-        search = new EditBox(font, toolbarX + 1, toolbarY + 1, searchWidth, 18, tr("search"));
-        search.setHint(tr("search_hint"));
+        search = addTextField(toolbarX, toolbarY + 4, searchWidth, tr("search_hint"));
+        search.setMaxLength(128);
         search.setValue(query);
         search.setResponder(ignored -> updateSearchSuggestions());
-        addRenderableWidget(search);
+        depthInput = addTextField(depthButton.getX(), depthButton.getY() + 4, Math.min(128, depthButton.getWidth()),
+            tr("toolbar.depth_all"));
+        depthInput.setMaxLength(9);
+        depthInput.setFilter(value -> value.chars().allMatch(character -> character >= '0' && character <= '9'));
+        depthInput.setTooltip(Tooltip.create(tr("toolbar.depth_input")));
+        depthInput.visible = false;
         search.setFocused(focused);
         if (focused) setFocused(search);
         toolbarHeight = toolbarY + 25;
@@ -170,10 +187,23 @@ public final class ECOCraftingGraphScreen extends Screen {
             toolbarX = 5;
             toolbarY += 24;
         }
-        Button button = addRenderableWidget(Button.builder(label, ignored -> action.run())
-            .bounds(toolbarX, toolbarY, buttonWidth, 20).build());
+        var toolbarButton = new NEAe2Button(label, ignored -> action.run());
+        toolbarButton.setWidth(buttonWidth);
+        toolbarButton.setHeight(20);
+        toolbarButton.setX(toolbarX);
+        toolbarButton.setY(toolbarY);
+        Button button = addRenderableWidget(toolbarButton);
         toolbarX += buttonWidth + 3;
         return button;
+    }
+
+    private AETextField addTextField(int x, int y, int width, Component placeholder) {
+        var style = StyleManager.loadStyleDoc("/screens/terminals/crafting_terminal.json");
+        var field = new AETextField(style, font, x, y, width, 12);
+        field.setBordered(false);
+        field.setMessage(placeholder);
+        field.setPlaceholder(placeholder);
+        return addRenderableWidget(field);
     }
 
     private void updateControls() {
@@ -181,7 +211,7 @@ public final class ECOCraftingGraphScreen extends Screen {
         boolean main = graph.view() == ClientCraftingGraph.View.MAIN;
         depthButton.active = main;
         missingButton.active = main;
-        depthButton.setTooltip(main ? null : Tooltip.create(tr("toolbar.main_only")));
+        depthButton.setTooltip(Tooltip.create(tr(main ? "toolbar.depth_input" : "toolbar.main_only")));
         missingButton.setTooltip(main ? null : Tooltip.create(tr("toolbar.main_only")));
     }
 
@@ -252,7 +282,7 @@ public final class ECOCraftingGraphScreen extends Screen {
 
     private String breadcrumbText() {
         String breadcrumb = switch (graph.view()) {
-            case MAIN -> tr("breadcrumb.plan").getString();
+            case MAIN -> plannerLabel.getString();
             case CYCLE_FOCUS -> tr("breadcrumb.cycle", graph.focusedCycleId()).getString();
             case CYCLE_CLUSTER -> tr("breadcrumb.cluster", graph.focusedCluster().clusterId()).getString();
         };
@@ -348,6 +378,23 @@ public final class ECOCraftingGraphScreen extends Screen {
             actionsRoot.mouseWheelMove(mouseX, mouseY, scrollY);
             return true;
         }
+        if (scrollY != 0 && depthButton.active) {
+            int step = scrollY > 0 ? 1 : -1;
+            if (depthInput.visible && depthInput.isMouseOver(mouseX, mouseY)) {
+                int entered = enteredDepth();
+                int next = steppedDepth(entered, step);
+                if (next != entered) {
+                    depthInput.setValue(Integer.toString(next));
+                    depthInput.selectAll();
+                }
+                return true;
+            }
+            if (depthButton.visible && depthButton.isMouseOver(mouseX, mouseY)) {
+                if (step > 0) increaseDepth();
+                else decreaseDepth();
+                return true;
+            }
+        }
         if (materialSummary.mouseScrolled(mouseX, mouseY, scrollY)) return true;
         if (!overGraph(mouseX, mouseY)) return super.mouseScrolled(mouseX, mouseY, scrollY);
         if (Screen.hasShiftDown()) {
@@ -367,6 +414,14 @@ public final class ECOCraftingGraphScreen extends Screen {
             }
             itemActions.close();
             if (button != GLFW.GLFW_MOUSE_BUTTON_RIGHT) return true;
+        }
+        if (depthInput.visible && !depthInput.isMouseOver(mouseX, mouseY)) finishDepth(false);
+        if (depthButton.visible && depthButton.active && depthButton.isMouseOver(mouseX, mouseY)) {
+            if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) increaseDepth();
+            else if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) decreaseDepth();
+            else if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE) editDepth();
+            else return false;
+            return true;
         }
         if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && itemActions != null) {
             var key = getECOStackAt((int) mouseX, (int) mouseY);
@@ -491,15 +546,25 @@ public final class ECOCraftingGraphScreen extends Screen {
             else actionsRoot.keyPressed(keyCode, scanCode, modifiers);
             return true;
         }
+        if (depthInput.visible) {
+            if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+                finishDepth(true);
+                return true;
+            }
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_TAB) {
+                finishDepth(false);
+                if (keyCode == GLFW.GLFW_KEY_ESCAPE) return true;
+            }
+        }
         if ((keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) && search.isFocused()) {
             findNext();
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_F && !search.isFocused()) {
+        if (keyCode == GLFW.GLFW_KEY_F && !search.isFocused() && !depthInput.visible) {
             fitAll();
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_HOME && !search.isFocused()) {
+        if (keyCode == GLFW.GLFW_KEY_HOME && !search.isFocused() && !depthInput.visible) {
             goRoot();
             return true;
         }
@@ -602,10 +667,53 @@ public final class ECOCraftingGraphScreen extends Screen {
         rebuildGraph(false);
     }
 
-    private void cycleDepth() {
-        depth = depth == 99 ? 2 : depth == 2 ? 4 : depth == 4 ? 8 : 99;
+    private void editDepth() {
+        depthInput.setValue(depth == ALL_LAYERS ? "" : Integer.toString(depth));
+        depthInput.visible = true;
+        depthButton.visible = false;
+        setFocused(depthInput);
+        depthInput.selectAll();
+    }
+
+    private void increaseDepth() {
+        if (depth < MAX_ENTERED_LAYERS) applyDepth(steppedDepth(depth, 1));
+    }
+
+    private void decreaseDepth() {
+        applyDepth(steppedDepth(depth, -1));
+    }
+
+    private int steppedDepth(int current, int step) {
+        if (current == ALL_LAYERS) {
+            if (step > 0) return ALL_LAYERS;
+            current = graph.compactTreeNodes().values().stream().mapToInt(CompactTreeNode::depth).max().orElse(0);
+        }
+        return cn.dancingsnow.neoecoae.platform.JdkCompat.clamp(current + step, 0, MAX_ENTERED_LAYERS);
+    }
+
+    private void finishDepth(boolean apply) {
+        depthInput.visible = false;
+        depthButton.visible = true;
+        setFocused(depthButton);
+        if (!apply) return;
+        applyDepth(enteredDepth());
+    }
+
+    private int enteredDepth() {
+        String value = depthInput.getValue();
+        return value.isEmpty() ? ALL_LAYERS : Integer.parseInt(value);
+    }
+
+    private void applyDepth(int nextDepth) {
+        if (depth == nextDepth && expandedTreePaths.isEmpty() && fullyExpandedTreePaths.isEmpty()
+                && collapsedTreePaths.isEmpty()) return;
+        depth = nextDepth;
+        expandedTreePaths.clear();
+        fullyExpandedTreePaths.clear();
+        collapsedTreePaths.clear();
         rebuildGraph(false);
         refreshControls();
+        setFocused(depthButton);
     }
 
     private void toggleMissingOnly() {
@@ -640,7 +748,7 @@ public final class ECOCraftingGraphScreen extends Screen {
             graph = baseGraph;
         } else {
             ClientCraftingGraph projectedBase = missingOnly ? baseGraph.missingPaths() : baseGraph;
-            graph = CompactTreeProjection.project(projectedBase, missingOnly ? 99 : depth, expandedTreePaths,
+            graph = CompactTreeProjection.project(projectedBase, depth, expandedTreePaths,
                 fullyExpandedTreePaths, collapsedTreePaths);
         }
         layoutCache.invalidate();
@@ -739,10 +847,7 @@ public final class ECOCraftingGraphScreen extends Screen {
 
     private boolean overGraph(double mouseX, double mouseY) {
         if (mouseY < graphContentTop() || mouseY >= graphContentBottom() || mouseX < 0 || mouseX >= width) return false;
-        if (search != null && search.isFocused() && !searchSuggestions.isEmpty()
-                && mouseX >= search.getX() && mouseX < search.getX() + search.getWidth()
-                && mouseY >= search.getY() + search.getHeight()
-                && mouseY < search.getY() + search.getHeight() + searchSuggestions.size() * 18 + 2) return false;
+        if (searchSuggestionAt(mouseX, mouseY) >= 0) return false;
         if (graph.isRecursiveCycle() || selectedId == null) return true;
         int top = graphContentTop() + 8;
         if (graph.view() != ClientCraftingGraph.View.MAIN) return !(mouseX >= Math.max(8, width - 258)
@@ -856,7 +961,7 @@ public final class ECOCraftingGraphScreen extends Screen {
             + status.toLowerCase(Locale.ROOT));
     }
 
-    private Component depthLabel() { return tr(depth == 99 ? "toolbar.depth_all" : "toolbar.depth", depth); }
+    private Component depthLabel() { return depth == ALL_LAYERS ? tr("toolbar.depth_all") : tr("toolbar.depth", depth); }
     private void updateSearchSuggestions() {
         searchSuggestions.clear();
         if (search == null) return;
@@ -879,9 +984,10 @@ public final class ECOCraftingGraphScreen extends Screen {
 
     private void drawSearchSuggestions(GuiGraphics graphics, int mouseX, int mouseY) {
         if (search == null || searchSuggestions.isEmpty() || !search.isFocused()) return;
-        int left = search.getX();
-        int top = search.getY() + search.getHeight();
-        int right = left + search.getWidth();
+        var bounds = search.getTooltipArea();
+        int left = bounds.getX();
+        int top = bounds.getY() + bounds.getHeight();
+        int right = left + bounds.getWidth();
         var theme = GraphTheme.current();
         panel(graphics, left, top, right, top + searchSuggestions.size() * 18 + 2);
         for (int i = 0; i < searchSuggestions.size(); i++) {
@@ -889,17 +995,22 @@ public final class ECOCraftingGraphScreen extends Screen {
             int rowTop = top + 1 + i * 18;
             if (mouseX >= left && mouseX < right && mouseY >= rowTop && mouseY < rowTop + 18)
                 graphics.fill(left + 1, rowTop, right - 1, rowTop + 18, theme.hover());
-            graphics.drawString(font, fit(node.label(), search.getWidth() - 8), left + 4, rowTop + 5, theme.text(), false);
+            graphics.drawString(font, fit(node.label(), bounds.getWidth() - 8), left + 4, rowTop + 5, theme.text(), false);
         }
     }
 
+    private int searchSuggestionAt(double mouseX, double mouseY) {
+        if (search == null || searchSuggestions.isEmpty() || !search.isFocused()) return -1;
+        var bounds = search.getTooltipArea();
+        int firstRow = bounds.getY() + bounds.getHeight() + 1;
+        if (mouseX < bounds.getX() || mouseX >= bounds.getX() + bounds.getWidth()
+                || mouseY < firstRow || mouseY >= firstRow + searchSuggestions.size() * 18) return -1;
+        return (int) ((mouseY - firstRow) / 18);
+    }
+
     private boolean selectSearchSuggestion(double mouseX, double mouseY) {
-        if (search == null || searchSuggestions.isEmpty() || !search.isFocused()) return false;
-        int top = search.getY() + search.getHeight();
-        if (mouseX < search.getX() || mouseX >= search.getX() + search.getWidth()
-                || mouseY < top || mouseY >= top + searchSuggestions.size() * 18 + 2) return false;
-        int index = (int) ((mouseY - top - 1) / 18);
-        if (index < 0 || index >= searchSuggestions.size()) return false;
+        int index = searchSuggestionAt(mouseX, mouseY);
+        if (index < 0) return false;
         ClientCraftingGraph.Node match = searchSuggestions.get(index);
         search.setValue(match.label());
         focusSearchMatch(match);

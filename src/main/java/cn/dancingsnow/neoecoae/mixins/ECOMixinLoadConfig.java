@@ -22,6 +22,7 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
     private static final Map<String, String> ADDON_ANCHORS = Map.of(
         "advanced_ae.", "net/pedroksl/advanced_ae/common/logic/AdvCraftingCPULogic.class",
         "ae2omnicells.", "com/wintercogs/ae2omnicells/common/me/IAEUniversalCell.class",
+        "ae2ct.", "com/neuvillette/ae2ct/gui/CraftingTreeScreen.class",
         "appmek.", "me/ramidzkh/mekae2/ae2/stack/MekanismExternalStorageStrategy.class",
         "extendedae.", "com/glodblock/github/extendedae/common/tileentities/TileExIOPort.class",
         "gregtech.", "com/gregtechceu/gtceu/integration/ae2/machine/MEPatternBufferPartMachine.class"

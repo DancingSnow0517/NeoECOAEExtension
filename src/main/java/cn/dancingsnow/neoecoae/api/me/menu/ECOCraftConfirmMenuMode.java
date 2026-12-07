@@ -55,6 +55,7 @@ public interface ECOCraftConfirmMenuMode {
     List<ECOCycleItemList.Entry> neoecoae$getCycleItems();
 
     CraftingGraphSnapshot neoecoae$getCraftingGraphSnapshot();
+    default boolean neoecoae$isThunderboltGraph() { return false; }
     default void neoecoae$setDiagnostics(long version, CraftingGraphSnapshot graph, ECOCycleItemList cycles) {}
     default void neoecoae$setMaterialReport(long version, CraftingGraphSnapshot report, ECOCycleItemList cycles) {
         neoecoae$setDiagnostics(version, report, cycles);
