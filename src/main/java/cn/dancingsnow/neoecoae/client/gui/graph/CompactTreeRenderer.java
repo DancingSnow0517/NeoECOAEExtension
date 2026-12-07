@@ -43,11 +43,6 @@ final class CompactTreeRenderer {
     }
 
     static void drawIcon(GuiGraphics graphics, ClientCraftingGraph.Node node, GraphLayoutSnapshot.Box box) {
-        drawIcon(graphics, node, box, 0);
-    }
-
-    static void drawIcon(GuiGraphics graphics, ClientCraftingGraph.Node node, GraphLayoutSnapshot.Box box,
-            float verticalOffset) {
         var material = node.material();
         if (material == null || material.key() == null) return;
         if (node.kind() != ClientCraftingGraph.Kind.MATERIAL && node.kind() != ClientCraftingGraph.Kind.REFERENCE) return;
@@ -57,7 +52,7 @@ final class CompactTreeRenderer {
         // Non-item keys (fluids) blit immediately; the buffered bodies were flushed by the caller beforehand.
         var pose = graphics.pose();
         pose.pushPose();
-        pose.translate(iconX, iconY + verticalOffset, 0);
+        pose.translate(iconX, iconY, 0);
         AEKeyRendering.drawInGui(Minecraft.getInstance(), graphics, 0, 0, material.key());
         pose.popPose();
         if (!(material.key() instanceof AEItemKey)) graphics.flush();

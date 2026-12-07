@@ -25,12 +25,11 @@ import org.lwjgl.opengl.GL11;
 
 /** Fixed-size material strips for the complete order, independent of the tree projection and camera. */
 final class GraphMaterialSummary {
-    static final int HEIGHT = 59;
+    static final int HEIGHT = 54;
     private static final int HEADER_HEIGHT = 16;
     private static final int TOGGLE_WIDTH = 14;
     private static final int CELL_WIDTH = 22;
-    private static final int BADGE_SIZE = 9;
-    private static final int BADGED_ICON_OFFSET = BADGE_SIZE + 1;
+    private static final int BADGE_SIZE = 8;
     private final List<Section> sections;
     private List<Panel> panels = List.of();
     private int top;
@@ -173,7 +172,7 @@ final class GraphMaterialSummary {
                     var item = item(panel, column);
                     if (item == null) continue;
                     var box = box(panel, column, item);
-                    CompactTreeRenderer.drawIcon(graphics, item.node(), box, iconOffset(item));
+                    CompactTreeRenderer.drawIcon(graphics, item.node(), box);
                     if (item.workstations() != null) drawWorkstationBadge(graphics, font, box, item.workstations());
                 }
                 graphics.flush();
@@ -188,7 +187,7 @@ final class GraphMaterialSummary {
                 var item = item(panel, column);
                 if (item == null) continue;
                 var box = box(panel, column, item);
-                CompactTreeRenderer.drawAmount(graphics, font, item.compact(), box.x(), box.y() + 20 + iconOffset(item),
+                CompactTreeRenderer.drawAmount(graphics, font, item.compact(), box.x(), box.y() + 20,
                     box.x() + box.width(), box.y() + box.height(), theme.text());
             }
             if (section.items.isEmpty()) graphics.drawString(font, "-", panel.left() + 6, top + 26, theme.faint(), false);
@@ -198,20 +197,16 @@ final class GraphMaterialSummary {
 
     private static void drawWorkstationBadge(GuiGraphics graphics, Font font, GraphLayoutSnapshot.Box box,
             List<AEItemKey> workstations) {
-        var theme = GraphTheme.current();
         var pose = graphics.pose();
         int left = (int) box.x() + 1, top = (int) box.y() + 1;
-        graphics.enableScissor(left, top, left + BADGE_SIZE + 1, top + BADGE_SIZE + 1);
+        graphics.enableScissor(left, top, left + BADGE_SIZE, top + BADGE_SIZE);
         pose.pushPose();
         try {
             pose.translate(left, top, 200);
-            GraphDraw.card(graphics, 0, 0, BADGE_SIZE + 1, BADGE_SIZE + 1, theme.muted(), theme.panel(), 1);
-            graphics.flush();
             if (workstations.isEmpty()) {
-                graphics.drawString(font, "?", 3, 1, theme.muted(), false);
+                graphics.drawString(font, "?", 1, 0, GraphTheme.current().muted(), false);
             } else {
-                pose.translate(1, 1, 0);
-                pose.scale(0.5f, 0.5f, 1);
+                pose.scale(BADGE_SIZE / 16f, BADGE_SIZE / 16f, 1);
                 AEKeyRendering.drawInGui(Minecraft.getInstance(), graphics, 0, 0, workstations.getFirst());
             }
         } finally {
@@ -252,10 +247,8 @@ final class GraphMaterialSummary {
 
     private GraphLayoutSnapshot.Box box(Panel panel, int column, Item item) {
         return new GraphLayoutSnapshot.Box(item.node().id(), panel.left() + 4 + column * CELL_WIDTH,
-            top + 18, GraphLayoutSnapshot.COMPACT_MATERIAL_WIDTH, GraphLayoutSnapshot.COMPACT_MATERIAL_HEIGHT + iconOffset(item));
+            top + 18, GraphLayoutSnapshot.COMPACT_MATERIAL_WIDTH, GraphLayoutSnapshot.COMPACT_MATERIAL_HEIGHT);
     }
-
-    private static int iconOffset(Item item) { return item.workstations() == null ? 0 : BADGED_ICON_OFFSET; }
 
     private @Nullable Item itemAt(double x, double y) {
         if (collapsed || !contains(x, y)) return null;
