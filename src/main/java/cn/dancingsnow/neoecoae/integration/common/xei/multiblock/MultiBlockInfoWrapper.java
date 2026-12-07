@@ -77,7 +77,7 @@ public class MultiBlockInfoWrapper {
                                                RenderType layer, float partialTicks) {
             var blockEntity = world.getBlockEntity(pos);
             if (blockEntity != null) {
-                FixedBlockEntityRenderers.renderPreviewLayer(blockEntity, layer, buffer, partialTicks);
+                FixedBlockEntityRenderers.renderPreviewLayer(world, blockEntity, layer, buffer, partialTicks);
             }
         }
     };
@@ -102,6 +102,7 @@ public class MultiBlockInfoWrapper {
     private int layer = -1;
     private int layerMax = 0;
     private boolean formed = false;
+    @Getter
     private boolean smartCooling;
     private ECOWorkstationModules.Module previewModule = ECOWorkstationModules.builtin(LargeWorkstationModule.REGULAR);
 
@@ -278,14 +279,15 @@ public class MultiBlockInfoWrapper {
     }
 
     private void toggleFormed() {
+        if (layer != -1) return;
         setFormed(!formed);
         createScene();
     }
 
     private void setFormed(boolean formed) {
-        this.formed = formed;
+        this.formed = formed && layer == -1;
         formedButton.buttonStyle(style -> style
-            .baseTexture(formed ? NETextures.BUTTON_HIGHLIGHTED : NETextures.BUTTON)
+            .baseTexture(this.formed ? NETextures.BUTTON_HIGHLIGHTED : NETextures.BUTTON)
             .hoverTexture(NETextures.BUTTON_HIGHLIGHTED)
             .pressedTexture(NETextures.BUTTON_HIGHLIGHTED));
     }
@@ -301,7 +303,6 @@ public class MultiBlockInfoWrapper {
     private void cycleModule(int step) {
         previewModule = WorkstationPreviewModules.cycle(previewModule.id(), step);
         setFormed(true);
-        layer = -1;
         createScene();
     }
 
@@ -374,6 +375,7 @@ public class MultiBlockInfoWrapper {
         }
         this.layerMax = context.getYMax();
         layer = Math.clamp(layer, -1, layerMax);
+        formedButton.setDisplay(layer == -1);
         if (layer == -1) {
             scene.setRenderedCore(context.allBlocks(), renderHook);
             world.setBlockFilter(context.allBlocks()::contains);
