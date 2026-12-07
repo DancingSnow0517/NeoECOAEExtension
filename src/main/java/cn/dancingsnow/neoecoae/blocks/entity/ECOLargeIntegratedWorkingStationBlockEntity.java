@@ -996,6 +996,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     private CompoundTag encodeUiTask(PendingBatch batch, boolean current) {
         CompoundTag entry = new CompoundTag();
         entry.putUUID("id", batch.interactionId);
+        if (batch.recipeId != null) entry.putString("recipeId", batch.recipeId.toString());
         entry.putInt("progress", (int) ((long) batch.progress * 200 / batch.processingTicks));
         entry.putInt("elapsedTicks", batch.progress);
         entry.putInt("processingTicks", batch.processingTicks);
