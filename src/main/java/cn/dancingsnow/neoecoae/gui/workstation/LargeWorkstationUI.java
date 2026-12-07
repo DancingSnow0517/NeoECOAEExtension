@@ -38,6 +38,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.fluids.capability.IFluidHandler;
 import net.minecraftforge.items.IItemHandlerModifiable;
+import org.jetbrains.annotations.Nullable;
 
 /** Resource-defined geometry with a bounded synchronized task viewport. */
 public final class LargeWorkstationUI {
@@ -155,6 +156,13 @@ public final class LargeWorkstationUI {
     /** Advance before LDLib calculates transforms and resolves this frame's hovered element. */
     public static void advanceFrame(ModularUI ui) {
         for (var panel : ui.getElementsByType(LargeWorkstationPanel.class)) panel.advanceFrame();
+    }
+
+    @Nullable
+    public static ResourceLocation taskRecipeAt(ModularUI ui, float screenX, float screenY) {
+        var hovered = ui.hitTestAtScreen(screenX, screenY);
+        var panel = hovered == null ? null : hovered.getFirstAncestorOfType(LargeWorkstationPanel.class);
+        return panel == null ? null : panel.taskRecipeAt(hovered);
     }
 
     private record JsonContext(Config config, Player player) implements NeoUiJsonContext {

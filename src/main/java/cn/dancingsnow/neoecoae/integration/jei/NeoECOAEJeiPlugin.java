@@ -18,6 +18,7 @@ import appeng.api.stacks.AEKey;
 import com.lowdragmc.lowdraglib.jei.ClickableIngredient;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.forge.ForgeTypes;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
@@ -32,6 +33,7 @@ import mezz.jei.api.runtime.IClickableIngredient;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.Recipe;
 import org.jetbrains.annotations.Nullable;
+import java.util.List;
 import java.util.Objects;
 
 @JeiPlugin
@@ -92,6 +94,21 @@ public class NeoECOAEJeiPlugin implements IModPlugin {
     }
 
     public static @Nullable IJeiRuntime runtime() { return runtime; }
+
+    public static boolean openLargeWorkstationRecipe(ResourceLocation recipeId, InputConstants.Key key) {
+        var jei = runtime();
+        var level = Minecraft.getInstance().level;
+        if (jei == null || level == null || !jei.getKeyMappings().getShowRecipe().isActiveAndMatches(key)) return false;
+        var group = LargeWorkstationRecipes.getGroup(level, recipeId);
+        if (group == null) return false;
+        var representativeId = group.representative().id();
+        var manager = jei.getRecipeManager();
+        var recipe = manager.createRecipeLookup(LARGE_WORKING_STATION_TYPE).get()
+            .filter(candidate -> candidate.id().equals(representativeId)).findFirst().orElse(null);
+        if (recipe == null) return false;
+        jei.getRecipesGui().showRecipes(manager.getRecipeCategory(LARGE_WORKING_STATION_TYPE), List.of(recipe), List.of());
+        return true;
+    }
 
     public static @Nullable IClickableIngredient<?> clickableIngredient(AEKey key, double mouseX, double mouseY) {
         var currentRuntime = runtime;
