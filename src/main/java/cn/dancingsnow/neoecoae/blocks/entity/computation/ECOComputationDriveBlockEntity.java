@@ -1,8 +1,10 @@
 package cn.dancingsnow.neoecoae.blocks.entity.computation;
 
+import cn.dancingsnow.neoecoae.all.NEBlocks;
 import cn.dancingsnow.neoecoae.api.computation.ECOComputationCells;
 
 import cn.dancingsnow.neoecoae.api.IECOTier;
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockParts;
 import cn.dancingsnow.neoecoae.items.ECOComputationCellItem;
 import cn.dancingsnow.neoecoae.util.CellHostItemHandler;
 import cn.dancingsnow.neoecoae.util.ICellHost;
@@ -106,6 +108,15 @@ public class ECOComputationDriveBlockEntity
     public void setFormed(boolean formed) {
         this.formedState = formed;
         setChanged();
+    }
+
+    public boolean resolveLowerDrive(Level level) {
+        var context = ECOMultiblockParts.context(level, getBlockPos());
+        var below = ECOMultiblockParts.context(level, getBlockPos().below());
+        boolean transmitter = ECOMultiblockParts.matches(below,
+            ECOMultiblockParts.Role.TRANSMITTER, below.state().is(NEBlocks.COMPUTATION_TRANSMITTER));
+        return ECOMultiblockParts.driveRow(context, transmitter ? ECOMultiblockParts.DriveRow.UPPER
+            : ECOMultiblockParts.DriveRow.LOWER) == ECOMultiblockParts.DriveRow.LOWER;
     }
 
     @Override

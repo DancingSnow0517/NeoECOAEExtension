@@ -13,7 +13,6 @@ import appeng.api.networking.crafting.CraftingSubmitErrorCode;
 import appeng.api.networking.events.GridCraftingCpuChange;
 import appeng.api.networking.security.IActionSource;
 import appeng.crafting.execution.CraftingSubmitResult;
-import cn.dancingsnow.neoecoae.all.NEBlocks;
 import cn.dancingsnow.neoecoae.api.ECOTier;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU;
 import cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity;
@@ -225,14 +224,7 @@ public class NEComputationCluster extends NECluster<NEComputationCluster> {
     public void reclassifyDrive(ECOComputationDriveBlockEntity drive) {
         Level level = drive.getLevel();
         if (level == null) return;
-        var context = ECOMultiblockParts.context(level, drive.getBlockPos());
-        var below = ECOMultiblockParts.context(level, drive.getBlockPos().below());
-        boolean transmitter = ECOMultiblockParts.matches(below,
-            ECOMultiblockParts.Role.TRANSMITTER, below.state().is(NEBlocks.COMPUTATION_TRANSMITTER));
-        var row = ECOMultiblockParts.driveRow(context,
-            transmitter ? ECOMultiblockParts.DriveRow.UPPER
-                : ECOMultiblockParts.DriveRow.LOWER);
-        boolean lower = row == ECOMultiblockParts.DriveRow.LOWER;
+        boolean lower = drive.resolveLowerDrive(level);
         List<ECOComputationDriveBlockEntity> selected = lower ? lowerDrives : upperDrives;
         List<ECOComputationDriveBlockEntity> other = lower ? upperDrives : lowerDrives;
         other.remove(drive);

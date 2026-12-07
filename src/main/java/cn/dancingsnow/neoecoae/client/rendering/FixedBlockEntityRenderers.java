@@ -1,9 +1,13 @@
 package cn.dancingsnow.neoecoae.client.rendering;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexMultiConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockAndTintGetter;
@@ -18,6 +22,7 @@ import java.util.Map;
 
 public class FixedBlockEntityRenderers {
     private static final Map<BlockEntityType<?>, IFixedBlockEntityRenderer<?>> renderers = new IdentityHashMap<>();
+    private static final VertexConsumer DISCARD_QUADS = VertexMultiConsumer.create(new VertexConsumer[0]);
 
     public static void render(
         AddSectionGeometryEvent.SectionRenderingContext context,
@@ -48,7 +53,6 @@ public class FixedBlockEntityRenderers {
         }
     }
 
-    @SuppressWarnings("rawtypes")
     public static void render(
         BlockAndTintGetter level,
         BlockEntity blockEntity,
@@ -59,14 +63,12 @@ public class FixedBlockEntityRenderers {
         int packedOverlay,
         BlockPos origin
     ) {
-        BlockEntityType<?> type = blockEntity.getType();
-        IFixedBlockEntityRenderer renderer = renderers.get(type);
+        var renderer = getRenderer(blockEntity);
         if (renderer != null) {
             poseStack.pushPose();
             BlockPos pos = blockEntity.getBlockPos();
             poseStack.translate(pos.getX() - origin.getX(), pos.getY() - origin.getY(), pos.getZ() - origin.getZ());
             try (var lighting = new FixedModelLighting(level, pos, blockEntity.getBlockState(), poseStack.last(), bufferSource)) {
-                //noinspection unchecked
                 renderer.renderFixed(
                     blockEntity,
                     partialTick,
@@ -79,6 +81,22 @@ public class FixedBlockEntityRenderers {
                 poseStack.popPose();
             }
         }
+    }
+
+    public static void renderPreviewLayer(BlockEntity blockEntity, RenderType layer, VertexConsumer vertices, float partialTick) {
+        var renderer = getRenderer(blockEntity);
+        if (renderer == null) return;
+
+        BlockPos pos = blockEntity.getBlockPos();
+        PoseStack pose = new PoseStack();
+        pose.translate(pos.getX(), pos.getY(), pos.getZ());
+        renderer.renderFixed(blockEntity, partialTick, pose, type -> type == layer ? vertices : DISCARD_QUADS,
+            LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends BlockEntity> IFixedBlockEntityRenderer<T> getRenderer(T blockEntity) {
+        return (IFixedBlockEntityRenderer<T>) renderers.get(blockEntity.getType());
     }
 
     public static <T extends BlockEntity> void register(

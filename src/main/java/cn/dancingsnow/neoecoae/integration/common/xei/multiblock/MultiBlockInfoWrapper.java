@@ -4,15 +4,21 @@ import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.all.NEMultiBlocks;
 import cn.dancingsnow.neoecoae.api.workstation.ECOWorkstationModules;
 import cn.dancingsnow.neoecoae.blocks.ECOIntegratedWorkingStation;
+import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationDriveBlockEntity;
+import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationSystemBlockEntity;
 import cn.dancingsnow.neoecoae.client.model.WorkstationModuleBakedModel;
+import cn.dancingsnow.neoecoae.client.rendering.FixedBlockEntityRenderers;
 import cn.dancingsnow.neoecoae.gui.common.HostElements;
 import cn.dancingsnow.neoecoae.gui.multiblock.MultiblockPreviewScene;
 import cn.dancingsnow.neoecoae.gui.theme.NEStyleSheets;
 import cn.dancingsnow.neoecoae.gui.theme.NETextures;
 import cn.dancingsnow.neoecoae.multiblock.definition.MultiBlockContext;
 import cn.dancingsnow.neoecoae.multiblock.definition.MultiBlockDefinition;
+import cn.dancingsnow.neoecoae.multiblock.placement.MultiBlockRotation;
 import cn.dancingsnow.neoecoae.multiblock.placement.RequiredItem;
 import cn.dancingsnow.neoecoae.recipe.LargeWorkstationModule;
+import com.lowdragmc.lowdraglib2.client.scene.ISceneBlockRenderHook;
+import com.lowdragmc.lowdraglib2.client.scene.WorldSceneRenderer;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
@@ -37,10 +43,12 @@ import com.lowdragmc.lowdraglib2.gui.util.UISoundUtils;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import lombok.Getter;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.client.model.data.ModelData;
 import org.jetbrains.annotations.Nullable;
@@ -62,6 +70,17 @@ public class MultiBlockInfoWrapper {
     private static final int TITLE_COLOR = 0x3f3d52;
     private static final IGuiTexture BACKGROUND = SpriteTexture.of(
         NeoECOAE.id("textures/guis/multiblock_preview.png")).setSprite(0, 0, 168, 138);
+    private static final ISceneBlockRenderHook COMPUTATION_PREVIEW = new ISceneBlockRenderHook() {
+        @Override
+        public void applyVertexConsumerWrapper(Level world, BlockPos pos, BlockState state,
+                                               WorldSceneRenderer.VertexConsumerWrapper buffer,
+                                               RenderType layer, float partialTicks) {
+            var blockEntity = world.getBlockEntity(pos);
+            if (blockEntity != null) {
+                FixedBlockEntityRenderers.renderPreviewLayer(blockEntity, layer, buffer, partialTicks);
+            }
+        }
+    };
 
     @Getter
     private final MultiBlockDefinition definition;
@@ -333,6 +352,17 @@ public class MultiBlockInfoWrapper {
         MultiBlockContext.DummyDelegated context = MultiBlockContext.dummyDelegated(expand, world);
         context.setFormed(formed);
         previewDefinition().createLevel(context);
+        ISceneBlockRenderHook renderHook = null;
+        if (formed && world.getBlockEntity(MultiBlockRotation.CONTROLLER_ANCHOR) instanceof ECOComputationSystemBlockEntity controller) {
+            for (BlockPos pos : context.allBlocks()) {
+                if (world.getBlockEntity(pos) instanceof ECOComputationDriveBlockEntity drive) {
+                    drive.setTier(controller.getTier());
+                    drive.setLowerDrive(drive.resolveLowerDrive(world));
+                    drive.setFormed(true);
+                }
+            }
+            renderHook = COMPUTATION_PREVIEW;
+        }
         if (isWorkstation()) {
             for (BlockPos pos : context.allBlocks()) {
                 BlockState state = world.getBlockState(pos);
@@ -345,7 +375,7 @@ public class MultiBlockInfoWrapper {
         this.layerMax = context.getYMax();
         layer = Math.clamp(layer, -1, layerMax);
         if (layer == -1) {
-            scene.setRenderedCore(context.allBlocks());
+            scene.setRenderedCore(context.allBlocks(), renderHook);
             world.setBlockFilter(context.allBlocks()::contains);
         } else {
             List<BlockPos> rendered = new ArrayList<>();
@@ -354,7 +384,7 @@ public class MultiBlockInfoWrapper {
                     rendered.add(pos);
                 }
             }
-            scene.setRenderedCore(rendered);
+            scene.setRenderedCore(rendered, renderHook);
             world.setBlockFilter(rendered::contains);
         }
         updateControlText();
