@@ -202,7 +202,7 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
 
     @Override
     public void updateState(boolean updateExposed) {
-        if (isServerStopping()) {
+        if (isServerStopping() || isMultiblockReplacementInProgress()) {
             return;
         }
         super.updateState(updateExposed);
@@ -872,6 +872,7 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
     }
 
     public void tick(Level level, BlockPos pos, BlockState state) {
+        if (isMultiblockReplacementInProgress()) return;
         long startNanos = System.nanoTime();
         try {
             buildController.tick(level);
