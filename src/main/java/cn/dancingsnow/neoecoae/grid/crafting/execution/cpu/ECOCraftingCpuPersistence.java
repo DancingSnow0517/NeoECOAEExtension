@@ -73,7 +73,8 @@ final class ECOCraftingCpuPersistence {
         ECOCraftingJobLifecycle.retainForRecovery(host.cpu.getLevel(), job.link.getCraftingID());
         CompoundTag jobData = job.writeToNBT(registries);
         try {
-            job.writeCraftingGraph(jobData, registries);
+            var grid = host.cpu.getGrid();
+            job.writeCraftingGraph(jobData, registries, grid == null ? null : grid.getCraftingService());
         } catch (RuntimeException unavailable) {
             if (NEConfig.ecoDispatchWatchdogDebug) appeng.core.AELog.warn("Cannot save ECO crafting graph: %s", unavailable.getMessage());
         }

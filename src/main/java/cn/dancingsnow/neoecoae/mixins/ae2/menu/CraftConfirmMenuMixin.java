@@ -808,7 +808,9 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
                     neoecoae$planningDiagnostic = neoecoae$planningDiagnostic.substring(0, 4096);
                 }
             }
-            CraftingGraphSnapshot snapshot = CraftingGraphSnapshotFactory.create(planningResult);
+            var grid = getGrid();
+            CraftingGraphSnapshot snapshot = CraftingGraphSnapshotFactory.create(planningResult,
+                grid == null ? null : grid.getCraftingService());
             neoecoae$craftingGraph = snapshot;
             neoecoae$hasByteEstimate = snapshot.hasMaterialDetails();
             neoecoae$completeByteEstimate = snapshot.hasCompleteByteEstimate();

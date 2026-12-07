@@ -1131,8 +1131,10 @@ final class ComputationCpuStatusPanel extends BindableValue<CompoundTag> {
             graphSent = null;
             MenuDataTransport.cancel(player, MenuDataTransport.Channel.GRAPH);
             MenuDataTransport.cancel(player, MenuDataTransport.Channel.GRAPH_PROGRESS);
+            var grid = graphCpu == null ? null : graphCpu.getGrid();
             CraftingReportStream.send(player, version, true, graphJob == null ? CraftingGraphSnapshot.EMPTY
-                : graphJob.craftingGraph(player.registryAccess()), ECOCycleItemList.EMPTY);
+                : graphJob.craftingGraph(player.registryAccess(), grid == null ? null : grid.getCraftingService()),
+                ECOCycleItemList.EMPTY);
         }
 
         private void syncGraph() {

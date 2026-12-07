@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.client.gui.graph;
 
+import appeng.api.client.AEKeyRendering;
+import appeng.api.stacks.AEItemKey;
 import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.ClientCraftingGraph;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.CraftingGraphProgress;
@@ -8,7 +10,10 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGra
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.math.Axis;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -20,10 +25,12 @@ import org.lwjgl.opengl.GL11;
 
 /** Fixed-size material strips for the complete order, independent of the tree projection and camera. */
 final class GraphMaterialSummary {
-    static final int HEIGHT = 54;
+    static final int HEIGHT = 59;
     private static final int HEADER_HEIGHT = 16;
     private static final int TOGGLE_WIDTH = 14;
     private static final int CELL_WIDTH = 22;
+    private static final int BADGE_SIZE = 9;
+    private static final int BADGED_ICON_OFFSET = BADGE_SIZE + 1;
     private final List<Section> sections;
     private List<Panel> panels = List.of();
     private int top;
@@ -37,7 +44,8 @@ final class GraphMaterialSummary {
     private @Nullable Language tooltipLanguage;
     private List<Component> tooltip = List.of();
 
-    private record Item(ClientCraftingGraph.Node node, PlannerAmount amount, String compact) {}
+    private record Item(ClientCraftingGraph.Node node, PlannerAmount amount, String compact,
+                        @Nullable List<AEItemKey> workstations) {}
 
     private static final class Section {
         final String label;
@@ -47,10 +55,15 @@ final class GraphMaterialSummary {
         Section(String label) { this.label = label; }
 
         void add(CraftingGraphSnapshot.MaterialNode material, PlannerAmount amount) {
+            add(material, amount, null);
+        }
+
+        void add(CraftingGraphSnapshot.MaterialNode material, PlannerAmount amount,
+                @Nullable List<AEItemKey> workstations) {
             if (amount.signum() <= 0) return;
             var node = new ClientCraftingGraph.Node(material.nodeId(), ClientCraftingGraph.Kind.MATERIAL,
                 material.key().getDisplayName().getString(), material.key(), material, null, null);
-            items.add(new Item(node, amount, GraphRenderer.formatMagnitude(material.key(), amount)));
+            items.add(new Item(node, amount, GraphRenderer.formatMagnitude(material.key(), amount), workstations));
         }
 
         Component title() { return Component.translatable("gui.neoecoae.crafting_graph." + label); }
@@ -63,10 +76,12 @@ final class GraphMaterialSummary {
         var crafting = new Section("card.to_craft");
         var outputs = new Section("summary.outputs");
         var missing = new Section("card.missing");
+        var workstations = workstationsByMaterial(snapshot);
         for (var material : snapshot.nodes()) {
             var inventory = PlannerAmount.of(material.fromInventoryBigInteger());
             stored.add(material, inventory);
-            crafting.add(material, PlannerAmount.of(material.toCraftBigInteger()));
+            var icons = workstations.get(material.nodeId());
+            crafting.add(material, PlannerAmount.of(material.toCraftBigInteger()), icons == null ? List.of() : List.copyOf(icons));
             missing.add(material, PlannerAmount.of(material.missingBigInteger()));
             // Include returned seed stock as well as newly produced surplus, without counting internal turnover.
             var surplus = inventory.add(PlannerAmount.of(material.producedBigInteger()))
@@ -77,6 +92,36 @@ final class GraphMaterialSummary {
             outputs.add(material, surplus);
         }
         sections = List.of(stored, crafting, outputs, missing);
+    }
+
+    private static Map<Integer, LinkedHashSet<AEItemKey>> workstationsByMaterial(CraftingGraphSnapshot snapshot) {
+        var patterns = new HashMap<Integer, AEItemKey>();
+        for (var pattern : snapshot.patterns()) {
+            if (pattern.status() == CraftingGraphSnapshot.CandidateStatus.SELECTED && pattern.workstationIcon() != null)
+                patterns.put(pattern.patternNodeId(), pattern.workstationIcon());
+        }
+        var workstations = new HashMap<Integer, LinkedHashSet<AEItemKey>>();
+        for (var edge : snapshot.edges()) {
+            if (!edge.selected() || (edge.kind() != CraftingGraphSnapshot.EdgeKind.PATTERN_OUTPUT
+                    && edge.kind() != CraftingGraphSnapshot.EdgeKind.BYPRODUCT)) continue;
+            var icon = patterns.get(edge.toId());
+            if (icon != null) workstations.computeIfAbsent(edge.fromId(), ignored -> new LinkedHashSet<>()).add(icon);
+        }
+        var cycleMembers = new HashMap<Integer, Integer>();
+        for (var cycle : snapshot.cycleGroups()) {
+            for (int material : cycle.memberNodeIds()) cycleMembers.put(material, cycle.componentId());
+        }
+        for (var pattern : snapshot.patterns()) {
+            var icon = pattern.workstationIcon();
+            if (icon == null || pattern.componentId() < 0) continue;
+            for (var output : pattern.outputs()) {
+                int materialId = output.materialNodeId();
+                if (cycleMembers.getOrDefault(materialId, -1) == pattern.componentId()) {
+                    workstations.computeIfAbsent(materialId, ignored -> new LinkedHashSet<>(List.of(icon)));
+                }
+            }
+        }
+        return workstations;
     }
 
     void resize(int screenWidth, int screenHeight) {
@@ -126,7 +171,10 @@ final class GraphMaterialSummary {
             try {
                 for (int column = 0; column < panel.columns(); column++) {
                     var item = item(panel, column);
-                    if (item != null) CompactTreeRenderer.drawIcon(graphics, item.node(), box(panel, column, item));
+                    if (item == null) continue;
+                    var box = box(panel, column, item);
+                    CompactTreeRenderer.drawIcon(graphics, item.node(), box, iconOffset(item));
+                    if (item.workstations() != null) drawWorkstationBadge(graphics, font, box, item.workstations());
                 }
                 graphics.flush();
             } finally { graphics.disableScissor(); }
@@ -140,12 +188,37 @@ final class GraphMaterialSummary {
                 var item = item(panel, column);
                 if (item == null) continue;
                 var box = box(panel, column, item);
-                CompactTreeRenderer.drawAmount(graphics, font, item.compact(), box.x(), box.y() + 20,
+                CompactTreeRenderer.drawAmount(graphics, font, item.compact(), box.x(), box.y() + 20 + iconOffset(item),
                     box.x() + box.width(), box.y() + box.height(), theme.text());
             }
             if (section.items.isEmpty()) graphics.drawString(font, "-", panel.left() + 6, top + 26, theme.faint(), false);
         }
         graphics.flush();
+    }
+
+    private static void drawWorkstationBadge(GuiGraphics graphics, Font font, GraphLayoutSnapshot.Box box,
+            List<AEItemKey> workstations) {
+        var theme = GraphTheme.current();
+        var pose = graphics.pose();
+        int left = (int) box.x() + 1, top = (int) box.y() + 1;
+        graphics.enableScissor(left, top, left + BADGE_SIZE + 1, top + BADGE_SIZE + 1);
+        pose.pushPose();
+        try {
+            pose.translate(left, top, 200);
+            GraphDraw.card(graphics, 0, 0, BADGE_SIZE + 1, BADGE_SIZE + 1, theme.muted(), theme.panel(), 1);
+            graphics.flush();
+            if (workstations.isEmpty()) {
+                graphics.drawString(font, "?", 3, 1, theme.muted(), false);
+            } else {
+                pose.translate(1, 1, 0);
+                pose.scale(0.5f, 0.5f, 1);
+                AEKeyRendering.drawInGui(Minecraft.getInstance(), graphics, 0, 0, workstations.getFirst());
+            }
+        } finally {
+            graphics.flush();
+            pose.popPose();
+            graphics.disableScissor();
+        }
     }
 
     private void drawHeaders(GuiGraphics graphics, Font font) {
@@ -179,8 +252,10 @@ final class GraphMaterialSummary {
 
     private GraphLayoutSnapshot.Box box(Panel panel, int column, Item item) {
         return new GraphLayoutSnapshot.Box(item.node().id(), panel.left() + 4 + column * CELL_WIDTH,
-            top + 18, GraphLayoutSnapshot.COMPACT_MATERIAL_WIDTH, GraphLayoutSnapshot.COMPACT_MATERIAL_HEIGHT);
+            top + 18, GraphLayoutSnapshot.COMPACT_MATERIAL_WIDTH, GraphLayoutSnapshot.COMPACT_MATERIAL_HEIGHT + iconOffset(item));
     }
+
+    private static int iconOffset(Item item) { return item.workstations() == null ? 0 : BADGED_ICON_OFFSET; }
 
     private @Nullable Item itemAt(double x, double y) {
         if (collapsed || !contains(x, y)) return null;
@@ -248,6 +323,16 @@ final class GraphMaterialSummary {
                 lines.add(1, Component.translatable("gui.neoecoae.crafting_graph.summary.amount", section.title(),
                     RecursiveCycleRenderer.exact(hovered.node().key(), hovered.amount())));
                 break;
+            }
+            var workstations = hovered.workstations();
+            if (workstations != null) {
+                var names = Component.empty();
+                for (var icon : workstations) {
+                    if (!names.getSiblings().isEmpty()) names.append(", ");
+                    names.append(icon.getDisplayName());
+                }
+                lines.add(2, Component.translatable("gui.neoecoae.crafting_graph.summary.workstation",
+                    workstations.isEmpty() ? Component.translatable("gui.neoecoae.crafting_graph.summary.workstation_unknown") : names));
             }
             tooltip = List.copyOf(lines);
         }
