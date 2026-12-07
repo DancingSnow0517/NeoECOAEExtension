@@ -1093,7 +1093,7 @@
   "gui.neoecoae.crafting_graph.toolbar.expand_all": "全部",
   "gui.neoecoae.crafting_graph.toolbar.depth": "展开层数：%s",
   "gui.neoecoae.crafting_graph.toolbar.depth_all": "展开层数：全部",
-  "gui.neoecoae.crafting_graph.toolbar.depth_input": "左击增加一层，右击减少一层，中键输入层数后按回车；留空为全部展开。",
+  "gui.neoecoae.crafting_graph.toolbar.depth_input": "滚轮向上或左击增加一层，滚轮向下或右击减少一层，中键输入层数后按回车；留空为全部展开。",
   "gui.neoecoae.crafting_graph.toolbar.fold_four": "折叠4",
   "gui.neoecoae.crafting_graph.toolbar.view_tree": "视图：树",
   "gui.neoecoae.crafting_graph.toolbar.view_graph": "视图：图",

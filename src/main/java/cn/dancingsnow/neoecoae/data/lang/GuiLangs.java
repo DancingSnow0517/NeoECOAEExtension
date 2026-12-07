@@ -1073,7 +1073,7 @@ public class GuiLangs {
         provider.add("gui.neoecoae.crafting_graph.toolbar.expand_all", "All");
         provider.add("gui.neoecoae.crafting_graph.toolbar.depth", "Expanded layers: %s");
         provider.add("gui.neoecoae.crafting_graph.toolbar.depth_all", "Expanded layers: All");
-        provider.add("gui.neoecoae.crafting_graph.toolbar.depth_input", "Left click: +1. Right click: -1. Middle click: enter a layer count; leave blank for all.");
+        provider.add("gui.neoecoae.crafting_graph.toolbar.depth_input", "Scroll up or left click: +1. Scroll down or right click: -1. Middle click: enter a layer count; leave blank for all.");
         provider.add("gui.neoecoae.crafting_graph.toolbar.fold_four", "Fold4");
         provider.add("gui.neoecoae.crafting_graph.toolbar.view_tree", "View: Tree");
         provider.add("gui.neoecoae.crafting_graph.toolbar.view_graph", "View: Graph");

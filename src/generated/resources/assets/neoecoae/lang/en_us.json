@@ -646,7 +646,7 @@
   "gui.neoecoae.crafting_graph.toolbar.debug_on": "Debug: ON",
   "gui.neoecoae.crafting_graph.toolbar.depth": "Expanded layers: %s",
   "gui.neoecoae.crafting_graph.toolbar.depth_all": "Expanded layers: All",
-  "gui.neoecoae.crafting_graph.toolbar.depth_input": "Left click: +1. Right click: -1. Middle click: enter a layer count; leave blank for all.",
+  "gui.neoecoae.crafting_graph.toolbar.depth_input": "Scroll up or left click: +1. Scroll down or right click: -1. Middle click: enter a layer count; leave blank for all.",
   "gui.neoecoae.crafting_graph.toolbar.expand": "Expand",
   "gui.neoecoae.crafting_graph.toolbar.expand_all": "All",
   "gui.neoecoae.crafting_graph.toolbar.fit_all": "Fit All",

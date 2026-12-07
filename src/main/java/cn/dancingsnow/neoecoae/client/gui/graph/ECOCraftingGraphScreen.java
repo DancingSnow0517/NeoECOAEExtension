@@ -41,6 +41,7 @@ import org.lwjgl.glfw.GLFW;
 public final class ECOCraftingGraphScreen extends Screen {
     private static final int INFO_HEIGHT = 18;
     private static final int ALL_LAYERS = Integer.MAX_VALUE;
+    private static final int MAX_ENTERED_LAYERS = 999_999_999;
     private int toolbarHeight = 30;
     private Button depthButton;
     private AETextField depthInput;
@@ -362,6 +363,23 @@ public final class ECOCraftingGraphScreen extends Screen {
             actionsUi.getWidget().mouseScrolled(mouseX, mouseY, scrollX, scrollY);
             return true;
         }
+        if (scrollY != 0 && depthButton.active) {
+            int step = scrollY > 0 ? 1 : -1;
+            if (depthInput.visible && depthInput.isMouseOver(mouseX, mouseY)) {
+                int entered = enteredDepth();
+                int next = steppedDepth(entered, step);
+                if (next != entered) {
+                    depthInput.setValue(Integer.toString(next));
+                    depthInput.selectAll();
+                }
+                return true;
+            }
+            if (depthButton.visible && depthButton.isMouseOver(mouseX, mouseY)) {
+                if (step > 0) increaseDepth();
+                else decreaseDepth();
+                return true;
+            }
+        }
         if (materialSummary.mouseScrolled(mouseX, mouseY, scrollY != 0 ? scrollY : scrollX)) return true;
         if (!overGraph(mouseX, mouseY)) return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
         if (Screen.hasShiftDown()) {
@@ -643,13 +661,19 @@ public final class ECOCraftingGraphScreen extends Screen {
     }
 
     private void increaseDepth() {
-        if (depth < ALL_LAYERS) applyDepth(depth + 1);
+        if (depth < MAX_ENTERED_LAYERS) applyDepth(steppedDepth(depth, 1));
     }
 
     private void decreaseDepth() {
-        int current = depth == ALL_LAYERS ? graph.compactTreeNodes().values().stream()
-            .mapToInt(CompactTreeNode::depth).max().orElse(0) : depth;
-        applyDepth(Math.max(0, current - 1));
+        applyDepth(steppedDepth(depth, -1));
+    }
+
+    private int steppedDepth(int current, int step) {
+        if (current == ALL_LAYERS) {
+            if (step > 0) return ALL_LAYERS;
+            current = graph.compactTreeNodes().values().stream().mapToInt(CompactTreeNode::depth).max().orElse(0);
+        }
+        return Math.clamp(current + step, 0, MAX_ENTERED_LAYERS);
     }
 
     private void finishDepth(boolean apply) {
@@ -657,8 +681,12 @@ public final class ECOCraftingGraphScreen extends Screen {
         depthButton.visible = true;
         setFocused(depthButton);
         if (!apply) return;
+        applyDepth(enteredDepth());
+    }
+
+    private int enteredDepth() {
         String value = depthInput.getValue();
-        applyDepth(value.isEmpty() ? ALL_LAYERS : Integer.parseInt(value));
+        return value.isEmpty() ? ALL_LAYERS : Integer.parseInt(value);
     }
 
     private void applyDepth(int nextDepth) {
