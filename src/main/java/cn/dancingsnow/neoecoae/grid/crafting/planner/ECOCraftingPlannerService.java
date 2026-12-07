@@ -116,7 +116,11 @@ public final class ECOCraftingPlannerService {
                     ComponentPlanner.Outcome solved;
                     long componentStarted = ECOPlanningStageLogger.start();
                     try {
-                        if (liteCraftingMode) {
+                        if (current.ordinaryRoute() != null) {
+                            budgetStage = "ordinary_dag";
+                            solved = COMPONENT_PLANNER.planOrdinary(compiled, current.ordinaryRoute(), inventorySnapshot,
+                                    amount, cancellation);
+                        } else if (liteCraftingMode) {
                             solved = COMPONENT_PLANNER.planLite(compiled, condensation, inventory, inventorySnapshot,
                                     amount, cyclePlanningEnabled, cancellation);
                         } else {
@@ -184,6 +188,11 @@ public final class ECOCraftingPlannerService {
                     callerCancellation.checkpoint();
                     result.finishCalculation(elapsedSince(startedNanos));
                     attach(result);
+                    if (current.ordinaryRoute() != null && onReady != null && (result.executable()
+                            || !result.exactMissingItems().isEmpty() && (result.status() == PlanningStatus.MISSING_ITEMS
+                                || result.status() == PlanningStatus.PLANNED_BUT_AMOUNT_UNREPRESENTABLE))) {
+                        onReady.accept(result);
+                    }
                     logTotal(startedNanos, result);
                     return result;
                 } catch (InterruptedException e) {
@@ -292,7 +301,7 @@ public final class ECOCraftingPlannerService {
                     return cached;
                 }
                 CompiledNetwork compiled;
-                CondensationGraph condensation;
+                CondensationGraph condensation = null;
                 liteCraftingMode = ignorePatternSubstitutions;
                 long stageStarted = ECOPlanningStageLogger.start();
                 try {
@@ -304,19 +313,24 @@ public final class ECOCraftingPlannerService {
                             ECOPlanningStageLogger.exceptionReason(e));
                     throw e;
                 }
-                long graphStarted = ECOPlanningStageLogger.start();
-                var graph = GRAPH_BUILDER.build(compiled, cancellation);
-                ECOPlanningStageLogger.finish("graph_build", graphStarted, true, null);
-                long sccStarted = ECOPlanningStageLogger.start();
-                var sccs = SCC_ANALYZER.analyze(graph, cancellation);
-                ECOPlanningStageLogger.finish("scc_analysis", sccStarted, true, null);
-                long condensationStarted = ECOPlanningStageLogger.start();
-                condensation = CondensationGraph.build(graph, sccs, cancellation);
-                ECOPlanningStageLogger.finish("condensation_graph", condensationStarted, true, null);
+                var ordinaryRoute = liteCraftingMode || !fuzzyPlanningItemIds.isEmpty() ? null
+                    : AcyclicCraftingSolver.ordinaryRoute(compiled, cancellation);
+                if (ordinaryRoute == null) {
+                    long graphStarted = ECOPlanningStageLogger.start();
+                    var graph = GRAPH_BUILDER.build(compiled, cancellation);
+                    ECOPlanningStageLogger.finish("graph_build", graphStarted, true, null);
+                    long sccStarted = ECOPlanningStageLogger.start();
+                    var sccs = SCC_ANALYZER.analyze(graph, cancellation);
+                    ECOPlanningStageLogger.finish("scc_analysis", sccStarted, true, null);
+                    long condensationStarted = ECOPlanningStageLogger.start();
+                    condensation = CondensationGraph.build(graph, sccs, cancellation);
+                    ECOPlanningStageLogger.finish("condensation_graph", condensationStarted, true, null);
+                }
                 if (contractGeneration != AE2PatternIntrospection.reloadGeneration()) {
                     throw new IllegalStateException("PATTERN_CONTRACT_CHANGED_DURING_COMPILATION");
                 }
-                current = new CompiledStructureCache.Structure(compiled, condensation, contractGeneration, providerRevision, liteCraftingMode);
+                current = new CompiledStructureCache.Structure(compiled, condensation, contractGeneration, providerRevision,
+                    liteCraftingMode, ordinaryRoute);
                 CompiledStructureCache.put(craftingService, providerRevision, contractGeneration, goal, cyclePlanningEnabled,
                         ignorePatternSubstitutions, fuzzyPlanningItemIds, current);
                 structure = current;
@@ -335,7 +349,8 @@ public final class ECOCraftingPlannerService {
             fork.structure = remaining ? new CompiledStructureCache.Structure(
                     new CompiledNetwork(goal, compiled.producers(), Set.of(),
                             compiled.reachablePatternCount(), compiled.edgeCount()),
-                    current.condensation(), current.contractGeneration(), current.providerRevision(), liteCraftingMode) : current;
+                    current.condensation(), current.contractGeneration(), current.providerRevision(), liteCraftingMode,
+                    current.ordinaryRoute()) : current;
             fork.liteCraftingMode = liteCraftingMode;
             fork.planningBudget = new ECOPlanningBudget(cancellation,
                     ECOPlanningImprovements.MAX_WORK, ECOPlanningImprovements.MAX_NANOS, System::nanoTime);

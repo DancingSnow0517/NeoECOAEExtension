@@ -114,11 +114,6 @@ public final class ComponentPlanner {
             return plan(network, fixedSelection, inventory, snapshot, amount, true, true, cancellation);
         }
         var solved = acyclicSolver.solveLite(network, condensation, snapshot, amount, cancellation);
-        var physical = Set.copyOf(solved.state().plannerPatternTimes().keySet());
-        var component = new ComponentPlanningResult(Map.of(network.goal(), PlannerAmount.of(Math.max(0L, amount))),
-            Map.of(), 0, ComponentPlanningResult.Type.ACYCLIC, ComponentPlanningResult.Status.PLANNED,
-            physical, physical, null, null, Map.of(), null, null, CycleExecutionDisposition.NOT_REQUIRED);
-        solved.trace().addComponent(new ComponentTrace(0, ComponentTrace.Type.ACYCLIC, List.copyOf(network.keys())));
         List<CycleDiagnostic> cycles = new ArrayList<>();
         for (CycleComponent cycle : condensation.cycles()) {
             cancellation.checkpoint();
@@ -127,6 +122,22 @@ public final class ComponentPlanner {
             cycles.add(new CycleDiagnostic(cycle.members(), cycle.patterns().stream().map(CompiledPattern::details).toList(),
                 Map.of(), Map.of()));
         }
+        return singleAcyclicOutcome(network, amount, solved, cycles);
+    }
+
+    public Outcome planOrdinary(CompiledNetwork network, AcyclicRoutePlan route, PlannerInventorySnapshot snapshot,
+            long amount, ECOCancellation cancellation) throws InterruptedException {
+        return singleAcyclicOutcome(network, amount, acyclicSolver.solveOrdinary(network, route, snapshot, amount,
+            cancellation), List.of());
+    }
+
+    private static Outcome singleAcyclicOutcome(CompiledNetwork network, long amount, AcyclicCraftingSolver.Outcome solved,
+            List<CycleDiagnostic> cycles) {
+        var physical = Set.copyOf(solved.state().plannerPatternTimes().keySet());
+        var component = new ComponentPlanningResult(Map.of(network.goal(), PlannerAmount.of(Math.max(0L, amount))),
+            Map.of(), 0, ComponentPlanningResult.Type.ACYCLIC, ComponentPlanningResult.Status.PLANNED,
+            physical, physical, null, null, Map.of(), null, null, CycleExecutionDisposition.NOT_REQUIRED);
+        solved.trace().addComponent(new ComponentTrace(0, ComponentTrace.Type.ACYCLIC, List.copyOf(network.keys())));
         return new Outcome(solved.status(), solved.state(), solved.trace(), cycles, List.of(component), List.of(0));
     }
 
