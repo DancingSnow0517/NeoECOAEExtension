@@ -5,6 +5,7 @@ import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
+import cn.dancingsnow.neoecoae.api.me.planning.ECOCraftingGraphPlan;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledPattern;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ComponentPlanningResult;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ECOPlanningResult;
@@ -28,6 +29,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.semantic.PatternSem
 import cn.dancingsnow.neoecoae.integration.ae2.ECOProviderActions;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ReferenceSet;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -61,7 +63,9 @@ public final class CraftingGraphSnapshotFactory {
         plan.usedItems().forEach(entry -> stored.put(entry.getKey(), PlannerAmount.of(entry.getLongValue())));
         if (plan instanceof cn.dancingsnow.neoecoae.grid.crafting.planner.ae2.ECOExactCraftingPlan exact)
             exact.deferredStock().forEach((key, amount) -> stored.merge(key, PlannerAmount.of(amount), PlannerAmount::add));
-        return fromExecution(plan.finalOutput(), tasks, stored, crafting);
+        Map<AEKey, PlannerAmount> missing = new LinkedHashMap<>();
+        plan.missingItems().forEach(entry -> missing.put(entry.getKey(), PlannerAmount.of(entry.getLongValue())));
+        return fromExecution(plan.finalOutput(), tasks, stored, missing, crafting);
     }
 
     public static CraftingGraphSnapshot fromExecution(GenericStack output, Map<IPatternDetails, PlannerAmount> tasks,
@@ -71,26 +75,66 @@ public final class CraftingGraphSnapshotFactory {
 
     public static CraftingGraphSnapshot fromExecution(GenericStack output, Map<IPatternDetails, PlannerAmount> tasks,
             Map<AEKey, PlannerAmount> stored, @Nullable ICraftingService crafting) {
-        Map<AEKey, MutableMaterial> materials = new LinkedHashMap<>();
-        materials.computeIfAbsent(output.what(), MutableMaterial::new).exactRequested = PlannerAmount.of(output.amount());
-        stored.forEach((key, amount) -> materials.computeIfAbsent(key, MutableMaterial::new).exactFromInventory = amount);
-        for (var task : tasks.entrySet()) {
-            var view = PatternContractReader.read(task.getKey());
+        return fromExecution(output, tasks, stored, Map.of(), crafting);
+    }
+
+    private static CraftingGraphSnapshot fromExecution(GenericStack output, Map<IPatternDetails, PlannerAmount> tasks,
+            Map<AEKey, PlannerAmount> stored, Map<AEKey, PlannerAmount> missing, @Nullable ICraftingService crafting) {
+        var icons = ECOProviderActions.workstationIcons(crafting);
+        var steps = new ArrayList<ExecutionStep>(tasks.size());
+        tasks.forEach((pattern, count) -> {
+            var view = PatternContractReader.read(pattern);
+            Map<AEKey, PlannerAmount> inputs = new LinkedHashMap<>();
+            Map<AEKey, PlannerAmount> outputs = new LinkedHashMap<>();
             for (var product : view.outputs()) {
-                var material = materials.computeIfAbsent(product.what(), MutableMaterial::new);
-                material.exactToCraft = material.exactToCraft.add(task.getValue().multiply(product.amount()));
-                material.exactProduced = material.exactToCraft;
+                outputs.merge(product.what(), PlannerAmount.of(product.amount()), PlannerAmount::add);
             }
             for (var input : view.inputs()) {
-                var material = materials.computeIfAbsent(input.primary().what(), MutableMaterial::new);
-                material.exactConsumed = material.exactConsumed.add(task.getValue()
-                    .multiply(input.primary().amount()).multiply(input.multiplier()));
+                inputs.merge(input.primary().what(), PlannerAmount.of(input.primary().amount())
+                    .multiply(input.multiplier()), PlannerAmount::add);
             }
+            steps.add(new ExecutionStep(displayIdentity(pattern), count, inputs, outputs, icons.apply(pattern)));
+        });
+        return fromExecution(output.what(), PlannerAmount.of(output.amount()), steps, stored, missing);
+    }
+
+    public static CraftingGraphSnapshot fromExecution(ECOCraftingGraphPlan plan) {
+        var steps = plan.steps().stream().map(step -> new ExecutionStep(step.name(), PlannerAmount.of(step.firings()),
+            exactAmounts(step.inputs()), exactAmounts(step.outputs()), null)).toList();
+        return fromExecution(plan.output(), PlannerAmount.of(plan.requested()), steps,
+            exactAmounts(plan.stored()), exactAmounts(plan.missing()));
+    }
+
+    private static Map<AEKey, PlannerAmount> exactAmounts(Map<AEKey, BigInteger> amounts) {
+        Map<AEKey, PlannerAmount> result = new LinkedHashMap<>();
+        amounts.forEach((key, amount) -> result.put(key, PlannerAmount.of(amount)));
+        return result;
+    }
+
+    private record ExecutionStep(String name, PlannerAmount count, Map<AEKey, PlannerAmount> inputs,
+            Map<AEKey, PlannerAmount> outputs, @Nullable AEItemKey icon) {}
+
+    private static CraftingGraphSnapshot fromExecution(AEKey output, PlannerAmount requested, List<ExecutionStep> steps,
+            Map<AEKey, PlannerAmount> stored, Map<AEKey, PlannerAmount> missing) {
+        Map<AEKey, MutableMaterial> materials = new LinkedHashMap<>();
+        materials.computeIfAbsent(output, MutableMaterial::new).exactRequested = requested;
+        stored.forEach((key, amount) -> materials.computeIfAbsent(key, MutableMaterial::new).mergeInventory(amount));
+        missing.forEach((key, amount) -> materials.computeIfAbsent(key, MutableMaterial::new).mergeMissing(amount));
+        for (var step : steps) {
+            step.outputs().forEach((key, amount) -> {
+                var material = materials.computeIfAbsent(key, MutableMaterial::new);
+                material.exactToCraft = material.exactToCraft.add(step.count().multiply(amount));
+                material.exactProduced = material.exactToCraft;
+            });
+            step.inputs().forEach((key, amount) -> {
+                var material = materials.computeIfAbsent(key, MutableMaterial::new);
+                material.exactConsumed = material.exactConsumed.add(step.count().multiply(amount));
+            });
         }
         Map<AEKey, Integer> ids = new LinkedHashMap<>();
         List<MaterialNode> nodes = new ArrayList<>();
         for (var material : materials.values()) {
-            material.exactRequested = material.exactRequested.max(material.exactConsumed);
+            material.exactRequested = material.exactRequested.max(material.exactConsumed).max(material.exactMissing);
             material.requested = material.exactRequested.longValueSaturated();
             material.fromInventory = material.exactFromInventory.longValueSaturated();
             material.toCraft = material.exactToCraft.longValueSaturated();
@@ -99,20 +143,26 @@ public final class CraftingGraphSnapshotFactory {
         }
         List<PatternNode> patterns = new ArrayList<>();
         List<Edge> edges = new ArrayList<>();
-        var icons = ECOProviderActions.workstationIcons(crafting);
-        tasks.forEach((pattern, count) -> {
+        steps.forEach(step -> {
             int id = patternNodeId(patterns.size());
-            var inputs = inputs(pattern, ids);
-            var outputs = outputs(pattern, ids);
-            patterns.add(new PatternNode(id, displayIdentity(pattern), inputs, outputs, count,
-                CandidateStatus.SELECTED, null, -1, icons.apply(pattern)));
+            var inputs = relationships(step.inputs(), ids);
+            var outputs = relationships(step.outputs(), ids);
+            patterns.add(new PatternNode(id, step.name(), inputs, outputs, step.count(),
+                CandidateStatus.SELECTED, null, -1, step.icon()));
             outputs.forEach(item -> edges.add(new Edge(item.materialNodeId(), id, item.plannerAmount(),
                 EdgeKind.PATTERN_OUTPUT, true)));
             inputs.forEach(item -> edges.add(new Edge(id, item.materialNodeId(), item.plannerAmount(),
                 EdgeKind.PATTERN_INPUT, true)));
         });
-        return new CraftingGraphSnapshot(ids.get(output.what()), nodes, patterns, edges, List.of(), List.of(),
-            new CraftingGraphSnapshot.Summary("SUCCESS", nodes.size(), patterns.size(), edges.size(), 0, 0));
+        var status = missing.values().stream().anyMatch(amount -> amount.compareTo(PlannerAmount.ZERO) > 0)
+            ? "MISSING_ITEMS" : "SUCCESS";
+        return new CraftingGraphSnapshot(ids.get(output), nodes, patterns, edges, List.of(), List.of(),
+            new CraftingGraphSnapshot.Summary(status, nodes.size(), patterns.size(), edges.size(), 0, 0));
+    }
+
+    private static List<Relationship> relationships(Map<AEKey, PlannerAmount> amounts, Map<AEKey, Integer> ids) {
+        return amounts.entrySet().stream().map(entry -> new Relationship(ids.get(entry.getKey()), entry.getValue()))
+            .toList();
     }
 
     public static CraftingGraphSnapshot create(ECOPlanningResult result) {
