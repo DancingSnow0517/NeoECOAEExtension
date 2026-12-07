@@ -1,5 +1,9 @@
 gradle.afterProject { project ->
     if (project != gradle.rootProject) return
+    project.repositories.maven {
+        url = 'https://maven.blamejared.com/'
+        content { includeGroup 'net.mezzdev.config' }
+    }
     def smokeDependencies = project.configurations.create('jeiSmokeRuntime')
     project.dependencies.add(smokeDependencies.name, "mezz.jei:jei-1.20.1-forge:${project.providers.gradleProperty('jeiVersion').getOrElse('15.48.0.177')}")
     def smokeClasspath = project.sourceSets.main.runtimeClasspath + project.sourceSets.main.compileClasspath + smokeDependencies

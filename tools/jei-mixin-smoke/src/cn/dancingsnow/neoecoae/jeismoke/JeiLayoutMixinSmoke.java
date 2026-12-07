@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.objectweb.asm.ClassReader;
@@ -26,9 +27,7 @@ import org.spongepowered.asm.service.*;
 /** Applies the real production Mixins to the selected release JAR, then asks the JVM to verify them. */
 public final class JeiLayoutMixinSmoke {
     private static final ClassLoader SOURCE = JeiLayoutMixinSmoke.class.getClassLoader();
-    private static final List<String> TARGETS = List.of(
-        "mezz.jei.library.gui.recipes.RecipeLayout",
-        "mezz.jei.library.gui.recipes.layout.builder.RecipeLayoutBuilder");
+    private static final String DECORATION_TARGET = "mezz.jei.common.ingredients.DecoratingIngredientRenderer";
 
     public static void main(String[] args) throws Exception {
         MixinBootstrap.init();
@@ -38,19 +37,27 @@ public final class JeiLayoutMixinSmoke {
         MixinEnvironment.getCurrentEnvironment().setSide(MixinEnvironment.Side.CLIENT);
         Mixins.addConfiguration("jei-layout-smoke.mixins.json");
         Map<String, byte[]> transformed = new HashMap<>();
-        for (String name : TARGETS) {
+        Map<String, String> targets = new LinkedHashMap<>();
+        targets.put("mezz.jei.library.gui.recipes.RecipeLayout", "neoecoae$recipeHeight");
+        targets.put("mezz.jei.library.gui.recipes.layout.builder.RecipeLayoutBuilder", "neoecoae$recipeHeight");
+        if (SOURCE.getResource(DECORATION_TARGET.replace('.', '/') + ".class") != null) {
+            targets.put(DECORATION_TARGET, "neoecoae$skipDuplicateItemDecoration");
+        }
+        for (var target : targets.entrySet()) {
+            String name = target.getKey();
+            String handler = target.getValue();
             byte[] original = bytes(name);
             byte[] result = transformer.transformClassBytes(name, name, original);
             ClassNode type = new ClassNode();
             new ClassReader(result).accept(type, 0);
             if (Arrays.equals(original, result) || type.methods.stream().noneMatch(method ->
-                    method.name.contains("neoecoae$recipeHeight"))) {
-                throw new AssertionError("Production height Mixin was not applied to " + name);
+                    method.name.contains(handler))) {
+                throw new AssertionError("Production Mixin was not applied to " + name);
             }
             if (type.methods.stream().flatMap(method -> Arrays.stream(method.instructions.toArray()))
                     .noneMatch(instruction -> instruction instanceof MethodInsnNode call
-                        && call.name.contains("neoecoae$recipeHeight"))) {
-                throw new AssertionError("Height handler is not invoked in " + name);
+                        && call.name.contains(handler))) {
+                throw new AssertionError("Mixin handler is not invoked in " + name);
             }
             transformed.put(name, result);
             Path output = Path.of(args[0], name.replace('.', '/') + ".class");
@@ -76,7 +83,7 @@ public final class JeiLayoutMixinSmoke {
                 }
             }
         };
-        for (String name : TARGETS) {
+        for (String name : targets.keySet()) {
             Class<?> type = verified.loadClass(name);
             // Resolving declared members triggers verification, including constructor bytecode.
             type.getDeclaredConstructors();

@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "cn.dancingsnow.neoecoae.mixins.jei.client",
   "compatibilityLevel": "JAVA_17",
-  "mixins": ["RecipeLayoutMixin", "RecipeLayoutBuilderMixin"],
+  "mixins": ["RecipeLayoutMixin", "RecipeLayoutBuilderMixin", "WorkstationIngredientDecorationsMixin"],
   "injectors": {"defaultRequire": 1}
 }
