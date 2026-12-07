@@ -4,6 +4,7 @@ import com.tterrag.registrate.providers.RegistrateLangProvider;
 
 public class GuiLangs {
     public static void accept(RegistrateLangProvider provider) {
+        provider.add("algorithm.neoecoae.planner", "ECO Planner");
         provider.add("gui.neoecoae.crafting_report.bytes_partial", "Partial bytes: %s");
         provider.add("gui.neoecoae.crafting_report.bytes_partial_hint", "Only the computed portion is included. Unresolved cycles or branches prevent a complete byte total.");
         provider.add("gui.neoecoae.crafting_report.total_patterns", "Total patterns: %s");

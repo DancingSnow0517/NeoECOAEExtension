@@ -18,17 +18,18 @@ import org.slf4j.LoggerFactory;
 public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
     private static final String MIXIN_PACKAGE = "cn.dancingsnow.neoecoae.mixins.";
     private static final String KEY_REUSE_MIXINS = "ae2.keyreuse.";
-    private static final Map<String, List<String>> REQUIRED_MODS = Map.of(
-        "advanced_ae.", List.of("advanced_ae"),
-        "ae2ct.", List.of("ae2ct"),
-        "ae2_pattern_disk.", List.of("ae2_pattern_disk"),
-        "ae2omnicells.", List.of("ae2omnicells"),
-        "appbot.", List.of("appbot", "botania"),
-        "extendedae.", List.of("extendedae"),
-        "fluxnetworks.", List.of("fluxnetworks"),
-        "merequester.", List.of("merequester"),
-        "thunderbolt.", List.of("thunderbolt"),
-        "jei.client.", List.of("jei")
+    private static final Map<String, List<String>> REQUIRED_MODS = Map.ofEntries(
+        Map.entry("advanced_ae.", List.of("advanced_ae")),
+        Map.entry("ae2ct.", List.of("ae2ct")),
+        Map.entry("ae2lt.", List.of("ae2lt", "thunderbolt")),
+        Map.entry("ae2_pattern_disk.", List.of("ae2_pattern_disk")),
+        Map.entry("ae2omnicells.", List.of("ae2omnicells")),
+        Map.entry("appbot.", List.of("appbot", "botania")),
+        Map.entry("extendedae.", List.of("extendedae")),
+        Map.entry("fluxnetworks.", List.of("fluxnetworks")),
+        Map.entry("merequester.", List.of("merequester")),
+        Map.entry("thunderbolt.", List.of("thunderbolt")),
+        Map.entry("jei.client.", List.of("jei"))
     );
     private static final Set<String> AE2_FAST_PATH_VERSIONS = Set.of("19.2.17", "19.2.18", "19.2.19", "19.2.20");
     private static final Set<String> AE2_VERSION_CHECKED = Set.of(

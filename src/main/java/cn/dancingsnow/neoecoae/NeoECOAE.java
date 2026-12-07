@@ -237,6 +237,7 @@ public class NeoECOAE {
             ECOStorageCells.register(ECOStorageCellItem.Handler.INSTANCE);
             ECOStorageCells.register(ECOCreativeCell.Handler.INSTANCE);
             cn.dancingsnow.neoecoae.integration.thunderbolt.ThunderboltApi.registerFastPathProviders();
+            cn.dancingsnow.neoecoae.integration.thunderbolt.ThunderboltApi.registerPlanningEngine();
         });
     }
 
