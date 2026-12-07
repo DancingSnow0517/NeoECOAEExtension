@@ -135,6 +135,9 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
     @Unique @GuiSync(12016) private boolean neoecoae$hasByteEstimate;
     @Unique @GuiSync(12017) private boolean neoecoae$completeByteEstimate;
     @Unique @GuiSync(12019) private String neoecoae$planRejection = "";
+    @Unique @GuiSync(12020) private boolean neoecoae$thunderboltGraph;
+
+    @Override public boolean neoecoae$isThunderboltGraph() { return neoecoae$thunderboltGraph; }
     @Unique private @Nullable ICraftingPlan neoecoae$cpuCheckedPlan;
     @Unique private boolean neoecoae$cpuCheckOwned;
     @Unique private boolean neoecoae$cpuCheckSupportsExternal;
@@ -244,6 +247,10 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
     private void neoecoae$sendDiagnostics(CallbackInfo ci) {
         var menu = (CraftConfirmMenu) (Object) this;
         if (!(menu.getPlayer() instanceof ServerPlayer player) || player.containerMenu != menu) return;
+        if (result == null && neoecoae$thunderboltGraph) {
+            neoecoae$thunderboltGraph = false;
+            neoecoae$craftingGraph = CraftingGraphSnapshot.EMPTY;
+        }
         if (neoecoae$sentGraph == neoecoae$craftingGraph && neoecoae$sentCycles == neoecoae$cycleItems) {
             if (neoecoae$graphPending && !cn.dancingsnow.neoecoae.network.MenuDataTransport.busy(player,
                     cn.dancingsnow.neoecoae.network.MenuDataTransport.Channel.GRAPH)) {
@@ -254,7 +261,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
         }
         neoecoae$diagnosticsVersion++;
         neoecoae$reportSyncFailure = 0;
-        if (result != null) {
+        if (result != null && !neoecoae$thunderboltGraph) {
             neoecoae$displayedPlans.put(neoecoae$diagnosticsVersion, result);
             while (neoecoae$displayedPlans.size() > 8) {
                 var versions = neoecoae$displayedPlans.keySet().iterator();
@@ -563,6 +570,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
 
     @Unique
     private void neoecoae$resetPlannerDiagnostics() {
+        neoecoae$thunderboltGraph = false;
         neoecoae$stopOptimization();
         neoecoae$planningRequest = null;
         neoecoae$cpuCheckedPlan = null;
@@ -659,6 +667,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
         )
     )
     private void capturePlannerDiagnostics(CallbackInfo ci) {
+        neoecoae$thunderboltGraph = false;
         if (neoecoae$ownsPlan(result)) {
             if (neoecoae$planningRequest != null) {
                 neoecoae$optimizationState = neoecoae$planningRequest.searchState();
@@ -678,6 +687,18 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
             neoecoae$showFastPlannerReport = false;
             neoecoae$ecoReportReady = false;
             neoecoae$confirmedPlanningResult = null;
+            neoecoae$cycleItems = ECOCycleItemList.EMPTY;
+            neoecoae$craftingGraph = CraftingGraphSnapshot.EMPTY;
+            if (result != null && net.neoforged.fml.ModList.get().isLoaded("thunderbolt")) {
+                try {
+                    var grid = getGrid();
+                    neoecoae$craftingGraph = cn.dancingsnow.neoecoae.integration.thunderbolt.ThunderboltCraftingGraph
+                        .snapshot(result, job, grid == null ? null : grid.getCraftingService());
+                    neoecoae$thunderboltGraph = neoecoae$craftingGraph.rootNodeId() >= 0;
+                } catch (RuntimeException | LinkageError failure) {
+                    NEOECOAE_LOGGER.warn("Could not display the Thunderbolt crafting graph; keeping the native report", failure);
+                }
+            }
             if (NEConfig.ecoCraftSubmissionDebug && neoecoae$ecoPlannerAvailable) {
                 NEOECOAE_LOGGER.warn(
                     "[ECO-CRAFT-SUBMIT] ECO screen unavailable: reason=ECO_ROUTED_RESULT_HAS_NO_DIAGNOSTICS, "

@@ -1100,6 +1100,7 @@
   "gui.neoecoae.crafting_graph.toolbar.debug_on": "调试：开",
   "gui.neoecoae.crafting_graph.toolbar.debug_off": "调试：关",
   "gui.neoecoae.crafting_graph.breadcrumb.plan": "ECO 规划",
+  "gui.neoecoae.crafting_graph.breadcrumb.thunderbolt": "Thunderbolt 规划",
   "gui.neoecoae.crafting_graph.breadcrumb.cycle": "ECO 规划  >  递归模块 #%s",
   "gui.neoecoae.crafting_graph.breadcrumb.cluster": "ECO 规划  >  递归模块组 #%s",
   "gui.neoecoae.crafting_graph.details.cycle_title": "递归模块 #%s",

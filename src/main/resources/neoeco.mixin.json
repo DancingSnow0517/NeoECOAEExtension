@@ -94,6 +94,7 @@
     "ae2.terminalbigamount.MEStorageMenuExactAmountMixin"
   ],
   "client": [
+    "ae2ct.client.CraftingTreeSwitchMixin",
     "jei.client.RecipeLayoutMixin",
     "jei.client.MultiblockRecipesGuiMixin",
     "jei.client.RecipeLayoutBuilderMixin",

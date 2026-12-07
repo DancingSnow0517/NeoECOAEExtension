@@ -1080,6 +1080,7 @@ public class GuiLangs {
         provider.add("gui.neoecoae.crafting_graph.toolbar.debug_on", "Debug: ON");
         provider.add("gui.neoecoae.crafting_graph.toolbar.debug_off", "Debug: OFF");
         provider.add("gui.neoecoae.crafting_graph.breadcrumb.plan", "ECO Plan");
+        provider.add("gui.neoecoae.crafting_graph.breadcrumb.thunderbolt", "Thunderbolt Plan");
         provider.add("gui.neoecoae.crafting_graph.breadcrumb.cycle", "ECO Plan  >  Recursive Module #%s");
         provider.add("gui.neoecoae.crafting_graph.breadcrumb.cluster", "ECO Plan  >  Recursive Modules #%s");
         provider.add("gui.neoecoae.crafting_graph.details.cycle_title", "Recursive Module #%s");

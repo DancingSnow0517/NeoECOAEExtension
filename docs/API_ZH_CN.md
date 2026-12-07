@@ -157,6 +157,8 @@ public final class EcoApiExample {
 
 ### 确认菜单报告
 
+附属可将已经算出的计划交给 `ECOCraftingGraphPlan`。目标数量、库存、缺料和样板执行次数使用 `BigInteger`；每个 `Step` 的输入、输出为**单次执行**的数量。`snapshot()` 只构建只读展示快照，不执行规划、预留或提交。客户端可调用 `ECOCraftingGraphClient.open(parent, snapshot, plannerLabel)` 打开 ECO 合成树并设置首页的来源标签；快照不可展示时返回 `false`，调用方应保留自己的后备入口。独立界面由调用方负责传输快照；内置 Thunderbolt 确认页兼容复用 ECO 的版本化报告同步。
+
 [ECOCraftConfirmMenuMode](../src/main/java/cn/dancingsnow/neoecoae/api/me/menu/ECOCraftConfirmMenuMode.java) 区分材料就绪 `neoecoae$diagnosticsReady()` 与图就绪 `neoecoae$graphReady()`。`neoecoae$hasByteEstimate()` 表示已有字节估算，`neoecoae$hasCompleteByteEstimate()` 才表示完整估算。自定义界面按对应就绪状态启用操作，不把部分估算显示为完整成本。
 
 材料与图属于同一个 `neoecoae$getDisplayedPlanRevision()`。材料阶段由 `neoecoae$setMaterialReport(version, report, cycles)` 接收，完整图由 `neoecoae$setDiagnostics(version, graph, cycles)` 接收。提交前使用 `neoecoae$lockDisplayedPlan(revision)` 核对已显示的版本。拒绝时可通过 `neoecoae$getPlanRejection()` 获取重新规划或重新确认的提示翻译键。负版本号仅用于原生计划。`neoecoae$getReportSyncFailure()` 的 1、2 分别表示材料、图同步失败。

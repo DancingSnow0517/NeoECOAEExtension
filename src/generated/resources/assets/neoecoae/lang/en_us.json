@@ -487,6 +487,7 @@
   "gui.neoecoae.crafting_graph.breadcrumb.cluster": "ECO Plan  >  Recursive Modules #%s",
   "gui.neoecoae.crafting_graph.breadcrumb.cycle": "ECO Plan  >  Recursive Module #%s",
   "gui.neoecoae.crafting_graph.breadcrumb.plan": "ECO Plan",
+  "gui.neoecoae.crafting_graph.breadcrumb.thunderbolt": "Thunderbolt Plan",
   "gui.neoecoae.crafting_graph.card.consumed": "Consumed",
   "gui.neoecoae.crafting_graph.card.inventory": "Inventory",
   "gui.neoecoae.crafting_graph.card.missing": "Missing",

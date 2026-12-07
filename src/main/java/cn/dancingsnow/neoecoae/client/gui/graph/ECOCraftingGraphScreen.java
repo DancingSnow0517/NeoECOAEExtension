@@ -52,6 +52,7 @@ public final class ECOCraftingGraphScreen extends Screen {
     private int lastSearchIndex = -1;
 
     private final Screen previous;
+    private final Component plannerLabel;
     private final CraftingGraphSnapshot snapshot;
     private final GraphLayoutCache layoutCache = new GraphLayoutCache(GraphLayout.Mode.COMPACT_TREE);
     private final GraphRenderer renderer = new GraphRenderer();
@@ -113,8 +114,14 @@ public final class ECOCraftingGraphScreen extends Screen {
 
     public ECOCraftingGraphScreen(Screen previous, CraftingGraphSnapshot snapshot,
             @Nullable Integer initialCycleComponentId, @Nullable AEKey focusedMaterial) {
+        this(previous, snapshot, initialCycleComponentId, focusedMaterial, tr("breadcrumb.plan"));
+    }
+
+    public ECOCraftingGraphScreen(Screen previous, CraftingGraphSnapshot snapshot,
+            @Nullable Integer initialCycleComponentId, @Nullable AEKey focusedMaterial, Component plannerLabel) {
         super(Component.translatable("gui.neoecoae.crafting_graph.title"));
         this.previous = previous;
+        this.plannerLabel = plannerLabel;
         this.snapshot = snapshot;
         this.materialSummary = new GraphMaterialSummary(snapshot);
         this.baseGraph = initialCycleComponentId == null ? ClientCraftingGraph.main(snapshot, false)
@@ -267,7 +274,7 @@ public final class ECOCraftingGraphScreen extends Screen {
 
     private String breadcrumbText() {
         String breadcrumb = switch (graph.view()) {
-            case MAIN -> tr("breadcrumb.plan").getString();
+            case MAIN -> plannerLabel.getString();
             case CYCLE_FOCUS -> tr("breadcrumb.cycle", graph.focusedCycleId()).getString();
             case CYCLE_CLUSTER -> tr("breadcrumb.cluster", graph.focusedCluster().clusterId()).getString();
         };
