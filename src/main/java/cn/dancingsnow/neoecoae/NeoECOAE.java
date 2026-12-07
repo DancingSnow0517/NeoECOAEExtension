@@ -115,6 +115,8 @@ public class NeoECOAE {
             cn.dancingsnow.neoecoae.config.KeyReuseConfig.SPEC, "neoeco/key-reuse.toml");
         modContainer.registerConfig(ModConfig.Type.COMMON,
             cn.dancingsnow.neoecoae.config.DevToolsConfig.SPEC, "neoeco/dev-tools.toml");
+        modContainer.registerConfig(ModConfig.Type.CLIENT,
+            cn.dancingsnow.neoecoae.config.NEClientConfig.SPEC, "neoeco/client.toml");
 
         modBus.addListener(NeoECOAE::registerCapabilities);
         modBus.addListener(NeoECOAE::initUpgrades);

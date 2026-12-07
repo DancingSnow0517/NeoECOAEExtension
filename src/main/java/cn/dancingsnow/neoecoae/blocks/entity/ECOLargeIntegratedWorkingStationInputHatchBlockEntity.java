@@ -36,7 +36,9 @@ public class ECOLargeIntegratedWorkingStationInputHatchBlockEntity
     public static final int CAPACITY = 1_024_000;
     public static final int SMART_COOLING_CAPACITY = 16_384_000;
     public static final int SMART_COOLING_PULL_INTERVAL = 200;
-    private int targetTemperature = 75;
+    /** Default smart-cooling target in kelvin (75 °C). */
+    public static final double DEFAULT_TARGET_TEMPERATURE = LargeWorkstationThermal.ZERO_CELSIUS + 75;
+    private double targetTemperature = DEFAULT_TARGET_TEMPERATURE;
     private FluidStack markedCoolant = FluidStack.EMPTY;
     private boolean returnUnmarkedCoolant;
     private long nextCoolantPullTick;
@@ -49,10 +51,13 @@ public class ECOLargeIntegratedWorkingStationInputHatchBlockEntity
         return getBlockState().getBlock() instanceof ECOLargeIntegratedWorkingStationSmartCoolingModule;
     }
 
-    public int getTargetTemperature() { return targetTemperature; }
+    /** Smart-cooling target in kelvin. */
+    public double getTargetTemperature() { return targetTemperature; }
 
-    public void setTargetTemperature(int target) {
-        int bounded = Math.clamp(target, 0, 99);
+    public void setTargetTemperature(double target) {
+        if (!Double.isFinite(target)) return;
+        double bounded = Math.clamp(target, LargeWorkstationThermal.MIN_TEMPERATURE,
+            LargeWorkstationThermal.maxTargetTemperature());
         if (targetTemperature != bounded) {
             targetTemperature = bounded;
             setChanged();
@@ -189,7 +194,7 @@ public class ECOLargeIntegratedWorkingStationInputHatchBlockEntity
     public void saveAdditional(CompoundTag data, HolderLookup.Provider registries) {
         super.saveAdditional(data, registries);
         tank.writeToNBT(registries, data);
-        data.putInt("targetTemperature", targetTemperature);
+        data.putDouble("targetKelvin", targetTemperature);
         data.put("markedCoolant", markedCoolant.saveOptional(registries));
         data.putBoolean("returnUnmarkedCoolant", returnUnmarkedCoolant);
     }
@@ -198,7 +203,12 @@ public class ECOLargeIntegratedWorkingStationInputHatchBlockEntity
     public void loadTag(CompoundTag data, HolderLookup.Provider registries) {
         super.loadTag(data, registries);
         tank.readFromNBT(registries, data);
-        targetTemperature = data.contains("targetTemperature") ? Math.clamp(data.getInt("targetTemperature"), 0, 99) : 75;
+        // Saves before the kelvin scale stored an integer 0–99 percentage under "targetTemperature".
+        double target = data.contains("targetKelvin") ? data.getDouble("targetKelvin")
+            : data.contains("targetTemperature") ? LargeWorkstationThermal.fromLegacyPercent(data.getInt("targetTemperature"))
+            : DEFAULT_TARGET_TEMPERATURE;
+        targetTemperature = Double.isFinite(target) ? Math.clamp(target, LargeWorkstationThermal.MIN_TEMPERATURE,
+            LargeWorkstationThermal.maxTargetTemperature()) : DEFAULT_TARGET_TEMPERATURE;
         // Old saves keep their real buffer but require an explicit mark before any new extraction.
         markedCoolant = FluidStack.parseOptional(registries, data.getCompound("markedCoolant"));
         if (!markedCoolant.isEmpty()) markedCoolant.setAmount(1);

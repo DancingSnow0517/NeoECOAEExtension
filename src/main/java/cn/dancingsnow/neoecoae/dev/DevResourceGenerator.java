@@ -89,6 +89,7 @@ public final class DevResourceGenerator {
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> GeneratorPool.clear());
         DevKeyBenchmark.register();
         DevNetworkProfiler.register();
+        DevWorkstationProbe.register();
     }
 
     static CompoundTag readItem(ItemStack stack) {
@@ -136,6 +137,7 @@ public final class DevResourceGenerator {
             root.then(literal(action).executes(context -> modify(context, action, null)).then(positioned(action)));
         }
         DevKeyBenchmark.commands(root);
+        DevWorkstationProbe.commands(root);
         DevNetworkProfiler.commands(root);
         event.getDispatcher().register(root);
     }

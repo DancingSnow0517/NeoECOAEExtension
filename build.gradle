@@ -271,6 +271,10 @@ dependencies {
 
     implementation("curse.maven:advancedae-1084104:8564177")
 
+    // Optional client config screen. Cloth Config is never a runtime dependency of NeoECO.
+    compileOnly("me.shedaniel.cloth:cloth-config-neoforge:15.0.140") { transitive = false }
+    devMods("me.shedaniel.cloth:cloth-config-neoforge:15.0.140") { transitive = false }
+
     // Jade is a client-side integration. Keep its API available for compilation,
     // but only add the implementation to NeoForge's client runtime.
     compileOnly("curse.maven:jade-324717:8591319") { transitive = false }

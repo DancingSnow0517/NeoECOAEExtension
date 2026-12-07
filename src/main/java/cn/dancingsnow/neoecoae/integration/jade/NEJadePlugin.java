@@ -14,7 +14,13 @@ import cn.dancingsnow.neoecoae.blocks.entity.ECOMachineInterfaceBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.storage.ECODriveBlock;
 import cn.dancingsnow.neoecoae.integration.jade.provider.ECOComputationSystemProvider;
 import cn.dancingsnow.neoecoae.integration.jade.provider.ECOComputationDriveProvider;
+import cn.dancingsnow.neoecoae.integration.jade.provider.ECOLargeWorkstationCoreProvider;
 import cn.dancingsnow.neoecoae.integration.jade.provider.ECOLargeWorkstationInputsProvider;
+import cn.dancingsnow.neoecoae.integration.jade.provider.ECOSmartCoolingModuleProvider;
+import cn.dancingsnow.neoecoae.blocks.ECOLargeIntegratedWorkingStationSmartCoolingModule;
+import cn.dancingsnow.neoecoae.blocks.entity.ECOLargeIntegratedWorkingStationInputHatchBlockEntity;
+import cn.dancingsnow.neoecoae.blocks.ECOIntegratedWorkingStation;
+import cn.dancingsnow.neoecoae.blocks.entity.ECOLargeIntegratedWorkingStationBlockEntity;
 import cn.dancingsnow.neoecoae.integration.jade.provider.ECOCraftingSystemProvider;
 import cn.dancingsnow.neoecoae.integration.jade.provider.ECOCraftingWorkerProvider;
 import cn.dancingsnow.neoecoae.integration.jade.provider.ECODriveProvider;
@@ -34,6 +40,10 @@ public class NEJadePlugin implements IWailaPlugin {
         registration.registerBlockDataProvider(ECOStorageInterfaceProvider.INSTANCE, ECOMachineInterfaceBlockEntity.class);
         registration.registerBlockDataProvider(ECOLargeWorkstationInputsProvider.INSTANCE,
             cn.dancingsnow.neoecoae.blocks.entity.ECOLargeIntegratedWorkingStationInterfaceBlockEntity.class);
+        registration.registerBlockDataProvider(ECOLargeWorkstationCoreProvider.INSTANCE,
+            ECOLargeIntegratedWorkingStationBlockEntity.class);
+        registration.registerBlockDataProvider(ECOSmartCoolingModuleProvider.INSTANCE,
+            ECOLargeIntegratedWorkingStationInputHatchBlockEntity.class);
         registration.registerBlockDataProvider(
             ECOComputationSystemProvider.INSTANCE, ECOComputationSystemBlockEntity.class);
         registration.registerBlockDataProvider(ECOCraftingWorkerProvider.INSTANCE, ECOCraftingWorkerBlockEntity.class);
@@ -47,6 +57,8 @@ public class NEJadePlugin implements IWailaPlugin {
         registration.registerBlockComponent(ECOComputationDriveProvider.INSTANCE, ECOComputationDrive.class);
         registration.registerBlockComponent(ECOStorageInterfaceProvider.INSTANCE, ECOMachineInterface.class);
         registration.registerBlockComponent(ECOLargeWorkstationInputsProvider.INSTANCE, ECOMachineInterface.class);
+        registration.registerBlockComponent(ECOLargeWorkstationCoreProvider.INSTANCE, ECOIntegratedWorkingStation.class);
+        registration.registerBlockComponent(ECOSmartCoolingModuleProvider.INSTANCE, ECOLargeIntegratedWorkingStationSmartCoolingModule.class);
         registration.registerBlockComponent(ECOComputationSystemProvider.INSTANCE, ECOComputationSystem.class);
         registration.registerBlockComponent(ECOCraftingWorkerProvider.INSTANCE, ECOCraftingWorker.class);
         registration.registerBlockComponent(ECOCraftingSystemProvider.INSTANCE, ECOCraftingSystem.class);
