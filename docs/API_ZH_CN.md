@@ -335,6 +335,7 @@ root.addChild(priority.window()); // 客户端和服务端都添加到同一位�
 | `computation_cells` | [ECOComputationCells](../src/main/java/cn/dancingsnow/neoecoae/api/computation/ECOComputationCells.java) | 独立晶阵与按栈容量 |
 | `host_cable_models` | [ECOComputationModels](../src/main/java/cn/dancingsnow/neoecoae/api/ECOComputationModels.java) | 按档位、宿主提供模型 |
 | `tier_features` | [IECOTier.supportsFeature](../src/main/java/cn/dancingsnow/neoecoae/api/IECOTier.java) | 交换机、虚拟合成与无限存储资格 |
+| `tier_values` | [ECOTierValueProfiles](../src/main/java/cn/dancingsnow/neoecoae/api/ECOTierValueProfiles.java) | 替换内置 L4/L6/L9 档位数值 |
 | `storage_channel_displays` | [ECOStorageChannelDisplays](../src/main/java/cn/dancingsnow/neoecoae/api/storage/ECOStorageChannelDisplays.java) | 存储通道名称、图标与别名 |
 | `native_me_storage_restrictions` | [INativeMEStorageRestrictedItem](../src/main/java/cn/dancingsnow/neoecoae/api/storage/INativeMEStorageRestrictedItem.java) | 原版 ME 驱动器、ME 箱子插入限制 |
 | `workstation_adapters` | [ECOWorkstationRecipeAdapters](../src/main/java/cn/dancingsnow/neoecoae/api/workstation/ECOWorkstationRecipeAdapters.java) | 外部配方完整转换 |
@@ -343,6 +344,8 @@ root.addChild(priority.window()); // 客户端和服务端都添加到同一位�
 [ECOExtensionRegistry](../src/main/java/cn/dancingsnow/neoecoae/api/extension/ECOExtensionRegistry.java) 按优先级降序、ID 字典序解析，重复 ID 抛异常；替换自己的条目先撤销再注册。`entries()` 为不可变快照，成功注册/撤销递增 `revision()`。此排序规则不自动适用于所有历史注册器，例如普通并行适配器。
 
 功耗回调返回完整 AE/t，零有效，负数/NaN/无穷大无效。缩放原值使用 `context.defaultPower()`，状态变化可调用 `NEBlockEntity.refreshIdlePower()`。此接口只控制待机功耗。
+
+档位数值回调收到内置档位和默认 [ECOTierValues](../src/main/java/cn/dancingsnow/neoecoae/api/ECOTierValues.java)，返回完整替换值（可用 `withCpuThreads` 等改单项），返回 null 交给下一个回调。可替换合成并行、超频并行、计算并行、线程数、闪存晶阵字节数和部件默认待机功耗；存储盘容量与储电方块容量在物品/方块实体创建时固定，不在此列。必须在 setup 阶段于两端注册，且结果只依赖参数：线程数决定线程核心的 CPU 槽位，已加载的核心不随之改变，调小后超出的已存任务不会恢复。`ECOTier.getDefaultValues()` 返回内置原值。自定义 `IECOTier` 直接实现对应 getter，不经过此回调。
 
 结构定义按注册器、`IECOTier.getBuildDefinition(kind)`、内置定义回落；`kind` 区分计算/合成/存储。实际成型通过 `NEBlockEntity.registerCalculatorFactory(type, factory)` 注入计算器，仅注册建造预览不提供成型逻辑。[ECOMultiblockRequirement](../src/main/java/cn/dancingsnow/neoecoae/api/multiblock/ECOMultiblockRequirement.java) 描述默认建造态与候选态，候选在旋转/镜像时一同变换，放置前重新检查。`Context.level` 可空，不可据此强制加载世界。
 

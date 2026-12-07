@@ -260,7 +260,7 @@ public class NEComputationCluster extends NECluster<NEComputationCluster> {
             recalculateRemainingStorage();
             // The placeholder CPU is created lazily by getFakeCPU() and must never be replaced while the
             // cluster lives, so it is deliberately not (re)assigned here.
-            this.maxThreads = threadingCores.stream().mapToInt(it -> it.getTier().getCPUThreads()).sum();
+            this.maxThreads = threadingCores.stream().mapToInt(it -> it.getCpus().length).sum();
             if (controller != null) {
                 this.selectionMode = controller.getCpuSelectionMode();
             }
