@@ -7,6 +7,7 @@ import appeng.api.networking.IGrid;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationSystemBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingWorkerBlockEntity;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.lifecycle.ECOCraftingJobLifecycle;
 import cn.dancingsnow.neoecoae.blocks.entity.storage.ECOStorageSystemBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.storage.ECOStorageSystemBlock;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NEComputationCluster;
@@ -170,7 +171,7 @@ public final class NECommands {
         int clearedWorkers = 0;
         int clearedThreads = 0;
 
-        for (ECOCraftingWorkerBlockEntity worker : ECOCraftingWorkerBlockEntity.getLoadedServerWorkers()) {
+        for (ECOCraftingWorkerBlockEntity worker : ECOCraftingJobLifecycle.loadedWorkers(source.getServer())) {
             var result = worker.discardAllCraftingContents();
             if (result.threadCount() <= 0) {
                 continue;

@@ -131,6 +131,11 @@ public final class ECOFastPathFacade {
                 .cancelAndRecover(level, craftingJobId);
     }
 
+    /** True when the provider's blocking mode forbids batching; an external CPU then dispatches one copy. */
+    public static boolean isBlocked(ICraftingProvider provider) {
+        return ECOExternalProviderBlocking.isEnabled(provider);
+    }
+
     public static boolean supports(ICraftingProvider provider) {
         return supportsNativeProvider(provider) || ECOExtendedAEPlusMatrixBridge.supportsProvider(provider);
     }

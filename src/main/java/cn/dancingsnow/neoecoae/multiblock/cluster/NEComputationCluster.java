@@ -10,8 +10,8 @@ import appeng.api.networking.crafting.CraftingSubmitErrorCode;
 import appeng.api.networking.events.GridCraftingCpuChange;
 import appeng.api.networking.security.IActionSource;
 import appeng.crafting.execution.CraftingSubmitResult;
-import cn.dancingsnow.neoecoae.all.NEBlocks;
 import cn.dancingsnow.neoecoae.api.ECOTier;
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockParts;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU;
 import cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationDriveBlockEntity;
@@ -23,10 +23,8 @@ import cn.dancingsnow.neoecoae.multiblock.network.NELogicalNetworkManager;
 import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
 import lombok.Getter;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -204,17 +202,7 @@ public class NEComputationCluster extends NECluster<NEComputationCluster> {
     @Override
     public void addBlockEntity(NEBlockEntity<NEComputationCluster, ?> blockEntity) {
         super.addBlockEntity(blockEntity);
-        if (blockEntity instanceof ECOComputationDriveBlockEntity driveBlockEntity) {
-            Level level = driveBlockEntity.getLevel();
-            BlockState bottomBlock = level.getBlockState(driveBlockEntity.getBlockPos().relative(Direction.DOWN));
-            if (bottomBlock.is(NEBlocks.COMPUTATION_TRANSMITTER.get())) {
-                upperDrives.add(driveBlockEntity);
-            } else {
-                driveBlockEntity.setLowerDrive(true);
-                driveBlockEntity.setChanged();
-                lowerDrives.add(driveBlockEntity);
-            }
-        }
+        if (blockEntity instanceof ECOComputationDriveBlockEntity drive) reclassifyDrive(drive);
         if (blockEntity instanceof ECOComputationThreadingCoreBlockEntity threadingCore) {
             threadingCores.add(threadingCore);
         }
@@ -224,6 +212,23 @@ public class NEComputationCluster extends NECluster<NEComputationCluster> {
         }
         if (blockEntity instanceof ECOComputationParallelCoreBlockEntity parallelCore) {
             parallelCores.add(parallelCore);
+        }
+    }
+
+    /** Rebuilds this member's presentation placement without exposing list mutation to addons. */
+    public void reclassifyDrive(ECOComputationDriveBlockEntity drive) {
+        Level level = drive.getLevel();
+        if (level == null) return;
+        boolean lower = drive.resolveLowerDrive(level);
+        List<ECOComputationDriveBlockEntity> selected = lower ? lowerDrives : upperDrives;
+        List<ECOComputationDriveBlockEntity> other = lower ? upperDrives : lowerDrives;
+        other.remove(drive);
+        if (!selected.contains(drive)) selected.add(drive);
+        selected.sort(java.util.Comparator.comparingInt(member -> ECOMultiblockParts.order(
+            ECOMultiblockParts.context(level, member.getBlockPos()))));
+        if (drive.isLowerDrive() != lower) {
+            drive.setLowerDrive(lower);
+            drive.setChanged();
         }
     }
 
@@ -242,7 +247,7 @@ public class NEComputationCluster extends NECluster<NEComputationCluster> {
             recalculateRemainingStorage();
             // The placeholder CPU is created lazily by getFakeCPU() and must never be replaced while the
             // cluster lives, so it is deliberately not (re)assigned here.
-            this.maxThreads = threadingCores.stream().mapToInt(it -> it.getTier().getCPUThreads()).sum();
+            this.maxThreads = threadingCores.stream().mapToInt(it -> it.getCpus().length).sum();
             if (controller != null) {
                 this.selectionMode = controller.getCpuSelectionMode();
             }

@@ -103,7 +103,7 @@ public class ECOComputationSystemBlockEntity extends NEBlockEntity<NEComputation
 
     @Override
     public void updateState(boolean updateExposed) {
-        if (isServerStopping()) {
+        if (isServerStopping() || isMultiblockReplacementInProgress()) {
             return;
         }
         super.updateState(updateExposed);
@@ -124,6 +124,7 @@ public class ECOComputationSystemBlockEntity extends NEBlockEntity<NEComputation
     }
 
     public void tick(Level level, BlockPos pos, BlockState state) {
+        if (isMultiblockReplacementInProgress()) return;
         buildController.tick(level);
     }
 

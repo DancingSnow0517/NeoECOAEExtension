@@ -26,6 +26,7 @@ import cn.dancingsnow.neoecoae.command.NECommands;
 import cn.dancingsnow.neoecoae.config.NEConfig;
 import cn.dancingsnow.neoecoae.data.NEDataGen;
 import cn.dancingsnow.neoecoae.event.ECOStorageLifecycleEvents;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.lifecycle.ECOCraftingJobLifecycle;
 import cn.dancingsnow.neoecoae.util.DrainOnlyFluidHandler;
 import cn.dancingsnow.neoecoae.items.ECOStorageCellItem;
 import cn.dancingsnow.neoecoae.grid.storage.cell.ECOCreativeCell;
@@ -129,6 +130,8 @@ public class NeoECOAE {
         modBus.addListener(NeoECOAE::newRegistry);
         modBus.addListener(NeoECOAE::addClassicPack);
         modBus.addListener(cn.dancingsnow.neoecoae.recipe.profile.GTRecipeProfiles::addPackFinders);
+        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT,
+            cn.dancingsnow.neoecoae.config.NEClientConfig.SPEC, "neoeco/client.toml");
         ECONetwork.register();
         cn.dancingsnow.neoecoae.platform.sync.ManagedRpcNetwork.register(
             net.minecraftforge.fml.ModList.get().getModContainerById(MOD_ID).orElseThrow()
@@ -150,6 +153,10 @@ public class NeoECOAE {
         MinecraftForge.EVENT_BUS.addListener(cn.dancingsnow.neoecoae.platform.diagnostics.StorageSavedDataServerProbe::started);
         MinecraftForge.EVENT_BUS.addListener(cn.dancingsnow.neoecoae.platform.diagnostics.Legacy2042ServerProbe::started);
         MinecraftForge.EVENT_BUS.addListener(cn.dancingsnow.neoecoae.platform.diagnostics.OptionalStorageServerProbe::started);
+        MinecraftForge.EVENT_BUS.addListener(ECOCraftingJobLifecycle::onServerAboutToStart);
+        MinecraftForge.EVENT_BUS.addListener(ECOCraftingJobLifecycle::onLevelSave);
+        MinecraftForge.EVENT_BUS.addListener(ECOCraftingJobLifecycle::onServerTick);
+        MinecraftForge.EVENT_BUS.addListener(ECOCraftingJobLifecycle::onServerStopped);
     }
 
     public static ResourceLocation id(String path) {

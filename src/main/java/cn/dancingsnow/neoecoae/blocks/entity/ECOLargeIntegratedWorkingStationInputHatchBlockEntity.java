@@ -36,7 +36,9 @@ public class ECOLargeIntegratedWorkingStationInputHatchBlockEntity
     public static final int CAPACITY = 1_024_000;
     public static final int SMART_COOLING_CAPACITY = 16_384_000;
     public static final int SMART_COOLING_PULL_INTERVAL = 200;
-    private int targetTemperature = 75;
+    /** Default smart-cooling target in kelvin (75 °C). */
+    public static final double DEFAULT_TARGET_TEMPERATURE = LargeWorkstationThermal.ZERO_CELSIUS + 75;
+    private double targetTemperature = DEFAULT_TARGET_TEMPERATURE;
     private FluidStack markedCoolant = FluidStack.EMPTY;
     private boolean returnUnmarkedCoolant;
     private long nextCoolantPullTick;
@@ -45,10 +47,21 @@ public class ECOLargeIntegratedWorkingStationInputHatchBlockEntity
         return getBlockState().getBlock() instanceof cn.dancingsnow.neoecoae.blocks.ECOLargeIntegratedWorkingStationSmartCoolingModule;
     }
 
-    public int getTargetTemperature() { return targetTemperature; }
+    /** Smart-cooling target in kelvin. */
+    public double getTargetTemperatureKelvin() { return targetTemperature; }
 
+    @Deprecated
+    public int getTargetTemperature() { return (int) Math.round(Math.max(0, Math.min(99, targetTemperature - LargeWorkstationThermal.MIN_TEMPERATURE))); }
+
+    @Deprecated
     public void setTargetTemperature(int target) {
-        int bounded = cn.dancingsnow.neoecoae.platform.JdkCompat.clamp(target, 0, 99);
+        setTargetTemperature(LargeWorkstationThermal.fromLegacyPercent(Math.max(0, Math.min(99, target))));
+    }
+
+    public void setTargetTemperature(double target) {
+        if (!Double.isFinite(target)) return;
+        double bounded = cn.dancingsnow.neoecoae.platform.JdkCompat.clamp(target, LargeWorkstationThermal.MIN_TEMPERATURE,
+            LargeWorkstationThermal.maxTargetTemperature());
         if (targetTemperature != bounded) {
             targetTemperature = bounded;
             setChanged();
@@ -198,7 +211,7 @@ public class ECOLargeIntegratedWorkingStationInputHatchBlockEntity
     public void saveAdditional(CompoundTag data) {
         super.saveAdditional(data);
         tank.writeToNBT(data);
-        data.putInt("targetTemperature", targetTemperature);
+        data.putDouble("targetKelvin", targetTemperature);
         data.put("markedCoolant", markedCoolant.writeToNBT(new CompoundTag()));
         data.putBoolean("returnUnmarkedCoolant", returnUnmarkedCoolant);
     }
@@ -207,7 +220,12 @@ public class ECOLargeIntegratedWorkingStationInputHatchBlockEntity
     public void loadTag(CompoundTag data) {
         super.loadTag(data);
         tank.readFromNBT(data);
-        targetTemperature = data.contains("targetTemperature") ? cn.dancingsnow.neoecoae.platform.JdkCompat.clamp(data.getInt("targetTemperature"), 0, 99) : 75;
+        // Saves before the kelvin scale stored an integer 0–99 percentage under "targetTemperature".
+        double target = data.contains("targetKelvin") ? data.getDouble("targetKelvin")
+            : data.contains("targetTemperature") ? LargeWorkstationThermal.fromLegacyPercent(data.getInt("targetTemperature"))
+            : DEFAULT_TARGET_TEMPERATURE;
+        targetTemperature = Double.isFinite(target) ? cn.dancingsnow.neoecoae.platform.JdkCompat.clamp(target, LargeWorkstationThermal.MIN_TEMPERATURE,
+            LargeWorkstationThermal.maxTargetTemperature()) : DEFAULT_TARGET_TEMPERATURE;
         // Old saves keep their real buffer but require an explicit mark before any new extraction.
         markedCoolant = FluidStack.loadFluidStackFromNBT(data.getCompound("markedCoolant"));
         if (!markedCoolant.isEmpty()) markedCoolant.setAmount(1);

@@ -227,7 +227,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
 
     @Override
     public void updateState(boolean updateExposed) {
-        if (isServerStopping()) {
+        if (isServerStopping() || isMultiblockReplacementInProgress()) {
             return;
         }
         super.updateState(updateExposed);
@@ -253,6 +253,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
     }
 
     public void tick(Level level, BlockPos pos, BlockState state) {
+        if (isMultiblockReplacementInProgress()) return;
         long startNanos = System.nanoTime();
         try (var cellBatch = cn.dancingsnow.neoecoae.grid.storage.cell.ECOCellMutationBatch.open()) {
             if (!stageRunner.run("migration", this::updateInfiniteStorageMode)) return;

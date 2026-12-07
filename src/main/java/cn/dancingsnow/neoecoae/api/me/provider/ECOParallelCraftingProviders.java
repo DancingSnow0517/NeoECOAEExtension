@@ -10,6 +10,8 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.function.Consumer;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,6 +52,7 @@ public final class ECOParallelCraftingProviders {
         ECOParallelCraftingProvider adapt(ICraftingProvider provider);
     }
 
+    private static final Map<Class<?>, Consumer<ICraftingProvider>> POST_ACCOUNTING = new ConcurrentHashMap<>();
     private static final Map<Class<?>, Adapter> ADAPTERS = new ConcurrentHashMap<>();
 
     private static final Map<ICraftingProvider, WeakReference<ECOParallelCraftingProvider>> RESOLVED =
@@ -75,6 +78,34 @@ public final class ECOParallelCraftingProviders {
         // A wrapper may retain its provider. Neither end should keep an unloaded machine alive.
         Map<T, ECOFastPathDispatchProvider> resolved = new MapMaker().weakKeys().weakValues().makeMap();
         ECOFastPathFacade.registerProvider(type, provider -> resolved.computeIfAbsent(provider, adapter));
+    }
+
+    /**
+     * Registers a hook for providers whose output is ready before an ECO CPU records what it is waiting for.
+     *
+     * <p>An ECO CPU calls {@code flush} once it has settled an accepted dispatch to that provider. The hook
+     * may only hand over output the provider already owns: it must not run a recipe again, and whatever the
+     * network rejects stays with the provider for its own retry.</p>
+     */
+    public static <T extends ICraftingProvider> void registerPostAccounting(Class<T> providerType,
+            Consumer<? super T> flush) {
+        POST_ACCOUNTING.put(providerType, provider -> flush.accept(providerType.cast(provider)));
+    }
+
+    /** Runs the registered post-accounting hooks of {@code provider}; the dispatch is already settled. */
+    @ApiStatus.Internal
+    public static void afterCpuAccounting(@Nullable ICraftingProvider provider) {
+        if (provider == null || POST_ACCOUNTING.isEmpty()) return;
+        for (var entry : POST_ACCOUNTING.entrySet()) {
+            if (!entry.getKey().isInstance(provider)) continue;
+            try {
+                entry.getValue().accept(provider);
+            } catch (RuntimeException broken) {
+                // The provider keeps unflushed output for its own retry; accounting must not be undone.
+                if (NEConfig.ecoDispatchWatchdogDebug) LOGGER.warn("Post-accounting hook for {} failed",
+                        entry.getKey().getName(), broken);
+            }
+        }
     }
 
     public static @Nullable ECOFastPathDispatchProvider findFastPath(ICraftingProvider provider) {

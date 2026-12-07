@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.multiblock.placement;
 
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockReplacement;
 import cn.dancingsnow.neoecoae.platform.JdkCompat;
 
 import cn.dancingsnow.neoecoae.multiblock.definition.MultiBlockDefinition;
@@ -80,13 +81,17 @@ public final class MultiBlockBuildController {
         changeBuildLength(player, -1);
     }
 
+    private boolean isBusy() {
+        return host.isBuildInProgress() || ECOMultiblockReplacement.isActive(host.getBuildLevel(), host.getBuildPosition());
+    }
+
     public void changeBuildLength(Player player, int delta) {
         setBuildLength(player, JdkCompat.clamp(
             (long) host.getSelectedBuildLength() + delta, host.getMinBuildLength(), host.getMaxBuildLength()));
     }
 
     public void setBuildLength(Player player, int length) {
-        if (!host.canPlayerInteract(player) || host.isBuildInProgress()) {
+        if (!host.canPlayerInteract(player) || isBusy()) {
             return;
         }
         int clamped = JdkCompat.clamp(length, host.getMinBuildLength(), host.getMaxBuildLength());
@@ -100,7 +105,7 @@ public final class MultiBlockBuildController {
             || !(host.getBuildLevel() instanceof ServerLevel serverLevel)
             || !(player instanceof ServerPlayer serverPlayer)
             || host.isFormed()
-            || host.isBuildInProgress()) {
+            || isBusy()) {
             return;
         }
 
@@ -162,7 +167,7 @@ public final class MultiBlockBuildController {
     }
 
     public void setMirrorBuild(Player player, boolean mirrorBuild) {
-        if (!host.canPlayerInteract(player) || host.isBuildInProgress()) {
+        if (!host.canPlayerInteract(player) || isBusy()) {
             return;
         }
         host.setMirrorBuild(mirrorBuild);

@@ -1,5 +1,9 @@
 package cn.dancingsnow.neoecoae.multiblock.calculator;
 
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockParts;
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockReplacement;
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockRequirements;
+
 import appeng.api.orientation.IOrientationStrategy;
 import appeng.api.orientation.OrientationStrategies;
 import appeng.api.orientation.RelativeSide;
@@ -37,7 +41,7 @@ public abstract class NEClusterCalculator<C extends NECluster<C>> extends NEFoot
 
     @Override
     public void calculateMultiblock(ServerLevel level, BlockPos pos) {
-        if (isModificationInProgress() || target.isRemoved()) return;
+        if (isModificationInProgress() || target.isRemoved() || ECOMultiblockReplacement.isActive(level, pos)) return;
         C current = target.getCluster();
         if (current != null) {
             if (current.isDestroyed()) {
@@ -90,6 +94,7 @@ public abstract class NEClusterCalculator<C extends NECluster<C>> extends NEFoot
 
     private boolean formFromController(ServerLevel level, BlockPos member) {
         BlockPos origin = target.getBlockPos();
+        if (ECOMultiblockReplacement.isActive(level, origin)) return false;
         Direction front = target.getBlockState().getValue(BlockStateProperties.HORIZONTAL_FACING);
         Direction back = front.getOpposite();
         for (Direction end : List.of(front.getClockWise(), front.getCounterClockWise())) {

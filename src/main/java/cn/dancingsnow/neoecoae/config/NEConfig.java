@@ -3,6 +3,7 @@ package cn.dancingsnow.neoecoae.config;
 import cn.dancingsnow.neoecoae.platform.JdkCompat;
 
 import cn.dancingsnow.neoecoae.NeoECOAE;
+import cn.dancingsnow.neoecoae.blocks.entity.LargeWorkstationThermalDifficulty;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.verify.ECOCraftingFastPathCache;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod.EventBusSubscriber;
@@ -120,19 +121,21 @@ public class NEConfig {
         .translation("neoecoae.configuration.postCraftingEvent")
         .define("postCraftingEvent", false);
 
-    private static final ForgeConfigSpec.BooleanValue LARGE_WORKSTATION_TEMPERATURE_ENABLED = BUILDER
+    private static final ForgeConfigSpec.EnumValue<LargeWorkstationThermalDifficulty> LARGE_WORKSTATION_THERMAL_DIFFICULTY = BUILDER
         .comment(
-            "启用大型集成工作站的温度、预热和过热恢复机制，默认开启。",
-            "关闭后使用冷却液模式：同时开启超频与主动冷却，水/钠/凛冰分别提供 16384/65536/262144 并行，常规为 256。",
-            "冷却液模式仅在超频批次实际推进时消耗 100 mB 冷却液，不检查温度；全部档位保持 1 倍配方能耗。",
+            "大型集成工作站温度机制的难度，默认 MEDIUM。",
+            "NONE：关闭温度机制，使用冷却液模式：同时开启超频与主动冷却，水/钠/凛冰分别提供 16384/65536/262144 并行，常规为 256；仅在超频批次实际推进时消耗 100 mB 冷却液，全部档位保持 1 倍配方能耗。",
+            "EASY：100 °C 过热停机，冷却液按固定速率降温，没有过热惩罚。",
+            "MEDIUM：85 °C 起进入过热区，耗电、加工速度和并行上限逐步受罚，125 °C 过热停机；冷却速度随温度升高而加快。",
             "修改后重新进入世界或重启服务器。",
-            "Enable large workstation temperature, preheating and overheat recovery. Enabled by default.",
-            "When disabled, overclock plus active cooling selects 16384/65536/262144 parallel from water/sodium/cryotheum; normal is 256.",
-            "Coolant mode consumes 100 mB only when an overclocked batch advances, ignores temperature and keeps x1 recipe energy.",
+            "Large workstation thermal difficulty. MEDIUM by default.",
+            "NONE: no temperature; coolant mode, where overclock plus active cooling selects 16384/65536/262144 parallel from water/sodium/cryotheum (normal 256), consuming 100 mB only when an overclocked batch advances, at x1 recipe energy.",
+            "EASY: 100 °C overheat shutdown, fixed coolant cooling rates and no overheat penalty.",
+            "MEDIUM: above 85 °C energy, speed and parallel limit are penalised progressively, shutting down at 125 °C; cooling grows with temperature.",
             "Reopen the world or restart the server after changing this option.")
         .worldRestart()
-        .translation("neoecoae.configuration.largeWorkstationTemperatureEnabled")
-        .define("largeWorkstationTemperatureEnabled", true);
+        .translation("neoecoae.configuration.largeWorkstationThermalDifficulty")
+        .defineEnum("largeWorkstationThermalDifficulty", LargeWorkstationThermalDifficulty.MEDIUM);
 
     private static final ForgeConfigSpec.BooleanValue LARGE_WORKSTATION_IGNORE_UPGRADE_CARDS = BUILDER
         .comment(
@@ -298,7 +301,7 @@ public class NEConfig {
     public static int smartCoolingRefillThresholdPercent = 75;
     public static boolean postCraftingEvent;
     public static boolean largeWorkstationIgnoreUpgradeCards = false;
-    public static boolean largeWorkstationTemperatureEnabled = true;
+    public static LargeWorkstationThermalDifficulty largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.MEDIUM;
     public static int craftingPatternBusPages = 1;
     public static int ecoCpuPushTickLimit = MAX_ECO_CPU_PUSH_TICK_LIMIT;
     public static int ecoFastPathCacheSize = 512;
@@ -341,7 +344,7 @@ public class NEConfig {
         smartCoolingRefillThresholdPercent = SMART_COOLING_REFILL_THRESHOLD_PERCENT.get();
         postCraftingEvent = POST_CRAFTING_EVENT.get();
         largeWorkstationIgnoreUpgradeCards = LARGE_WORKSTATION_IGNORE_UPGRADE_CARDS.get();
-        largeWorkstationTemperatureEnabled = LARGE_WORKSTATION_TEMPERATURE_ENABLED.get();
+        largeWorkstationThermalDifficulty = LARGE_WORKSTATION_THERMAL_DIFFICULTY.get();
         craftingPatternBusPages = CRAFTING_PATTERN_BUS_PAGES.get();
         ecoCpuPushTickLimit = JdkCompat.clamp(ECO_CPU_PUSH_TICK_LIMIT.get(), 1, MAX_ECO_CPU_PUSH_TICK_LIMIT);
         ecoFastPathCacheSize = ECO_FAST_PATH_CACHE_SIZE.get();

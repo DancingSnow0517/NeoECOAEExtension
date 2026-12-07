@@ -17,6 +17,10 @@ public class Scene extends UIElement {
     public Scene useCacheBuffer(){scene.useCacheBuffer();return this;}
     public Scene setOnSelected(BiConsumer<BlockPos,Direction> callback){scene.setOnSelected(callback);return this;}
     public Scene setRenderedCore(Collection<BlockPos> positions){scene.setRenderedCore(positions);return this;}
+    public Scene setRenderedCore(Collection<BlockPos> positions, com.lowdragmc.lowdraglib.client.scene.ISceneBlockRenderHook hook) {
+        scene.setRenderedCore(positions, hook);
+        return this;
+    }
     public SceneWidget getSceneWidget(){return scene;}
     public com.lowdragmc.lowdraglib.client.scene.WorldSceneRenderer getRenderer(){return scene.getRenderer();}
     public void needCompileCache(){scene.needCompileCache();}

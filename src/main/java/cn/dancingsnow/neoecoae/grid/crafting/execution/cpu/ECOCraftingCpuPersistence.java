@@ -5,6 +5,7 @@ import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
 import appeng.crafting.CraftingLink;
 import appeng.me.service.CraftingService;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.lifecycle.ECOCraftingJobLifecycle;
 import net.minecraft.nbt.CompoundTag;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.job.ExecutingCraftingJob;
 
@@ -68,6 +69,7 @@ final class ECOCraftingCpuPersistence {
             return;
         }
 
+        ECOCraftingJobLifecycle.retainForRecovery(host.cpu.getLevel(), job.link.getCraftingID());
         CompoundTag jobData = job.writeToNBT();
         try {
             job.writeCraftingGraph(jobData);

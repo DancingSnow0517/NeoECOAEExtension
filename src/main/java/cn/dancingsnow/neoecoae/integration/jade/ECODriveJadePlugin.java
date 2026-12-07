@@ -1,6 +1,12 @@
 package cn.dancingsnow.neoecoae.integration.jade;
 
 import cn.dancingsnow.neoecoae.NeoECOAE;
+import cn.dancingsnow.neoecoae.blocks.ECOIntegratedWorkingStation;
+import cn.dancingsnow.neoecoae.blocks.ECOLargeIntegratedWorkingStationSmartCoolingModule;
+import cn.dancingsnow.neoecoae.blocks.entity.ECOLargeIntegratedWorkingStationBlockEntity;
+import cn.dancingsnow.neoecoae.blocks.entity.ECOLargeIntegratedWorkingStationInputHatchBlockEntity;
+import cn.dancingsnow.neoecoae.integration.jade.provider.ECOLargeWorkstationCoreProvider;
+import cn.dancingsnow.neoecoae.integration.jade.provider.ECOSmartCoolingModuleProvider;
 import cn.dancingsnow.neoecoae.blocks.entity.storage.ECODriveBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.storage.ECOStorageSystemBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.storage.ECOStorageSystemBlock;
@@ -25,12 +31,16 @@ public final class ECODriveJadePlugin implements IWailaPlugin, IBlockComponentPr
 
     @Override
     public void registerClient(IWailaClientRegistration registration) {
+        registration.registerBlockComponent(ECOLargeWorkstationCoreProvider.INSTANCE, ECOIntegratedWorkingStation.class);
+        registration.registerBlockComponent(ECOSmartCoolingModuleProvider.INSTANCE, ECOLargeIntegratedWorkingStationSmartCoolingModule.class);
         registration.registerBlockComponent(this, ECODriveBlock.class);
         registration.registerBlockComponent(HostStatus.INSTANCE, ECOStorageSystemBlock.class);
     }
 
     @Override
     public void register(IWailaCommonRegistration registration) {
+        registration.registerBlockDataProvider(ECOLargeWorkstationCoreProvider.INSTANCE, ECOLargeIntegratedWorkingStationBlockEntity.class);
+        registration.registerBlockDataProvider(ECOSmartCoolingModuleProvider.INSTANCE, ECOLargeIntegratedWorkingStationInputHatchBlockEntity.class);
         registration.registerBlockDataProvider(HostStatus.INSTANCE, ECOStorageSystemBlockEntity.class);
     }
 

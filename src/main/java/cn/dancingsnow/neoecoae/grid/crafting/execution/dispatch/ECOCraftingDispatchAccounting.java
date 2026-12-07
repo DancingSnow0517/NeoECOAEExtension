@@ -8,6 +8,7 @@ import appeng.api.stacks.AEKey;
 import cn.dancingsnow.neoecoae.api.me.lifecycle.ECOCraftingDispatchEvent;
 import cn.dancingsnow.neoecoae.api.me.lifecycle.ECOCraftingJobContext;
 import cn.dancingsnow.neoecoae.integration.ae2craftingtime.ECOCraftingTimeCompat;
+import cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProviders;
 import cn.dancingsnow.neoecoae.config.NEConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -64,6 +65,7 @@ public final class ECOCraftingDispatchAccounting {
             beforeNotifications.run();
             dispatchEvent.accept(new ECOCraftingDispatchEvent(contextFactory.apply(job), request.pattern(),
                 batch.craftCount(), provider));
+            ECOParallelCraftingProviders.afterCpuAccounting(provider);
             batch.outputQuantities().keySet().forEach(postChange);
             batch.remainderQuantities().keySet().forEach(postChange);
             markDirty.run();
@@ -122,6 +124,7 @@ public final class ECOCraftingDispatchAccounting {
                 }
                 dispatchEvent.accept(new ECOCraftingDispatchEvent(
                         context, request.pattern(), result.acceptedCrafts(), provider));
+                ECOParallelCraftingProviders.afterCpuAccounting(provider);
             }
             for (var output : request.pattern().getOutputs()) {
                 postChange.accept(output.what());

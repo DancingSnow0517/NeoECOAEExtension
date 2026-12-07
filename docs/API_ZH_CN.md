@@ -29,7 +29,7 @@ side = "BOTH"
 
 替换 `examplemod` 与版本范围。可选接入使用 `mandatory = false`，并在确认模组存在后才加载引用 ECO 类型的兼容类。可选依赖声明本身不隔离 Java 类链接。许可证见 [LICENSE](../LICENSE)。
 
-本分支没有 1.21.1 的 `ECOAddonApi.VERSION/supports` 能力探针，也没有该分支的通用扩展注册器。按本文件列出的实际签名接入并固定所测试的版本，不能将 1.21.1 的 API 版本承诺套用到此分支；两个版本的 JAR 不能互换。
+可通过 `ECOAddonApi.VERSION` 和 `supports(feature)` 检查附属契约。使用本 Forge 分支的实际签名并固定所测试的版本；1.21.1 的 JAR 不可互换。
 
 [ECOPlanningService](../src/main/java/cn/dancingsnow/neoecoae/grid/crafting/planner/ECOPlanningService.java) 是本文使用的公开规划入口，但位于实现包，应固定模组版本。求解器、Worker、CPU 内部状态和存档引擎不作为附属扩展入口。已弃用的 `api.me.ECOCraftingCPU`、`ECOCraftingCPULogic`、`ExecutingCraftingJob` 仅保留已有二进制/Mixin 目标，新接入不要创建或继承这些类型。
 
@@ -195,7 +195,9 @@ FastPath 使用独立的 `ECOFastPathDispatchProvider`：
 
 FastPath true 表示整批接收；false 或普通异常保证未接收，可由 CPU 回滚。如果是否接收已不确定，抛出 [ECOIndeterminateBatchException](../src/main/java/cn/dancingsnow/neoecoae/api/me/provider/ECOIndeterminateBatchException.java)，停止任务核对，不能先退款再重试。供应器不自行扣减或退款 CPU 的输入与能量。
 
-外部 CPU 使用 `ECOFastPathFacade.prepare(...)` 与一次性的 `PreparedBatch.submit(energyAccount)`。准备/提交在同一服务器 tick；物资在门面扣账前仍归 CPU 库存。返回 true 后仅按门面总量记账一次，之后记账失败不能重放已经接收的批次。`EnergyAccount` 的 `commit()` 不抛异常，无法退回网络的能量保存在 CPU 持久化余额。`prepareAllocated` 用于已分配输入，所有权不同，使用前阅读门面 Javadoc。
+外部 CPU 使用 `ECOFastPathFacade.prepare(...)` 与一次性的 `PreparedBatch.submit(energyAccount)`。准备/提交在同一服务器 tick；物资在门面扣账前仍归 CPU 库存。返回 true 后仅按门面总量记账一次，之后记账失败不能重放已经接收的批次。`EnergyAccount` 的 `commit()` 不抛异常，无法退回网络的能量保存在 CPU 持久化余额。`prepareAllocated` 用于已分配输入，所有权不同，使用前阅读门面 Javadoc。自行实现发配的外部 CPU 用 `ECOFastPathFacade.isBlocked(provider)` 读取供应器的阻挡模式，用 `ECOBatchDispatchContext.isNormalRecipe()` 判断单份配方是否不含耐久或可复用输入状态。
+
+产物在 ECO CPU 记账前就已就绪的供应器，可在通用初始化阶段调用 `ECOParallelCraftingProviders.registerPostAccounting(providerClass, flush)`。ECO CPU 完成一次已接收发配的记账后调用该回调；回调只交付供应器已持有的产物，不再次执行配方，网络拒收的部分留在供应器内按原有路径重试。回调异常会被隔离，不回滚已记的账。
 
 [EcoFastpathHost](../src/main/java/cn/dancingsnow/neoecoae/api/fastpath/EcoFastpathHost.java) 是另外的 inspect/submit 协议，需要通过实际接入获取实现，不提供全局能力查询，也不替代 CPU 事务。
 
@@ -270,6 +272,20 @@ FastPath true 表示整批接收；false 或普通异常保证未接收，可由
 [LargeWorkstationRecipe](../src/main/java/cn/dancingsnow/neoecoae/recipe/LargeWorkstationRecipe.java) 保留源 ID/类型、输入输出、加工时间与 AE/FE 成本，`processing(ticks, feEnergy, feAlternative)` 描述来源配方的时间/FE 合同。`energy()` 为 AE 预算；AE 与 FE 均非零且非 alternative 时同时支付，alternative 时二选一，FE-only 的 AE 设零。当前 20.5.2 修订中，大型集成工作站实际新批次固定为 1 tick；JEI/EMI 继续展示来源时间，吞吐由并行数量决定。来源时间不能用作运行进度时长。
 
 运行模块由固定枚举 [LargeWorkstationModule](../src/main/java/cn/dancingsnow/neoecoae/recipe/LargeWorkstationModule.java) 与内置配方适配器决定。移植约定中的大集成范围为常规、AdvancedAE、ExtendedAE、AE2LT 四类；源码中的其他枚举占位不构成已接入承诺。本分支没有公开的 `ECOWorkstationRecipeAdapters` / `ECOWorkstationModules` 动态注册入口，也没有 1.21.1 的功耗、结构、独立晶阵或存储通道扩展注册器。接入额外来源需另行实现并验证对应业务适配。
+
+大型工作站使用 `getTemperatureKelvin()` 读取开尔文；旧 `getTemperature()` 保留 0–100 刻度。智能冷却控制器使用 `getTargetTemperatureKelvin()` 和 `setTargetTemperature(double)` 读写开尔文；原整数读写方法仍按旧百分比工作。
+
+## 内置档位数值
+
+档位数值回调收到内置档位和默认 [ECOTierValues](../src/main/java/cn/dancingsnow/neoecoae/api/ECOTierValues.java)，返回完整替换值（可用 `withCpuThreads` 等改单项），返回 null 交给下一个回调。可替换合成并行、超频并行、计算并行、线程数、闪存晶阵字节数和部件默认待机功耗；存储盘容量与储电方块容量在物品/方块实体创建时固定，不在此列。必须在 setup 阶段于两端注册，且结果只依赖参数：线程数决定线程核心的 CPU 槽位，已加载的核心不随之改变，调小后超出的已存任务不会恢复。`ECOTier.getDefaultValues()` 返回内置原值。自定义 `IECOTier` 直接实现对应 getter，不经过此回调。
+
+## 多方块分阶段替换
+
+在服务端线程、改动任何方块前调用 `ECOMultiblockReplacement.begin(level, hostPos, targetFootprint, 100)`。传入完整的目标结构坐标，包括复用的部件。会话会自动加上主机和旧集群成员，拒绝区块未加载或范围重叠的请求，临时保持相关区块加载，并解除旧集群而不清除成型外观。ECO 仅在会话覆盖坐标暂停内置主机和结构重算，其他机器仍可正常建造和运行。
+
+跨 tick 保存返回的 `Session`，每步调用 `session.replace(pos, expectedState, displayState)`；返回 `false` 时先处理失败，不要推进进度。API 原样写入传入的状态，方块移除/放置回调仍正常执行；附属负责给新方块选定 `formed`、朝向和可见性，并同步自有渲染字段。会话不是区域保护，不阻止玩家改动，也不负责转移库存或任务、扣料或退款。自定义主机 tick、外观覆写和计算器应先检查 `ECOMultiblockReplacement.isActive(level, pos)`，包括 `super.updateState(...)` 之后自行写外观的地方。不要为会话手动设置主机的 `buildInProgress`。
+
+最后一步后调用 `session.close()`，解除预留并从当前位置的主机发起一次重建。超时（1–1200 个服务端 tick）同样会关闭会话；异步调度的迁移步骤继续前先用 `session.isOpen()` 检查。关闭不会回滚方块；若结构不完整，仍加载且未加入集群的 ECO 部件会刷新为未成型外观。停服或维度卸载会清理运行时会话；需要重启续跑时，由附属保存迁移进度和资源归属，恢复写入之前重新开启会话。
 
 ## 面板与模型
 

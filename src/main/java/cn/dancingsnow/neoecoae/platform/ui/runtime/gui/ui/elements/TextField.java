@@ -25,6 +25,7 @@ public class TextField extends UIElement implements IBindable<String> {
     };
     public TextField(){field.setBordered(false);addWidget(field);layout(l->l.width(60).height(12));}
     public TextField setNumbersOnlyInt(int min,int max){field.setNumbersOnly(min,max);return this;}
+    public TextField setTextValidator(String regex){field.setValidator(text->text.matches(regex)?text:field.getCurrentString());return this;}
     public TextField setTextResponder(Consumer<String> value){responder=value;return this;}
     public TextField textFieldStyle(Consumer<TextFieldStyle> action){action.accept(textStyle);field.setTextColor(textStyle.color);return this;}
     @Override public String getValue(){return field.getCurrentString();}
