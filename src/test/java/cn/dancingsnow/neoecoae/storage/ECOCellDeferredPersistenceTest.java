@@ -154,6 +154,7 @@ class ECOCellDeferredPersistenceTest {
         var level = mock(ServerLevel.class);
         var server = mock(MinecraftServer.class);
         when(level.getServer()).thenReturn(server);
+        when(server.isRunning()).thenReturn(true);
         when(server.isSameThread()).thenReturn(true);
         var drive = mock(ECODriveBlockEntity.class, CALLS_REAL_METHODS);
         doNothing().when(drive).setChanged();
@@ -239,7 +240,7 @@ class ECOCellDeferredPersistenceTest {
         assertTrue(rendered.is(Items.PAPER));
         assertFalse(rendered.has(AEComponents.STORAGE_CELL_INV));
         assertFalse(rendered.has(net.minecraft.core.component.DataComponents.CUSTOM_DATA));
-        assertTrue(drive.isInfiniteMember());
+        assertFalse(drive.isInfiniteMember(), "an old disk tag is not live host occupancy");
         field(drive, "syncStorage", new com.lowdragmc.lowdraglib2.syncdata.storage.FieldManagedStorage(drive));
         assertTrue(java.util.Arrays.stream(drive.getRootStorage().getNonLazyFields()).noneMatch(ref -> ref.readRaw() == full));
         assertTrue(java.util.Arrays.stream(drive.getRootStorage().getSyncFields()).noneMatch(ref -> ref.readRaw() == full));

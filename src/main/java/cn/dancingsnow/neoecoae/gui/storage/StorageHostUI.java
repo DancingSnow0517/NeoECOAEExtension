@@ -233,11 +233,15 @@ public final class StorageHostUI {
     }
 
     public static UIElement create(Config config, Supplier<IECOTier> panelTier) {
-        return NeoUiJsonLoader.load(JSON_LAYOUT, new JsonContext(config, panelTier, null));
+        return NeoUiJsonLoader.load(JSON_LAYOUT, new JsonContext(config, panelTier, null, ItemStack.EMPTY));
     }
 
     public static UIElement create(Config config, Supplier<IECOTier> panelTier, Supplier<BlockState> hostState) {
-        return NeoUiJsonLoader.load(JSON_LAYOUT, new JsonContext(config, panelTier, hostState));
+        return create(config, panelTier, hostState, ItemStack.EMPTY);
+    }
+
+    public static UIElement create(Config config, Supplier<IECOTier> panelTier, Supplier<BlockState> hostState, ItemStack builtInComponents) {
+        return NeoUiJsonLoader.load(JSON_LAYOUT, new JsonContext(config, panelTier, hostState, builtInComponents));
     }
 
     private static final class JsonContext implements NeoUiJsonContext {
@@ -248,7 +252,9 @@ public final class StorageHostUI {
         private StorageHostCharts charts;
         private int columns;
 
-        private JsonContext(Config config, Supplier<IECOTier> panelTier, Supplier<BlockState> hostState) {
+        private final ItemStack builtInComponents;
+        private JsonContext(Config config, Supplier<IECOTier> panelTier, Supplier<BlockState> hostState, ItemStack builtInComponents) {
+            this.builtInComponents = builtInComponents;
             this.config = config;
             this.panelTier = panelTier;
             this.hostState = hostState;
@@ -270,25 +276,20 @@ public final class StorageHostUI {
                     yield root;
                 }
                 case "storage_cell_grid" -> new StorageCellGrid(sync, columns, config, panelTier);
-                case "infinite_component_slot" -> infiniteComponentSlot(config);
+                case "infinite_component_slot" -> infiniteComponentSlot(config, builtInComponents);
                 case "player_inventory" -> playerInventory();
                 default -> charts.create(custom, definition);
             };
         }
     }
 
-    private static UIElement infiniteComponentSlot(Config config) {
-        ItemHandlerSlot slot = new ItemHandlerSlot(config.infiniteComponentInventory(), 0)
-            .setCanTake(player -> canTakeInfiniteComponent(player, config.canExtractInfiniteComponents()));
-        return new ItemSlot(slot).style(style -> style.backgroundTexture(IGuiTexture.EMPTY));
-    }
-
-    private static boolean canTakeInfiniteComponent(@Nullable Player player, BooleanSupplier canExtract) {
-        if (canExtract.getAsBoolean()) return true;
-        if (player != null) {
-            player.sendOverlayMessage(Component.translatable("tooltip.neoecoae.storage.infinite_component_locked"));
+    private static UIElement infiniteComponentSlot(Config config, ItemStack builtInComponents) {
+        if (!builtInComponents.isEmpty()) {
+            return new ItemSlot().setItem(builtInComponents, false).style(style -> style.backgroundTexture(IGuiTexture.EMPTY));
         }
-        return false;
+        ItemHandlerSlot slot = new ItemHandlerSlot(config.infiniteComponentInventory(), 0)
+            .setCanTake(player -> config.canExtractInfiniteComponents().getAsBoolean());
+        return new ItemSlot(slot).style(style -> style.backgroundTexture(IGuiTexture.EMPTY));
     }
 
     static InventorySlots playerInventory() {

@@ -35,6 +35,15 @@ public interface ICellHost {
     ItemStack getCellStack();
 
     /**
+     * Supplies a read-only cell icon for an internal drive with no block entity in the world.
+     * An internal storage drive can also qualify for infinite mode by returning its actual installed,
+     * permanently empty cell here and denying extraction. A display-only copy does not qualify.
+     */
+    default @Nullable ItemStack getBuiltInCellForDisplay() {
+        return null;
+    }
+
+    /**
      * Whether this host accepts the non-empty cell type in its current configuration.
      * This does not indicate that the slot is empty or that its current cell can be replaced.
      */
@@ -44,9 +53,8 @@ public interface ICellHost {
      * Whether extraction/replacement is currently permitted. An empty slot may also return {@code true};
      * check {@link #getCellStack()} separately for presence.
      *
-     * <p>ECO storage drives deny extraction during infinite-storage migration and while an infinite
-     * member is locked outside a formed infinite-storage host. A formed infinite host permits member
-     * extraction. This query never releases ownership or checks player permissions.</p>
+     * <p>Domain occupancy is not an extraction lock. Built-in drives may deny extraction independently.
+     * This query never releases ownership or checks player permissions.</p>
      */
     default boolean canExtractCell() {
         return true;

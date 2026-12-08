@@ -57,6 +57,8 @@ public final class ECOInfiniteStorageData extends SavedData {
     final InfiniteStorageAmounts amounts = new InfiniteStorageAmounts();
     private final List<CompoundTag> rawEntries = new ArrayList<>();
     private final Set<UUID> migrationReceipts = new HashSet<>();
+    private final Set<UUID> legacySources = new HashSet<>();
+    private String legacyFailure = "";
     // Host claim tokens allowed to mount this domain; empty for domains written before claims existed.
     private final Set<UUID> claimTokens = new HashSet<>();
     private final Map<AEKey, Restore> restores = new HashMap<>();
@@ -122,7 +124,7 @@ public final class ECOInfiniteStorageData extends SavedData {
                                                              HolderLookup.Provider serverRegistries,
                                                              java.util.function.Supplier<ECOInfiniteStorageData> fresh) {
         return new SavedDataType<>(id, level -> {
-            if (Files.exists(dataFile)) {
+            if (!Files.notExists(dataFile)) {
                 ECOInfiniteStorageData data = createNew();
                 data.markUnreadable("Cannot read authoritative domain snapshot " + dataFile.getFileName()
                         + "; original file retained");
@@ -243,6 +245,18 @@ public final class ECOInfiniteStorageData extends SavedData {
             }
             if (!invalid.isEmpty()) data.unresolvedMetadata.put("claims", invalid);
         }
+        data.legacyFailure = tag.getStringOr("legacyFailure", "");
+        if (tag.contains("legacySources")) {
+            try {
+                if (!validList(tag, "legacySources", Tag.TAG_INT_ARRAY)) throw new IllegalArgumentException();
+                for (Tag source : tag.getListOrEmpty("legacySources")) {
+                    data.legacySources.add(loadUUID(source));
+                }
+            } catch (RuntimeException malformed) {
+                data.legacyFailure = "Invalid saved legacy source roster";
+                data.unresolvedMetadata.put("legacySources", tag.get("legacySources").copy());
+            }
+        }
         data.refreshMountedStorageAvailability();
         return data;
     }
@@ -295,6 +309,12 @@ public final class ECOInfiniteStorageData extends SavedData {
         ListTag receipts = new ListTag();
         migrationReceipts.forEach(id -> receipts.add(new IntArrayTag(UUIDUtil.uuidToIntArray(id))));
         tag.put("migrations", receipts);
+        if (!legacySources.isEmpty()) {
+            ListTag sources = new ListTag();
+            legacySources.forEach(id -> sources.add(new IntArrayTag(UUIDUtil.uuidToIntArray(id))));
+            tag.put("legacySources", sources);
+        }
+        if (!legacyFailure.isEmpty()) tag.putString("legacyFailure", legacyFailure);
         if (!claimTokens.isEmpty()) {
             ListTag claims = new ListTag();
             claimTokens.forEach(id -> claims.add(net.minecraft.core.UUIDUtil.CODEC.encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, id).getOrThrow()));
@@ -334,6 +354,7 @@ public final class ECOInfiniteStorageData extends SavedData {
         // vanilla writer, so checkpoints and ordinary saves cannot race an older snapshot onto disk.
         pendingWrites = pendingWrites.handle((ignored, previousFailure) -> null).thenRunAsync(() -> {
             try {
+                Files.createDirectories(target.toAbsolutePath().getParent());
                 IOUtilities.writeNbtCompressed(root, target);
                 Files.deleteIfExists(journalPath(target.toAbsolutePath()));
                 writeFailure = null;
@@ -381,7 +402,9 @@ public final class ECOInfiniteStorageData extends SavedData {
     }
 
     private void refreshMountedStorageAvailability() {
-        mountedStorageAvailable = canWrite() && restores.isEmpty();
+        mountedStorageAvailable = canWrite() && restores.isEmpty() && legacySources.isEmpty() && legacyFailure.isEmpty()
+                && !unresolvedMetadata.contains("migrations") && !unresolvedMetadata.contains("claims")
+                && rawEntries.stream().noneMatch(entry -> entry.contains("restore"));
     }
 
     boolean canUseMountedStorage() { return mountedStorageAvailable && hasDurableVisibility(); }
@@ -480,6 +503,46 @@ public final class ECOInfiniteStorageData extends SavedData {
     void subtract(AEKey key, long amount) {
         amounts.subtract(key, amount);
         setDirty(true);
+    }
+
+    boolean legacySourceSettled(UUID source) {
+        return migrationReceipts.contains(ECOInfiniteStorageMember.settlementId(source));
+    }
+
+    Set<UUID> legacySources() { return Set.copyOf(legacySources); }
+
+    Set<AEKey> legacyRestoreKeys() { return Set.copyOf(restores.keySet()); }
+
+    void noteLegacyEvidence(Set<UUID> sources, String problem) {
+        boolean changed = false;
+        for (UUID source : sources) {
+            if (!legacySourceSettled(source)) changed |= legacySources.add(source);
+        }
+        if (!problem.isEmpty() && legacyFailure.isEmpty()) {
+            legacyFailure = problem;
+            changed = true;
+        }
+        if (changed) setDirty();
+    }
+
+    String legacyFailure() { return legacyFailure; }
+
+    boolean hasUnresolvedLegacyEvidence() {
+        return !legacyFailure.isEmpty() || unresolvedMetadata.contains("migrations")
+                || rawEntries.stream().anyMatch(entry -> entry.contains("restore"));
+    }
+
+    boolean mayReconcileLegacy() {
+        return canTransfer() && hasDurableVisibility() && legacyFailure.isEmpty()
+                && restores.values().stream().noneMatch(restore -> !restore.failure().isEmpty());
+    }
+
+    void finishLegacy(Set<UUID> sources, Set<AEKey> restored) {
+        for (UUID source : sources) migrationReceipts.add(ECOInfiniteStorageMember.settlementId(source));
+        legacySources.removeAll(sources);
+        restores.keySet().removeAll(restored);
+        setDirty();
+        requireDurableVisibility();
     }
 
     public boolean hasMigrationReceipt(UUID transaction) {
@@ -586,6 +649,8 @@ public final class ECOInfiniteStorageData extends SavedData {
         if (!rawEntries.isEmpty()) result.add("Unresolved entries retained: " + rawEntries.size());
         if (!unresolvedMetadata.isEmpty()) result.add("Unresolved transfer metadata retained");
         restores.values().stream().map(Restore::failure).filter(s -> !s.isEmpty()).forEach(result::add);
+        if (!legacyFailure.isEmpty()) result.add(legacyFailure);
+        if (!legacySources.isEmpty()) result.add("Pending legacy migration sources: " + legacySources);
         return result;
     }
 

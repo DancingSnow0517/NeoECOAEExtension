@@ -146,6 +146,8 @@ Built-in bridges explicitly select ECO planning for AE2 crafting cards (includin
 
 `ECOPlannerOptions.from(settings)` captures current options. `from(null)` enables lite crafting, disables cycle planning, and uses an empty fuzzy set. Mutating shared grid settings requires authorization. Check source-specific eligibility with `neoecoae$hasComputationHost(source)`.
 
+`ECOCraftingNetworkSettings.networkId(grid)` and a terminal menu implementing [ECONetworkIdHost](../src/main/java/cn/dancingsnow/neoecoae/api/me/menu/ECONetworkIdHost.java) expose the same runtime network ID. Zero means unknown or not yet synchronized. Use it only for display scoping, never for authorization or saved identity.
+
 `REPORT_MISSING_ITEMS` retains the original request and shortage report. `CRAFT_LESS` may return a smaller amount; read `plan.finalOutput().amount()`. A non-null plan can be a simulation report. Read status, `exactMissingItems()`, `theoreticalBytes()` and `trace().diagnostics()` through [ECOCraftingPlanDiagnostics](../src/main/java/cn/dancingsnow/neoecoae/api/me/diagnostics/ECOCraftingPlanDiagnostics.java) or [ECOPlanningResultRegistry.find](../src/main/java/cn/dancingsnow/neoecoae/api/me/planning/ECOPlanningResultRegistry.java); verify `resolveContract(...).executable()` before submission. Do not assume every plan provides stage `executionPlan()` metadata.
 
 `withSubmissionAlias` binds metadata only during a synchronous submission callback. Keep execution identity intact; do not copy or scale task vectors to reuse another plan's metadata. The registry is bounded and expiring, not persistent storage.
@@ -287,7 +289,7 @@ Addon drives can implement [IECOConfigurableCellDrive](../src/main/java/cn/danci
 
 To reuse the installed-cell Configure workbench, implement [IECOConfigurableCellHost](../src/main/java/cn/dancingsnow/neoecoae/api/storage/IECOConfigurableCellHost.java) on the placed host block entity. Return itself from `getCellWorkbenchBlockEntity()` and only its current drives from `getStorageDrivesForIntegration()`. Drives implement [IECOCellWorkbenchDrive](../src/main/java/cn/dancingsnow/neoecoae/api/storage/IECOCellWorkbenchDrive.java), extending the priority contract above and `ICellHost`. `getCellInventory()` returns the mounted inventory and `getCellStack()` must return the same live stack. `reloadCellConfiguration()` persists contents, rebuilds the handler and refreshes mounts without replacing the stack or installation UUID.
 
-Bind `CellActions.openConfiguration` to `(pos, id) -> openCellConfiguration(player, pos, id)` and call it on the owning server thread. The shared locator and workbench validate host identity, level, formation, permissions, drive membership, installation UUID, a single cell and migration locks; addons supply the actual `isFormed/canPlayerInteract` rules. Configuration edits the installed stack directly; extraction transfers it to the cursor only after confirmed removal. The default return menu is LDLib's block UI; override `returnToCellWorkbenchHost(ServerPlayer)` for another menu. No built-in host/drive inheritance or copied workbench is needed.
+Bind `CellActions.openConfiguration` to `(pos, id) -> openCellConfiguration(player, pos, id)` and call it on the owning server thread. The shared locator and workbench validate host identity, level, formation, permissions, drive membership, installation UUID, a single cell and extraction permissions; addons supply the actual `isFormed/canPlayerInteract` rules. Configuration edits the installed stack directly; extraction transfers it to the cursor only after confirmed removal. The default return menu is LDLib's block UI; override `returnToCellWorkbenchHost(ServerPlayer)` for another menu. No built-in host/drive inheritance or copied workbench is needed.
 
 Keep one [ECOStorageCellPriorities](../src/main/java/cn/dancingsnow/neoecoae/api/storage/ECOStorageCellPriorities.java) per host, supplying its current drives and an authorization predicate that checks level identity, formation, distance and player/network permissions. Every read/write rechecks membership, position, installation UUID, removal, extractability and migration/infinite-membership locks. Server operations run on the owning server thread. Built-in hosts expose the interface through `getConfigurableCellDrives()`; the existing `getStorageDrivesForIntegration()` signature remains available.
 
@@ -306,14 +308,18 @@ root.addChild(priority.window()); // Add at the same location on client and serv
 
 | Optional capability | Requirement |
 | --- | --- |
-| [IECOStorageMigrationCell](../src/main/java/cn/dancingsnow/neoecoae/api/storage/IECOStorageMigrationCell.java) | Lossless enumeration, clearing, simulation, persistence and recovery before migration |
+| [IECOStorageMigrationCell](../src/main/java/cn/dancingsnow/neoecoae/api/storage/IECOStorageMigrationCell.java) | Reliable emptiness and read-only legacy receipt reconciliation; existing migration methods remain ABI-compatible |
 | [IECOBulkMarkableCellItem](../src/main/java/cn/dancingsnow/neoecoae/api/storage/IECOBulkMarkableCellItem.java) | Enables the marking UI, without registering a backend |
 | [IECOBulkDisplayCell](../src/main/java/cn/dancingsnow/neoecoae/api/storage/IECOBulkDisplayCell.java) | Exposes the complete compression chain and effective display cutoff |
 | [INativeMEStorageRestrictedItem](../src/main/java/cn/dancingsnow/neoecoae/api/storage/INativeMEStorageRestrictedItem.java) | Defaults to rejecting native ME drive/chest insertion; false resumes normal validation, not guaranteed acceptance |
 
-Native restrictions do not remove existing cells, affect other mods' drives or supply ECO storage. Infinite cells still need complete migration support and explicit eligibility.
+Storage host subclasses can override `ECOStorageSystemBlockEntity#getBuiltInInfiniteComponentCount()` to declare a fixed component count. A positive count replaces the physical slot for qualification and read-only display; 64 meets the component requirement without creating items. Return the same count on the client and server. A count of zero keeps the physical slot, and this hook does not alter the drive or domain requirements.
 
-Infinite transfers keep cells sealed across ordered persistence checkpoints. `IECOStorageMigrationCell.persistMigrationContents(level)` must flush the current contents before returning; a backend stored outside the item must confirm its own file write or throw, rather than only mark data dirty. ECO separately awaits the vanilla chunk write and domain snapshot without blocking a server tick. Simulation and preview methods must not assign identities or modify the live stack.
+A detached internal storage drive may count toward infinite mode while its owning host is loaded and formed. Return the actual installed stack from `getBuiltInCellForDisplay`, not a copy, and deny extraction. Use a permanently empty cell that passes the usual tier and empty-cell checks. This does not mount the internal cell as ordinary storage or include it in legacy migration.
+
+Native restrictions do not remove existing cells, affect other mods' drives or supply ECO storage. Counting a cell toward infinite mode requires explicit eligibility and a reliable, read-only emptiness check.
+
+Infinite mode is a host condition, not an item state. The host calls `IECOCellHandler.isEmptyInfiniteCandidate` without claiming a native inventory or creating/upgrading the item identity; a cell whose contents cannot be verified must return false. `onCellInstalled` is a separate hook for a real slot installation or load, where a backend may retain its native ownership. Domains do not migrate disk contents. A cached domain view may be revoked at any time; a revoked view exposes no inventory, including exact and incremental listings.
 
 ## Addon extension registration
 

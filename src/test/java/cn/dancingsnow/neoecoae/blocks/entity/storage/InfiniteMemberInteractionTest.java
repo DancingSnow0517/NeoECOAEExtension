@@ -1,8 +1,6 @@
 package cn.dancingsnow.neoecoae.blocks.entity.storage;
 
-import cn.dancingsnow.neoecoae.api.storage.ECOStorageCells;
 import cn.dancingsnow.neoecoae.api.storage.IECOStorageCell;
-import cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageMember;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NEStorageCluster;
 import cn.dancingsnow.neoecoae.util.InventoryTestBootstrap;
 import net.minecraft.nbt.CompoundTag;
@@ -37,114 +35,27 @@ class InfiniteMemberInteractionTest {
         throw new NoSuchFieldException(name);
     }
 
-    private static ECOStorageSystemBlockEntity host(UUID domain) throws Exception {
+    @Test
+    void controllerDropPreservesBothTokensAndMalformedRosterForRecovery() throws Exception {
+        UUID domain = UUID.randomUUID(), current = UUID.randomUUID(), pending = UUID.randomUUID();
         var host = mock(ECOStorageSystemBlockEntity.class, CALLS_REAL_METHODS);
-        doReturn(true).when(host).isInfiniteMode();
+        doNothing().when(host).setChanged();
         field(host, "infiniteDomainId", domain);
-        field(host, "infiniteMemberIds", new HashSet<UUID>());
-        field(host, "infiniteMigrationSourceIds", new HashSet<UUID>());
-        field(host, "invalidInfiniteMemberIds", new net.minecraft.nbt.ListTag());
-        field(host, "invalidInfiniteMigrationSourceIds", new net.minecraft.nbt.ListTag());
-        return host;
-    }
-
-    @Test
-    void acceptsExcludedSpecialStorageAndOwnMembersButRejectsForeignAndOrdinaryCells() throws Exception {
-        UUID domain = UUID.randomUUID();
-        var host = host(domain);
-        ItemStack member = new ItemStack(Items.STONE);
-        ECOInfiniteStorageMember.markMember(member, domain);
-        assertTrue(host.canInsertStorageCell(member));
-        ECOInfiniteStorageMember.markMember(member, UUID.randomUUID());
-        assertFalse(host.canInsertStorageCell(member));
-
-        ItemStack special = new ItemStack(Items.DIRT);
-        IECOStorageCell cell = mock(IECOStorageCell.class);
-        try (var cells = mockStatic(ECOStorageCells.class)) {
-            cells.when(() -> ECOStorageCells.getCellInventory(special, null)).thenReturn(cell);
-            when(cell.isInfiniteStorageEligible()).thenReturn(false);
-            assertTrue(host.canInsertStorageCell(special));
-            when(cell.isInfiniteStorageEligible()).thenReturn(true);
-            assertFalse(host.canInsertStorageCell(special));
-        }
-    }
-
-    @Test
-    void malformedRosterEntriesSurviveReloadAndContinueBlockingExit() throws Exception {
-        var valid = UUID.randomUUID();
+        field(host, "legacyMigrationSources", new HashSet<UUID>());
         var saved = new CompoundTag();
-        var members = new net.minecraft.nbt.ListTag();
-        members.add(net.minecraft.nbt.StringTag.valueOf(valid.toString()));
-        members.add(net.minecraft.nbt.StringTag.valueOf("broken member uuid"));
-        saved.put("infiniteMemberIds", members);
-        var sources = new net.minecraft.nbt.ListTag();
-        sources.add(net.minecraft.nbt.StringTag.valueOf("broken migration uuid"));
-        saved.put("infiniteMigrationSourceIds", sources);
-        var load = ECOStorageSystemBlockEntity.class.getDeclaredMethod("loadInfiniteMembers", CompoundTag.class);
-        var save = ECOStorageSystemBlockEntity.class.getDeclaredMethod("saveInfiniteMembers", CompoundTag.class);
+        saved.putString("infiniteMigrationSourceIds", "invalid");
+        var load = ECOStorageSystemBlockEntity.class.getDeclaredMethod("loadLegacyRoster", CompoundTag.class);
         load.setAccessible(true);
-        save.setAccessible(true);
-        var controller = host(UUID.randomUUID());
-        assertDoesNotThrow(() -> load.invoke(controller, saved));
-        assertTrue(controller.hasInvalidInfiniteMembers());
-        assertEquals(3, controller.getMissingInfiniteMembers());
-        var written = new CompoundTag();
-        save.invoke(controller, written);
-        assertEquals(saved, written, "invalid identities must remain recoverable rather than being discarded");
-        var reloaded = host(UUID.randomUUID());
-        load.invoke(reloaded, written);
-        assertEquals(3, reloaded.getMissingInfiniteMembers());
-    }
-
-    @Test
-    void controllerPickupRetainsBothTokensOfAnUnfinishedClaim() throws Exception {
-        var domain = UUID.randomUUID();
-        var current = UUID.randomUUID();
-        var pending = UUID.randomUUID();
-        var original = host(domain);
-        var formed = cn.dancingsnow.neoecoae.storage.infinite.ECOStorageHostMode.FORMED_INFINITE;
-        field(original, "hostMode", formed);
-        original.setInfiniteClaimTokens(current, pending);
-        var item = new ItemStack(Items.DIRT);
-        original.applyInfiniteDomainToControllerDrop(item);
-
-        var placed = host(domain);
-        field(placed, "hostMode", formed);
-        field(placed, "infiniteModeController", mock(ECOInfiniteStorageModeController.class));
-        placed.restoreInfiniteDomainFromItem(item);
-
-        assertEquals(current, placed.infiniteClaimToken());
-        assertEquals(pending, placed.pendingInfiniteClaimToken());
-    }
-
-    @Test
-    void missingIdentitySurvivesControllerPickupAndReturnsInAnotherSlot() throws Exception {
-        UUID domain = UUID.randomUUID();
-        var host = host(domain);
-        ItemStack member = new ItemStack(Items.STONE);
-        ECOInfiniteStorageMember.markMember(member, domain);
-        field(host, "infiniteMemberIds", new HashSet<>(Set.of(ECOInfiniteStorageMember.identity(member))));
-        assertEquals(1, host.getMissingInfiniteMembers());
-
-        ItemStack controller = new ItemStack(Items.DIRT);
-        field(host, "hostMode", cn.dancingsnow.neoecoae.storage.infinite.ECOStorageHostMode.FORMED_INFINITE);
-        host.applyInfiniteDomainToControllerDrop(controller);
-        var restored = host(domain);
-        var load = ECOStorageSystemBlockEntity.class.getDeclaredMethod("loadInfiniteMembers", CompoundTag.class);
-        load.setAccessible(true);
-        load.invoke(restored, controller.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA).copyTag());
-        assertEquals(1, restored.getMissingInfiniteMembers());
-        var drive = mock(ECODriveBlockEntity.class);
-        when(drive.isInstalledStorageAvailable()).thenReturn(true);
-        when(drive.getCellStack()).thenReturn(member);
-        var cluster = mock(NEStorageCluster.class);
-        when(cluster.getDrives()).thenReturn(List.of(drive));
-        field(restored, "cluster", cluster);
-        assertEquals(0, restored.getMissingInfiniteMembers());
-        assertFalse(restored.canInsertStorageCell(member.copy()));
-        when(drive.getCellStack()).thenReturn(null);
-        assertEquals(1, restored.getMissingInfiniteMembers());
-        assertTrue(restored.canInsertStorageCell(member));
+        load.invoke(host, saved);
+        assertTrue(host.hasMalformedLegacyRoster());
+        host.setInfiniteClaimTokens(current, pending);
+        ItemStack drop = new ItemStack(Items.DIRT);
+        host.applyInfiniteDomainToControllerDrop(drop);
+        var tag = drop.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA).copyTag();
+        assertEquals(domain, ECOStorageSystemBlockEntity.readControllerDomain(drop));
+        assertEquals(current, tag.read("neoecoae_infinite_controller_claim", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
+        assertEquals(pending, tag.read("neoecoae_infinite_controller_pending_claim", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
+        assertEquals(saved.get("infiniteMigrationSourceIds"), tag.get("infiniteMigrationSourceIds"));
     }
 
     @Test
@@ -163,6 +74,7 @@ class InfiniteMemberInteractionTest {
         var drive = mock(ECODriveBlockEntity.class);
         var cell = mock(IECOStorageCell.class);
         when(host.getCluster()).thenReturn(cluster);
+        when(host.isFormed()).thenReturn(true);
         when(cluster.getDrives()).thenReturn(List.of(drive));
         when(drive.isInstalledStorageAvailable()).thenReturn(true);
         when(drive.getCellInventory()).thenReturn(cell);
@@ -177,29 +89,16 @@ class InfiniteMemberInteractionTest {
         verify(domain).extract(key, 64, appeng.api.config.Actionable.SIMULATE, source);
     }
 
-    @Test
-    void missingMigrationSourceIsRememberedAndCanBeInsertedAgain() throws Exception {
-        UUID domain = UUID.randomUUID();
-        var host = host(domain);
-        field(host, "hostMode",
-                cn.dancingsnow.neoecoae.storage.infinite.ECOStorageHostMode.MIGRATING_TO_INFINITE);
-        ItemStack source = new ItemStack(Items.STONE);
-        UUID migration = ECOInfiniteStorageMember.beginMigration(source, domain);
-        host.infiniteMigrationSourceIds().add(migration);
-        var cluster = mock(NEStorageCluster.class);
-        when(cluster.getDrives()).thenReturn(List.of());
-        field(host, "cluster", cluster);
-
-        assertTrue(host.canInsertStorageCell(source));
-
-        CompoundTag saved = new CompoundTag();
-        var save = ECOStorageSystemBlockEntity.class.getDeclaredMethod("saveInfiniteMembers", CompoundTag.class);
-        save.setAccessible(true);
-        save.invoke(host, saved);
-        var restored = host(domain);
-        var load = ECOStorageSystemBlockEntity.class.getDeclaredMethod("loadInfiniteMembers", CompoundTag.class);
-        load.setAccessible(true);
-        load.invoke(restored, saved);
-        assertTrue(restored.infiniteMigrationSourceIds().contains(migration));
+    @Test void builtInComponentsUseTheirOwnCountAndCannotBeTaken() {
+        var host = mock(ECOStorageSystemBlockEntity.class, CALLS_REAL_METHODS);
+        doReturn(63, 64).when(host).getBuiltInInfiniteComponentCount();
+        assertFalse(host.hasRequiredInfiniteComponents());
+        assertTrue(host.hasRequiredInfiniteComponents());
+        assertFalse(host.canExtractInfiniteComponents());
+        var stack = mock(ItemStack.class);
+        when(stack.is(cn.dancingsnow.neoecoae.all.NETags.Items.INFINITE_CELL_COMPONENTS)).thenReturn(true);
+        when(stack.getCount()).thenReturn(63, 64);
+        assertFalse(host.hasRequiredInfiniteComponents(stack));
+        assertTrue(host.hasRequiredInfiniteComponents(stack));
     }
 }

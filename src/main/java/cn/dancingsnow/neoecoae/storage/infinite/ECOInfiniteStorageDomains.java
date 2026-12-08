@@ -2,6 +2,16 @@ package cn.dancingsnow.neoecoae.storage.infinite;
 
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import java.nio.file.Path;
+import java.nio.file.Files;
+import java.util.HashMap;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.NbtUtils;
+import net.neoforged.neoforge.common.IOUtilities;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -16,18 +26,122 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Looks up the storage engine of an infinite domain. Domains are world-global, so their data lives in the overworld's
- * data storage no matter which dimension the storage host stands in; the map here is only a cache of engines over that
- * data, discarded when the server stops. Loading and saving belong entirely to the vanilla {@code DimensionDataStorage}.
- *
- * <p>Server-thread owned: hosts mount and unmount from their server-side tick, and the stop event and commands
- * run on the server thread. No lock is needed.
+ * Server-wide domain engines and controller associations, shared across dimensions. The server thread owns
+ * the live maps; immutable snapshots go to ordered IO writers. Chunk unload releases a mount, not a claim.
  */
 public final class ECOInfiniteStorageDomains {
     private static final Logger LOGGER = LoggerFactory.getLogger(ECOInfiniteStorageDomains.class);
     private static final String DATA_NAME_PREFIX = "neoecoae_infinite_";
 
     private static final Map<MinecraftServer, Map<UUID, DomainEntry>> ENGINES = new IdentityHashMap<>();
+
+    private static final Map<MinecraftServer, HostClaims> CLAIMS = new IdentityHashMap<>();
+
+    public static HostClaims hostClaims(MinecraftServer server) {
+        return CLAIMS.computeIfAbsent(server, key -> HostClaims.open(key.getWorldPath(LevelResource.ROOT).resolve("data")));
+    }
+
+    /** One server-thread owner, one ordered writer. A corrupt association index must never look like a new world. */
+    public static final class HostClaims {
+        private final Path file;
+        private final Map<UUID, GlobalPos> locations = new HashMap<>();
+        private final Map<GlobalPos, UUID> domains = new HashMap<>();
+        private boolean readable = true;
+        private volatile Map<UUID, GlobalPos> durable = Map.of();
+        private CompletableFuture<Void> checkpoint = CompletableFuture.completedFuture(null);
+
+        private HostClaims(Path file) { this.file = file; }
+
+        static HostClaims open(Path dataDir) {
+            Path file = NeoECOAE.id("storage_hosts.dat").resolveAgainst(dataDir);
+            Path source = Files.notExists(file) ? dataDir.resolve("neoecoae_storage_hosts.dat") : file;
+            var claims = new HostClaims(file);
+            if (Files.notExists(source)) return claims;
+            try {
+                CompoundTag tag = NbtIo.readCompressed(source, NbtAccounter.unlimitedHeap()).getCompoundOrEmpty("data");
+                if (tag.getIntOr("version", 0) != 1 || !(tag.get("hosts") instanceof CompoundTag hosts)) {
+                    throw new IllegalStateException("Invalid host index format");
+                }
+                for (String key : hosts.keySet()) {
+                    UUID id = UUID.fromString(key);
+                    if (!id.toString().equalsIgnoreCase(key)) throw new IllegalStateException("Invalid storage domain UUID: " + key);
+                    GlobalPos pos = GlobalPos.CODEC.parse(NbtOps.INSTANCE, hosts.get(key)).getOrThrow();
+                    if (claims.domains.putIfAbsent(pos, id) != null || claims.locations.putIfAbsent(id, pos) != null) {
+                        throw new IllegalStateException("Duplicate storage host association: " + key);
+                    }
+                }
+                claims.durable = Map.copyOf(claims.locations);
+            } catch (java.io.IOException | RuntimeException invalid) {
+                claims.readable = false;
+                claims.locations.clear();
+                claims.domains.clear();
+                LOGGER.error("Cannot load infinite storage host associations {}", source, invalid);
+            }
+            return claims;
+        }
+
+        public UUID domainAt(GlobalPos pos) { return domains.get(pos); }
+        public GlobalPos locationOf(UUID id) { return locations.get(id); }
+        public boolean readable() { return readable; }
+        public boolean ready() { return readable && checkpoint.isDone() && !checkpoint.isCompletedExceptionally(); }
+        public boolean readyFor(UUID id) {
+            GlobalPos location = locations.get(id);
+            return readable && location != null && location.equals(durable.get(id));
+        }
+
+        public boolean bind(UUID id, GlobalPos pos, boolean rebind) {
+            if (!ready()) return false;
+            GlobalPos old = locations.get(id);
+            UUID displaced = domains.get(pos);
+            if (pos.equals(old)) return true;
+            if (!rebind && (old != null || displaced != null)) return false;
+            if (old != null) domains.remove(old);
+            if (displaced != null) locations.remove(displaced);
+            locations.put(id, pos);
+            domains.put(pos, id);
+            write();
+            return true;
+        }
+
+        public boolean unbind(UUID id, GlobalPos pos) {
+            if (!readable || !pos.equals(locations.get(id))) return false;
+            locations.remove(id);
+            domains.remove(pos);
+            write();
+            return true;
+        }
+
+        public void retry() { if (readable && checkpoint.isCompletedExceptionally()) write(); }
+
+        private void write() {
+            var snapshot = Map.copyOf(locations);
+            CompoundTag hosts = new CompoundTag();
+            snapshot.forEach((id, pos) -> hosts.put(id.toString(), GlobalPos.CODEC.encodeStart(NbtOps.INSTANCE, pos).getOrThrow()));
+            CompoundTag data = new CompoundTag();
+            data.putInt("version", 1);
+            data.put("hosts", hosts);
+            CompoundTag root = new CompoundTag();
+            root.put("data", data);
+            NbtUtils.addCurrentDataVersion(root);
+            checkpoint = checkpoint.handleAsync((ignored, previousFailure) -> {
+                try {
+                    Files.createDirectories(file.getParent());
+                    IOUtilities.writeNbtCompressed(root, file);
+                    durable = snapshot;
+                    return null;
+                } catch (java.io.IOException | RuntimeException failure) {
+                    LOGGER.error("Cannot checkpoint infinite storage host associations {}", file, failure);
+                    throw new java.util.concurrent.CompletionException(failure);
+                }
+            }, net.minecraft.util.Util.ioPool());
+        }
+
+        void close() {
+            checkpoint.handle((ignored, failed) -> null).join();
+            retry();
+            checkpoint.join();
+        }
+    }
 
     private ECOInfiniteStorageDomains() {
     }
@@ -74,7 +188,12 @@ public final class ECOInfiniteStorageDomains {
 
     /** The world has already been saved by vanilla shutdown; only drop the cached views. */
     public static void onServerStopped(MinecraftServer server) {
-        ENGINES.remove(server);
+        var claims = CLAIMS.remove(server);
+        try {
+            if (claims != null) claims.close();
+        } finally {
+            ENGINES.remove(server);
+        }
     }
 
     public static com.google.gson.JsonObject diagnosticReport(MinecraftServer server) {
@@ -143,7 +262,7 @@ public final class ECOInfiniteStorageDomains {
      */
     private static ECOInfiniteStorageData importPrevious(ServerLevel overworld, UUID domainId, Path previousDataFile,
                                                          Path legacyFile) {
-        if (!java.nio.file.Files.exists(previousDataFile)) return importLegacy(overworld, domainId, legacyFile);
+        if (java.nio.file.Files.notExists(previousDataFile)) return importLegacy(overworld, domainId, legacyFile);
         ECOInfiniteStorageData data;
         try {
             net.minecraft.nbt.CompoundTag root = net.minecraft.nbt.NbtIo.readCompressed(previousDataFile,

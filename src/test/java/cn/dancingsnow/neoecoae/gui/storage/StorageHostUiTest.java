@@ -414,8 +414,7 @@ class StorageHostUiTest {
             UIEventDispatcher.dispatchEvent(tooltip, false, false, false);
             assertEquals(List.of(Component.translatable("gui.neoecoae.storage.ui.normal"),
                 Component.literal("UUID: test-domain").withColor(0x55FFFF),
-                Component.translatable("gui.neoecoae.storage.members_missing", 4).withColor(0xFF6A75),
-                Component.translatable("gui.neoecoae.storage.members_return").withColor(0xFF6A75)),
+                Component.translatable("gui.neoecoae.storage.members_missing", 4).withColor(0xFF6A75)),
                 tooltip.hoverTooltips.tooltips());
             display.setValue(StoragePanelState.EMPTY.toTag());
             UIEvent restored = UIEvent.create(UIEvents.HOVER_TOOLTIPS);

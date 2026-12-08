@@ -840,9 +840,6 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
 
     void notifyJobOwner(ExecutingCraftingJob job, CraftingJobStatusPacket.Status status) {
         this.lastModifiedOnTick = TickHandler.instance().getCurrentTick();
-        if (status == CraftingJobStatusPacket.Status.STARTED) {
-            return;
-        }
 
         var playerId = job.playerId;
         if (playerId == null || job.finalOutput == null) {
@@ -858,6 +855,11 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
         var connectedPlayer = IPlayerRegistry.getConnected(server, playerId);
         if (connectedPlayer != null) {
             var jobId = job.link.getCraftingID();
+            if (status == CraftingJobStatusPacket.Status.STARTED) {
+                long networkId = cn.dancingsnow.neoecoae.api.me.network.ECOCraftingNetworkSettings.networkId(cpu.getGrid());
+                if (networkId > 0L) connectedPlayer.connection.send(
+                    new cn.dancingsnow.neoecoae.network.ECOCraftingJobNetworkS2CPacket(jobId, networkId));
+            }
             ClientboundPacket message = new CraftingJobStatusPacket(
                     jobId, job.finalOutput.what(), job.finalOutput.amount(), job.remainingAmount, status);
             connectedPlayer.connection.send(message);

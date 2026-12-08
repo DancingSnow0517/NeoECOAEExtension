@@ -13,6 +13,8 @@ public final class ECONetwork {
         String modVersion = ModList.get().getModContainerById(NeoECOAE.MOD_ID)
             .orElseThrow().getModInfo().getVersion().toString();
         var registrar = event.registrar(protocolVersion(modVersion));
+        registrar.playToClient(ECOCraftingJobNetworkS2CPacket.TYPE, ECOCraftingJobNetworkS2CPacket.STREAM_CODEC,
+            ECOCraftingJobNetworkS2CPacket::handle);
         registrar.playToClient(ECOCompressionSyncS2CPacket.TYPE,
             ECOCompressionSyncS2CPacket.STREAM_CODEC, ECOCompressionSyncS2CPacket::handle);
         registrar.playToClient(ECOMenuChunkS2CPacket.TYPE,
@@ -28,6 +30,6 @@ public final class ECONetwork {
     }
 
     static String protocolVersion(String modVersion) {
-        return "11/" + modVersion;
+        return "12/" + modVersion;
     }
 }

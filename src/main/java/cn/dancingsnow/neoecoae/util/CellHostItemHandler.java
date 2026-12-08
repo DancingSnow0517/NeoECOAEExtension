@@ -19,11 +19,7 @@ public class CellHostItemHandler extends ItemStackResourceHandler {
     protected @NonNull ItemStack getStack() {
         ItemStack stack = host.getCellStack();
         if (stack == null || stack.isEmpty()) return ItemStack.EMPTY;
-        var copy = stack.copy();
-        if (cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageMember.isAnonymous(copy)) {
-            cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageMember.clearMember(copy);
-        }
-        return copy;
+        return stack.copy();
     }
 
     @Override

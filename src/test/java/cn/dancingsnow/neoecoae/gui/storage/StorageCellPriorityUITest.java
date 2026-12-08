@@ -40,7 +40,8 @@ class StorageCellPriorityUITest {
 
     @Test
     void realFloatingWindowCanBeAddedToTheSharedHostPanel() {
-        try (var ldlib = mockStatic(com.lowdragmc.lowdraglib2.LDLib2.class)) {
+        try (var ldlib = mockStatic(com.lowdragmc.lowdraglib2.LDLib2.class);
+             var minecraft = cn.dancingsnow.neoecoae.gui.common.ClientTestSupport.minecraft()) {
             ldlib.when(com.lowdragmc.lowdraglib2.LDLib2::isRemote).thenReturn(true);
             var fixture = new Fixture();
             var controls = new StorageCellPriorityUI(fixture.player, fixture.access);

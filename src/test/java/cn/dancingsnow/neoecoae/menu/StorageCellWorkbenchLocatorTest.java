@@ -3,7 +3,6 @@ package cn.dancingsnow.neoecoae.menu;
 import cn.dancingsnow.neoecoae.api.storage.IECOCellWorkbenchDrive;
 import cn.dancingsnow.neoecoae.api.storage.IECOConfigurableCellHost;
 import cn.dancingsnow.neoecoae.blocks.entity.storage.StorageCellWorkbench;
-import cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageMember;
 import cn.dancingsnow.neoecoae.util.InventoryTestBootstrap;
 import java.util.List;
 import java.util.UUID;
@@ -62,8 +61,10 @@ class StorageCellWorkbenchLocatorTest {
             case "empty" -> when(fixture.drive.getCellStack()).thenReturn(ItemStack.EMPTY);
             case "missing" -> when(fixture.drive.getCellStack()).thenReturn(null);
             case "multiple" -> fixture.stack.setCount(2);
-            case "migrating" -> ECOInfiniteStorageMember.beginMigration(fixture.stack, UUID.randomUUID());
-            case "member" -> ECOInfiniteStorageMember.markMember(fixture.stack, UUID.randomUUID());
+            case "migrating" -> net.minecraft.world.item.component.CustomData.update(net.minecraft.core.component.DataComponents.CUSTOM_DATA, fixture.stack,
+                tag -> tag.store("neoecoae_migration_id", net.minecraft.core.UUIDUtil.CODEC, UUID.randomUUID()));
+            case "member" -> net.minecraft.world.item.component.CustomData.update(net.minecraft.core.component.DataComponents.CUSTOM_DATA, fixture.stack,
+                tag -> tag.store("neoecoae_infinite_domain", net.minecraft.core.UUIDUtil.CODEC, UUID.randomUUID()));
             default -> throw new AssertionError(state);
         }
         try (var workbenches = mockConstruction(StorageCellWorkbench.class)) {

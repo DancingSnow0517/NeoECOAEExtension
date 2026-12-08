@@ -4,7 +4,6 @@ import cn.dancingsnow.neoecoae.api.multiblock.ECOMachineKind;
 import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockDefinitions;
 import cn.dancingsnow.neoecoae.api.power.ECOPowerRole;
 
-import appeng.api.stacks.AEKey;
 import appeng.api.orientation.OrientationStrategies;
 import appeng.api.orientation.RelativeSide;
 import appeng.api.stacks.KeyCounter;
@@ -18,7 +17,6 @@ import cn.dancingsnow.neoecoae.all.NEMultiBlocks;
 import cn.dancingsnow.neoecoae.all.NETags;
 import cn.dancingsnow.neoecoae.api.ECOTier;
 import cn.dancingsnow.neoecoae.api.IECOTier;
-import cn.dancingsnow.neoecoae.api.storage.IECOStorageCell;
 import cn.dancingsnow.neoecoae.api.storage.IECOConfigurableCellDrive;
 import cn.dancingsnow.neoecoae.api.storage.ECOStorageCellPriorities;
 import cn.dancingsnow.neoecoae.api.storage.ECOStorageCellPriorities.Target;
@@ -35,7 +33,6 @@ import cn.dancingsnow.neoecoae.gui.storage.StoragePriority;
 import cn.dancingsnow.neoecoae.gui.storage.StorageCellPriorityUI;
 import cn.dancingsnow.neoecoae.integration.StorageBulkMarkingIntegration;
 import cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageEngine;
-import cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageMember;
 import cn.dancingsnow.neoecoae.storage.infinite.ECOStorageHostMode;
 import cn.dancingsnow.neoecoae.multiblock.calculator.NEStorageClusterCalculator;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NEStorageCluster;
@@ -87,7 +84,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
     private static final String INFINITE_COMPONENT_INVENTORY_PERSIST_KEY = "infiniteComponentInventory";
     private static final String LEGACY_COMPONENT_INVENTORY_PERSIST_KEY = "componentInventory";
     private static final String CONTROLLER_DOMAIN_TAG = "neoecoae_infinite_controller_domain";
-    private static final String CONTROLLER_MODE_TAG = "neoecoae_infinite_controller_mode";
+    private static final String CONTROLLER_PENDING_CLAIM_TAG = "neoecoae_infinite_controller_pending_claim";
     private static final String CONTROLLER_CLAIM_TAG = "neoecoae_infinite_controller_claim";
     private static final String CURRENT_CLAIM_TAG = "infiniteClaimToken";
     private static final String PENDING_CLAIM_TAG = "pendingInfiniteClaimToken";
@@ -111,13 +108,8 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
     private final ECOStorageCellPriorities cellPriorities = new ECOStorageCellPriorities(
         this::getConfigurableCellDrives,
         player -> level != null && player.level() == level && isFormed() && canPlayerInteract(player));
-    @Persisted
     @DescSynced
     private ECOStorageHostMode hostMode = ECOStorageHostMode.UNFORMED;
-    @Persisted
-    private boolean infiniteExitRequested;
-    private transient boolean infiniteComponentsDirty = true;
-    private transient boolean infiniteMembersDirty = true;
     @Persisted
     @DescSynced
     @Nullable
@@ -126,29 +118,28 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
     private UUID infiniteClaimToken;
     @Nullable
     private UUID pendingInfiniteClaimToken;
-    private final java.util.Set<UUID> infiniteMemberIds = new java.util.HashSet<>();
-    /**
-     * Migration ids which must be seen and completed before the host may enter FORMED_INFINITE.
-     */
-    private final java.util.Set<UUID> infiniteMigrationSourceIds = new java.util.HashSet<>();
-    // Preserve unknown roster entries verbatim; dropping one would falsely authorize leaving the domain.
-    private final net.minecraft.nbt.ListTag invalidInfiniteMemberIds = new net.minecraft.nbt.ListTag();
-    private final net.minecraft.nbt.ListTag invalidInfiniteMigrationSourceIds = new net.minecraft.nbt.ListTag();
+    private final java.util.Set<UUID> legacyMigrationSources = new java.util.HashSet<>();
+    private CompoundTag legacyRoster = new CompoundTag();
+    private boolean malformedLegacyRoster;
+    @Nullable private net.minecraft.nbt.Tag unreadableDomainId;
 
     @Persisted(key = INFINITE_COMPONENT_INVENTORY_PERSIST_KEY)
     @com.lowdragmc.lowdraglib2.syncdata.annotation.LazyManaged
     // Inventory callbacks mark it dirty on the server; the UI container synchronizes its slot separately.
-    private final AppEngInternalInventory infiniteComponentInventory = new AppEngInternalInventory(this, 1, INFINITE_COMPONENT_REQUIRED);
+    private final AppEngInternalInventory infiniteComponentInventory = new AppEngInternalInventory(this, 1, INFINITE_COMPONENT_REQUIRED) {
+        @Override public boolean isItemValid(int slot, ItemStack stack) {
+            return !isInfiniteComponentSlotReadOnly() && isInfiniteComponent(stack);
+        }
+    };
     // Keep LDLib-managed fields on the block entity; delegate domain-specific behavior and caches.
     private final ECOStorageHostStatistics statistics = new ECOStorageHostStatistics(this);
     private final ECOStorageMegaController megaController = new ECOStorageMegaController(this);
     private final ECOBulkCraftingProvider bulkCrafting = new ECOBulkCraftingProvider(this);
     private final ECOStorageInterfaceTransfer interfaceTransfer = new ECOStorageInterfaceTransfer(this);
-    private final ECOStorageInfiniteRestore infiniteRestore = new ECOStorageInfiniteRestore(this);
     private final ECOInfiniteStorageModeController infiniteModeController =
             new ECOInfiniteStorageModeController(this);
     private final IItemHandlerModifiable infiniteComponentItemHandler =
-            infiniteRestore.componentItemHandler(cn.dancingsnow.neoecoae.blocks.entity.InternalInventoryItemHandler.of(infiniteComponentInventory));
+            cn.dancingsnow.neoecoae.blocks.entity.InternalInventoryItemHandler.of(infiniteComponentInventory);
 
     @DescSynced
     private int selectedEcoMegaBulkCell;
@@ -218,8 +209,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
     public void onReady() {
         chunkUnloaded = false;
         super.onReady();
-        infiniteMembersDirty = true;
-        infiniteModeController.refreshHostAccess();
+        infiniteModeController.membersChanged();
         applyIdlePower(ECOPowerRole.STORAGE_CONTROLLER, 256 + (1 << (1 + 4 * tier.getTier())), 0);
     }
 
@@ -229,7 +219,6 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
             return;
         }
         super.updateState(updateExposed);
-        infiniteModeController.refreshHostAccess();
         if (level != null && !notLoaded() && !isRemoved()) {
             BlockState state = level.getBlockState(worldPosition);
             if (state.hasProperty(ECOStorageSystemBlock.MIRRORED)) {
@@ -253,7 +242,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
         if (isMultiblockReplacementInProgress()) return;
         long startNanos = System.nanoTime();
         try (var cellBatch = cn.dancingsnow.neoecoae.storage.ECOCellMutationBatch.open()) {
-            if (!stageRunner.run("migration", this::updateInfiniteStorageMode)) return;
+            if (!stageRunner.run("domain", infiniteModeController::update)) return;
             ECOMachineInterfaceBlockEntity<NEStorageCluster> storageInterface = getStorageInterface();
             if (storageInterface != null) {
                 if (!stageRunner.run("transfer", () -> {
@@ -321,7 +310,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
                 statistics::getCellEntries,
                 statistics.createStorageTypeLines(),
                 this::isFormedInfiniteMode,
-                this::isMigratingToInfinite,
+                () -> false,
                 this::canExtractInfiniteComponents,
                 this::getInfiniteDomainText,
                 this::getMissingInfiniteMembers,
@@ -330,11 +319,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
                 (position, expected, shift) -> StorageCellUiExtraction.extract(this, holder.player, position, expected, shift),
                 (position, expected) -> StorageCellUiInsertion.insert(this, holder.player, position, expected),
                 () -> new ItemStack(getBlockState().getBlock()),
-                this::getInfiniteMigrationProgressPercent,
-                () -> {
-                    var block = getInfiniteMigrationBlock();
-                    return block == null ? net.minecraft.network.chat.Component.empty() : block.toComponent();
-                },
+                () -> 0, net.minecraft.network.chat.Component::empty,
                 new StorageHostUI.CellActions(
                     (position, expected) -> markAndMigrateBulkCell(holder.player, position, expected),
                     cellPriorityWindow::openPriority,
@@ -344,7 +329,9 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
                     position -> previewBulkCellMigration(holder.player, position),
                     (position, expected) -> openCellConfiguration(holder.player, position, expected)
                 )
-        ), this::getTier, this::getBlockState);
+        ), this::getTier, this::getBlockState, getBuiltInInfiniteComponentCount() > 0
+            ? new ItemStack(cn.dancingsnow.neoecoae.all.NEItems.ECO_INFINITE_CELL_COMPONENT.get(),
+                    Math.min(INFINITE_COMPONENT_REQUIRED, getBuiltInInfiniteComponentCount())) : ItemStack.EMPTY);
         actionUI.addTo(root);
         root.addChild(cellPriorityWindow.window());
         return ECOModularUI.create(root, holder.player);
@@ -540,8 +527,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
 
     @Override
     public void onChangeInventory(AppEngInternalInventory inv, int slot) {
-        infiniteComponentsDirty = true;
-        infiniteRestore.invalidateExtractionCheck();
+        infiniteModeController.membersChanged();
         invalidateStorageStatistics();
         saveChanges();
     }
@@ -598,16 +584,22 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
         setChanged();
         markForUpdate();
         refreshDriveStorageProviders();
+        queueBulkCraftingPublication();
     }
 
     void refreshDriveStorageProviders() {
-        if (cluster == null) {
-            return;
+        if (!(level instanceof ServerLevel) || isServerStopping()) return;
+        var grids = new java.util.HashSet<appeng.api.networking.IGrid>();
+        if (cluster != null) {
+            for (ECODriveBlockEntity drive : cluster.getDrives()) {
+                var node = drive.getMainNode();
+                if (node.getGrid() != null) grids.add(node.getGrid());
+                IStorageProvider.requestUpdate(node);
+            }
         }
-        for (ECODriveBlockEntity drive : cluster.getDrives()) {
-            IStorageProvider.requestUpdate(drive.getMainNode());
-        }
+        if (getMainNode().getGrid() != null) grids.add(getMainNode().getGrid());
         IStorageProvider.requestUpdate(getMainNode());
+        grids.forEach(grid -> grid.getStorageService().invalidateCache());
     }
 
     /**
@@ -641,9 +633,14 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
         if (level == null || level.isClientSide()) {
             return;
         }
+        for (var drive : getStorageDrivesForIntegration()) drive.invalidateInfiniteQualification();
+        interfaceTransfer.invalidateHostStorage();
+        refreshStorageConfiguration();
+    }
+
+    void refreshStorageConfiguration() {
         invalidateInfiniteMembers();
         invalidateStorageStatistics();
-        infiniteRestore.invalidateExtractionCheck();
         setChanged();
         markForUpdate();
         refreshDriveStorageProviders();
@@ -658,38 +655,64 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
         }
     }
 
+    public static @Nullable UUID readControllerDomain(ItemStack stack) {
+        if (stack.isEmpty()) return null;
+        CompoundTag tag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+        return tag.read(CONTROLLER_DOMAIN_TAG, net.minecraft.core.UUIDUtil.CODEC).orElse(null);
+    }
+
     public void applyInfiniteDomainToControllerDrop(ItemStack drop) {
-        if (infiniteDomainId == null || drop.isEmpty()) {
+        if (drop.isEmpty() || (infiniteDomainId == null && unreadableDomainId == null && !hasLegacyRoster())) {
             return;
         }
         CompoundTag tag = drop.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
-        saveInfiniteMembers(tag);
-        tag.store(CONTROLLER_DOMAIN_TAG, net.minecraft.core.UUIDUtil.CODEC, infiniteDomainId);
-        tag.remove(CONTROLLER_CLAIM_TAG);
-        tag.remove(PENDING_CLAIM_TAG);
-        if (infiniteClaimToken != null) tag.store(CONTROLLER_CLAIM_TAG, net.minecraft.core.UUIDUtil.CODEC, infiniteClaimToken);
-        if (pendingInfiniteClaimToken != null) tag.store(PENDING_CLAIM_TAG, net.minecraft.core.UUIDUtil.CODEC, pendingInfiniteClaimToken);
-        tag.putString(CONTROLLER_MODE_TAG, hostMode.id());
+        if (infiniteDomainId != null) tag.store(CONTROLLER_DOMAIN_TAG, net.minecraft.core.UUIDUtil.CODEC, infiniteDomainId);
+        else if (unreadableDomainId != null) tag.put(CONTROLLER_DOMAIN_TAG, unreadableDomainId.copy());
+        if (infiniteClaimToken != null) {
+            tag.store(CONTROLLER_CLAIM_TAG, net.minecraft.core.UUIDUtil.CODEC, infiniteClaimToken);
+        } else {
+            tag.remove(CONTROLLER_CLAIM_TAG);
+        }
+        for (String key : legacyRoster.keySet()) tag.put(key, legacyRoster.get(key).copy());
+        if (pendingInfiniteClaimToken != null) {
+            tag.store(CONTROLLER_PENDING_CLAIM_TAG, net.minecraft.core.UUIDUtil.CODEC, pendingInfiniteClaimToken);
+        } else {
+            tag.remove(CONTROLLER_PENDING_CLAIM_TAG);
+        }
         drop.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+    }
+
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        // Actual block removal, unlike chunk unload or temporary multiblock disassembly.
+        releaseInfiniteDomainClaim();
+        super.preRemoveSideEffects(pos, state);
+    }
+
+    public void releaseInfiniteDomainClaim() {
+        if (!(level instanceof ServerLevel serverLevel) || infiniteDomainId == null) {
+            return;
+        }
+        infiniteModeController.release();
+        var claims = cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageDomains.hostClaims(serverLevel.getServer());
+        claims.unbind(infiniteDomainId, net.minecraft.core.GlobalPos.of(serverLevel.dimension(), worldPosition));
     }
 
     public void restoreInfiniteDomainFromItem(ItemStack stack) {
         CompoundTag tag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
-        if (!tag.read(CONTROLLER_DOMAIN_TAG, net.minecraft.core.UUIDUtil.CODEC).isPresent()) {
-            return;
-        }
-        infiniteModeController.release();
-        loadInfiniteMembers(tag);
-        setInfiniteDomainId(tag.read(CONTROLLER_DOMAIN_TAG, net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
-        infiniteClaimToken = tag.read(CONTROLLER_CLAIM_TAG, net.minecraft.core.UUIDUtil.CODEC).orElse(null);
-        pendingInfiniteClaimToken = tag.read(PENDING_CLAIM_TAG, net.minecraft.core.UUIDUtil.CODEC).orElseGet(UUID::randomUUID);
-        infiniteModeController.resetClaim();
-        setStorageHostMode(ECOStorageHostMode.fromId(tag.getStringOr(CONTROLLER_MODE_TAG, "")));
-        setChanged();
+        if (!(level instanceof ServerLevel) || infiniteDomainId != null || hasUnresolvedAssociation()
+                || !(tag.contains(CONTROLLER_DOMAIN_TAG) || tag.contains("infiniteMemberIds") || tag.contains("infiniteMigrationSourceIds"))
+                || !tier.supportsFeature(cn.dancingsnow.neoecoae.api.capability.ECOFeature.INFINITE_STORAGE_HOST)) return;
+        loadLegacyRoster(tag);
+        loadDomainId(tag, CONTROLLER_DOMAIN_TAG);
+        setInfiniteClaimTokens(
+                tag.read(CONTROLLER_CLAIM_TAG, net.minecraft.core.UUIDUtil.CODEC).orElse(null),
+                tag.read(CONTROLLER_PENDING_CLAIM_TAG, net.minecraft.core.UUIDUtil.CODEC).orElse(null));
+        infiniteModeController.membersChanged();
     }
 
     public String getInfiniteDomainText() {
-        return isInfiniteMode() && infiniteDomainId != null ? infiniteDomainId.toString() : "";
+        return infiniteDomainId != null ? infiniteDomainId.toString() : "";
     }
 
     /** Returns a translated refusal, or null after successfully reattaching the saved domain. */
@@ -699,173 +722,86 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
     }
 
     public boolean canInsertStorageCell(ItemStack stack) {
-        if (!isInfiniteMode()) return !ECOInfiniteStorageMember.isSealed(stack) || ECOInfiniteStorageMember.isAnonymous(stack);
-        if (ECOInfiniteStorageMember.isMigrating(stack)) {
-            UUID migrationId = ECOInfiniteStorageMember.getMigrationId(stack);
-            return hostMode == ECOStorageHostMode.MIGRATING_TO_INFINITE
-                    && infiniteDomainId != null
-                    && ECOInfiniteStorageMember.getMigrationDomainId(stack).map(infiniteDomainId::equals).orElse(false)
-                    && migrationId != null
-                    && infiniteMigrationSourceIds.contains(migrationId)
-                    && (cluster == null || cluster.getDrives().stream().noneMatch(drive ->
-                    migrationId.equals(ECOInfiniteStorageMember.getMigrationId(drive.getCellStack()))));
-        }
-        if (ECOInfiniteStorageMember.isMember(stack)) {
-            if (ECOInfiniteStorageMember.isAnonymous(stack)) return hostMode == ECOStorageHostMode.FORMED_INFINITE;
-            if (infiniteDomainId == null || !ECOInfiniteStorageMember.isMemberOf(stack, infiniteDomainId)) return false;
-            var identity = ECOInfiniteStorageMember.getIdentity(stack);
-            return cluster == null || identity.isEmpty() || cluster.getDrives().stream().noneMatch(drive ->
-                    identity.equals(ECOInfiniteStorageMember.getIdentity(drive.getCellStack())));
-
-        }
-        IECOStorageCell cell = cn.dancingsnow.neoecoae.api.storage.ECOStorageCells.getCellInventory(stack, null);
-        return cell != null && (!cell.isInfiniteStorageEligible()
-                || hostMode == ECOStorageHostMode.FORMED_INFINITE && ECODriveBlockEntity.isEmptyInfiniteCandidate(stack));
+        return cn.dancingsnow.neoecoae.api.storage.ECOStorageCells.isCellHandled(stack);
     }
 
-    /**
-     * Remember identities, not slots: moving a member must not change the required roster.
-     */
-    void releaseRestoreBindings() {
-        if (!infiniteMembersDirty || !(level instanceof ServerLevel) || cluster == null || infiniteDomainId == null) return;
-        for (var drive : cluster.getDrives()) drive.releaseRestoreBinding(infiniteDomainId);
-        if (!infiniteMemberIds.isEmpty()) {
-            infiniteMemberIds.clear();
-            setChanged();
-        }
-        infiniteMembersDirty = false;
-        infiniteModeController.membersChanged();
+    public void invalidateInfiniteMembers() { infiniteModeController.membersChanged(); }
+
+    public int getMissingInfiniteMembers() { return infiniteModeController.missingDisks(); }
+
+    boolean hasUnresolvedAssociation() { return unreadableDomainId != null || infiniteDomainId == null && hasLegacyRoster(); }
+
+    private void loadDomainId(CompoundTag tag, String key) {
+        UUID id = tag.read(key, net.minecraft.core.UUIDUtil.CODEC).orElse(null);
+        setInfiniteDomainId(id);
+        unreadableDomainId = id == null && tag.contains(key) ? tag.get(key).copy() : null;
     }
 
-    public void refreshBulkCraftingPublication() {
-        if (level instanceof ServerLevel && !isRemoved() && !isServerStopping()) bulkCrafting.refreshPublication();
-    }
-
-    void queueBulkCraftingPublication() {
-        var grid = getMainNode().getGrid();
-        if (grid != null && grid.getService(cn.dancingsnow.neoecoae.api.IECOPatternStorageService.class)
-                instanceof cn.dancingsnow.neoecoae.grid.PatternCatalog catalog) catalog.enqueueBulkPublication(this);
-    }
-
-    @Override
-    public void onMainNodeStateChanged(appeng.api.networking.IGridNodeListener.State reason) {
-        super.onMainNodeStateChanged(reason);
-        if (level instanceof ServerLevel && !isServerStopping()) queueBulkCraftingPublication();
-    }
-
-    public void rememberInfiniteMembers() {
-        if (!infiniteMembersDirty) return;
-        if (level == null || level.isClientSide() || cluster == null || infiniteDomainId == null) return;
-        for (ECODriveBlockEntity drive : cluster.getDrives()) {
-            if (ECOInfiniteStorageMember.isMemberOf(drive.getCellStack(), infiniteDomainId)) {
-                if (infiniteMemberIds.add(ECOInfiniteStorageMember.identity(drive.getCellStack()))) {
-                    drive.setChanged();
-                    setChanged();
+    private void loadLegacyRoster(CompoundTag tag) {
+        legacyRoster = new CompoundTag();
+        legacyMigrationSources.clear();
+        malformedLegacyRoster = false;
+        for (String name : List.of("infiniteMemberIds", "infiniteMigrationSourceIds")) {
+            var entry = tag.get(name);
+            if (entry == null) continue;
+            legacyRoster.put(name, entry.copy());
+            if (!(entry instanceof net.minecraft.nbt.ListTag values)) {
+                malformedLegacyRoster = true;
+                continue;
+            }
+            for (var value : values) {
+                try {
+                    String text = value.asString().orElse("");
+                    UUID id = UUID.fromString(text);
+                    if (!id.toString().equalsIgnoreCase(text)) throw new IllegalArgumentException("Invalid legacy UUID");
+                    if (name.equals("infiniteMigrationSourceIds")) legacyMigrationSources.add(id);
+                } catch (IllegalArgumentException invalid) {
+                    malformedLegacyRoster = true;
                 }
             }
         }
-        infiniteMembersDirty = false;
     }
 
-    public void invalidateInfiniteMembers() {
-        infiniteMembersDirty = true;
-        infiniteModeController.membersChanged();
-    }
+    boolean hasLegacyRoster() { return !legacyRoster.isEmpty(); }
 
-    public int getMissingInfiniteMembers() {
-        if (!isInfiniteMode()) return 0;
-        java.util.Set<UUID> missing = new java.util.HashSet<>(infiniteMemberIds);
-        int present = 0;
-        if (cluster != null && infiniteDomainId != null) {
-            for (ECODriveBlockEntity drive : cluster.getDrives()) {
-                if (!drive.isInstalledStorageAvailable()) continue;
-                if (ECOInfiniteStorageMember.isAnonymous(drive.getCellStack())) {
-                    present++;
-                } else if (ECOInfiniteStorageMember.isMemberOf(drive.getCellStack(), infiniteDomainId)) {
-                    present++;
-                    ECOInfiniteStorageMember.getIdentity(drive.getCellStack()).ifPresent(missing::remove);
-                }
-            }
-        }
-        int absent = hostMode == ECOStorageHostMode.FORMED_INFINITE || hostMode == ECOStorageHostMode.RESTORING_TO_NORMAL
-                ? Math.max(0, ECOInfiniteStorageModeController.MINIMUM_MIGRATION_SOURCES - present) : 0;
-        return Math.max(missing.size(), absent) + invalidInfiniteMemberIds.size() + invalidInfiniteMigrationSourceIds.size();
-    }
+    java.util.Set<UUID> legacyMigrationSources() { return legacyMigrationSources; }
 
-    boolean hasInvalidInfiniteMembers() {
-        return !invalidInfiniteMemberIds.isEmpty() || !invalidInfiniteMigrationSourceIds.isEmpty();
-    }
+    boolean hasMalformedLegacyRoster() { return malformedLegacyRoster; }
 
-    private void saveInfiniteMembers(CompoundTag tag) {
-        net.minecraft.nbt.ListTag ids = new net.minecraft.nbt.ListTag();
-        for (UUID id : infiniteMemberIds) ids.add(net.minecraft.nbt.StringTag.valueOf(id.toString()));
-        invalidInfiniteMemberIds.forEach(value -> ids.add(value.copy()));
-        tag.put("infiniteMemberIds", ids);
-        net.minecraft.nbt.ListTag migrations = new net.minecraft.nbt.ListTag();
-        for (UUID id : infiniteMigrationSourceIds) {
-            migrations.add(net.minecraft.nbt.StringTag.valueOf(id.toString()));
-        }
-        invalidInfiniteMigrationSourceIds.forEach(value -> migrations.add(value.copy()));
-        tag.put("infiniteMigrationSourceIds", migrations);
+    void clearLegacyRoster() {
+        if (!hasLegacyRoster()) return;
+        legacyMigrationSources.clear();
+        legacyRoster = new CompoundTag();
+        malformedLegacyRoster = false;
+        setChanged();
     }
-
-    private void loadInfiniteMembers(CompoundTag tag) {
-        infiniteMembersDirty = true;
-        infiniteMemberIds.clear();
-        invalidInfiniteMemberIds.clear();
-        for (var value : tag.getListOrEmpty("infiniteMemberIds")) {
-            try {
-                infiniteMemberIds.add(UUID.fromString(value.asString().orElse("")));
-            } catch (IllegalArgumentException invalid) {
-                invalidInfiniteMemberIds.add(value.copy());
-            }
-        }
-        infiniteMigrationSourceIds.clear();
-        invalidInfiniteMigrationSourceIds.clear();
-        for (var value : tag.getListOrEmpty("infiniteMigrationSourceIds")) {
-            try {
-                infiniteMigrationSourceIds.add(UUID.fromString(value.asString().orElse("")));
-            } catch (IllegalArgumentException invalid) {
-                invalidInfiniteMigrationSourceIds.add(value.copy());
-            }
-        }
-    }
-
     public boolean isInfiniteMode() {
         return hostMode.isInfiniteState();
     }
 
+    /** @deprecated Host qualification never migrates disk contents. */
+    @Deprecated
     public boolean isMigratingToInfinite() {
-        return hostMode == ECOStorageHostMode.MIGRATING_TO_INFINITE;
+        return false;
     }
 
     public boolean isFormedInfiniteMode() {
         return hostMode == ECOStorageHostMode.FORMED_INFINITE;
     }
 
-    /** Migration progress in percent; 0 outside a migration and 100 once infinite mode is formed. */
-    public int getInfiniteMigrationProgressPercent() {
-        return infiniteModeController.migrationProgressPercent();
-    }
+    /** @deprecated Infinite mode no longer migrates disks. */
+    @Deprecated
+    public int getInfiniteMigrationProgressPercent() { return isFormedInfiniteMode() ? 100 : 0; }
 
-    /** Why the running migration is waiting, or {@code null} while it advances or no migration runs. */
+    /** @deprecated Infinite mode no longer migrates disks. */
+    @Deprecated
     @Nullable
-    public cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageEngine.MigrationBlock getInfiniteMigrationBlock() {
-        return infiniteModeController.migrationBlock();
-    }
+    public ECOInfiniteStorageEngine.MigrationBlock getInfiniteMigrationBlock() { return null; }
 
-    public boolean canUseHostDomainStorage() {
-        return formed && hostMode.isInfiniteState() && infiniteDomainId != null
-                && hasRequiredInfiniteComponents() && getMissingInfiniteMembers() == 0;
-    }
+    public boolean canUseHostDomainStorage() { return infiniteModeController.canAccess(); }
 
-    public boolean canInsertIntoInfiniteDomain() {
-        return infiniteModeController.canInsertIntoDomain();
-    }
+    public boolean canInsertIntoInfiniteDomain() { return canUseHostDomainStorage(); }
 
-    void refreshInfiniteStorageAccess() {
-        infiniteModeController.refreshHostAccess();
-    }
 
     MEStorage createInfiniteStorageView(ECOInfiniteStorageEngine engine) {
         return infiniteModeController.createStorageView(engine);
@@ -876,11 +812,21 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
     }
 
     public boolean isInfiniteMemberCell(@Nullable ItemStack stack) {
-        return stack != null && ECOInfiniteStorageMember.isMember(stack);
+        return stack != null && cluster != null && cluster.getDrives().stream()
+                .anyMatch(drive -> infiniteModeController.occupies(drive) && drive.getInstalledCellStack() == stack);
+    }
+
+    public boolean isInfiniteDiskOccupied(ECODriveBlockEntity drive) { return infiniteModeController.occupies(drive); }
+
+    @Override
+    public void disconnect(boolean update) {
+        infiniteModeController.topologyChanging();
+        super.disconnect(update);
     }
 
     public void onStorageInterfaceModeChanged() {
         if (level == null || level.isClientSide()) return;
+        infiniteModeController.interfaceChanged();
         ECOMachineInterfaceBlockEntity<NEStorageCluster> storageInterface = getStorageInterface();
         if (level.getBlockState(worldPosition).hasProperty(ECOStorageSystemBlock.STORAGE_MODE)) {
             var mode = storageInterface == null ? cn.dancingsnow.neoecoae.storage.ECOStorageInterfaceMode.STORAGE
@@ -903,45 +849,54 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
         return cluster == null ? null : cluster.getTheInterface();
     }
 
-    private void updateInfiniteStorageMode() {
-        infiniteModeController.update();
+    public void refreshBulkCraftingPublication() {
+        if (level instanceof ServerLevel && !isRemoved() && !isServerStopping()) bulkCrafting.refreshPublication();
+    }
+
+    void queueBulkCraftingPublication() {
+        var grid = getMainNode().getGrid();
+        if (grid != null && grid.getService(cn.dancingsnow.neoecoae.api.IECOPatternStorageService.class)
+                instanceof cn.dancingsnow.neoecoae.grid.PatternCatalog catalog) catalog.enqueueBulkPublication(this);
+    }
+
+    @Override
+    public void onMainNodeStateChanged(appeng.api.networking.IGridNodeListener.State reason) {
+        super.onMainNodeStateChanged(reason);
+        if (level instanceof ServerLevel && !isServerStopping()) queueBulkCraftingPublication();
+    }
+
+    void driveConfigurationChanged(ECODriveBlockEntity drive) {
+        bulkCrafting.driveChanged(drive, false);
+        interfaceTransfer.driveConfigurationChanged(drive);
+        queueBulkCraftingPublication();
+    }
+
+    void driveStorageAvailabilityChanged() {
+        bulkCrafting.topologyChanged();
+        infiniteModeController.membersChanged();
+        interfaceTransfer.invalidateHostStorage();
+        invalidateStorageStatistics();
+        refreshDriveStorageProviders();
     }
 
     boolean hasRequiredInfiniteComponents(ItemStack stack) {
         return isInfiniteComponent(stack) && stack.getCount() >= INFINITE_COMPONENT_REQUIRED;
     }
 
-    void exitInfiniteModeIfSafe() {
-        infiniteModeController.exitIfSafe();
-    }
-
-    UUID migrationTransactionId(
-            UUID domainId,
-            ECODriveBlockEntity drive,
-            AEKey key,
-            long amount,
-            String direction
-    ) {
-        return infiniteModeController.migrationTransactionId(domainId, drive, key, amount, direction);
-    }
-
     @Override
     public void updateCluster(@Nullable NEStorageCluster nextCluster) {
-        rememberInfiniteMembers();
-        if (nextCluster == null) {
-            infiniteModeController.release();
-        }
+        infiniteModeController.topologyChanging();
+        interfaceTransfer.invalidateHostStorage();
+        bulkCrafting.topologyChanged();
         super.updateCluster(nextCluster);
-        if (!chunkUnloaded) {
-            invalidateInfiniteMembers();
-            infiniteModeController.refreshHostAccess();
-        }
+        if (!chunkUnloaded) infiniteModeController.membersChanged();
     }
 
     @Override
     public void onChunkUnloaded() {
         chunkUnloaded = true;
         infiniteModeController.release();
+        bulkCrafting.detach();
         super.onChunkUnloaded();
     }
 
@@ -949,6 +904,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
     public void setRemoved() {
         chunkUnloaded = true;
         infiniteModeController.release();
+        bulkCrafting.detach();
         super.setRemoved();
     }
 
@@ -969,13 +925,12 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
     public void saveAdditional(net.minecraft.world.level.storage.ValueOutput output) {
         super.saveAdditional(output);
         cn.dancingsnow.neoecoae.util.LegacyNbt.write(output, data -> {
-            data.putString("infiniteHostMode", hostMode.id());
             if (infiniteDomainId != null) {
                 data.store("infiniteDomainId", net.minecraft.core.UUIDUtil.CODEC, infiniteDomainId);
-            }
+            } else if (unreadableDomainId != null) data.put("infiniteDomainId", unreadableDomainId.copy());
             if (infiniteClaimToken != null) data.store(CURRENT_CLAIM_TAG, net.minecraft.core.UUIDUtil.CODEC, infiniteClaimToken);
             if (pendingInfiniteClaimToken != null) data.store(PENDING_CLAIM_TAG, net.minecraft.core.UUIDUtil.CODEC, pendingInfiniteClaimToken);
-            saveInfiniteMembers(data);
+            for (String key : legacyRoster.keySet()) data.put(key, legacyRoster.get(key).copy());
         });
     }
 
@@ -985,11 +940,11 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
         CompoundTag data = cn.dancingsnow.neoecoae.util.LegacyNbt.read(input);
         HolderLookup.Provider registries = input.lookup();
         loadLegacyInfiniteComponentInventory(data, registries);
-        setStorageHostMode(ECOStorageHostMode.fromId(data.getStringOr("infiniteHostMode", "")));
-        setInfiniteDomainId(data.read("infiniteDomainId", net.minecraft.core.UUIDUtil.CODEC).isPresent() ? data.read("infiniteDomainId", net.minecraft.core.UUIDUtil.CODEC).orElseThrow() : null);
+        hostMode = ECOStorageHostMode.UNFORMED;
+        loadDomainId(data, "infiniteDomainId");
         infiniteClaimToken = data.read(CURRENT_CLAIM_TAG, net.minecraft.core.UUIDUtil.CODEC).orElse(null);
         pendingInfiniteClaimToken = data.read(PENDING_CLAIM_TAG, net.minecraft.core.UUIDUtil.CODEC).orElse(null);
-        loadInfiniteMembers(data);
+        loadLegacyRoster(data);
     }
 
     private void loadLegacyInfiniteComponentInventory(CompoundTag data, HolderLookup.Provider registries) {
@@ -1008,12 +963,24 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
     }
 
     public boolean canExtractInfiniteComponents() {
-        return blockedInfiniteComponentExtractionReason() == null;
+        return !isInfiniteComponentSlotReadOnly();
+    }
+
+    protected boolean hasBuiltInInfiniteComponents() {
+        return false;
+    }
+
+    protected int getBuiltInInfiniteComponentCount() {
+        return 0;
+    }
+
+    private boolean isInfiniteComponentSlotReadOnly() {
+        return getBuiltInInfiniteComponentCount() > 0 || hasBuiltInInfiniteComponents();
     }
 
     @Nullable
     public String blockedInfiniteComponentExtractionReason() {
-        return infiniteRestore.blockedInfiniteComponentExtractionReason();
+        return null;
     }
 
     // Package-local collaboration points; public integration and RPC entry points remain on this entity.
@@ -1036,31 +1003,15 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
     void setStorageHostMode(ECOStorageHostMode mode) {
         if (hostMode == mode) return;
         hostMode = mode;
-        infiniteModeController.hostModeChanged();
+        interfaceTransfer.invalidateInfiniteStorageView();
+        refreshBulkCraftingPublication();
     }
 
-    boolean consumeInfiniteComponentsDirty() {
-        boolean dirty = infiniteComponentsDirty;
-        infiniteComponentsDirty = false;
-        return dirty;
-    }
 
     boolean hasRequiredInfiniteComponents() {
-        return hasRequiredInfiniteComponents(infiniteComponentInventory.getStackInSlot(0));
-    }
-
-    void clearInfiniteExitRequest() {
-        infiniteExitRequested = false;
-        infiniteModeController.refreshHostAccess();
-    }
-
-    boolean isInfiniteExitRequested() {
-        return infiniteExitRequested;
-    }
-
-    void requestInfiniteExit() {
-        infiniteExitRequested = true;
-        infiniteModeController.refreshHostAccess();
+        int builtInCount = getBuiltInInfiniteComponentCount();
+        return builtInCount > 0 ? builtInCount >= INFINITE_COMPONENT_REQUIRED
+                : hasRequiredInfiniteComponents(infiniteComponentInventory.getStackInSlot(0));
     }
 
     @Nullable
@@ -1086,22 +1037,11 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
 
     void setInfiniteDomainId(@Nullable UUID domainId) {
         if (java.util.Objects.equals(infiniteDomainId, domainId)) return;
-        infiniteModeController.release();
         infiniteDomainId = domainId;
-        invalidateInfiniteMembers();
-        infiniteModeController.hostModeChanged();
-    }
-
-    java.util.Set<UUID> infiniteMemberIds() {
-        return infiniteMemberIds;
-    }
-
-    java.util.Set<UUID> infiniteMigrationSourceIds() {
-        return infiniteMigrationSourceIds;
-    }
-
-    ECOStorageInfiniteRestore infiniteRestore() {
-        return infiniteRestore;
+        unreadableDomainId = null;
+        infiniteClaimToken = null;
+        pendingInfiniteClaimToken = null;
+        setChanged();
     }
 
     ECOStorageInterfaceTransfer storageInterfaceTransfer() {

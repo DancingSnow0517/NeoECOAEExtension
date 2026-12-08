@@ -345,4 +345,131 @@ class ECOInfiniteStorageDurabilityTest {
         assertTrue(data.finishRestore(key, transaction));
         assertEquals(HugeAmount.of(5L), data.getAmount(key));
     }
+    @Test void legacyRestoreRequiresTheOriginalDiskAndDebitsOnlyObservedOverlap(@TempDir Path world) throws Exception {
+        var data = fresh();
+        var file = world.resolve("domain.dat");
+        data.bindPersistence(file, RegistryAccess.EMPTY);
+        var engine = new SavedDataInfiniteStorageEngine(data);
+        var key = AEItemKey.of(Items.IRON_INGOT);
+        var quantity = BigInteger.ONE.shiftLeft(96);
+        engine.insert(key, quantity, Actionable.MODULATE);
+        UUID domain = UUID.randomUUID(), transaction = UUID.randomUUID(), target = UUID.randomUUID();
+        var plan = new ECOInfiniteStorageEngine.RestoreTargetAmounts(0, Long.MAX_VALUE, Long.MAX_VALUE);
+        assertTrue(engine.reserveRestores(Map.of(key, transaction), Set.of(target), Map.of(key, Map.of(target, plan))));
+        assertTrue(engine.checkpoint().join().successful());
+        var level = mock(net.minecraft.server.level.ServerLevel.class);
+        assertNotNull(ECOInfiniteStorageMember.reconcile(level, domain, engine, java.util.List.of()));
+        assertFalse(engine.canUseMountedStorage());
+        var evidence = new CompoundTag();
+        evidence.store("neoecoae_infinite_domain", net.minecraft.core.UUIDUtil.CODEC, domain);
+        evidence.store("neoecoae_member_identity", net.minecraft.core.UUIDUtil.CODEC, target);
+        var disk = new net.minecraft.world.item.ItemStack(Items.STONE);
+        disk.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(evidence));
+        var drive = mock(cn.dancingsnow.neoecoae.blocks.entity.storage.ECODriveBlockEntity.class);
+        when(drive.getCellStack()).thenReturn(disk);
+        var cell = mock(cn.dancingsnow.neoecoae.api.storage.IECOStorageMigrationCell.class);
+        when(drive.loadCellInventory()).thenReturn(cell);
+        when(cell.canVerifyLegacyContents(level)).thenReturn(true);
+        when(cell.getMigrationAmount(key)).thenReturn(-1L, 5L);
+        assertNotNull(ECOInfiniteStorageMember.reconcile(level, domain, engine, java.util.List.of(drive)));
+        assertFalse(engine.canUseMountedStorage());
+        assertNull(ECOInfiniteStorageMember.reconcile(level, domain, engine, java.util.List.of(drive)));
+        assertTrue(engine.checkpoint().join().successful());
+        assertTrue(engine.canUseMountedStorage());
+        assertNull(ECOInfiniteStorageMember.reconcile(level, domain, engine, java.util.List.of(drive)));
+        assertFalse(engine.settleLegacy(Set.of(), Set.of(key), Map.of(key, BigInteger.valueOf(5))));
+        var reloaded = new SavedDataInfiniteStorageEngine(readBack(file));
+        assertEquals(quantity.subtract(BigInteger.valueOf(5)), reloaded.getAmount(key).toBigInteger());
+        org.mockito.Mockito.verify(cell, org.mockito.Mockito.never()).clearMigrationStacks();
+    }
+
+    @Test void migrationBlockMirrorsMigrationAdmission() {
+        var data = ECOInfiniteStorageData.createNew();
+        assertNull(data.migrationBlock());
+        assertTrue(data.canMigrate());
+        data.markIncompleteLegacy(java.util.List.of("x"));
+        assertFalse(data.canMigrate());
+        assertNotNull(data.migrationBlock());
+        var engine = new SavedDataInfiniteStorageEngine(data);
+        assertEquals(0, engine.insertOnce(Set.of(UUID.randomUUID()), AEItemKey.of(Items.STONE), 1));
+    }
+    @Test void hostIndexSurvivesRelocationAndNeverReplacesUnreadableEvidence(@TempDir Path world) throws Exception {
+        var data = world.resolve("data");
+        var claims = ECOInfiniteStorageDomains.HostClaims.open(data);
+        var id = UUID.randomUUID();
+        var first = net.minecraft.core.GlobalPos.of(net.minecraft.world.level.Level.OVERWORLD, net.minecraft.core.BlockPos.ZERO);
+        var second = net.minecraft.core.GlobalPos.of(net.minecraft.world.level.Level.NETHER, net.minecraft.core.BlockPos.ZERO);
+        assertTrue(claims.bind(id, first, false));
+        claims.close();
+        claims = ECOInfiniteStorageDomains.HostClaims.open(data);
+        assertTrue(claims.readyFor(id));
+        assertFalse(claims.bind(id, second, false));
+        assertFalse(claims.bind(UUID.randomUUID(), first, false));
+        assertTrue(claims.unbind(id, first));
+        claims.close();
+        assertTrue(claims.bind(id, second, false));
+        claims.close();
+        claims = ECOInfiniteStorageDomains.HostClaims.open(data);
+        assertEquals(id, claims.domainAt(second));
+        assertNull(claims.domainAt(first));
+        Path file = data.resolve("neoecoae/storage_hosts.dat");
+        byte[] corrupt = {1, 2, 3};
+        Files.write(file, corrupt);
+        claims = ECOInfiniteStorageDomains.HostClaims.open(data);
+        assertFalse(claims.readable());
+        assertFalse(claims.bind(UUID.randomUUID(), first, true));
+        claims.close();
+        assertArrayEquals(corrupt, Files.readAllBytes(file));
+    }
+
+    @Test void interruptedMigrationNeedsOriginalPositionAndQuantityBeforeDebitingTheCredit(@TempDir Path world) throws Exception {
+        var data = fresh();
+        var file = world.resolve("domain.dat");
+        data.bindPersistence(file, RegistryAccess.EMPTY);
+        var engine = new SavedDataInfiniteStorageEngine(data);
+        var key = AEItemKey.of(Items.DIAMOND);
+        UUID domain = UUID.randomUUID(), source = UUID.randomUUID();
+        var encoded = ITEM_CODEC.encode(key);
+        var pos = new net.minecraft.core.BlockPos(12, 34, 56);
+        var sealed = UUID.nameUUIDFromBytes((source + ":" + encoded).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var slot = UUID.nameUUIDFromBytes((domain + ":to-domain:" + pos.asLong() + ":" + encoded + ":17")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var prior = BigInteger.ONE.shiftLeft(80);
+        engine.insert(key, prior, Actionable.MODULATE);
+        assertEquals(17L, engine.insertOnce(Set.of(slot, sealed), key, 17));
+        ECOInfiniteStorageMember.recordRoster(engine, Set.of(source), false);
+        assertTrue(engine.checkpoint().join().successful());
+        var level = mock(net.minecraft.server.level.ServerLevel.class);
+        when(level.registryAccess()).thenReturn(RegistryAccess.EMPTY);
+        assertNotNull(ECOInfiniteStorageMember.reconcile(level, domain, engine, java.util.List.of()));
+        var tag = new CompoundTag();
+        tag.store("neoecoae_migration_id", net.minecraft.core.UUIDUtil.CODEC, source);
+        tag.store("neoecoae_migration_domain", net.minecraft.core.UUIDUtil.CODEC, domain);
+        var stack = new net.minecraft.world.item.ItemStack(Items.PAPER);
+        stack.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(tag));
+        var drive = mock(cn.dancingsnow.neoecoae.blocks.entity.storage.ECODriveBlockEntity.class);
+        when(drive.getCellStack()).thenReturn(stack);
+        when(drive.getBlockPos()).thenReturn(pos.above(), pos, pos);
+        var cell = mock(cn.dancingsnow.neoecoae.api.storage.IECOStorageMigrationCell.class);
+        when(drive.loadCellInventory()).thenReturn(cell);
+        when(cell.canVerifyLegacyContents(level)).thenReturn(true);
+        var observed = new it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap<AEKey>();
+        when(cell.migrationEntries()).thenAnswer(call -> observed.object2LongEntrySet().iterator());
+        observed.put(key, 17L);
+        try (var codec = org.mockito.Mockito.mockStatic(cn.dancingsnow.neoecoae.crafting.ECOLegacyAENbt.class)) {
+            codec.when(() -> cn.dancingsnow.neoecoae.crafting.ECOLegacyAENbt.writeKey(RegistryAccess.EMPTY, key)).thenReturn(encoded);
+            assertNotNull(ECOInfiniteStorageMember.reconcile(level, domain, engine, java.util.List.of(drive)));
+            observed.put(key, 16L);
+            assertNotNull(ECOInfiniteStorageMember.reconcile(level, domain, engine, java.util.List.of(drive)));
+            assertFalse(engine.canUseMountedStorage());
+            observed.put(key, 17L);
+            assertNull(ECOInfiniteStorageMember.reconcile(level, domain, engine, java.util.List.of(drive)));
+            assertTrue(engine.checkpoint().join().successful());
+        }
+        var reloaded = readBack(file);
+        assertTrue(reloaded.legacySourceSettled(source));
+        assertEquals(prior, reloaded.getAmount(key).toBigInteger());
+        assertEquals(17L, observed.getLong(key));
+        org.mockito.Mockito.verify(cell, org.mockito.Mockito.never()).clearMigrationStacks();
+    }
 }

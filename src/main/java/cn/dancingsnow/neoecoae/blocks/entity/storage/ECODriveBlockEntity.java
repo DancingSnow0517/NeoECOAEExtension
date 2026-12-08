@@ -8,6 +8,7 @@ import appeng.api.storage.IStorageProvider;
 import appeng.api.storage.cells.CellState;
 import appeng.api.storage.cells.ISaveProvider;
 import cn.dancingsnow.neoecoae.api.IECOTier;
+import cn.dancingsnow.neoecoae.gui.storage.StoragePriority;
 import cn.dancingsnow.neoecoae.api.storage.ECOStorageCells;
 import cn.dancingsnow.neoecoae.api.storage.IECOStorageCell;
 import cn.dancingsnow.neoecoae.api.storage.IECOCellWorkbenchDrive;
@@ -30,8 +31,6 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.world.item.component.CustomData;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -44,7 +43,10 @@ import java.util.UUID;
 public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity<cn.dancingsnow.neoecoae.multiblock.cluster.NEStorageCluster, ECODriveBlockEntity>
     implements ISyncPersistRPCBlockEntity, IStorageProvider, ICellHost, ISaveProvider, DeferredCellPersistence,
         IECOCellWorkbenchDrive {
-    private static final String RESTORE_RECEIPTS_TAG = "neoecoae_restore_receipts";
+    private boolean infiniteCandidate;
+    private boolean qualificationDirty = true;
+    private boolean legacyCellPending;
+    private boolean chunkUnloaded = true;
 
     @Getter
     private final FieldManagedStorage syncStorage = new FieldManagedStorage(this);
@@ -111,7 +113,6 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
         var item = cellStack == null || cellStack.isEmpty() ? null : cellStack.getItem();
         if (item == null) renderedCell = ItemStack.EMPTY;
         else if (renderedCell.isEmpty() || !renderedCell.is(item)) renderedCell = new ItemStack(item);
-        infiniteMember = ECOInfiniteStorageMember.isMember(cellStack);
     }
 
     @Override
@@ -120,6 +121,46 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
             updateRenderedCell();
         }
         super.setChanged();
+    }
+
+    void setInfiniteOccupied(boolean occupied) {
+        if (infiniteMember == occupied) return;
+        infiniteMember = occupied;
+        markForUpdate();
+    }
+
+    void invalidateInfiniteQualification() { qualificationDirty = true; }
+
+    boolean refreshInfiniteQualification(ECOStorageSystemBlockEntity host) {
+        if (getStorageController() != host || !(isInstalledStorageAvailable() || hasLoadedBuiltInCell(host))) return false;
+        if (!qualificationDirty) return infiniteCandidate;
+        qualificationDirty = false;
+        try {
+            infiniteCandidate = !legacyCellPending
+                    && ECOStorageCells.isEmptyInfiniteCandidate(cellStack, this, host.getTier(), cachedCellInventory);
+        } catch (RuntimeException failure) {
+            infiniteCandidate = false;
+            host.storageFaults().report("disk qualification " + worldPosition, failure.toString(), host.getLevel().getGameTime(), failure);
+        }
+        return infiniteCandidate;
+    }
+
+    private boolean hasLoadedBuiltInCell(ECOStorageSystemBlockEntity host) {
+        if (isRemoved() || !(host.getLevel() instanceof ServerLevel server) || (level != null && level != server)
+                || !host.getMainNode().isReady() || cellStack == null || cellStack.isEmpty()
+                || canExtractCell() || getBuiltInCellForDisplay() != cellStack) return false;
+        BlockPos hostPos = host.getBlockPos();
+        var chunk = server.getChunkSource().getChunkNow(hostPos.getX() >> 4, hostPos.getZ() >> 4);
+        return chunk != null && chunk.getBlockEntities().get(hostPos) == host;
+    }
+
+    private void infiniteCellContentsChanged() {
+        var controller = getStorageController();
+        if (controller == null || !controller.getTier().supportsFeature(cn.dancingsnow.neoecoae.api.capability.ECOFeature.INFINITE_STORAGE_HOST)
+                || !isInstalledStorageAvailable()) return;
+        boolean wasCandidate = infiniteCandidate;
+        qualificationDirty = true;
+        if (wasCandidate != refreshInfiniteQualification(controller)) controller.invalidateInfiniteMembers();
     }
 
     /** Writes cell contents deferred to the end of the tick; required before the stack is read, saved or moved. */
@@ -138,30 +179,30 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
     }
 
     @Override
+    public void neoecoae$onCellContentsChanged(cn.dancingsnow.neoecoae.storage.ECOStorageCell cell) {
+        if (cell != cachedCellInventory || !neoecoae$canDeferCellPersistence()) return;
+        var controller = getStorageController();
+        infiniteCellContentsChanged();
+        if (controller != null) controller.storageInterfaceTransfer().cellContentsChanged(cell);
+    }
+
+    @Override
     public void setCellStack(@Nullable ItemStack cellStack) {
         if (!canExtractCell()) {
             return;
         }
-        if (cellStack != null && !isItemValid(cellStack)) return;
+        if (cellStack != null && (cellStack.isEmpty() || !isItemValid(cellStack))) return;
         // The outgoing stack must carry every accepted transfer before it leaves this drive.
         flushPendingCellWrites();
         ECOStorageSystemBlockEntity controller = getStorageController();
+        upgradeLegacyCell();
         ECOStorageCells.releaseCellInventory(this.cellStack, this);
-        // Anonymous members are empty; they leave as ordinary cells.
-        if (ECOInfiniteStorageMember.isAnonymous(this.cellStack)) ECOInfiniteStorageMember.clearMember(this.cellStack);
-        if (cellStack != null && !cellStack.isEmpty()) {
-            if (controller != null && controller.isFormedInfiniteMode()
-                    && !ECOInfiniteStorageMember.isMember(cellStack) && !ECOInfiniteStorageMember.isMigrating(cellStack)
-                    && isEmptyInfiniteCandidate(cellStack)) {
-                ECOInfiniteStorageMember.markAnonymous(cellStack);
-            } else if (ECOInfiniteStorageMember.isAnonymous(cellStack)
-                    && (controller == null || !controller.isInfiniteMode())) {
-                ECOInfiniteStorageMember.clearMember(cellStack);
-            }
-        }
         this.cellStack = cellStack == null ? ItemStack.EMPTY : cellStack;
+        legacyCellPending = false;
         cellInteractionId = UUID.randomUUID();
         invalidateCellInventoryCache();
+        ECOStorageCells.onCellInstalled(this.cellStack, this);
+        upgradeLegacyCell();
         if (getLevel() != null && !isServerStopping()) {
             BlockState state = getBlockState();
             BlockState newState = state.setValue(ECODriveBlock.HAS_CELL, !this.cellStack.isEmpty());
@@ -170,26 +211,25 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
             }
         }
         updateState();
-        if (controller != null) controller.invalidateInfiniteMembers();
+        if (controller != null) controller.driveConfigurationChanged(this);
         setChanged();
-        if (controller != null) controller.notifyStorageConfigurationChanged();
+        if (controller != null) controller.refreshStorageConfiguration();
     }
 
-    /** Only empty cells may become anonymous members: nothing is migrated on insertion. */
-    static boolean isEmptyInfiniteCandidate(ItemStack stack) {
-        var cell = ECOStorageCells.getCellInventory(stack, null);
-        if (!cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageTransfer.isEligible(cell)) return false;
-        var contents = new appeng.api.stacks.KeyCounter();
-        ((cn.dancingsnow.neoecoae.api.storage.IECOStorageMigrationCell) cell).getMigrationStacks(contents);
-        return contents.isEmpty();
-    }
-
-    ItemStack getInstalledCellStack() {
+    @Nullable
+    public ItemStack getInstalledCellStack() {
         return cellStack;
     }
 
     boolean isInstalledStorageAvailable() {
-        return !isRemoved() && level != null && level.hasChunkAt(worldPosition);
+        return !chunkUnloaded && !isRemoved() && level instanceof ServerLevel server
+                && server.getChunkSource().getChunkNow(worldPosition.getX() >> 4, worldPosition.getZ() >> 4) != null;
+    }
+
+    private void onTransferAvailabilityChanged() {
+        if (!(level instanceof ServerLevel)) return;
+        var controller = getStorageController();
+        if (controller != null) controller.driveStorageAvailabilityChanged();
     }
 
     public boolean replaceCellFromHostMenu(@Nullable ItemStack expected, @Nullable ItemStack replacement) {
@@ -228,20 +268,13 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
 
     /** Shared by manual interaction and automation; querying this never releases ownership. */
     public CellExtractionBlockReason getCellExtractionBlockReason() {
-        if (ECOInfiniteStorageMember.isMigrating(cellStack)) {
-            return CellExtractionBlockReason.INFINITE_MIGRATION;
-        }
-        if (isLockedByInfiniteMode() && (getStorageController() == null
-            || !getStorageController().isFormedInfiniteMode())) {
-            return CellExtractionBlockReason.INFINITE_MEMBER;
-        }
         return CellExtractionBlockReason.NONE;
     }
 
     public enum CellExtractionBlockReason {
         NONE(""),
-        INFINITE_MIGRATION("tooltip.neoecoae.storage.infinite_migration_locked"),
-        INFINITE_MEMBER("tooltip.neoecoae.storage.infinite_member_locked");
+        @Deprecated INFINITE_MIGRATION("gui.neoecoae.storage.cell.extraction_denied"),
+        @Deprecated INFINITE_MEMBER("gui.neoecoae.storage.cell.extraction_denied");
 
         private final String translationKey;
 
@@ -254,14 +287,7 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
         }
     }
 
-    public boolean isLockedByInfiniteMode() {
-        return cluster instanceof NEStorageCluster storageCluster
-            && storageCluster.getController() != null
-            && storageCluster.getController().isInfiniteMode()
-            && cellStack != null
-            && !cellStack.isEmpty()
-            && ECOInfiniteStorageMember.isMember(cellStack);
-    }
+    public boolean isLockedByInfiniteMode() { return false; }
 
     private void updateState() {
         if (isServerStopping()) {
@@ -290,7 +316,7 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
         super.addAdditionalDrops(level, pos, drops);
         flushPendingCellWrites();
         if (cellStack != null && !cellStack.isEmpty()) {
-            if (ECOInfiniteStorageMember.isAnonymous(cellStack)) ECOInfiniteStorageMember.clearMember(cellStack);
+            upgradeLegacyCell();
             drops.add(cellStack);
         }
     }
@@ -301,6 +327,13 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
             invalidateCellInventoryCache();
             return null;
         }
+        if (legacyCellPending || infiniteMember && cachedCellStack != cellStack) return null;
+        return loadCellInventory();
+    }
+
+    @Nullable
+    public IECOStorageCell loadCellInventory() {
+        if (cellStack == null || cellStack.isEmpty()) return null;
         if (cachedCellStack != cellStack) {
             cachedCellStack = cellStack;
             cachedCellInventory = ECOStorageCells.getCellInventory(cellStack, this);
@@ -311,19 +344,26 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
     private void invalidateCellInventoryCache() {
         cachedCellStack = null;
         cachedCellInventory = null;
+        qualificationDirty = true;
     }
 
     @Override
     public void onChunkUnloaded() {
+        chunkUnloaded = true;
+        onTransferAvailabilityChanged();
         flushPendingCellWrites();
         ECOStorageCells.releaseCellInventory(cellStack, this);
+        invalidateCellInventoryCache();
         super.onChunkUnloaded();
     }
 
     @Override
     public void setRemoved() {
+        chunkUnloaded = true;
+        onTransferAvailabilityChanged();
         flushPendingCellWrites();
         ECOStorageCells.releaseCellInventory(cellStack, this);
+        invalidateCellInventoryCache();
         super.setRemoved();
     }
 
@@ -343,33 +383,40 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
 
     @Override
     public void mountInventories(IStorageMounts storageMounts) {
-        if (cluster instanceof NEStorageCluster storageCluster && storageCluster.getController() != null) {
-            IECOTier mainTier = storageCluster.getController().getTier();
-            IECOStorageCell cellInventory = getCellInventory();
-            if (cellInventory != null
-                && mainTier.compareTo(cellInventory.getTier()) >= 0
-                && !storageCluster.getController().isStorageInterfaceTransferMode()
-                && (!storageCluster.getController().isInfiniteMode()
-                    || storageCluster.getController().canUseHostDomainStorage())
-                && !ECOInfiniteStorageMember.isMigrating(cellStack)
-                && !ECOInfiniteStorageMember.isMember(cellStack)) {
-                int priority = cn.dancingsnow.neoecoae.gui.storage.StoragePriority.mountPriority(
-                    storageCluster.getController().getStoragePriority(), getConfiguredCellPriority());
-                storageMounts.mount(cellInventory, priority);
+        var controller = getStorageController();
+        if (controller != null && isInstalledStorageAvailable() && !infiniteMember && !legacyCellPending
+                && !controller.isStorageInterfaceTransferMode()) {
+            IECOStorageCell inventory = getCellInventory();
+            if (inventory != null && controller.getTier().compareTo(inventory.getTier()) >= 0) {
+                int priority = StoragePriority.mountPriority(
+                    controller.getStoragePriority(), getConfiguredCellPriority());
+                storageMounts.mount(inventory, priority);
                 mounted = true;
                 updateCellState();
-                setChanged();
                 return;
             }
         }
         mounted = false;
         updateCellState();
-        setChanged();
+    }
+
+    @Override
+    public void updateCluster(@Nullable NEStorageCluster next) {
+        var previous = getStorageController();
+        qualificationDirty = true;
+        super.updateCluster(next);
+        var current = getStorageController();
+        if (previous != null && previous != current) previous.driveStorageAvailabilityChanged();
+        if (current != null) current.driveStorageAvailabilityChanged();
     }
 
     @Override
     public void onReady() {
+        chunkUnloaded = false;
+        ECOStorageCells.onCellInstalled(cellStack, this);
+        upgradeLegacyCell();
         super.onReady();
+        onTransferAvailabilityChanged();
         updateState();
     }
 
@@ -434,7 +481,7 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
         }
         onCellConfigurationChanged();
         var controller = getStorageController();
-        if (controller != null) controller.notifyStorageConfigurationChanged();
+        if (controller != null) controller.refreshStorageConfiguration();
     }
 
     /** Flush balances before replacing the handler that cached the old partition and upgrade settings. */
@@ -446,7 +493,7 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
         invalidateCellInventoryCache();
         onCellConfigurationChanged();
         var controller = getStorageController();
-        if (controller != null) controller.notifyStorageConfigurationChanged();
+        if (controller != null) controller.refreshStorageConfiguration();
     }
 
     /** Persists an in-place CellConfig mutation and refreshes this drive's AE2 storage mount. */
@@ -454,93 +501,34 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
         if (level == null || level.isClientSide()) {
             return;
         }
+        qualificationDirty = true;
+        var host = getStorageController();
+        if (host != null) host.driveConfigurationChanged(this);
         updateCellState();
         setChanged();
         markForUpdate();
         IStorageProvider.requestUpdate(getMainNode());
-        var controller = getStorageController();
-        if (controller != null) controller.invalidateInfiniteMembers();
+        if (host != null) host.invalidateInfiniteMembers();
     }
 
     @Override
     public void saveChanges() {
-        if (cachedCellInventory != null) {
-            cachedCellInventory.persist();
-        }
+        if (cachedCellInventory != null) cachedCellInventory.persist();
+        infiniteCellContentsChanged();
         notifyPersistence();
     }
 
-    public void convertCellToInfiniteMember(UUID domainId) {
-        if (cellStack == null || cellStack.isEmpty()) {
-            return;
-        }
-        // Use the live handler: clearing a separately constructed inventory leaves this drive's cache stale.
-        var inventory = getCellInventory();
-        if (!(inventory instanceof cn.dancingsnow.neoecoae.api.storage.IECOStorageMigrationCell migrationCell)) {
-            throw new IllegalStateException("Missing transfer-capable source cell");
-        }
-        migrationCell.clearMigrationStacks();
-        migrationCell.persistMigrationContents((ServerLevel) level);
-        ECOInfiniteStorageMember.markAnonymous(cellStack);
+    boolean legacyCellPending() { return legacyCellPending; }
+
+    void upgradeLegacyCell() {
+        if (!(level instanceof ServerLevel server) || !server.getServer().isSameThread() || cellStack == null) return;
         var controller = getStorageController();
-        if (controller != null) controller.invalidateInfiniteMembers();
-        setChanged();
-        markForUpdate();
-    }
-
-    public boolean convertInfiniteMemberToNormalStorage(UUID domainId) {
-        if (cellStack == null || cellStack.isEmpty() || !(ECOInfiniteStorageMember.isAnonymous(cellStack) || ECOInfiniteStorageMember.isMemberOf(cellStack, domainId))) {
-            return false;
+        boolean pending = ECOInfiniteStorageMember.prepareCell(server, this, cellStack,
+                controller == null ? null : controller.infiniteDomainId());
+        if (pending != legacyCellPending) {
+            legacyCellPending = pending;
+            qualificationDirty = true;
+            setChanged();
         }
-        ECOInfiniteStorageMember.clearMember(cellStack);
-        var controller = getStorageController();
-        if (controller != null) controller.invalidateInfiniteMembers();
-        clearRestoreReceipts();
-        setChanged();
-        markForUpdate();
-        return true;
-    }
-
-    /** Gives an anonymous member a restore identity; restore receipts and plans are keyed by it. */
-    public void bindCellForRestore(UUID domainId) {
-        if (!ECOInfiniteStorageMember.isAnonymous(cellStack)) return;
-        ECOInfiniteStorageMember.markMember(cellStack, domainId);
-        setChanged();
-        markForUpdate();
-    }
-
-    /** Drops a restore identity once no restore references it. */
-    public void releaseRestoreBinding(UUID domainId) {
-        if (!ECOInfiniteStorageMember.isMemberOf(cellStack, domainId)) return;
-        ECOInfiniteStorageMember.markAnonymous(cellStack);
-        clearRestoreReceipts();
-        setChanged();
-        markForUpdate();
-    }
-
-    @SuppressWarnings("deprecation")
-    public long getRestoreReceipt(UUID transactionId) {
-        if (cellStack == null || cellStack.isEmpty()) return 0L;
-        CompoundTag custom = cellStack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
-        return custom.getCompoundOrEmpty(RESTORE_RECEIPTS_TAG).getLongOr(transactionId.toString(), 0L);
-    }
-
-    public void putRestoreReceipt(UUID transactionId, long amount) {
-        if (cellStack == null || cellStack.isEmpty() || amount <= 0L) return;
-        CompoundTag custom = cellStack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
-        CompoundTag receipts = custom.getCompoundOrEmpty(RESTORE_RECEIPTS_TAG);
-        receipts.putLong(transactionId.toString(), amount);
-        custom.put(RESTORE_RECEIPTS_TAG, receipts);
-        cellStack.set(DataComponents.CUSTOM_DATA, CustomData.of(custom));
-        setChanged();
-    }
-
-    public void clearRestoreReceipts() {
-        if (cellStack == null || cellStack.isEmpty()) return;
-        CompoundTag custom = cellStack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
-        custom.remove(RESTORE_RECEIPTS_TAG);
-        if (custom.isEmpty()) cellStack.remove(DataComponents.CUSTOM_DATA);
-        else cellStack.set(DataComponents.CUSTOM_DATA, CustomData.of(custom));
-        setChanged();
     }
 }

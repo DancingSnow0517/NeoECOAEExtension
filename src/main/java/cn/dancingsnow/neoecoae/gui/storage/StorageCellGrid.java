@@ -187,7 +187,7 @@ final class StorageCellGrid extends UIElement {
                 if (!insertion.send((Boolean success) -> interacting = false,
                     cell.position(), carried.copy())) interacting = false;
             } else if (event.button == 0 && !cell.stack().isEmpty() && cell.interactionId() != null) {
-                // Right-click is the actions menu, never extraction: locked disks (infinite pool members) just ignore it.
+                // Occupancy is a host status, not an extraction lock.
                 interacting = true;
                 if (!extraction.send((Boolean success) -> interacting = false,
                     cell.position(), cell.interactionId(), UIElement.isShiftDown())) interacting = false;
@@ -225,6 +225,7 @@ final class StorageCellGrid extends UIElement {
         if (index < state.cells().size() && state.cells().get(index).installed()) {
             StorageHostUI.CellEntry cell = state.cells().get(index);
             lines.add(cell.stack().getHoverName().copy());
+            if (cell.extractionBlockReason() != null) lines.add(cell.extractionBlockReason().copy().withColor(0xCA6CFF));
             long byteCapacity = cell.infinite() || cell.totalBytes() == Long.MAX_VALUE ? -1 : cell.totalBytes();
             lines.add(Component.translatable("gui.neoecoae.storage.legacy.cell_bytes",
                 HostText.usedPart(HostText.fullBytes(cell.exactUsedBytes()), cell.usedBytes(), byteCapacity),

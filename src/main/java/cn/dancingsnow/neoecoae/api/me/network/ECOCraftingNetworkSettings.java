@@ -90,4 +90,11 @@ public interface ECOCraftingNetworkSettings {
         }
         return null;
     }
+    /** Runtime identity only: never persisted or sent from the client to select a grid. */
+    default long neoecoae$getNetworkId() { return 0L; }
+
+    static long networkId(@Nullable IGrid grid) {
+        var settings = of(grid);
+        return settings == null ? 0L : settings.neoecoae$getNetworkId();
+    }
 }

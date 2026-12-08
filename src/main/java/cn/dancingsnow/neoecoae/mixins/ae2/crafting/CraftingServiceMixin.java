@@ -69,6 +69,11 @@ import cn.dancingsnow.neoecoae.grid.NEMachineLookup;
 @Mixin(CraftingService.class)
 public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings, ECOCraftingOutputRouter,
         IGridServiceProvider, ECOCraftingProviderRevision, ECOCraftingServiceDiagnostics {
+    @Unique private static final java.util.concurrent.atomic.AtomicLong NEOECOAE_NEXT_NETWORK_ID = new java.util.concurrent.atomic.AtomicLong(1L);
+    @Unique private final long neoecoae$networkId = NEOECOAE_NEXT_NETWORK_ID.getAndIncrement();
+
+    @Override public long neoecoae$getNetworkId() { return neoecoae$networkId; }
+
     @Inject(method = "getProviders", at = @At("HEAD"), cancellable = true)
     private void neoecoae$componentPolicyProviders(IPatternDetails pattern,
             CallbackInfoReturnable<Iterable<appeng.api.networking.crafting.ICraftingProvider>> cir) {

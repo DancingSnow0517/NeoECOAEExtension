@@ -146,6 +146,8 @@ public final class EcoApiExample {
 
 `ECOPlannerOptions.from(settings)` 捕获当前选项；`from(null)` 开启轻量合成、关闭循环规划，模糊集合为空。共享网络设置的修改仍须鉴权。使用带动作来源的 `neoecoae$hasComputationHost(source)` 检查玩家/自动任务资格。
 
+`ECOCraftingNetworkSettings.networkId(grid)` 与实现 [ECONetworkIdHost](../src/main/java/cn/dancingsnow/neoecoae/api/me/menu/ECONetworkIdHost.java) 的终端菜单提供相同的运行期网络 ID。0 表示未知或尚未同步；只用于区分显示内容，不作鉴权或存档标识。
+
 `REPORT_MISSING_ITEMS` 保留原请求及完整缺料报告；`CRAFT_LESS` 可能返回较小数量，读取 `plan.finalOutput().amount()`。非空计划可能只是模拟报告，不能直接提交。通过 [ECOCraftingPlanDiagnostics](../src/main/java/cn/dancingsnow/neoecoae/api/me/diagnostics/ECOCraftingPlanDiagnostics.java) 或 [ECOPlanningResultRegistry.find](../src/main/java/cn/dancingsnow/neoecoae/api/me/planning/ECOPlanningResultRegistry.java) 读取状态、`exactMissingItems()`、`theoreticalBytes()` 与 `trace().diagnostics()`；提交前检查 `resolveContract(...).executable()`。不假定每份计划都有阶段 `executionPlan()`。
 
 `withSubmissionAlias` 只在同步提交回调期间绑定元数据；保持同一计划的执行身份，不复制或缩放任务向量来复用元数据。该注册表有容量与有效期限制，不用于持久化。
@@ -287,9 +289,9 @@ FastPath true 表示整批接收；false 或普通异常保证未接收，可由
 
 要复用已安装盘的「配置」工作台，主机方块实体实现 [IECOConfigurableCellHost](../src/main/java/cn/dancingsnow/neoecoae/api/storage/IECOConfigurableCellHost.java)，`getCellWorkbenchBlockEntity()` 返回自身，`getStorageDrivesForIntegration()` 仅返回当前所属驱动器；驱动器实现 [IECOCellWorkbenchDrive](../src/main/java/cn/dancingsnow/neoecoae/api/storage/IECOCellWorkbenchDrive.java)，复用上述优先级接口和 `ICellHost`。`getCellInventory()` 返回当前挂载的库存，`getCellStack()` 必须返回同一活栈；`reloadCellConfiguration()` 保存内容、重建处理器并刷新挂载，不得更换活栈或安装 UUID。
 
-将 `CellActions.openConfiguration` 绑定为 `(pos, id) -> openCellConfiguration(player, pos, id)`，在所属服务器线程调用。共享 locator 与工作台负责检查主机身份、世界、结构、权限、驱动器归属、安装 UUID、单张盘及迁移锁；附属仍需实现 `isFormed/canPlayerInteract` 的实际规则。配置直接写入已安装盘，取盘确认移除成功后才转交鼠标；默认返回 LDLib 方块界面，其他菜单重写 `returnToCellWorkbenchHost(ServerPlayer)`。无需继承内置主机、驱动器或复制工作台。
+将 `CellActions.openConfiguration` 绑定为 `(pos, id) -> openCellConfiguration(player, pos, id)`，在所属服务器线程调用。共享 locator 与工作台负责检查主机身份、世界、结构、权限、驱动器归属、安装 UUID、单张盘及取出权限；附属仍需实现 `isFormed/canPlayerInteract` 的实际规则。配置直接写入已安装盘，取盘确认移除成功后才转交鼠标；默认返回 LDLib 方块界面，其他菜单重写 `returnToCellWorkbenchHost(ServerPlayer)`。无需继承内置主机、驱动器或复制工作台。
 
-每台主机保存一个 [ECOStorageCellPriorities](../src/main/java/cn/dancingsnow/neoecoae/api/storage/ECOStorageCellPriorities.java)，传入当前所属驱动器的 supplier 和权限 predicate；predicate 应检查同一世界、结构形成、距离及玩家/网络权限。每次读写都会重新检查归属、位置、安装 UUID、移除状态、可取出性和盘的迁移/无限成员锁定。服务端操作在所属服务器线程执行。内置主机的 `getConfigurableCellDrives()` 同样返回此接口，原 `getStorageDrivesForIntegration()` 签名保留。
+每台主机保存一个 [ECOStorageCellPriorities](../src/main/java/cn/dancingsnow/neoecoae/api/storage/ECOStorageCellPriorities.java)，传入当前所属驱动器的 supplier 和权限 predicate；predicate 应检查同一世界、结构形成、距离及玩家/网络权限。每次读写都会重新检查归属、位置、安装 UUID、移除状态、可取出性和旧事务凭据。服务端操作在所属服务器线程执行。内置主机的 `getConfigurableCellDrives()` 同样返回此接口，原 `getStorageDrivesForIntegration()` 签名保留。
 
 在每次创建菜单时建立 [StorageCellPriorityUI](../src/main/java/cn/dancingsnow/neoecoae/gui/storage/StorageCellPriorityUI.java)，它封装客户端目标、服务端按玩家选择和菜单 RPC，无需附属复制这些逻辑：
 
@@ -306,14 +308,18 @@ root.addChild(priority.window()); // 客户端和服务端都添加到同一位�
 
 | 可选能力 | 条件 |
 | --- | --- |
-| [IECOStorageMigrationCell](../src/main/java/cn/dancingsnow/neoecoae/api/storage/IECOStorageMigrationCell.java) | 无损枚举、清空、模拟、持久化与恢复均实现后才参与迁移 |
+| [IECOStorageMigrationCell](../src/main/java/cn/dancingsnow/neoecoae/api/storage/IECOStorageMigrationCell.java) | 可靠判空与旧回执的只读核对；原迁移方法保留二进制兼容 |
 | [IECOBulkMarkableCellItem](../src/main/java/cn/dancingsnow/neoecoae/api/storage/IECOBulkMarkableCellItem.java) | 开启压缩标记 UI，不注册库存后端 |
 | [IECOBulkDisplayCell](../src/main/java/cn/dancingsnow/neoecoae/api/storage/IECOBulkDisplayCell.java) | 提供完整压缩链与实际生效的显示截止等级 |
 | [INativeMEStorageRestrictedItem](../src/main/java/cn/dancingsnow/neoecoae/api/storage/INativeMEStorageRestrictedItem.java) | 默认禁止原版 ME 驱动器/箱子插入；false 仅继续原校验，不保证接受 |
 
-无限域迁移会在有序的持久化检查点之间保持盘封印。`IECOStorageMigrationCell.persistMigrationContents(level)` 返回前必须写出当前内容；库存保存在物品之外的后端，需要确认自己的文件写入完成或抛出异常，不能只标脏。ECO 另行等待原版区块写入与域快照完成，不阻塞服务器 tick。模拟与预览方法不得分配身份或修改实际物品栈。
+存储主机子类可覆盖 `ECOStorageSystemBlockEntity#getBuiltInInfiniteComponentCount()` 声明固定的内置数量。正数替代实体槽用于组件准入判断和只读显示；返回 64 即满足组件要求，不会生成物品。客户端和服务端必须返回相同数量。返回 0 保留原有实体槽，硬盘和存储域仍按原规则校验。
 
-原版插入限制不清理已有盘，不影响其他 Mod 的驱动器，也不提供 ECO 后端。无限盘仍须具备完整迁移实现与明确资格。
+不落世界的内置存储驱动器可在所属主机加载且成型时计入无限模式。`getBuiltInCellForDisplay` 必须返回实际安装的盘堆栈而非副本，并禁止取出。内置盘必须始终为空，且通过原有档位和空盘检查；它不会挂载为普通库存，也不会参与旧盘迁移。
+
+无限模式由主机判定，不是盘的物品状态。主机调用 `IECOCellHandler.isEmptyInfiniteCandidate` 判空时，不得认领原生库存，也不得分配或提升盘身份；无法确认盘内库存时返回 false。`onCellInstalled` 只用于实际装入或加载，可在该事件中维护后端自身的库存所有权。无限域不迁移盘内容；缓存的域视图可被撤销，撤销后不提供普通、精确或增量库存。
+
+原版插入限制不清理已有盘，不影响其他 Mod 的驱动器，也不提供 ECO 后端。盘要计入无限模式，必须明确符合资格并能可靠地只读判空。
 
 ## 附属扩展注册
 

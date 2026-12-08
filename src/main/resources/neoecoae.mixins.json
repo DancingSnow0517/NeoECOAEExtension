@@ -20,6 +20,7 @@
     "ae2.crafting.Ae2CraftingCpuFastPathMixin",
     "ae2.crafting.CraftingPlanMixin",
     "ae2.crafting.CraftingServiceMixin",
+    "ae2.crafting.CraftingCpuLogicMixin",
     "ae2.crafting.CraftingTreeNodeMixin",
     "ae2.crafting.PatternsForKeyMixin",
     "ae2.crafting.PatternProviderDiagnosticsMixin",
@@ -30,6 +31,7 @@
     "ae2.menu.CraftingCpuListEntryMixin",
     "ae2.menu.CraftingCpuMenuMixin",
     "ae2.menu.CraftingStatusMenuMixin",
+    "ae2.menu.MEStorageMenuNetworkMixin",
     "ae2.menu.PatternProviderMenuMixin",
     "ae2.menu.PatternAccessTermMenuMixin",
     "ae2.menu.IOPortMenuMixin",
@@ -61,6 +63,9 @@
     "minecraft.SavedDataStorageMixin"
   ],
   "client": [
+    "ae2.client.CraftingJobStatusHandlerMixin",
+    "ae2.client.RepoPinnedKeysMixin",
+    "ae2.client.MEStorageScreenPinnedMixin",
     "ae2.client.PatternProviderScreenMixin",
     "ae2.client.PatternAccessTermScreenMixin",
     "ae2.client.ECOContainerSlotHitMixin",

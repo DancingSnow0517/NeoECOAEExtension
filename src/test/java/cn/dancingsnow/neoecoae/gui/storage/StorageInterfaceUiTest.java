@@ -148,16 +148,8 @@ class StorageInterfaceUiTest {
         try (var ldlib = mockStatic(LDLib2.class);
              var minecraft = mockStatic(net.minecraft.client.Minecraft.class)) {
             ldlib.when(LDLib2::isRemote).thenReturn(true);
-            UIElement root = StorageInterfaceUI.createRoot(host(), player(), () -> 0);
-            Label text = spy((Label) node(root, "structure_status"));
-            Component value = Component.literal("Infinite: ")
-                .append(Component.literal("Unavailable in this structure").withColor(0xB53643));
-            text.setValue(value);
-            text.getStyleBag().compute(1);
-            Font font = mock(Font.class);
-            when(font.width(value)).thenReturn(180);
-            // 26.1: the status label measures with Minecraft#font.
             var client = cn.dancingsnow.neoecoae.gui.common.ClientTestSupport.withOptions(mock(net.minecraft.client.Minecraft.class));
+            Font font = mock(Font.class);
             try {
                 var fontField = net.minecraft.client.Minecraft.class.getDeclaredField("font");
                 fontField.setAccessible(true);
@@ -166,6 +158,13 @@ class StorageInterfaceUiTest {
                 throw new AssertionError(e);
             }
             minecraft.when(net.minecraft.client.Minecraft::getInstance).thenReturn(client);
+            UIElement root = StorageInterfaceUI.createRoot(host(), player(), () -> 0);
+            Label text = spy((Label) node(root, "structure_status"));
+            Component value = Component.literal("Infinite: ")
+                .append(Component.literal("Unavailable in this structure").withColor(0xB53643));
+            text.setValue(value);
+            text.getStyleBag().compute(1);
+            when(font.width(value)).thenReturn(180);
             doReturn(89F).when(text).getContentWidth();
             doReturn(8F).when(text).getContentHeight();
             doReturn(200F).when(text).getContentX();

@@ -1,6 +1,5 @@
 package cn.dancingsnow.neoecoae.storage;
 
-import cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageMember;
 import cn.dancingsnow.neoecoae.items.ECOBulkStorageCellItem;
 import cn.dancingsnow.neoecoae.items.ECOInfiniteResourceCellItem;
 import net.minecraft.core.component.DataComponents;
@@ -16,7 +15,7 @@ public final class ECOStorageCellSettings {
 
     public static boolean canConfigure(ItemStack stack) {
         return !stack.isEmpty() && !(stack.getItem() instanceof ECOInfiniteResourceCellItem)
-            && !ECOInfiniteStorageMember.isMember(stack) && !ECOInfiniteStorageMember.isMigrating(stack);
+                && !cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageMember.hasTransactionEvidence(stack);
     }
 
     public static int priority(ItemStack stack) {

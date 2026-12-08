@@ -24,9 +24,7 @@ import cn.dancingsnow.neoecoae.api.storage.IECOStorageCell;
 import cn.dancingsnow.neoecoae.api.storage.INativeMEStorageRestrictedItem;
 import cn.dancingsnow.neoecoae.storage.ECOStorageCell;
 import cn.dancingsnow.neoecoae.api.storage.IBasicECOCellItem;
-import cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageMember;
 import lombok.Getter;
-import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -139,13 +137,6 @@ public class ECOStorageCellItem extends Item implements IBasicECOCellItem, INati
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, net.minecraft.world.item.component.TooltipDisplay display,
                                 java.util.function.Consumer<Component> lines, TooltipFlag tooltipFlag) {
-        if (ECOInfiniteStorageMember.isMember(stack)) {
-            lines.accept(Component.translatable("tooltip.neoecoae.storage.infinite_member")
-                .withStyle(ChatFormatting.LIGHT_PURPLE));
-            ECOInfiniteStorageMember.getDomainId(stack).ifPresent(id -> lines.accept(
-                Component.literal("UUID: " + id).withStyle(ChatFormatting.AQUA)));
-            return;
-        }
         var handler = getCellInventory(stack);
         if (handler == null) {
             return;
@@ -182,9 +173,6 @@ public class ECOStorageCellItem extends Item implements IBasicECOCellItem, INati
 
     @Override
     public Optional<TooltipComponent> getTooltipImage(ItemStack stack) {
-        if (ECOInfiniteStorageMember.isMember(stack)) {
-            return Optional.empty();
-        }
         var handler = getCellInventory(stack);
         if (handler == null) {
             return Optional.empty();
@@ -310,16 +298,14 @@ public class ECOStorageCellItem extends Item implements IBasicECOCellItem, INati
             return true;
         }
 
-        if (ECOInfiniteStorageMember.isMember(stack)) {
-            player.sendOverlayMessage(Component.translatable("tooltip.neoecoae.storage.infinite_member"));
-            return false;
-        }
 
         // Only the server can authoritatively inspect contents and replace the held cell.
         if (level.isClientSide()) {
             return true;
         }
 
+        // Do not destroy the only copy of an interrupted legacy transaction's evidence.
+        if (cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageMember.hasTransactionEvidence(stack)) return false;
         List<ItemStack> disassembledStacks = StorageCellDisassemblyRecipe.getDisassemblyResult(serverLevel, stack.getItem());
         if (disassembledStacks.isEmpty()) {
             return false;
@@ -358,6 +344,13 @@ public class ECOStorageCellItem extends Item implements IBasicECOCellItem, INati
         @Override
         public boolean isCell(ItemStack stack) {
             return stack.getItem() instanceof ECOStorageCellItem;
+        }
+
+        @Override
+        public boolean isEmptyInfiniteCandidate(ItemStack stack, ISaveProvider host,
+                IECOTier hostTier, @Nullable IECOStorageCell mounted) {
+            return IECOCellHandler.super.isEmptyInfiniteCandidate(stack, host, hostTier,
+                    mounted != null ? mounted : getCellInventory(stack.copy(), null));
         }
 
         @Override

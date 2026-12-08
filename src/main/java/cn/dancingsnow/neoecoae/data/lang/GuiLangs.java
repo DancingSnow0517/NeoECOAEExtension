@@ -4,6 +4,8 @@ import com.tterrag.registrate.providers.RegistrateLangProvider;
 
 public class GuiLangs {
     public static void accept(RegistrateLangProvider provider) {
+        provider.add("gui.neoecoae.storage.cell.extraction_denied", "This drive does not allow disk removal");
+        provider.add("gui.neoecoae.storage.cell.occupied_by_infinite_domain", "Occupied by the infinite storage domain");
         provider.add("gui.neoecoae.crafting_report.bytes_partial", "Partial bytes: %s");
         provider.add("gui.neoecoae.crafting_report.bytes_partial_hint", "Only the computed portion is included. Unresolved cycles or branches prevent a complete byte total.");
         provider.add("gui.neoecoae.crafting_report.total_patterns", "Total patterns: %s");

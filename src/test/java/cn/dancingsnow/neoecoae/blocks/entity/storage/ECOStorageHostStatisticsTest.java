@@ -261,8 +261,8 @@ class ECOStorageHostStatisticsTest {
         Fixture fixture = new Fixture();
         ECODriveBlockEntity ordinary = fixture.addCell("items", AEKeyType.items(), 2, 315, 100, 1_000);
         ECODriveBlockEntity mega = fixture.addCell("mega_item", AEKeyType.items(), 3, 315, 200, 2_000);
-        when(fixture.host.isInfiniteMemberCell(ordinary.getCellStack())).thenReturn(true);
-        when(fixture.host.isInfiniteMemberCell(mega.getCellStack())).thenReturn(true);
+        when(fixture.host.isInfiniteDiskOccupied(ordinary)).thenReturn(true);
+        when(fixture.host.isInfiniteDiskOccupied(mega)).thenReturn(true);
         when(fixture.host.isFormedInfiniteMode()).thenReturn(true);
         ECOInfiniteStorageEngine engine = mock(ECOInfiniteStorageEngine.class);
         when(engine.getTypeStats()).thenReturn(List.of(

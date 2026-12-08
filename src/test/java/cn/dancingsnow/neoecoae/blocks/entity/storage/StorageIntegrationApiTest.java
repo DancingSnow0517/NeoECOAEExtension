@@ -138,6 +138,12 @@ class StorageIntegrationApiTest {
 
     private static ECOStorageSystemBlockEntity priorityHost(Level level) {
         var host = mock(ECOStorageSystemBlockEntity.class, CALLS_REAL_METHODS);
+        if (level instanceof ServerLevel serverLevel) {
+            var server = mock(net.minecraft.server.MinecraftServer.class);
+            when(serverLevel.getServer()).thenReturn(server);
+            when(server.isRunning()).thenReturn(true);
+        }
+        doReturn(mock(IManagedGridNode.class)).when(host).getMainNode();
         host.setLevel(level);
         doNothing().when(host).setChanged();
         doNothing().when(host).markForUpdate();

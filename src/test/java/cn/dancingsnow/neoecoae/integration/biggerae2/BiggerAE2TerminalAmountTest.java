@@ -21,7 +21,6 @@ import cn.dancingsnow.neoecoae.crafting.display.terminal.TerminalExactAmountSync
 import cn.dancingsnow.neoecoae.crafting.display.terminal.TerminalInventorySnapshot;
 import cn.dancingsnow.neoecoae.storage.ECOStorageCell;
 import cn.dancingsnow.neoecoae.storage.SaturatingStackAccumulator;
-import cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageMember;
 import cn.dancingsnow.neoecoae.mixins.ae2.accessor.DelegatingMEInventoryAccessor;
 import cn.dancingsnow.neoecoae.network.ExactMapSync;
 import cn.dancingsnow.neoecoae.network.MapDelta;
@@ -180,7 +179,7 @@ class BiggerAE2TerminalAmountTest {
     }
 
     @Test
-    void filteredStorageBusDoesNotExposeOtherExactKeysOrSealedContents() {
+    void filteredStorageBusDoesNotExposeOtherExactKeys() {
         var key = AEItemKey.of(Items.STICK);
         var hidden = AEItemKey.of(Items.PAPER);
         var stack = BiggerAE2StorageTest.stack(true);
@@ -198,10 +197,6 @@ class BiggerAE2TerminalAmountTest {
             assertEquals(Set.of(key), list(wrapper).keySet());
             assertEquals(Map.of(key, ExactAmount.finite(amount)), ExactAmountCollector.finish());
 
-            ECOInfiniteStorageMember.markMember(stack, java.util.UUID.randomUUID());
-            ExactAmountCollector.begin();
-            assertTrue(list(cell, wrapper).isEmpty());
-            assertTrue(ExactAmountCollector.finish().isEmpty());
         }
     }
 

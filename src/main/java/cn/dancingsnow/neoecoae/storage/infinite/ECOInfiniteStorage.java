@@ -20,18 +20,18 @@ public final class ECOInfiniteStorage implements MEStorage, CombinedExactAmountS
     private static final BigInteger MAX_LONG = BigInteger.valueOf(Long.MAX_VALUE);
     private final ECOInfiniteStorageEngine engine;
     private final Component description;
-    private final BooleanSupplier allowInsert;
+    private final BooleanSupplier allowAccess;
     private final ECOStorageListingCache listing = new ECOStorageListingCache();
 
-    public ECOInfiniteStorage(ECOInfiniteStorageEngine engine, Component description, BooleanSupplier allowInsert) {
+    public ECOInfiniteStorage(ECOInfiniteStorageEngine engine, Component description, BooleanSupplier allowAccess) {
         this.engine = engine;
         this.description = description;
-        this.allowInsert = allowInsert;
+        this.allowAccess = allowAccess;
     }
 
     @Override
     public long insert(AEKey what, long amount, Actionable mode, IActionSource source) {
-        if (what == null || amount <= 0 || !allowInsert.getAsBoolean()) {
+        if (what == null || amount <= 0 || !allowAccess.getAsBoolean()) {
             return 0L;
         }
         // A world-owned domain stores opaque keys, not a portable cell's nested inventory.
@@ -41,7 +41,7 @@ public final class ECOInfiniteStorage implements MEStorage, CombinedExactAmountS
 
     @Override
     public BigInteger insertBigInteger(AEKey what, BigInteger amount, Actionable mode, IActionSource source) {
-        if (what == null || amount == null || amount.signum() <= 0 || !allowInsert.getAsBoolean()) {
+        if (what == null || amount == null || amount.signum() <= 0 || !allowAccess.getAsBoolean()) {
             return BigInteger.ZERO;
         }
         return engine.insert(what, amount, mode);
@@ -49,36 +49,36 @@ public final class ECOInfiniteStorage implements MEStorage, CombinedExactAmountS
 
     @Override
     public long extract(AEKey what, long amount, Actionable mode, IActionSource source) {
-        if (what == null || amount <= 0 || !allowInsert.getAsBoolean()) return 0L;
+        if (what == null || amount <= 0 || !allowAccess.getAsBoolean()) return 0L;
         return engine.extract(what, amount, mode);
     }
 
     @Override
     public void getAvailableStacks(KeyCounter out) {
-        if (!allowInsert.getAsBoolean()) return;
+        if (!allowAccess.getAsBoolean()) return;
         listing.append(this, out, engine::getAvailableStacks);
     }
 
     @Override
-    public boolean neoecoae$hasSaturatingListing() { return engine instanceof SavedDataInfiniteStorageEngine; }
+    public boolean neoecoae$hasSaturatingListing() { return allowAccess.getAsBoolean() && engine instanceof SavedDataInfiniteStorageEngine; }
 
     @Override
     public long neoecoae$listingVersion() {
         // A disabled view lists nothing, whatever the engine holds.
-        return allowInsert.getAsBoolean() ? engine.listingVersion() : -1L;
+        return allowAccess.getAsBoolean() ? engine.listingVersion() : -1L;
     }
 
     @Override
     public boolean neoecoae$visitListingChanges(long since, long current,
             java.util.function.Consumer<AEKey> changed) {
         // -1 (disabled view) and UNKNOWN are never incremental; an access toggle therefore lists again.
-        if (since < 0 || current < 0 || !allowInsert.getAsBoolean()) return false;
+        if (since < 0 || current < 0 || !allowAccess.getAsBoolean()) return false;
         return engine.visitListingChanges(since, current, changed);
     }
 
     @Override
     public long neoecoae$listedAmount(AEKey key) {
-        return allowInsert.getAsBoolean() ? engine.listedAmount(key) : 0L;
+        return allowAccess.getAsBoolean() ? engine.listedAmount(key) : 0L;
     }
 
     @Override
@@ -86,14 +86,14 @@ public final class ECOInfiniteStorage implements MEStorage, CombinedExactAmountS
             java.util.function.ObjLongConsumer<AEKey> visitor) {
         if (engine.getClass() != SavedDataInfiniteStorageEngine.class)
             return StorageListingDelta.super.neoecoae$visitListingChanges(since, current, visitor);
-        if (since < 0 || current < 0 || !allowInsert.getAsBoolean()) return false;
+        if (since < 0 || current < 0 || !allowAccess.getAsBoolean()) return false;
         // This native ledger validates the complete window before visiting; legacy custom engines use staging.
         return engine.visitListingChanges(since, current, key -> visitor.accept(key, engine.listedAmount(key)));
     }
 
     @Override
     public boolean isPreferredStorageFor(AEKey what, IActionSource source) {
-        return what != null && allowInsert.getAsBoolean() && engine.contains(what);
+        return what != null && allowAccess.getAsBoolean() && engine.contains(what);
     }
 
     @Override
@@ -103,14 +103,14 @@ public final class ECOInfiniteStorage implements MEStorage, CombinedExactAmountS
 
     @Override
     public void neoecoae$visitExactAmounts(java.util.function.BiConsumer<AEKey, ExactAmount> visitor) {
-        if (!allowInsert.getAsBoolean()) return;
+        if (!allowAccess.getAsBoolean()) return;
         engine.visitExactAmounts((key, amount) -> visitor.accept(key, ExactAmount.finite(amount)));
     }
 
     @Override
     public void neoecoae$listWithExactAmounts(KeyCounter out,
             java.util.function.BiConsumer<AEKey, ExactAmount> visitor) {
-        if (!allowInsert.getAsBoolean()) return;
+        if (!allowAccess.getAsBoolean()) return;
         boolean empty = out.isEmpty();
         engine.visitExactAmounts((key, amount) -> {
             long visible = amount.min(MAX_LONG).longValue();
@@ -127,7 +127,7 @@ public final class ECOInfiniteStorage implements MEStorage, CombinedExactAmountS
             neoecoae$listWithExactAmounts(out, exact);
             return;
         }
-        if (!allowInsert.getAsBoolean()) return;
+        if (!allowAccess.getAsBoolean()) return;
         boolean empty = out.isEmpty();
         saved.visitAmounts((key, amount) -> {
             if (empty) out.set(key, amount);
@@ -141,14 +141,14 @@ public final class ECOInfiniteStorage implements MEStorage, CombinedExactAmountS
     }
 
     @Override
-    public boolean neoecoae$hasSparseExactAmounts() { return engine instanceof SavedDataInfiniteStorageEngine; }
+    public boolean neoecoae$hasSparseExactAmounts() { return allowAccess.getAsBoolean() && engine instanceof SavedDataInfiniteStorageEngine; }
 
     @Override
-    public boolean neoecoae$mayHaveExceptionalAmounts() { return allowInsert.getAsBoolean() && engine.hasHugeStacks(); }
+    public boolean neoecoae$mayHaveExceptionalAmounts() { return allowAccess.getAsBoolean() && engine.hasHugeStacks(); }
 
     @Override
     public void neoecoae$visitExceptionalAmounts(java.util.function.BiConsumer<AEKey, ExactAmount> visitor) {
-        if (!allowInsert.getAsBoolean()) return;
+        if (!allowAccess.getAsBoolean()) return;
         if (engine instanceof SavedDataInfiniteStorageEngine saved) {
             saved.visitOverflowAmounts((key, amount) -> visitor.accept(key, ExactAmount.finite(amount)));
         } else neoecoae$visitExactAmounts(visitor);
@@ -156,7 +156,7 @@ public final class ECOInfiniteStorage implements MEStorage, CombinedExactAmountS
 
     @Override
     public ExactAmount neoecoae$exceptionalAmount(AEKey key) {
-        if (!allowInsert.getAsBoolean()) return null;
+        if (!allowAccess.getAsBoolean()) return null;
         if (engine instanceof SavedDataInfiniteStorageEngine saved) {
             BigInteger amount = saved.overflowAmount(key);
             return amount == null ? null : ExactAmount.finite(amount);

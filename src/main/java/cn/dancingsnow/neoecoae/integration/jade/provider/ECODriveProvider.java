@@ -5,7 +5,6 @@ import appeng.core.localization.Tooltips;
 import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.api.storage.IECOStorageCell;
 import cn.dancingsnow.neoecoae.blocks.entity.storage.ECODriveBlockEntity;
-import cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageMember;
 import cn.dancingsnow.neoecoae.storage.ECOInfiniteResourceCell;
 import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
@@ -39,7 +38,7 @@ public enum ECODriveProvider implements IServerDataProvider<BlockAccessor> {
     @Override
     public void appendServerData(CompoundTag compoundTag, BlockAccessor blockAccessor) {
         if (blockAccessor.getBlockEntity() instanceof ECODriveBlockEntity be) {
-            compoundTag.putBoolean("infiniteMember", ECOInfiniteStorageMember.isMember(be.getCellStack()));
+            compoundTag.putBoolean("infiniteMember", be.isInfiniteMember());
             compoundTag.putBoolean("infiniteResource", be.getCellInventory() instanceof ECOInfiniteResourceCell);
             compoundTag.putBoolean("mounted", be.isMounted());
             IECOStorageCell cellInventory = be.getCellInventory();
@@ -72,7 +71,7 @@ public enum ECODriveProvider implements IServerDataProvider<BlockAccessor> {
                     .withStyle(ChatFormatting.RED));
             }
             if (serverData.getBooleanOr("infiniteMember", false)) {
-                iTooltip.add(Component.translatable("tooltip.neoecoae.storage.infinite_member")
+                iTooltip.add(Component.translatable("gui.neoecoae.storage.cell.occupied_by_infinite_domain")
                     .withStyle(ChatFormatting.LIGHT_PURPLE));
                 return;
             }

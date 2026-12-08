@@ -72,9 +72,11 @@ class ECOStorageCellPrioritiesTest {
         fixture.drive.extractable = false;
         fixture.assertBlocked(target);
         fixture.drive.extractable = true;
-        cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageMember.beginMigration(fixture.drive.stack, UUID.randomUUID());
+        net.minecraft.world.item.component.CustomData.update(net.minecraft.core.component.DataComponents.CUSTOM_DATA, fixture.drive.stack,
+                tag -> tag.store("neoecoae_migration_id", net.minecraft.core.UUIDUtil.CODEC, UUID.randomUUID()));
         fixture.assertBlocked(target);
-        cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageMember.markMember(fixture.drive.stack, UUID.randomUUID());
+        net.minecraft.world.item.component.CustomData.update(net.minecraft.core.component.DataComponents.CUSTOM_DATA, fixture.drive.stack,
+                tag -> tag.store("neoecoae_infinite_domain", net.minecraft.core.UUIDUtil.CODEC, UUID.randomUUID()));
         fixture.assertBlocked(target);
         fixture.drive.stack = ItemStack.EMPTY;
         fixture.assertBlocked(target);

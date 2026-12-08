@@ -1,7 +1,6 @@
 package cn.dancingsnow.neoecoae.blocks.entity.storage;
 
 import cn.dancingsnow.neoecoae.util.InventoryTestBootstrap;
-import cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageMember;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NEStorageCluster;
 import java.util.List;
 import java.util.UUID;
@@ -62,7 +61,7 @@ class StorageCellUiExtractionTest {
         }).when(f.drive).setCellStack(null);
         assertTrue(f.take(expected, false));
         assertEquals(Component.literal("Persisted disk"), f.carried.get().get(DataComponents.CUSTOM_NAME));
-        assertTrue(f.carried.get().get(DataComponents.CUSTOM_DATA).copyTag().contains("neoecoae_infinite_member"));
+        assertTrue(f.carried.get().get(DataComponents.CUSTOM_DATA).copyTag().contains("test-disk"));
         assertNull(f.cell.get());
         assertFalse(f.take(expected, false));
         verify(f.drive, times(1)).setCellStack(null);
@@ -91,15 +90,11 @@ class StorageCellUiExtractionTest {
     }
 
     @Test
-    void migrationAndMemberLocksApplyToBothClickModes() {
+    void nonExtractableBuiltInDisksCannotBeTakenInEitherClickMode() {
         Fixture f = new Fixture();
-        for (var reason : List.of(ECODriveBlockEntity.CellExtractionBlockReason.INFINITE_MIGRATION,
-            ECODriveBlockEntity.CellExtractionBlockReason.INFINITE_MEMBER)) {
-            doReturn(Component.translatable(reason.translationKey())).when(f.drive).getCellExtractionBlockReasonText();
-            doReturn(false).when(f.drive).canExtractCell();
-            assertFalse(f.take(f.interactionId.get(), false));
-            assertFalse(f.take(f.interactionId.get(), true));
-        }
+        doReturn(false).when(f.drive).canExtractCell();
+        assertFalse(f.take(f.interactionId.get(), false));
+        assertFalse(f.take(f.interactionId.get(), true));
         verify(f.drive, never()).setCellStack(null);
     }
 
@@ -159,7 +154,9 @@ class StorageCellUiExtractionTest {
         final AtomicReference<ItemStack> carried = new AtomicReference<>(ItemStack.EMPTY);
 
         Fixture() {
-            ECOInfiniteStorageMember.markMember(cell.get(), UUID.randomUUID());
+            var tag = new net.minecraft.nbt.CompoundTag();
+            tag.putBoolean("test-disk", true);
+            cell.get().set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
             when(host.isFormed()).thenReturn(true);
             when(host.getCluster()).thenReturn(cluster);
             when(cluster.getDrives()).thenReturn(List.of(drive));

@@ -55,7 +55,7 @@ class StorageCellDisassemblyTest {
         "false,false,occupied", "false,true,occupied", "true,false,occupied", "true,true,occupied",
         "false,false,unavailable", "false,true,unavailable", "true,false,unavailable", "true,true,unavailable",
         "false,false,empty", "false,true,empty", "true,false,empty", "true,true,empty",
-        "false,false,queued", "false,true,queued"
+        "false,false,queued", "false,true,queued", "true,true,evidence", "false,true,evidence"
     })
     void onlyServerConfirmedEmptyCellsCanBeDisassembled(boolean omni, boolean onBlock, String state) {
         Item item = omni ? mock(ECOUniversalStorageCellItem.class, CALLS_REAL_METHODS)
@@ -107,6 +107,7 @@ class StorageCellDisassemblyTest {
                      ((KeyCounter) invocation.getArgument(0)).addAll(contents);
                      return null;
                  }).when(delegate).getAvailableStacks(any(KeyCounter.class)))) {
+            membership.when(() -> ECOInfiniteStorageMember.hasTransactionEvidence(stack)).thenReturn(state.equals("evidence"));
             var server = mock(net.minecraft.server.MinecraftServer.class);
             when(server.isSameThread()).thenReturn(true);
             lifecycle.when(net.neoforged.neoforge.server.ServerLifecycleHooks::getCurrentServer).thenReturn(server);

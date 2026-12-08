@@ -304,6 +304,24 @@ public final class SavedDataInfiniteStorageEngine implements ECOInfiniteStorageE
         return data.checkpoint();
     }
 
+    ECOInfiniteStorageData legacyData() { return data; }
+
+    boolean settleLegacy(Set<UUID> sources, Set<AEKey> restored, Map<AEKey, BigInteger> debits) {
+        if (!data.mayReconcileLegacy() || !sources.equals(data.legacySources()) || !restored.equals(data.legacyRestoreKeys())
+                || sources.isEmpty() && restored.isEmpty() || debits.entrySet().stream().anyMatch(entry ->
+                    entry.getValue().signum() < 0 || entry.getValue().compareTo(data.getAmount(entry.getKey()).toBigInteger()) > 0)) return false;
+        debits.forEach((key, amount) -> {
+            if (amount.signum() == 0) return;
+            data.amounts.set(key, data.getAmount(key).subtract(HugeAmount.of(amount)));
+            MutableTypeStats stats = statsFor(key.getType());
+            stats.total.subtract(HugeAmount.of(amount));
+            if (data.getAmount(key).isZero() && --stats.types == 0) removeStats(key.getType());
+        });
+        statisticsDirty = true;
+        data.finishLegacy(sources, restored);
+        return true;
+    }
+
     public List<String> failures() {
         return data.failures();
     }

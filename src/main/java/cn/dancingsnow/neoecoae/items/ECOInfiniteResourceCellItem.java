@@ -13,7 +13,6 @@ import appeng.util.ConfigInventory;
 import cn.dancingsnow.neoecoae.api.IECOTier;
 import cn.dancingsnow.neoecoae.api.storage.ECOCellType;
 import cn.dancingsnow.neoecoae.storage.ECOInfiniteResourceCell;
-import cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageMember;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -129,11 +128,6 @@ public class ECOInfiniteResourceCellItem extends ECOStorageCellItem {
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, net.minecraft.world.item.component.TooltipDisplay display, java.util.function.Consumer<Component> lines, TooltipFlag tooltipFlag) {
-        if (ECOInfiniteStorageMember.isMember(stack)) {
-            lines.accept(Component.translatable("tooltip.neoecoae.storage.infinite_member")
-                .withStyle(ChatFormatting.LIGHT_PURPLE));
-            return;
-        }
         lines.accept(Component.translatable(tooltipGroup + ".contents")
             .withStyle(ChatFormatting.AQUA));
         lines.accept(Component.translatable("tooltip.neoecoae.infinite_resource.unbounded")
