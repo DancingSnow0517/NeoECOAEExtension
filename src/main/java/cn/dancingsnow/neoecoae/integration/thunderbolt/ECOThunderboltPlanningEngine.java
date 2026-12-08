@@ -63,7 +63,7 @@ final class ECOThunderboltPlanningEngine implements CraftingPlanningEngine {
             options.fuzzyPlanningItemIds());
         return (amount, simulate, attemptContext) -> {
             try {
-                var result = session.plan(amount, simulate, ECOCancellation.firstSolution(attemptContext::checkpoint));
+                var result = session.planAe2(amount, simulate, ECOCancellation.firstSolution(attemptContext::checkpoint));
                 attemptContext.checkpoint();
                 var plan = result.plan();
                 if (plan == null || result.shouldUseNativeFallback()) return PlanningAttempt.DECLINE;

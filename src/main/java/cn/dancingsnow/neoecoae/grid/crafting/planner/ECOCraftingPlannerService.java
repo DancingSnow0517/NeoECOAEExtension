@@ -21,6 +21,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.result.PlanningStatus;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.AcyclicCraftingSolver;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.route.ActiveRouteSelector;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.ComponentPlanner;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.ComponentPlanner.RouteTarget;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.proof.ECOPlanMaterialValidator;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.PlannerInventorySnapshot;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.trace.ECOPlanTrace;
@@ -96,6 +97,18 @@ public final class ECOCraftingPlannerService {
         public ECOPlanningResult plan(long amount, boolean simulation, ECOCancellation cancellation,
                 @org.jetbrains.annotations.Nullable java.util.function.Consumer<ECOPlanningResult> onReady)
                 throws InterruptedException {
+            return plan(amount, simulation, cancellation, onReady, RouteTarget.AE2_OR_EXACT);
+        }
+
+        /** External AE2 CPUs and segmented child orders cannot submit an ECO exact plan. */
+        public ECOPlanningResult planAe2(long amount, boolean simulation, ECOCancellation cancellation)
+                throws InterruptedException {
+            return plan(amount, simulation, cancellation, null, RouteTarget.AE2_LONG);
+        }
+
+        private ECOPlanningResult plan(long amount, boolean simulation, ECOCancellation cancellation,
+                @org.jetbrains.annotations.Nullable java.util.function.Consumer<ECOPlanningResult> onReady, RouteTarget target)
+                throws InterruptedException {
             ECOCancellation callerCancellation = cancellation;
             synchronized (initializationLock) {
                 if (planningBudget == null) planningBudget = new ECOPlanningBudget(ECOCancellation.NONE);
@@ -134,6 +147,9 @@ public final class ECOCraftingPlannerService {
                             solved = COMPONENT_PLANNER.planWithRouteFallback(compiled, condensation, activeSelection,
                                     inventory, inventorySnapshot, amount, cyclePlanningEnabled, ignorePatternSubstitutions, cancellation,
                                     candidate -> {
+                                        if (target == RouteTarget.AE2_LONG
+                                                && candidate.status() == PlanningStatus.PLANNED_BUT_AMOUNT_UNREPRESENTABLE)
+                                            return false;
                                         ECOCancellation candidateCancellation = accepted[0] == null
                                             ? callerCancellation : searchCancellation;
                                         ECOPlanningResult ready = buildResult(current, candidate, amount, simulation, startedNanos,
@@ -165,7 +181,7 @@ public final class ECOCraftingPlannerService {
                                             startedNanos, true, "backend=" + (ready.status() == PlanningStatus.SUCCESS
                                                 ? "AE2_LONG" : "ECO_EXACT"));
                                         return true;
-                                    }, onReady != null);
+                                    }, onReady != null, target);
                         }
                     } catch (InterruptedException | RuntimeException e) {
                         ECOPlanningStageLogger.finish("component_planning", componentStarted, false,

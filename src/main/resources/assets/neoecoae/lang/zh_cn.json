@@ -129,6 +129,8 @@
   "gui.neoecoae.crafting_report.quantity_unknown": "数量未确定",
   "gui.neoecoae.crafting_report.planning_failed": "规划未完成（悬停 CPU 按钮查看原因）",
   "gui.neoecoae.crafting_report.search_incomplete": "路线搜索未完成，已保留已算出的材料",
+  "gui.neoecoae.crafting_report.ae2_byte_bound": "所有路线均超过 AE2 字节上限",
+  "gui.neoecoae.crafting_report.alternatives_unverified": "缺少材料，其余替代路线未全部验证",
   "gui.neoecoae.crafting_report.complex_tree_hint": "合成树复杂请检查样板",
   "gui.neoecoae.big_order.reason.output_storage": "等待网络接收剩余产物",
   "gui.neoecoae.big_order.reason.child_incomplete": "子任务尚未完整完成，已停止后续规划",

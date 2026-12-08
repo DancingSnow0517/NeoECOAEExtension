@@ -23,6 +23,7 @@ public interface ECOCraftConfirmMenuMode {
     default void neoecoae$startBigOrder(boolean forced) {}
     default int neoecoae$getOptimizationState() { return 0; }
     default boolean neoecoae$exactPlanReady() { return false; }
+    default boolean neoecoae$allRoutesExceedAe2Bytes() { return false; }
     default boolean neoecoae$provenInfeasible() { return false; }
     default long neoecoae$getDisplayedPlanRevision() { return -1L; }
     default boolean neoecoae$lockDisplayedPlan(long revision) { return true; }

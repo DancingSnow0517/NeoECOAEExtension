@@ -682,6 +682,8 @@
   "gui.neoecoae.crafting_interface.preview.search.tooltip": "Searches pattern ingredients and outputs. Separate terms with spaces; right-click to clear.",
   "gui.neoecoae.crafting_interface.preview.source": "Source: %s, %s, %s · Slot %s",
   "gui.neoecoae.crafting_interface.title": "Crafting Interface",
+  "gui.neoecoae.crafting_report.ae2_byte_bound": "All routes exceed the AE2 byte limit",
+  "gui.neoecoae.crafting_report.alternatives_unverified": "Missing materials; other routes were not all checked",
   "gui.neoecoae.crafting_report.bookmark_missing": "Save Missing",
   "gui.neoecoae.crafting_report.bytes": " - Bytes: %s",
   "gui.neoecoae.crafting_report.bytes_only": "Bytes: %s",
