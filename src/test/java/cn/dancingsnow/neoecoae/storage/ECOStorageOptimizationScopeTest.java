@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Set;
+import org.apache.maven.artifact.versioning.DefaultArtifactVersion;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Type;
@@ -24,9 +25,11 @@ class ECOStorageOptimizationScopeTest {
             loading.when(net.neoforged.fml.loading.LoadingModList::get).thenReturn(mods);
             org.mockito.Mockito.when(mods.getMods()).thenReturn(List.of(ae2));
             org.mockito.Mockito.when(ae2.getModId()).thenReturn("ae2");
-            org.mockito.Mockito.when(ae2.getVersion()).thenReturn(new org.apache.maven.artifact.versioning.DefaultArtifactVersion("26.1.13-beta"));
-            assertTrue(plugin.shouldApplyMixin("appeng.api.stacks.KeyCounter", checkedMixin));
-            org.mockito.Mockito.when(ae2.getVersion()).thenReturn(new org.apache.maven.artifact.versioning.DefaultArtifactVersion("26.1.14-beta"));
+            for (String version : List.of("26.1.13-beta", "26.1.14-beta")) {
+                org.mockito.Mockito.when(ae2.getVersion()).thenReturn(new DefaultArtifactVersion(version));
+                assertTrue(plugin.shouldApplyMixin("appeng.api.stacks.KeyCounter", checkedMixin), version);
+            }
+            org.mockito.Mockito.when(ae2.getVersion()).thenReturn(new DefaultArtifactVersion("26.1.15-beta"));
             assertFalse(plugin.shouldApplyMixin("appeng.api.stacks.KeyCounter", checkedMixin));
             assertTrue(plugin.shouldApplyMixin("appeng.me.storage.NetworkStorage",
                 "cn.dancingsnow.neoecoae.mixins.ae2.storage.NetworkStorageMixin"));

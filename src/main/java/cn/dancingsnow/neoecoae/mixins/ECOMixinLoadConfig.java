@@ -25,6 +25,7 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
         "compat.merequester.", List.of("merequester"),
         "jei.client.", List.of("jei")
     );
+    private static final Set<String> VERIFIED_AE2_VERSIONS = Set.of("26.1.13-beta", "26.1.14-beta");
     private static final Set<String> AE2_VERSION_CHECKED = Set.of(
         "ae2.accessor.PrecisePriorityListAccessor",
         "ae2.key.DefaultKeyOwnerMixin",
@@ -46,7 +47,7 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
         if (AE2_VERSION_CHECKED.contains(mixin)) {
             var mods = LoadingModList.get();
             return mods != null && mods.getMods().stream().anyMatch(mod -> mod.getModId().equals("ae2")
-                && mod.getVersion().toString().equals("26.1.13-beta"));
+                && VERIFIED_AE2_VERSIONS.contains(mod.getVersion().toString()));
         }
 
         for (var requirement : REQUIRED_MODS.entrySet()) {

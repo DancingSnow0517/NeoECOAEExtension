@@ -3,19 +3,20 @@ package cn.dancingsnow.neoecoae.client.renderer.blockentity;
 import appeng.client.render.AERenderTypes;
 import appeng.api.storage.cells.CellState;
 import cn.dancingsnow.neoecoae.blocks.entity.storage.ECODriveBlockEntity;
-import cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageMember;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.Direction;
 import net.minecraft.util.ARGB;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
@@ -70,29 +71,22 @@ public class ECODriveRenderer implements BlockEntityRenderer<ECODriveBlockEntity
         poseStack.mulPose(renderState.face.getRotation());
         poseStack.translate(0, -0.501, 0);
 
+        // ECO has a flat 1 x 2 pixel indicator rather than AE2's raised drive LED.
         float pixel = 1f / 16;
-        float sizeX = pixel * 1;
-        float sizeY = pixel * 2;
-
-        Vec2 offset = new Vec2(-5 * pixel, -5 * pixel);
-
-        float xStart = offset.x;
-        float zStart = offset.y;
-        float xEnd = offset.x + sizeX;
-        float zEnd = offset.y + sizeY;
-
-        submitNodeCollector.submitCustomGeometry(
-            poseStack,
-            AERenderTypes.STORAGE_CELL_LEDS,
-            (pose, consumer) -> {
-                consumer.addVertex(pose, xStart, 0, zStart).setColor(renderState.color);
-                consumer.addVertex(pose, xEnd, 0, zStart).setColor(renderState.color);
-                consumer.addVertex(pose, xEnd, 0, zEnd).setColor(renderState.color);
-                consumer.addVertex(pose, xStart, 0, zEnd).setColor(renderState.color);
-            }
-        );
+        int color = renderState.color;
+        submitNodeCollector.order(1).submitCustomGeometry(poseStack, AERenderTypes.STORAGE_CELL_LEDS, (pose, consumer) -> {
+            ledVertex(consumer, pose, -5 * pixel, -5 * pixel, color);
+            ledVertex(consumer, pose, -4 * pixel, -5 * pixel, color);
+            ledVertex(consumer, pose, -4 * pixel, -3 * pixel, color);
+            ledVertex(consumer, pose, -5 * pixel, -3 * pixel, color);
+        });
 
         poseStack.popPose();
+    }
+
+    private static void ledVertex(VertexConsumer consumer, PoseStack.Pose pose, float x, float z, int color) {
+        consumer.addVertex(pose, x, 0, z).setColor(color).setUv(0, 0)
+            .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightCoordsUtil.FULL_BRIGHT).setNormal(pose, 0, -1, 0);
     }
 
     public static class RenderState extends BlockEntityRenderState {
