@@ -84,6 +84,9 @@ final class RecursiveCycleRenderer {
             CompactTreeRenderer.drawBody(graphics, box, detail.role() == Role.SEED && detail.balance() != null
                 && detail.balance().seedShortfall() != null && detail.balance().seedShortfall().signum() > 0
                 ? GraphTheme.current().missing() : GraphTheme.current().line(), thickness);
+        } else if (detail.role() == Role.STEP && GraphTheme.current().light()) {
+            GraphDraw.card(graphics, box.x(), box.y(), box.x() + box.width(), box.y() + box.height(),
+                GraphTheme.current().step(), GraphTheme.current().panel(), thickness);
         } else if (detail.role() != Role.STEP && detail.role() != Role.UNKNOWN) {
             CompactTreeRenderer.drawBody(graphics, box, color(detail.role()), thickness);
         }
@@ -100,7 +103,10 @@ final class RecursiveCycleRenderer {
         pose.pushPose();
         pose.translate(box.x() + (box.width() - ECOIcon.CRAFT_HAMMER.width) / 2,
             box.y() + (box.height() - ECOIcon.CRAFT_HAMMER.height) / 2, 0);
+        boolean light = GraphTheme.current().light();
+        if (light) graphics.setColor(0.3f, 0.3f, 0.3f, 1);
         ECOIcon.CRAFT_HAMMER.blit(graphics, 0, 0, 0);
+        if (light) graphics.setColor(1, 1, 1, 1);
         pose.popPose();
     }
 
@@ -201,7 +207,7 @@ final class RecursiveCycleRenderer {
                 .findFirst().orElse(null);
             lines.add(Component.literal("  ").withStyle(ChatFormatting.WHITE).append(patternOutputName(graph, pattern, firing.patternNodeId())));
             String identity = pattern == null ? recursionText("pattern_id", firing.patternNodeId()).getString() : pattern.displayIdentity();
-            lines.add(Component.literal("  " + identity).withStyle(ChatFormatting.DARK_GRAY));
+            lines.add(Component.literal("  " + identity).withStyle(ChatFormatting.GRAY));
         }
         lines.add(Component.empty());
         lines.add(Component.literal("◆ ").withStyle(ChatFormatting.GOLD).append(recursionText("external_additions")));

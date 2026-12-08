@@ -20,6 +20,20 @@ public final class CycleFailureCache {
     private final CycleSolver solver;
     private final FailureMemo<Structure, AEKey, PlannerAmount, CycleSolveResult> memo =
         new FailureMemo<>(PlannerAmount.ZERO);
+    /**
+     * Verified witnesses for identical requests. Startup recovery, candidate supply and route fallback re-ask the
+     * same exact cycle question; re-running the rational simplex for it was most of the deep-search time.
+     */
+    private static final int MAX_SUCCESSES = 32;
+    private final java.util.Map<FailureMemo.Request<Structure, AEKey, PlannerAmount>, CycleSolveResult> successes =
+        new java.util.LinkedHashMap<>(16, 0.75F, true) {
+            @Override
+            protected boolean removeEldestEntry(
+                    java.util.Map.Entry<FailureMemo.Request<Structure, AEKey, PlannerAmount>, CycleSolveResult> eldest) {
+                return size() > MAX_SUCCESSES;
+            }
+        };
+    private int reusedSuccesses;
     private int reusedFailures;
     private int solverCalls;
 
@@ -28,6 +42,8 @@ public final class CycleFailureCache {
     public int solverCalls() { return solverCalls; }
 
     public int reusedFailures() { return reusedFailures; }
+
+    public int reusedSuccesses() { return reusedSuccesses; }
 
     public CycleSolveResult solve(CycleSolveRequest request, ECOCancellation cancellation) throws InterruptedException {
         cancellation.checkpoint();
@@ -39,8 +55,15 @@ public final class CycleFailureCache {
                 CycleSolveDiagnostic.Code.PROVEN_FAILURE_REUSED,
                 "Reused current-stock impossibility proof for identical structure, targets, stock and boundary")));
         }
+        CycleSolveResult verified = successes.get(key);
+        if (verified != null) {
+            // Results are immutable; the same request against the same structure keeps the same witness.
+            reusedSuccesses++;
+            return verified;
+        }
         solverCalls++;
         CycleSolveResult result = solver.solve(request, cancellation);
+        if (result.status() == CycleSolveStatus.SUCCESS) successes.put(key, result);
         // This status is a proof under the CycleSolver contract. UNKNOWN_BUDGET and capability
         // failures never become nogoods, and a cached seed proposal never bypasses recovery.
         if (result.status() == CycleSolveStatus.INSUFFICIENT_EXTERNAL_INPUT) memo.recordFailure(key, result);
@@ -56,7 +79,7 @@ public final class CycleFailureCache {
     CycleSolveResult solveVerdict(CycleSolveRequest request, ECOCancellation cancellation) throws InterruptedException {
         cancellation.checkpoint();
         var key = fingerprint(request);
-        if (!memo.hasExact(key)) {
+        if (!memo.hasExact(key) && !successes.containsKey(key)) {
             CycleSolveResult proof = memo.dominating(key, cancellation::checkpoint);
             if (proof != null) {
                 reusedFailures++;
@@ -80,8 +103,9 @@ public final class CycleFailureCache {
             new HashSet<>(request.component().internalEdges()),
             request.externalResourceBoundary().stream().flatMap(edge -> edge.relationships().stream())
                 .collect(Collectors.toSet()),
-            request.unboundedStock(), request.options().limits());
-        return new FailureMemo.Request<>(structure, request.plannerRequiredOutputs(), request.plannerRelevantStock(),
-            request.boundaryImportCaps());
+            Set.copyOf(request.unboundedStock()), request.options().limits());
+        // Frozen: callers build these maps locally and a cached key must not change with them later.
+        return new FailureMemo.Request<>(structure, java.util.Map.copyOf(request.plannerRequiredOutputs()),
+            java.util.Map.copyOf(request.plannerRelevantStock()), java.util.Map.copyOf(request.boundaryImportCaps()));
     }
 }

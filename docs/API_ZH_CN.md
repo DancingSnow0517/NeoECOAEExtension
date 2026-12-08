@@ -157,6 +157,8 @@ public final class EcoApiExample {
 
 ### 确认菜单报告
 
+附属可将已经算出的计划交给 `ECOCraftingGraphPlan`。目标数量、库存、缺料和样板执行次数使用 `BigInteger`；每个 `Step` 的输入、输出为**单次执行**的数量。`snapshot()` 只构建只读展示快照，不执行规划、预留或提交。客户端可调用 `ECOCraftingGraphClient.open(parent, snapshot, plannerLabel)` 打开 ECO 合成树并设置首页的来源标签；快照不可展示时返回 `false`，调用方应保留自己的后备入口。独立界面由调用方负责传输快照；内置 Thunderbolt 确认页兼容复用 ECO 的版本化报告同步。
+
 [ECOCraftConfirmMenuMode](../src/main/java/cn/dancingsnow/neoecoae/api/me/menu/ECOCraftConfirmMenuMode.java) 区分材料就绪 `neoecoae$diagnosticsReady()` 与图就绪 `neoecoae$graphReady()`。`neoecoae$hasByteEstimate()` 表示已有字节估算，`neoecoae$hasCompleteByteEstimate()` 才表示完整估算。自定义界面按对应就绪状态启用操作，不把部分估算显示为完整成本。
 
 材料与图属于同一个 `neoecoae$getDisplayedPlanRevision()`。材料阶段由 `neoecoae$setMaterialReport(version, report, cycles)` 接收，完整图由 `neoecoae$setDiagnostics(version, graph, cycles)` 接收。提交前使用 `neoecoae$lockDisplayedPlan(revision)` 核对已显示的版本。拒绝时可通过 `neoecoae$getPlanRejection()` 获取重新规划或重新确认的提示翻译键。负版本号仅用于原生计划。`neoecoae$getReportSyncFailure()` 的 1、2 分别表示材料、图同步失败。
@@ -332,9 +334,11 @@ root.addChild(priority.window()); // 客户端和服务端都添加到同一位�
 | `multiblock_definitions` | [ECOMultiblockDefinitions](../src/main/java/cn/dancingsnow/neoecoae/api/multiblock/ECOMultiblockDefinitions.java) | 按主机类别选择建造定义 |
 | `multiblock_parts` | [ECOMultiblockParts](../src/main/java/cn/dancingsnow/neoecoae/api/multiblock/ECOMultiblockParts.java) | 角色、驱动器上下排与排序 |
 | `multiblock_requirements` | [ECOMultiblockRequirements](../src/main/java/cn/dancingsnow/neoecoae/api/multiblock/ECOMultiblockRequirements.java) | 结构槽位的合法替代部件 |
+| `multiblock_replacement` | [ECOMultiblockReplacement](../src/main/java/cn/dancingsnow/neoecoae/api/multiblock/ECOMultiblockReplacement.java) | 跨 tick 逐格替换真实方块，期间不重新成型 |
 | `computation_cells` | [ECOComputationCells](../src/main/java/cn/dancingsnow/neoecoae/api/computation/ECOComputationCells.java) | 独立晶阵与按栈容量 |
 | `host_cable_models` | [ECOComputationModels](../src/main/java/cn/dancingsnow/neoecoae/api/ECOComputationModels.java) | 按档位、宿主提供模型 |
 | `tier_features` | [IECOTier.supportsFeature](../src/main/java/cn/dancingsnow/neoecoae/api/IECOTier.java) | 交换机、虚拟合成与无限存储资格 |
+| `tier_values` | [ECOTierValueProfiles](../src/main/java/cn/dancingsnow/neoecoae/api/ECOTierValueProfiles.java) | 替换内置 L4/L6/L9 档位数值 |
 | `storage_channel_displays` | [ECOStorageChannelDisplays](../src/main/java/cn/dancingsnow/neoecoae/api/storage/ECOStorageChannelDisplays.java) | 存储通道名称、图标与别名 |
 | `native_me_storage_restrictions` | [INativeMEStorageRestrictedItem](../src/main/java/cn/dancingsnow/neoecoae/api/storage/INativeMEStorageRestrictedItem.java) | 原版 ME 驱动器、ME 箱子插入限制 |
 | `workstation_adapters` | [ECOWorkstationRecipeAdapters](../src/main/java/cn/dancingsnow/neoecoae/api/workstation/ECOWorkstationRecipeAdapters.java) | 外部配方完整转换 |
@@ -344,11 +348,21 @@ root.addChild(priority.window()); // 客户端和服务端都添加到同一位�
 
 功耗回调返回完整 AE/t，零有效，负数/NaN/无穷大无效。缩放原值使用 `context.defaultPower()`，状态变化可调用 `NEBlockEntity.refreshIdlePower()`。此接口只控制待机功耗。
 
+档位数值回调收到内置档位和默认 [ECOTierValues](../src/main/java/cn/dancingsnow/neoecoae/api/ECOTierValues.java)，返回完整替换值（可用 `withCpuThreads` 等改单项），返回 null 交给下一个回调。可替换合成并行、超频并行、计算并行、线程数、闪存晶阵字节数和部件默认待机功耗；存储盘容量与储电方块容量在物品/方块实体创建时固定，不在此列。必须在 setup 阶段于两端注册，且结果只依赖参数：线程数决定线程核心的 CPU 槽位，已加载的核心不随之改变，调小后超出的已存任务不会恢复。`ECOTier.getDefaultValues()` 返回内置原值。自定义 `IECOTier` 直接实现对应 getter，不经过此回调。
+
 结构定义按注册器、`IECOTier.getBuildDefinition(kind)`、内置定义回落；`kind` 区分计算/合成/存储。实际成型通过 `NEBlockEntity.registerCalculatorFactory(type, factory)` 注入计算器，仅注册建造预览不提供成型逻辑。[ECOMultiblockRequirement](../src/main/java/cn/dancingsnow/neoecoae/api/multiblock/ECOMultiblockRequirement.java) 描述默认建造态与候选态，候选在旋转/镜像时一同变换，放置前重新检查。`Context.level` 可空，不可据此强制加载世界。
 
 部件角色用于识别与排序，不自行创建执行后端；对应核心、驱动器仍须使用兼容实体/计算器。`IECOComputationCellItem` 按实际栈返回非负字节容量，外部 Item 可注册适配器，不按 Item 缓存动态容量。`IECOTier.supportsFeature(ECOFeature)` 声明高级资格，不能绕过结构、材料或恢复要求。
 
 `ECOStorageChannelDisplays.Display` 的别名只合并展示通道，不合并不同 AEKey 的真实库存。名称/颜色/纹理随服务端快照发送，统计保持精确数量。图标与色条为独立 8×8 图，色条两端保留边框。
+### 多方块分阶段替换
+
+在服务端线程、改动任何方块前调用 `ECOMultiblockReplacement.begin(level, hostPos, targetFootprint, 100)`。传入完整的目标结构坐标，包括复用的部件。会话会自动加上主机和旧集群成员，拒绝区块未加载或范围重叠的请求，临时保持相关区块加载，并解除旧集群而不清除成型外观。ECO 仅在会话覆盖坐标暂停内置主机和结构重算，其他机器仍可正常建造和运行。
+
+跨 tick 保存返回的 `Session`，每步调用 `session.replace(pos, expectedState, displayState)`；返回 `false` 时先处理失败，不要推进进度。API 原样写入传入的状态，方块移除/放置回调仍正常执行；附属负责给新方块选定 `formed`、朝向和可见性，并同步自有渲染字段。会话不是区域保护，不阻止玩家改动，也不负责转移库存或任务、扣料或退款。自定义主机 tick、外观覆写和计算器应先检查 `ECOMultiblockReplacement.isActive(level, pos)`，包括 `super.updateState(...)` 之后自行写外观的地方。不要为会话手动设置主机的 `buildInProgress`。
+
+最后一步后调用 `session.close()`，解除预留并从当前位置的主机发起一次重建。超时（1–1200 个服务端 tick）同样会关闭会话；异步调度的迁移步骤继续前先用 `session.isOpen()` 检查。关闭不会回滚方块；若结构不完整，仍加载且未加入集群的 ECO 部件会刷新为未成型外观。停服或维度卸载会清理运行时会话；需要重启续跑时，由附属保存迁移进度和资源归属，恢复写入之前重新开启会话。
+
 ### 工作站配方与模块
 
 `ECOLargeIntegratedWorkingStationBlockEntity.getCluster()` 在结构拆除或断开时返回 `null`，附属调用必须保留判空。旧公开方法 `getSelectedTierText/getTemperatureText/getEnergyText/getRecipeText/returnStoredInputs` 自 21.2.15 标记为弃用，仍保留原签名和行为，未计划移除。新面板使用 `getCoolingTierText/getTemperatureKelvin/getAECurrentPower/getAEMaxPower/getTask` 等对应数据入口。自 21.3.1 起工作站温度以开尔文计算（空闲下限 273.15 K；过热锁定在 EASY 为 373.15 K、MEDIUM 为 398.15 K，可通过 `LargeWorkstationThermal.overheatTemperature()` 读取）：`getTemperatureKelvin()` 直接返回开尔文；`getTemperature()` 标记为弃用，仍为附属二进制兼容返回 0–100 刻度，100 对应当前难度的过热锁定温度。`ECOLargeIntegratedWorkingStationInputHatchBlockEntity.getTargetTemperature()/setTargetTemperature(double)` 同样改用开尔文。`returnStoredInputs` 暂无通用替代，仅供所属服务器线程恢复旧批次，拒收后仍须保留未退回资源。

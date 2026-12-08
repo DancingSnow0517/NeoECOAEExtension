@@ -11,7 +11,6 @@ import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import dev.emi.emi.api.recipe.EmiRecipeCategory;
 import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.stack.EmiStack;
-import dev.emi.emi.api.widget.WidgetHolder;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
@@ -27,22 +26,17 @@ public class MultiblockEmiRecipe extends ModularUIEMIRecipe {
 
     private MultiblockEmiRecipe(MultiBlockDefinition definition, RecipeState recipeState) {
         super(recipe -> {
-            recipeState.preview = new MultiBlockInfoWrapper(
+            var preview = new MultiBlockInfoWrapper(
                 definition, recipe.getDisplayWidth(), recipe.getDisplayHeight(),
                 recipeState::setExpand, recipeState::setRequiredItems);
-            return recipeState.preview.createModularUI();
+            if (recipeState.preview != null) {
+                preview.setSmartCooling(recipeState.preview.isSmartCooling());
+            }
+            recipeState.preview = preview;
+            return preview.createModularUI();
         });
         this.definition = definition;
         this.recipeState = recipeState;
-    }
-
-    @Override
-    public void addWidgets(WidgetHolder widgets) {
-        // Reopening the module's usages must restore its variant even when EMI reuses the UI.
-        if (recipeState.preview != null) {
-            recipeState.preview.setSmartCooling(definition == NEMultiBlocks.SMART_COOLING_WORKING_STATION);
-        }
-        super.addWidgets(widgets);
     }
 
     @Override

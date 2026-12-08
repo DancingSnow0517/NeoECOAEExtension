@@ -44,17 +44,14 @@ public enum ECOTier implements IECOTier {
     );
     @Getter
     private final int tier;
-    private final int crafterParallel;
-    private final int overclockedCrafterParallel;
-    private final int cpuAccelerators;
-    private final int cpuThreads;
-    private final long cpuTotalBytes;
     @Getter
     private final long storageTotalBytes;
     @Getter
     private final long powerStorageSize;
     private final ResourceLocation cpuOverlayTexture;
     private final ECOCpuTierGlyph craftConfirmCpuTierGlyph;
+    private final ECOTierValues defaultValues;
+    private volatile ResolvedValues resolved;
 
     ECOTier(
         int tier,
@@ -69,17 +66,37 @@ public enum ECOTier implements IECOTier {
         int craftConfirmGlyphU
     ) {
         this.tier = tier;
-        this.crafterParallel = crafterParallel;
-        this.overclockedCrafterParallel = overclockedCrafterParallel;
-        this.cpuAccelerators = cpuAccelerators;
-        this.cpuThreads = cpuThreads;
-        this.cpuTotalBytes = cpuTotalBytes;
+        this.defaultValues = new ECOTierValues(
+            crafterParallel, overclockedCrafterParallel, cpuAccelerators, cpuThreads, cpuTotalBytes, 16.0D);
         this.storageTotalBytes = storageTotalBytes;
         this.powerStorageSize = powerStorageSize;
         this.cpuOverlayTexture = cpuOverlayTexture;
         this.craftConfirmCpuTierGlyph = new ECOCpuTierGlyph(
             ResourceLocation.fromNamespaceAndPath("neoecoae", "textures/guis/crafting_widgets.png"),
             craftConfirmGlyphU, 0, 288, 256);
+    }
+
+    /** Built-in numbers, before any {@link ECOTierValueProfiles} replacement. */
+    public ECOTierValues getDefaultValues() {
+        return defaultValues;
+    }
+
+    /** Numbers after {@link ECOTierValueProfiles} replacement. */
+    public ECOTierValues getValues() {
+        long revision = ECOTierValueProfiles.revision();
+        ResolvedValues cached = resolved;
+        if (cached == null || cached.revision() != revision) {
+            cached = new ResolvedValues(revision, ECOTierValueProfiles.resolve(this, defaultValues));
+            resolved = cached;
+        }
+        return cached.values();
+    }
+
+    private record ResolvedValues(long revision, ECOTierValues values) {}
+
+    @Override
+    public double getComponentIdlePower() {
+        return getValues().componentIdlePower();
     }
 
     @Override
@@ -89,27 +106,27 @@ public enum ECOTier implements IECOTier {
 
     @Override
     public int getCrafterParallel() {
-        return crafterParallel;
+        return getValues().crafterParallel();
     }
 
     @Override
     public int getOverclockedCrafterParallel() {
-        return overclockedCrafterParallel;
+        return getValues().overclockedCrafterParallel();
     }
 
     @Override
     public int getCPUAccelerators() {
-        return cpuAccelerators;
+        return getValues().cpuAccelerators();
     }
 
     @Override
     public int getCPUThreads() {
-        return cpuThreads;
+        return getValues().cpuThreads();
     }
 
     @Override
     public long getCPUTotalBytes() {
-        return cpuTotalBytes;
+        return getValues().cpuTotalBytes();
     }
 
     @Override

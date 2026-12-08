@@ -23,6 +23,7 @@ public interface ECOCraftConfirmMenuMode {
     default void neoecoae$startBigOrder(boolean forced) {}
     default int neoecoae$getOptimizationState() { return 0; }
     default boolean neoecoae$exactPlanReady() { return false; }
+    default boolean neoecoae$allRoutesExceedAe2Bytes() { return false; }
     default boolean neoecoae$provenInfeasible() { return false; }
     default long neoecoae$getDisplayedPlanRevision() { return -1L; }
     default boolean neoecoae$lockDisplayedPlan(long revision) { return true; }
@@ -60,6 +61,7 @@ public interface ECOCraftConfirmMenuMode {
     List<ECOCycleItemList.Entry> neoecoae$getCycleItems();
 
     CraftingGraphSnapshot neoecoae$getCraftingGraphSnapshot();
+    default boolean neoecoae$isThunderboltGraph() { return false; }
     default void neoecoae$setDiagnostics(long version, CraftingGraphSnapshot graph, ECOCycleItemList cycles) {}
     default void neoecoae$setMaterialReport(long version, CraftingGraphSnapshot report, ECOCycleItemList cycles) {
         neoecoae$setDiagnostics(version, report, cycles);

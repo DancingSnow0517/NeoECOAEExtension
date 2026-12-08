@@ -12,9 +12,11 @@ import cn.dancingsnow.neoecoae.grid.crafting.graph.GraphLayoutSnapshot.Recursion
 import cn.dancingsnow.neoecoae.grid.crafting.graph.cycle.RecursiveCycleNode.Role;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /** Left-to-right checkpoints with stable material lanes and a single input row above each execution icon. */
@@ -24,6 +26,7 @@ public final class RecursiveCycleLayout implements GraphLayoutEngine {
     private static final float GAP = CompactTreeLayout.SIBLING_GAP;
     private static final float LANE_GAP = 6;
     private static final float EDGE_GAP = 12;
+    private static final float TRUNK_GAP = 8;
     private static final float REGION_BOTTOM_PADDING = 6;
     private static final float RESULT_GAP = 44;
     private static final float STEP_SIZE = 20;
@@ -49,30 +52,37 @@ public final class RecursiveCycleLayout implements GraphLayoutEngine {
         int lastLevel = levels.keySet().stream().mapToInt(Integer::intValue).max().orElse(0);
         Map<Integer, Float> columnX = new LinkedHashMap<>();
         Map<Integer, Float> columnWidth = new LinkedHashMap<>();
+        Map<Integer, Float> columnPadding = new LinkedHashMap<>();
         Map<Integer, Float> stepX = new LinkedHashMap<>();
         float x = 0;
         for (int level = 0; level <= lastLevel; level += 2) {
             var nodes = levels.getOrDefault(level, List.of());
             Map<AEKey, Integer> occurrences = new LinkedHashMap<>();
             int inputs = 0, outputs = 0;
-            float width = WIDTH;
+            float width = WIDTH, keyedWidth = WIDTH;
+            boolean placeholder = false;
             for (var node : nodes) {
                 if (node.recursion().role() == Role.INPUT) inputs++;
                 else if (node.recursion().role() == Role.OUTPUT) outputs++;
-                else if (node.key() == null) width = Math.max(width, 60);
-                else {
-                    width = Math.max(width, width(occurrences.merge(node.key(), 1, Integer::sum)));
-                }
+                else if (node.key() == null) placeholder = true;
+                else keyedWidth = Math.max(keyedWidth, width(occurrences.merge(node.key(), 1, Integer::sum)));
             }
-            width = Math.max(width, width(outputs));
+            width = Math.max(placeholder ? Math.max(keyedWidth, 60) : keyedWidth, width(outputs));
+            // Region frames are padded beyond the cards; reserve that space so trunks never run on a frame.
+            float padding = Math.max(regionPadding(placeholder ? width : keyedWidth),
+                outputs > 0 ? regionPadding(width(outputs)) : 0);
+            x += padding;
             columnX.put(level, x);
             columnWidth.put(level, width);
-            float gap = levels.containsKey(level + 1)
-                ? Math.max(STEP_SIZE + EDGE_GAP * 2, width(inputs) + EDGE_GAP) : RESULT_GAP;
-            stepX.put(level + 1, x + width + (gap - STEP_SIZE) / 2);
-            x += width + gap;
+            columnPadding.put(level, padding);
+            float right = x + width + padding;
+            float gap = levels.containsKey(level + 1) ? Math.max(STEP_SIZE + TRUNK_GAP * 4,
+                inputs > 0 ? Math.max(60, width(inputs) + 12) + EDGE_GAP : 0) : RESULT_GAP;
+            stepX.put(level + 1, right + (gap - STEP_SIZE) / 2);
+            x = right + gap;
         }
         Map<Integer, Box> boxes = new LinkedHashMap<>();
+        Set<Integer> blocked = new HashSet<>();
         for (var entry : levels.entrySet()) {
             int level = entry.getKey();
             if (level % 2 != 0) continue;
@@ -81,6 +91,7 @@ public final class RecursiveCycleLayout implements GraphLayoutEngine {
                 .filter(node -> node.recursion().role() == Role.INPUT).count();
             float inputLeft = stepX.get(level + 1) + STEP_SIZE / 2 - width(inputCount) / 2;
             Map<AEKey, Integer> occurrences = new LinkedHashMap<>();
+            Map<AEKey, Integer> laneTail = new LinkedHashMap<>();
             for (var node : entry.getValue()) {
                 float cardX = columnX.get(level), cardY, cardWidth = WIDTH;
                 if (node.recursion().role() == Role.INPUT) {
@@ -92,6 +103,9 @@ public final class RecursiveCycleLayout implements GraphLayoutEngine {
                 } else if (node.key() != null) {
                     cardX += (occurrences.merge(node.key(), 1, Integer::sum) - 1) * (WIDTH + GAP);
                     cardY = lanes.get(node.key()) * (HEIGHT + LANE_GAP);
+                    // Only cards followed by another card in the same lane have to route around it.
+                    Integer previous = laneTail.put(node.key(), node.id());
+                    if (previous != null) blocked.add(previous);
                 } else {
                     cardY = (coreHeight - HEIGHT) / 2;
                     cardWidth = columnWidth.get(level);
@@ -116,37 +130,41 @@ public final class RecursiveCycleLayout implements GraphLayoutEngine {
                 routes.put(link, List.of(new Point(from.centerX(), from.y() + from.height()),
                     new Point(from.centerX(), bendY), new Point(to.centerX(), bendY), new Point(to.centerX(), to.y())));
             } else {
-                boolean fromStep = graph.nodes().get(link.fromId()).key() == null;
-                boolean toStep = graph.nodes().get(link.toId()).key() == null;
-                boolean output = graph.nodes().get(link.toId()).recursion().role() == Role.OUTPUT;
-                float startY = fromStep ? clamp(to.centerY(), from.y() + 4, from.y() + from.height() - 4) : from.centerY();
-                float endY = toStep ? clamp(startY, to.y() + 4, to.y() + to.height() - 4) : to.centerY();
-                var start = new Point(from.x() + from.width(), startY);
-                var end = output ? new Point(to.centerX(), to.y() + to.height()) : new Point(to.x(), endY);
-                int fromLevel = graph.nodes().get(link.fromId()).recursion().level();
-                float sourceRight = fromLevel % 2 == 0 ? columnX.get(fromLevel) + columnWidth.get(fromLevel) : start.x();
-                float targetLeft = output ? columnX.get(graph.nodes().get(link.toId()).recursion().level()) : end.x();
-                float middle = (sourceRight + targetLeft) / 2;
-                List<Point> route = new ArrayList<>();
-                route.add(start);
-                if (!fromStep && start.x() < sourceRight) {
-                    // Separate seed and pre-existing stock can share a material lane; bypass the later card.
-                    float side = start.x() + GAP / 2, bypassY = from.y() - LANE_GAP / 2;
-                    route.add(new Point(side, start.y()));
-                    route.add(new Point(side, bypassY));
-                    route.add(new Point(middle, bypassY));
-                } else if (!output && start.y() == end.y()) {
-                    routes.put(link, List.of(start, end));
-                    continue;
-                } else route.add(new Point(middle, start.y()));
-                if (output) {
-                    float bendY = to.y() + to.height() + 8;
-                    route.add(new Point(middle, bendY));
-                    route.add(new Point(end.x(), bendY));
-                } else {
-                    route.add(new Point(middle, end.y()));
+                var fromNode = graph.nodes().get(link.fromId());
+                var toNode = graph.nodes().get(link.toId());
+                boolean fromStep = fromNode.key() == null && fromNode.recursion().level() % 2 != 0;
+                boolean toStep = toNode.key() == null && toNode.recursion().level() % 2 != 0;
+                boolean output = toNode.recursion().role() == Role.OUTPUT;
+                // Inputs share one trunk left of the step and enter at its centre; outputs fan out from one
+                // trunk right of it, so the step has a single port on each side.
+                float trunk;
+                if (toStep) trunk = to.x() - TRUNK_GAP;
+                else if (fromStep) trunk = from.x() + from.width() + TRUNK_GAP;
+                else {
+                    int fromLevel = fromNode.recursion().level();
+                    float sourceRight = columnX.get(fromLevel) + columnWidth.get(fromLevel) + columnPadding.get(fromLevel);
+                    trunk = (sourceRight + to.x()) / 2;
                 }
-                route.add(end);
+                List<Point> route = new ArrayList<>();
+                float y;
+                if (blocked.contains(link.fromId())) {
+                    // A later card in the same lane sits to the right; leave through the gap above the lane.
+                    y = from.y() - LANE_GAP / 2;
+                    route.add(new Point(from.centerX(), from.y()));
+                    route.add(new Point(from.centerX(), y));
+                } else {
+                    y = from.centerY();
+                    route.add(new Point(from.x() + from.width(), y));
+                }
+                float endY = toStep ? to.centerY() : output ? to.y() + to.height() + 8 : to.centerY();
+                if (y != endY) {
+                    route.add(new Point(trunk, y));
+                    route.add(new Point(trunk, endY));
+                }
+                if (output) {
+                    route.add(new Point(to.centerX(), endY));
+                    route.add(new Point(to.centerX(), to.y() + to.height()));
+                } else route.add(new Point(to.x(), endY));
                 routes.put(link, route);
             }
         }
@@ -186,11 +204,11 @@ public final class RecursiveCycleLayout implements GraphLayoutEngine {
             left = Math.min(left, box.x()); top = Math.min(top, box.y());
             right = Math.max(right, box.x() + box.width()); bottom = Math.max(bottom, box.y() + box.height());
         }
-        float padding = Math.max(6, (60 - (right - left)) / 2);
+        float padding = regionPadding(right - left);
         regions.add(new RecursionRegion(role, level,
             new Bounds(left - padding, top - header, right + padding, bottom + REGION_BOTTOM_PADDING)));
     }
 
     private static float width(int count) { return Math.max(0, count * (WIDTH + GAP) - GAP); }
-    private static float clamp(float value, float min, float max) { return Math.max(min, Math.min(max, value)); }
+    private static float regionPadding(float width) { return Math.max(6, (60 - width) / 2); }
 }
