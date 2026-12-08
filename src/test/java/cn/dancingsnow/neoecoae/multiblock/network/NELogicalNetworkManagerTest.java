@@ -208,7 +208,7 @@ class NELogicalNetworkManagerTest {
         assertEquals(8, current.getMembers().size());
         for (var cluster : clusters) {
             assertSame(current, cluster.getNetworkCluster());
-            verify(cluster, times(1)).setNetworkCluster(null);
+            verify(cluster, never()).setNetworkCluster(null);
             verify(cluster, times(1)).setNetworkCluster(current);
             verify(cluster.getController(), times(1)).applyNetworkOverclocked(false);
             verify(cluster.getController(), times(1)).applyNetworkActiveCooling(false);

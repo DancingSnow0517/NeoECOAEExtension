@@ -59,7 +59,12 @@ public final class SpecialPatternResolver {
         trial.state.missing.asMap().clear();
         trial.state.unsupported.clear();
         try {
-            trial.resolveOrderedProducers(key, null, requested);
+            var remaining = trial.resolveOrderedProducers(key, null, requested);
+            // When all offers are coproduct views, a stock-backed prefix does not explain the
+            // shortfall. Let the normal route walk price another firing of a physical producer.
+            if (remaining.signum() > 0 && trial.state.orderedProducers.getOrDefault(key, Set.of()).size() <= 1
+                    && network.fastProducersOf(key).stream().allMatch(pattern -> !pattern.outputs().isEmpty()
+                        && !key.equals(pattern.outputs().getFirst().what()))) return false;
             for (var deficit : state.missing) trial.state.missing.add(deficit.getKey(), deficit.getValue());
             trial.state.unsupported.addAll(state.unsupported);
             commitOrdered(trial);

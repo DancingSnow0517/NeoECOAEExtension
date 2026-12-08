@@ -252,8 +252,16 @@ class CraftConfirmMenuPlanningContractTest {
         var send = CraftConfirmMenuMixin.class.getDeclaredMethod("neoecoae$sendReport",
             net.minecraft.server.level.ServerPlayer.class, CraftingGraphSnapshot.class, boolean.class);
         send.setAccessible(true);
+        var level = org.mockito.Mockito.mock(net.minecraft.server.level.ServerLevel.class);
+        var minecraft = org.mockito.Mockito.mock(net.minecraft.server.MinecraftServer.class);
+        org.mockito.Mockito.when(player.level()).thenReturn(level);
+        org.mockito.Mockito.when(level.getServer()).thenReturn(minecraft);
+        var tick = new net.neoforged.neoforge.event.tick.ServerTickEvent.Post(() -> true, minecraft);
         for (boolean fullGraph : java.util.List.of(false, true)) {
-            assertEquals(false, send.invoke(server, player, invalid, fullGraph));
+            assertEquals(true, send.invoke(server, player, invalid, fullGraph));
+            assertTrue(cn.dancingsnow.neoecoae.network.MenuDataTransport.busy(player,
+                cn.dancingsnow.neoecoae.network.MenuDataTransport.Channel.GRAPH));
+            cn.dancingsnow.neoecoae.network.MenuDataTransport.tick(tick);
             assertEquals(fullGraph ? 2 : 1, server.neoecoae$getReportSyncFailure());
             assertFalse(cn.dancingsnow.neoecoae.network.MenuDataTransport.busy(player,
                 cn.dancingsnow.neoecoae.network.MenuDataTransport.Channel.GRAPH));

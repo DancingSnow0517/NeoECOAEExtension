@@ -72,8 +72,9 @@ public final class RecursiveCycleLayout implements GraphLayoutEngine {
             columnWidth.put(level, width);
             columnPadding.put(level, padding);
             float right = x + width + padding;
-            float gap = levels.containsKey(level + 1) ? Math.max(STEP_SIZE + TRUNK_GAP * 4,
-                inputs > 0 ? Math.max(60, width(inputs) + 12) + EDGE_GAP : 0) : RESULT_GAP;
+            // A lone external card is above the step; it does not need another column between the stocks.
+            float gap = levels.containsKey(level + 1) ? Math.max(STEP_SIZE + 2 * (TRUNK_GAP + 1),
+                inputs > 1 ? Math.max(60, width(inputs) + 12) + EDGE_GAP : 0) : RESULT_GAP;
             stepX.put(level + 1, right + (gap - STEP_SIZE) / 2);
             x = right + gap;
         }

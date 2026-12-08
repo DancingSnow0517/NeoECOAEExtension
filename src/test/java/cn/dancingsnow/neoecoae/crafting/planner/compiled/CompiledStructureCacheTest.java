@@ -96,8 +96,11 @@ class CompiledStructureCacheTest {
         var revision = (ECOCraftingProviderRevision) service;
         var planner = new ECOCraftingPlannerService();
         planner.createSession(service, goal, stock(5)).plan(1, false, ECOCancellation.NONE);
+        verify(service).getCraftingFor(goal);
         when(revision.neoecoae$isProviderSnapshotStable()).thenReturn(false);
         planner.createSession(service, goal, stock(5)).plan(1, false, ECOCancellation.NONE);
+        planner.createSession(service, goal, stock(5)).plan(1, false, ECOCancellation.NONE);
+        verify(service, times(3)).getCraftingFor(goal); // Neither unstable read populated the cache.
         when(revision.neoecoae$isProviderSnapshotStable()).thenReturn(true);
         planner.createSession(service, goal, stock(5)).plan(1, false, ECOCancellation.NONE);
         planner.createSession(service, goal, stock(5)).plan(1, false, ECOCancellation.NONE);
@@ -224,7 +227,7 @@ class CompiledStructureCacheTest {
         assertEquals(2, result.exactPatternTimes().size());
     }
 
-    @Test void liteChargesPrimaryInputsPerCraftWithoutSubstituteOrRemainderAnalysis() throws Exception {
+    @Test void liteReservesReturnedPrimaryButDoesNotUseSubstitutesForConsumables() throws Exception {
         var substitute = AEItemKey.of(Items.GOLD_INGOT);
         var recipe = pattern(goal, 1, new GenericStack(raw, 1));
         var input = recipe.getInputs()[0];
@@ -234,12 +237,12 @@ class CompiledStructureCacheTest {
         inventory.add(raw, 31);
         inventory.add(substitute, 100);
         var service = routes(java.util.Map.of(goal, List.of(recipe)));
-        new cn.dancingsnow.neoecoae.crafting.planner.compile.CraftingNetworkCompiler().compile(
-            service, goal, true, true, Set.of(), ECOCancellation.NONE);
-        verify(input, never()).getRemainingKey(any());
-        var result = new ECOCraftingPlannerService().createSession(service,
-            goal, inventory, false, true, Set.of())
-            .plan(32, false, ECOCancellation.NONE);
+        var reusable = lite(service, inventory, 32);
+        assertEquals(PlanningStatus.SUCCESS, reusable.status());
+        assertEquals(java.math.BigInteger.ONE, reusable.exactUsedItems().get(raw).toBigInteger());
+        assertFalse(reusable.exactUsedItems().containsKey(substitute));
+        when(input.getRemainingKey(raw)).thenReturn(null);
+        var result = lite(routes(java.util.Map.of(goal, List.of(recipe))), inventory, 32);
         assertEquals(PlanningStatus.MISSING_ITEMS, result.status());
         assertEquals(java.math.BigInteger.ONE, result.exactMissingItems().get(raw).toBigInteger());
         assertEquals(java.math.BigInteger.valueOf(31), result.exactUsedItems().get(raw).toBigInteger());

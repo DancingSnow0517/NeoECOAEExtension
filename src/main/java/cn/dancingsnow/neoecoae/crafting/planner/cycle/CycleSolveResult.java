@@ -143,7 +143,7 @@ public record CycleSolveResult(
         return runs;
     }
 
-    private static PlannerAmount totalRunCount(List<PatternRun> runs) {
+    static PlannerAmount totalRunCount(List<PatternRun> runs) {
         PlannerAmount total = PlannerAmount.ZERO;
         PlannerAmount[] repeats = RepeatLayout.plannerMultipliers(runs);
         for (int i = 0; i < runs.size(); i++) {

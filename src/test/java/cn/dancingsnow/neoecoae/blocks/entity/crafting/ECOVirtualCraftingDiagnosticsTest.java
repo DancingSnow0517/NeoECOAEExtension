@@ -347,6 +347,7 @@ class ECOVirtualCraftingDiagnosticsTest {
         var worker = mock(ECOCraftingWorkerBlockEntity.class);
         when(worker.getMainNode()).thenReturn(mock(IManagedGridNode.class));
         when(worker.getCluster()).thenReturn(cluster);
+        when(worker.isLoadedForDispatch()).thenReturn(true);
         when(worker.isControlledBy(host)).thenReturn(true);
         setField(NEBlockEntity.class, worker, "cluster", cluster);
         var cache = mock(ECOCraftingFastPathCache.class);

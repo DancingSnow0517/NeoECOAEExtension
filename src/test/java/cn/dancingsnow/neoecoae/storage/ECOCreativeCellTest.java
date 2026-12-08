@@ -119,24 +119,30 @@ class ECOCreativeCellTest {
     void exactSupplyRequiresLiveMountedCreativeKeyAndNetworkAccess() {
         var key = AEItemKey.of(Items.STONE);
         var other = AEItemKey.of(Items.DIRT);
-        var cell = ECOCreativeCell.Handler.INSTANCE.getCellInventory(
-            creativeStack(List.of(new GenericStack(key, 1))), null);
         var grid = mock(appeng.api.networking.IGrid.class, RETURNS_DEEP_STUBS);
         var drive = mock(cn.dancingsnow.neoecoae.blocks.entity.storage.ECODriveBlockEntity.class);
-        when(grid.getMachines(cn.dancingsnow.neoecoae.blocks.entity.storage.ECODriveBlockEntity.class))
-            .thenReturn(java.util.Set.of(drive));
+        var cell = (ECOCreativeCell) ECOCreativeCell.Handler.INSTANCE.getCellInventory(
+            creativeStack(List.of(new GenericStack(key, 1))), drive);
+        var node = mock(appeng.api.networking.IManagedGridNode.class);
+        when(drive.getMainNode()).thenReturn(node);
+        when(node.getGrid()).thenReturn(grid);
         when(drive.isMounted()).thenReturn(true);
         when(drive.isOnline()).thenReturn(true);
         when(drive.getCellInventory()).thenReturn(cell);
         var source = IActionSource.empty();
         var huge = java.math.BigInteger.TEN.pow(28).add(java.math.BigInteger.valueOf(17));
-        var network = grid.getStorageService().getInventory();
-        when(network.extract(key, 1, Actionable.SIMULATE, source)).thenReturn(1L);
+        var network = mock(appeng.api.storage.MEStorage.class, withSettings().extraInterfaces(ECOCreativeSupply.Source.class));
+        when(grid.getStorageService().getInventory()).thenReturn(network);
+        var indexed = (ECOCreativeSupply.Source) network;
+        var supply = new ECOCreativeSupply();
+        when(indexed.neoecoae$activeRefillSupply()).thenReturn(supply);
+        supply.mounted(cell);
+        when(indexed.neoecoae$probeCreative(cell, key, source)).thenReturn(1L);
         assertEquals(huge, ECOCreativeSupply.extract(grid, key, huge, source));
         assertEquals(java.math.BigInteger.ZERO, ECOCreativeSupply.extract(grid, other, huge, source));
-        when(network.extract(key, 1, Actionable.SIMULATE, source)).thenReturn(0L);
+        when(indexed.neoecoae$probeCreative(cell, key, source)).thenReturn(0L);
         assertEquals(java.math.BigInteger.ZERO, ECOCreativeSupply.extract(grid, key, huge, source));
-        when(network.extract(key, 1, Actionable.SIMULATE, source)).thenReturn(1L);
+        when(indexed.neoecoae$probeCreative(cell, key, source)).thenReturn(1L);
         when(drive.isOnline()).thenReturn(false);
         assertEquals(java.math.BigInteger.ZERO, ECOCreativeSupply.extract(grid, key, huge, source));
         when(drive.isOnline()).thenReturn(true);

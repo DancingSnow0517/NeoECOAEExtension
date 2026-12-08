@@ -45,7 +45,7 @@ class MultiblockPreviewRenderingTest {
     }
 
     @Test void materialCountsUseVanillaDecorationsRatherThanScaledCustomText() throws Exception {
-        var type = read("cn/dancingsnow/neoecoae/integration/xei/multiblock/MultiBlockInfoWrapper$RequiredItemSlot");
+        var type = read(MultiBlockInfoWrapper.class.getName().replace('.', '/') + "$RequiredItemSlot");
         var draw = type.methods.stream().filter(method -> method.name.equals("drawItemStack")).findFirst().orElseThrow();
         // 26.1 port: the GUI is a 2D extraction pass with no item depth to set up, so main now draws the item
         // and its vanilla decorations directly instead of going through LDLib's drawItemStack helper.

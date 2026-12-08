@@ -79,7 +79,7 @@ class LargeWorkstationCoolingAppearanceTest {
 
     private static Fixture fixture(Direction facing, boolean smart) throws Exception {
         var host = mock(ECOLargeIntegratedWorkingStationBlockEntity.class, CALLS_REAL_METHODS);
-        var level = mock(Level.class);
+        var level = InventoryTestBootstrap.loadedServerLevel();
         var hatch = mock(ECOLargeIntegratedWorkingStationInputHatchBlockEntity.class);
         var cluster = mock(NEIntegratedWorkingStationCluster.class);
         var state = new AtomicReference<>(workstation.defaultBlockState()

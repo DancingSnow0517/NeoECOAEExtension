@@ -255,16 +255,18 @@ class ECOCpuInsertHotPathTest {
         final IGridNode node = mock(IGridNode.class);
         final NEComputationCluster cluster = spy(new NEComputationCluster(BlockPos.ZERO, BlockPos.ZERO));
         final CraftingServiceMixin service = mock(CraftingServiceMixin.class,
-            withSettings().useConstructor().defaultAnswer(CALLS_REAL_METHODS));
+            withSettings().useConstructor().extraInterfaces(appeng.api.networking.crafting.ICraftingService.class)
+                .defaultAnswer(CALLS_REAL_METHODS));
 
         Fixture(boolean cachedCluster) throws Exception {
             var host = mock(ECOComputationSystemBlockEntity.class);
             when(host.getGridNode()).thenReturn(node);
+            when(host.getActionableNode()).thenReturn(node);
             when(host.getCluster()).thenReturn(cluster);
             when(node.getGrid()).thenReturn(grid);
             when(grid.getMachineClasses()).thenReturn(Set.of(ECOComputationSystemBlockEntity.class));
             when(grid.getMachines(ECOComputationSystemBlockEntity.class)).thenReturn(Set.of(host));
-            when(grid.getCraftingService()).thenReturn(mock(CraftingService.class));
+            when(grid.getCraftingService()).thenReturn((appeng.api.networking.crafting.ICraftingService) service);
             doNothing().when(cluster).recalculateRemainingStorage();
             doReturn(IActionSource.empty()).when(cluster).getActionSource();
             setField(NEComputationCluster.class, cluster, "controller", host);

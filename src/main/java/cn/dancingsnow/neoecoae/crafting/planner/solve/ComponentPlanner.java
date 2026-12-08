@@ -1163,14 +1163,12 @@ public final class ComponentPlanner {
     }
 
     private static Outcome incompleteSearch(Outcome preferred) {
-        // A fully walked route's shortage is a proven fact about that route; unfinished alternatives only add a
-        // ROUTE_SEARCH_BUDGET_EXHAUSTED diagnostic and must not turn the material report into an unresolved cycle.
+        // The visited route owns its material report, but it cannot prove an unvisited route is short.
         PlanningStatus status = preferred.status() == PlanningStatus.SUCCESS ? PlanningStatus.SUCCESS
             : preferred.status() == PlanningStatus.PLANNED_BUT_AMOUNT_UNREPRESENTABLE
                 || !preferred.state().executionAmountIssues().isEmpty()
                     ? PlanningStatus.PLANNED_BUT_AMOUNT_UNREPRESENTABLE
-            : preferred.status() == PlanningStatus.MISSING_ITEMS && !preferred.state().missingAmounts().isEmpty()
-                ? PlanningStatus.MISSING_ITEMS : PlanningStatus.CYCLE_UNRESOLVED;
+            : PlanningStatus.CYCLE_UNRESOLVED;
         return new Outcome(status, preferred.state(), preferred.trace(), preferred.cycles(),
             preferred.components(), preferred.executionComponentOrder());
     }

@@ -201,6 +201,16 @@ public final class BoundedCycleSolver implements CycleSolver {
             runs.add(new PatternRun(problem.views.get(run.recipe()), PlannerAmount.of(run.count()), run.repeatWidth(),
                 PlannerAmount.of(run.repetitions())));
         }
+        // Search can certify a single recipe in geometric chunks. Keep one serial lap, not one
+        // giant parallel batch: a returned catalyst must still be available before each firing.
+        if (runs.size() > 1 && runs.stream().allMatch(run -> run.pattern() == runs.getFirst().pattern())) {
+            var total = CycleSolveResult.totalRunCount(runs);
+            if (total.signum() > 0) {
+                var single = new PatternRun(runs.getFirst().pattern(), PlannerAmount.ONE, 1, total);
+                runs.clear();
+                runs.add(single);
+            }
+        }
         List<CycleSolveDiagnostic> diagnostics = new ArrayList<>(plan.diagnostics().size());
         for (CyclePlan.Diagnostic diagnostic : plan.diagnostics()) {
             CycleSolveDiagnostic.Code code = known(CycleSolveDiagnostic.Code.class, diagnostic.code());

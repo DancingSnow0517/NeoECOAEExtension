@@ -104,7 +104,16 @@ class AcyclicStockRouteTest {
                 fullVisits += fullMetrics.materialVisits;
                 fullExpansions += fullMetrics.patternExpansions;
                 fullInputs += fullMetrics.inputExpansions;
-                if (choice == 2) assertSameResult(full, actual);
+                if (choice == 2) {
+                    assertSameResult(full, actual);
+                    var ordered = measured(new AcyclicCraftingSolver(), network, stock, goals, Map.of(), false,
+                        ECOCancellation.NONE, new AcyclicSolveMetrics());
+                    assertEquals(full.status(), ordered.status());
+                    assertEquals(full.state().plannerBytes(), ordered.state().plannerBytes());
+                    assertEquals(full.state().plannerPatternTimes(), ordered.state().plannerPatternTimes());
+                    assertEquals(full.state().usedAmounts(), ordered.state().usedAmounts());
+                    ordered.state().executionProvenance().requireComplete();
+                }
             }
             assertEquals(3, metrics.attempts);
             assertEquals(2, metrics.runOnceCalls);
@@ -236,19 +245,21 @@ class AcyclicStockRouteTest {
     private static AcyclicCraftingSolver.Outcome measured(AcyclicCraftingSolver solver, CompiledNetwork network,
             PlannerInventorySnapshot inventory, Map<AEKey, PlannerAmount> goals, Map<AEKey, Integer> choices,
             ECOCancellation cancellation, AcyclicSolveMetrics metrics) throws Exception {
-        return measured(solver, network, inventory, goals, choices, Set.of(), cancellation, metrics);
+        // Exercise the fixed-input checkpoint path; an ordered producer trial can settle this
+        // fixture on its first attempt and would never reach the cancellation/restore boundary.
+        return measured(solver, network, inventory, goals, choices, true, cancellation, metrics);
     }
 
     private static AcyclicCraftingSolver.Outcome measured(AcyclicCraftingSolver solver, CompiledNetwork network,
             PlannerInventorySnapshot inventory, Map<AEKey, PlannerAmount> goals, Map<AEKey, Integer> choices,
-            Set<IPatternDetails> deferred, ECOCancellation cancellation, AcyclicSolveMetrics metrics) throws Exception {
+            boolean fixedInputs, ECOCancellation cancellation, AcyclicSolveMetrics metrics) throws Exception {
         var method = AcyclicCraftingSolver.class.getDeclaredMethod("solveGoals", CompiledNetwork.class,
             PlannerInventorySnapshot.class, Map.class, boolean.class, Map.class, Set.class, boolean.class,
             ECOCancellation.class, AcyclicSolveMetrics.class, cn.dancingsnow.neoecoae.crafting.planner.route.AcyclicRoutePlan.class);
         method.setAccessible(true);
         try {
             return (AcyclicCraftingSolver.Outcome) method.invoke(solver, network, inventory, goals, false, choices,
-                deferred, false, cancellation, metrics, null);
+                Set.of(), fixedInputs, cancellation, metrics, null);
         } catch (java.lang.reflect.InvocationTargetException failure) {
             if (failure.getCause() instanceof Exception cause) throw cause;
             throw failure;

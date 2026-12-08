@@ -129,13 +129,15 @@ class ExternalDemandCacheTest {
         stock.set(raw, 10L);
         base.used.set(raw, PlannerAmount.of(9L));
         assertEquals(Map.of(raw, PlannerAmount.of(3L)), solve(network, cycle, 2L, stock, base).missingLeaves());
-        assertExternalSolves(3); // Equivalent remaining inventory can share a proof.
+        assertExternalSolves(4); // A different snapshot or consumption ledger is a distinct proof.
+        assertEquals(Map.of(raw, PlannerAmount.of(3L)), solve(network, cycle, 2L, stock, base).missingLeaves());
+        assertExternalSolves(4); // The identical ledger reuses that proof.
 
         base.used.set(raw, PlannerAmount.ZERO);
         var reserved = planner.solveDemands(network, cycle, Map.of(output, 2L), stock, base,
             Map.of(raw, 9L), Set.of(), ECOCancellation.NONE);
         assertEquals(Map.of(raw, PlannerAmount.of(3L)), reserved.missingLeaves());
-        assertExternalSolves(4);
+        assertExternalSolves(5);
     }
 
     @Test

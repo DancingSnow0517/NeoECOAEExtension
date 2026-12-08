@@ -25,6 +25,15 @@ public final class InventoryTestBootstrap {
         return level;
     }
 
+    public static net.minecraft.server.level.ServerLevel loadedServerLevel() {
+        var level = mock(net.minecraft.server.level.ServerLevel.class);
+        var server = mock(net.minecraft.server.MinecraftServer.class);
+        when(level.getServer()).thenReturn(server);
+        when(server.isRunning()).thenReturn(true);
+        when(level.hasChunkAt(any())).thenReturn(true);
+        return level;
+    }
+
     public static void initializeUi() throws ClassNotFoundException {
         initialize();
         try (var mods = mockStatic(ModList.class); var registrate = mockStatic(NERegistrate.class)) {

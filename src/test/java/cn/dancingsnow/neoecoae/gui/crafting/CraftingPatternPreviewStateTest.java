@@ -4,29 +4,30 @@ import cn.dancingsnow.neoecoae.blocks.entity.ECOMachineInterfaceBlockEntity;
 import cn.dancingsnow.neoecoae.util.InventoryTestBootstrap;
 import cn.dancingsnow.neoecoae.gui.widget.PatternItemSlot;
 import cn.dancingsnow.neoecoae.registration.NERegistrate;
-import com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType;
-import com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerMenu;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEventDispatcher;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.syncdata.AccessorRegistries;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.neoforged.fml.ModList;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -66,7 +67,8 @@ class CraftingPatternPreviewStateTest {
 
     @Test void aSparseFirstPageCanBeTakenBeforeTheFinalPageWithoutBuildingSearchKeywords() throws Exception {
         var f = new Fixture();
-        var state = new CraftingPatternPreviewState(f.host, f.player, java.util.Map.of());
+        var slots = f.nativeSlots(0, 65_535);
+        var state = new CraftingPatternPreviewState(f.host, f.player, slots);
         var first = f.page(true, false, true, -1, 7, 65_536, 0, 1);
         var layout = new ListTag();
         var bus = new CompoundTag(); bus.putLong("bus", 10); bus.putInt("count", 65_536); layout.add(bus);
@@ -77,13 +79,10 @@ class CraftingPatternPreviewStateTest {
             assertEquals(1, state.getRowCount());
             assertNull(f.sync.clientSnapshot(), "a partial view must not be cached as complete");
             patterns.verifyNoInteractions();
-            var act = CraftingPatternPreviewState.class.getDeclaredMethod("act", int.class, int.class, int.class);
-            act.setAccessible(true);
-            act.invoke(state, 0, 1, 0);
-            var payload = ArgumentCaptor.forClass(CompoundTag.class);
-            verify(f.host).rpcToServer(eq("actOnPatternPreview"), payload.capture());
-            assertEquals(7, payload.getValue().getIntOr("revision", 0));
-            assertEquals(0, payload.getValue().getIntOr("slot", 0));
+            var preview = CraftingInterfaceUI.patternPreview(state);
+            var firstSlot = ((PatternItemSlot) preview.getChildren().getFirst()).getSlot();
+            assertSame(slots.get(new CraftingPatternMenu.Address(10, 0)), firstSlot);
+            assertEquals(Items.STONE, firstSlot.remove(1).getItem());
             state.receive(f.page(false, true, true, -1, 7, 65_536, 65_535, 1));
             assertEquals(7, f.sync.clientSnapshot().revision());
             assertTrue(f.sync.clientSnapshot().entries()[1].stack().isEmpty());
@@ -93,7 +92,7 @@ class CraftingPatternPreviewStateTest {
         }
     }
 
-    @Test void insertionDuringLoadingSkipsOccupiedSlotsWhosePagesHaveNotArrived() throws Exception {
+    @Test void insertionDuringLoadingUsesServerInventoryRatherThanUnreceivedPages() throws Exception {
         var f = new Fixture();
         var state = new CraftingPatternPreviewState(f.host, f.player, java.util.Map.of());
         var first = f.page(true, false, true, -1, 7, 3, 1, 1);
@@ -107,9 +106,7 @@ class CraftingPatternPreviewStateTest {
         try (var patterns = mockStatic(appeng.api.crafting.PatternDetailsHelper.class)) {
             patterns.when(() -> appeng.api.crafting.PatternDetailsHelper.isEncodedPattern(carried)).thenReturn(true);
             state.insertCarriedPattern(0);
-            var payload = ArgumentCaptor.forClass(CompoundTag.class);
-            verify(f.host).rpcToServer(eq("actOnPatternPreview"), payload.capture());
-            assertEquals(2, payload.getValue().getIntOr("slot", 0), "an unreceived occupied slot is not free capacity");
+            verify(f.host).rpcToServer("insertCarriedPattern", f.player.containerMenu.containerId, false);
         }
     }
 
@@ -157,7 +154,8 @@ class CraftingPatternPreviewStateTest {
 
     @Test void sparseFullRefreshKeepsExistingCellsWhilePagesArrive() throws Exception {
         var f = new Fixture();
-        var state = new CraftingPatternPreviewState(f.host, f.player, java.util.Map.of());
+        var slots = f.nativeSlots(1, 2);
+        var state = new CraftingPatternPreviewState(f.host, f.player, slots);
         state.receive(f.page(true, true, true, -1, 7, 3, 0, 3));
         var preview = CraftingInterfaceUI.patternPreview(state);
         var first = f.page(true, false, true, -1, 8, 3, 1, 1);
@@ -185,29 +183,22 @@ class CraftingPatternPreviewStateTest {
 
     @Test void consecutiveShiftMovesKeepTheRemainingPhysicalAddresses() throws Exception {
         var f = new Fixture();
-        var state = new CraftingPatternPreviewState(f.host, f.player, java.util.Map.of());
+        var slots = f.nativeSlots(1, 2);
+        var state = new CraftingPatternPreviewState(f.host, f.player, slots);
         state.receive(f.page(true, true, true, -1, 7, 3, 0, 3));
         var preview = CraftingInterfaceUI.patternPreview(state);
         state.receive(f.emptyPage(false, 7, 8, 3, 0, 1));
-        try (var ui = mockStatic(UIElement.class, CALLS_REAL_METHODS)) {
-            ui.when(UIElement::isShiftDown).thenReturn(true);
-            for (int visual : new int[]{1, 2}) {
-                var event = UIEvent.create(UIEvents.MOUSE_DOWN);
-                event.target = preview.getChildren().get(visual);
-                event.button = 0;
+        for (int visual : new int[]{1, 2}) {
+            var widget = (PatternItemSlot) preview.getChildren().get(visual);
+            assertSame(slots.get(new CraftingPatternMenu.Address(10, visual)), widget.getSlot());
+            var event = UIEvent.create(UIEvents.MOUSE_DOWN);
+            event.target = widget;
+            event.button = 0;
+            try (var ui = mockStatic(UIElement.class, CALLS_REAL_METHODS)) {
+                ui.when(UIElement::isShiftDown).thenReturn(true);
                 UIEventDispatcher.dispatchEvent(event, true, true, false);
-
             }
-        }
-        var moves = ArgumentCaptor.forClass(CompoundTag.class);
-        verify(f.host, times(2)).rpcToServer(eq("quickMovePatternPreview"), moves.capture());
-        for (int i = 0; i < 2; i++) {
-            var payload = moves.getAllValues().get(i);
-            assertEquals(8, payload.getIntOr("revision", 0));
-            var targets = payload.getListOrEmpty("targets");
-            assertEquals(1, targets.size());
-            assertEquals(10, targets.getCompoundOrEmpty(0).getLongOr("bus", 0L));
-            assertEquals(i + 1, targets.getCompoundOrEmpty(0).getIntOr("slot", 0));
+            assertFalse(event.hasHandler, "Shift-click must fall through to native quickMoveStack");
         }
         assertFalse(preview.getChildren().get(0).isVisible());
         assertTrue(preview.getChildren().get(1).isVisible());
@@ -218,9 +209,9 @@ class CraftingPatternPreviewStateTest {
         var state = new CraftingPatternPreviewState(f.host, f.player, java.util.Map.of());
         state.tick(new com.lowdragmc.lowdraglib2.gui.ui.UIElement());
         assertTrue(f.requests.isEmpty(), "UI construction still sees the previous container");
-        var menu = mock(ModularUIContainerMenu.class);
+        var menu = mock(CraftingPatternMenu.class);
+        when(menu.isFor(f.host)).thenReturn(true);
         setField(menu, "containerId", 42);
-        setField(menu, "uiHolder", new BlockUIMenuType.BlockUIHolder(null, f.player, BlockPos.ZERO, null));
         f.player.containerMenu = menu;
         state.tick(new com.lowdragmc.lowdraglib2.gui.ui.UIElement());
         state.tick(new com.lowdragmc.lowdraglib2.gui.ui.UIElement());
@@ -264,26 +255,20 @@ class CraftingPatternPreviewStateTest {
 
     @Test void pixelDraggingChangesTheFirstPhysicalAddressOnlyAfterCrossingARow() throws Exception {
         var f = new Fixture();
-        var state = new CraftingPatternPreviewState(f.host, f.player, java.util.Map.of());
+        var slots = f.nativeSlots(0, 9);
+        var state = new CraftingPatternPreviewState(f.host, f.player, slots);
         state.receive(f.page(true, true, true, -1, 7, 90, 0, 90));
         var preview = CraftingInterfaceUI.patternPreview(state);
         state.setScrollOffset(17.5);
         assertEquals(0, state.getScrollRow());
         assertEquals(17.5, state.getRowOffset());
+        assertSame(slots.get(new CraftingPatternMenu.Address(10, 0)),
+            ((PatternItemSlot) preview.getChildren().getFirst()).getSlot());
         state.setScrollOffset(18.5);
         assertEquals(1, state.getScrollRow());
         assertEquals(0.5, state.getRowOffset());
         var first = (PatternItemSlot) preview.getChildren().get(9);
-        var event = UIEvent.create(UIEvents.MOUSE_DOWN);
-        event.target = first;
-        event.button = 0;
-        try (var ui = mockStatic(UIElement.class, CALLS_REAL_METHODS)) {
-            ui.when(UIElement::isShiftDown).thenReturn(false);
-            UIEventDispatcher.dispatchEvent(event, true, true, false);
-        }
-        var action = ArgumentCaptor.forClass(CompoundTag.class);
-        verify(f.host).rpcToServer(eq("actOnPatternPreview"), action.capture());
-        assertEquals(9, action.getValue().getIntOr("slot", 0));
+        assertSame(slots.get(new CraftingPatternMenu.Address(10, 9)), first.getSlot());
 
         state.setScrollOffset(100_000);
         assertEquals(72, state.getScrollOffset());
@@ -384,6 +369,16 @@ class CraftingPatternPreviewStateTest {
             when(host.getPatternPreviewSync()).thenReturn(sync);
             doAnswer(call -> { requests.add(((CompoundTag) call.getArgument(1)).copy()); return null; })
                     .when(host).rpcToServer(eq("openPatternPreview"), any(CompoundTag.class));
+        }
+
+        Map<CraftingPatternMenu.Address, Slot> nativeSlots(int... indices) {
+            var slots = new LinkedHashMap<CraftingPatternMenu.Address, Slot>();
+            for (int index : indices) {
+                var slot = new Slot(new SimpleContainer(1), 0, 0, 0);
+                slot.set(new ItemStack(Items.STONE));
+                slots.put(new CraftingPatternMenu.Address(10, index), slot);
+            }
+            return slots;
         }
 
         CompoundTag emptyPage(boolean full, int base, int revision, int size, int start, int count) {

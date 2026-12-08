@@ -56,7 +56,7 @@ class LargeWorkstationPatternScalingTest {
         var controller = controller();
         var recipe = recipe();
         try (var recipes = mockStatic(LargeWorkstationRecipes.class, CALLS_REAL_METHODS)) {
-            recipes.when(() -> LargeWorkstationRecipes.getAvailable(controller.getLevel(), LargeWorkstationModule.REGULAR)).thenReturn(List.of(recipe));
+            recipes.when(() -> LargeWorkstationRecipes.getSupportedRecipes(controller.getLevel())).thenReturn(List.of(recipe));
             assertTrue(controller.acceptPattern(pattern(4 * multiplier, 2 * multiplier), null, false));
         }
     }

@@ -183,9 +183,14 @@ class FeedbackRouteRegressionTest {
         for (boolean seeded : List.of(false, true)) {
             var stock = new KeyCounter();
             if (seeded) stock.add(a, 1L);
-            var solved = planner().plan(network, graph(network), stock, 2L, true, ECOCancellation.NONE);
-            assertFalse(solved.cycles().isEmpty());
+            var planner = planner();
+            var graph = graph(network);
+            var solved = planner.planWithCycleFallback(network, graph,
+                planner.selectRoutes(graph, true, ECOCancellation.NONE), stock, PlannerInventorySnapshot.of(stock),
+                2L, false, ECOCancellation.NONE);
             if (seeded) {
+                assertFalse(solved.cycles().isEmpty());
+                assertEquals(Map.of(finish.details(), 2L, convert.details(), 2L), solved.state().patternTimes());
                 assertEquals(PlanningStatus.SUCCESS, solved.status(), solved.trace().diagnostics().toString());
                 assertEquals(1L, solved.state().usedItems().get(a));
             } else {

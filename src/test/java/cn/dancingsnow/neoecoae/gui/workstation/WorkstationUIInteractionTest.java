@@ -239,7 +239,16 @@ class WorkstationUIInteractionTest {
 
     @Test
     void smartCoolingKeepsTargetEditingAndShowsTheSynchronizedCoolantAmount() {
-        try (var ldlib = mockStatic(LDLib2.class); var minecraftOptions = cn.dancingsnow.neoecoae.gui.common.ClientTestSupport.minecraft()) {
+        var pending = new java.util.ArrayDeque<Runnable>();
+        try (var ldlib = mockStatic(LDLib2.class); var minecraftOptions = cn.dancingsnow.neoecoae.gui.common.ClientTestSupport.minecraft();
+             var transport = mockConstruction(RPCEmitter.class, (emitter, args) -> {
+                 var event = (com.lowdragmc.lowdraglib2.gui.sync.rpc.RPCEvent) args.arguments().getFirst();
+                 doAnswer(call -> {
+                     double kelvin = call.getArgument(0);
+                     pending.add(() -> event.executor().apply(new Object[]{kelvin}));
+                     return true;
+                 }).when(emitter).send(anyDouble());
+             })) {
             ldlib.when(LDLib2::isRemote).thenReturn(true);
             var host = smartCoolingHost();
             host.setLevel(mock(Level.class));
@@ -247,9 +256,16 @@ class WorkstationUIInteractionTest {
             TextField field = (TextField) root.selectId("target").findFirst().orElseThrow();
             for (int target : List.of(275, 356, 348)) {
                 field.setText(String.valueOf(target));
+                assertEquals(1, pending.size());
+                pending.removeFirst().run();
                 assertEquals(target, host.getTargetTemperature());
+                var sync = (BindableValue<net.minecraft.nbt.Tag>) root.selectId("state-sync").findFirst().orElseThrow();
+                var snapshot = ((CompoundTag) sync.getValue()).copy();
+                snapshot.putDouble("target", host.getTargetTemperature());
+                sync.setValue(snapshot);
             }
             field.setText("");
+            assertTrue(pending.isEmpty());
             assertEquals(348, host.getTargetTemperature());
             assertEquals(cn.dancingsnow.neoecoae.gui.workstation.WorkstationTemperatureUnit.KELVIN.format(348, 1), ((TextElement) root.selectId("target-value").findFirst().orElseThrow()).getText().getString());
             FluidSlot coolant = (FluidSlot) root.selectId("coolant").findFirst().orElseThrow();

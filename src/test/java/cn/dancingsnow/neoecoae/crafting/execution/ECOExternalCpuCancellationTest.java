@@ -35,7 +35,7 @@ class ECOExternalCpuCancellationTest {
         try (var lifecycle = mockStatic(ECOCraftingJobLifecycle.class)) {
             assertDoesNotThrow(() -> hook.invoke(mixin, false,
                     new CallbackInfo("finishJob", false)));
-            lifecycle.verify(() -> ECOCraftingJobLifecycle.cancelAndRecover(null, jobId));
+            lifecycle.verify(() -> ECOCraftingJobLifecycle.finishOwner(isNull(), eq(jobId), eq(false), any()));
         }
     }
 

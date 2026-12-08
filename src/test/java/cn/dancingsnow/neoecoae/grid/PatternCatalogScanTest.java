@@ -121,6 +121,7 @@ class PatternCatalogScanTest {
         var host = mock(IndexedStorageHostContainer.class);
         var physical = mock(InternalInventory.class);
         ItemStack pattern = encodedPattern();
+        when(host.getBlockPos()).thenReturn(net.minecraft.core.BlockPos.ZERO);
         when(host.allowsPatternMigrationSource()).thenReturn(true);
         when(host.shouldIndexPattern(pattern)).thenCallRealMethod();
         when(host.getGrid()).thenReturn(grid);

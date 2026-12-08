@@ -805,9 +805,10 @@ public final class AcyclicCraftingSolver {
             else addCounter(state.missing, key, requested);
         }
         if (!state.orderedProducers.isEmpty()) {
-            Set<AEKey> orderedKeys = new LinkedHashSet<>(state.demand.keySet());
-            orderedKeys.removeAll(route.keys());
-            state.bytes = state.bytes.add(PlannerAmount.of(orderedKeys.size()).multiply(8L));
+            // Ordered trials can replace a preferred producer, not just introduce additional keys.
+            // Price the material ledger of the committed trial rather than charging both alternatives.
+            state.bytes = state.bytes.subtract(PlannerAmount.of(route.keys().size()).multiply(8L))
+                .add(PlannerAmount.of(state.demand.size()).multiply(8L));
         }
         return state;
     }

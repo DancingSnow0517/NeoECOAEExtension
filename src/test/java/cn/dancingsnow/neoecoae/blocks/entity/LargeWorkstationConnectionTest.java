@@ -16,7 +16,6 @@ import java.util.ArrayDeque;
 import java.util.EnumSet;
 import net.minecraft.core.Direction;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.junit.jupiter.api.BeforeAll;
@@ -31,6 +30,8 @@ class LargeWorkstationConnectionTest {
     @Test
     void formationDisconnectsExternalSidesAndDisassemblyRestoresThem() throws Exception {
         var host = controller();
+        field(host, "level", InventoryTestBootstrap.loadedServerLevel());
+        field(host, "worldPosition", BlockPos.ZERO);
         var node = host.getMainNode();
         assertEquals(EnumSet.allOf(Direction.class), host.getGridConnectableSides(null));
         assertNotNull(host.getEnergyStorage(null));
@@ -56,14 +57,13 @@ class LargeWorkstationConnectionTest {
     @Test
     void formedControllerRetainsOnlyConnectionsToItsOwnStructureMembers() throws Exception {
         var host = controller();
-        var level = mock(Level.class);
+        var level = InventoryTestBootstrap.loadedServerLevel();
         var cluster = new NEIntegratedWorkingStationCluster(BlockPos.ZERO, new BlockPos(2, 1, 1));
         var member = mock(BlockEntity.class);
         var unrelated = mock(BlockEntity.class);
         cluster.addBlockEntity(member);
         field(host, "level", level);
         field(host, "worldPosition", BlockPos.ZERO);
-        when(level.hasChunkAt(any())).thenReturn(true);
         when(level.getBlockEntity(BlockPos.ZERO.north())).thenReturn(member);
         when(level.getBlockEntity(BlockPos.ZERO.south())).thenReturn(unrelated);
         host.updateCluster(cluster);
@@ -110,7 +110,7 @@ class LargeWorkstationConnectionTest {
     @Test
     void destroyingClusterAfterControllerNodeUnloadStillClearsFormationAndCapabilities() throws Exception {
         var host = controller();
-        var level = mock(Level.class);
+        var level = InventoryTestBootstrap.loadedServerLevel();
         field(host, "level", level);
         field(host, "worldPosition", BlockPos.ZERO);
         var cluster = new NEIntegratedWorkingStationCluster(BlockPos.ZERO, new BlockPos(2, 1, 1));

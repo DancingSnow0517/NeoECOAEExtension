@@ -123,9 +123,12 @@ class GraphStreamTest {
 
             bytes[0] = 0;
             CraftingReportStream.send(sender, 19, true, graph, cycles);
-            int ticks = 0;
+            long started = System.nanoTime();
             while (MenuDataTransport.busy(sender, MenuDataTransport.Channel.GRAPH)) {
-                assertTrue(++ticks < 2000, "The queued pages must eventually finish");
+                assertTrue(System.nanoTime() - started < java.util.concurrent.TimeUnit.SECONDS.toNanos(30),
+                    "The queued pages must eventually finish");
+                // Page compression runs on the background executor, not on this simulated server clock.
+                java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L);
                 tickBytes[0] = 0;
                 MenuDataTransport.tick(tick);
                 assertTrue(tickBytes[0] <= MenuDataTransport.TICK_BYTES);

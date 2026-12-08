@@ -177,6 +177,32 @@ class CraftingInterfaceTopologyTest {
         verify(f.sync, times(1)).reset();
     }
 
+    @Test
+    void menuInsertionFindsAnOffscreenPhysicalSlotWithoutReplacingOccupiedPatterns() throws Exception {
+        var f = new Fixture(1, 1);
+        var bus = f.buses.getFirst();
+        var inventory = new appeng.util.inv.AppEngInternalInventory(63);
+        for (int i = 0; i < inventory.size(); i++) inventory.setItemDirect(i, new ItemStack(Items.STONE));
+        inventory.setItemDirect(60, ItemStack.EMPTY);
+        when(bus.getGrid()).thenReturn(f.grid);
+        when(bus.getPatternSlotInventory()).thenReturn(inventory);
+        when(f.machine.mayMapPatternBus(bus)).thenReturn(true);
+        when(f.machine.supportsCraftingInterfaceUi()).thenReturn(true);
+        doCallRealMethod().when(f.machine).insertPatternFromMenu(any());
+        var held = new ItemStack(Items.PAPER);
+        try (var patterns = mockStatic(appeng.api.crafting.PatternDetailsHelper.class)) {
+            patterns.when(() -> appeng.api.crafting.PatternDetailsHelper.isEncodedPattern(held)).thenReturn(true);
+            patterns.when(() -> appeng.api.crafting.PatternDetailsHelper.decodePattern(held, f.level))
+                .thenReturn(mock(appeng.crafting.pattern.AECraftingPattern.class));
+            assertTrue(f.machine.insertPatternFromMenu(held).isEmpty());
+            assertEquals(Items.PAPER, inventory.getStackInSlot(60).getItem());
+            assertSame(held, f.machine.insertPatternFromMenu(held), "A full catalogue must not replace any stack");
+            for (int i = 0; i < inventory.size(); i++) {
+                assertEquals(i == 60 ? Items.PAPER : Items.STONE, inventory.getStackInSlot(i).getItem());
+            }
+        }
+    }
+
     private static final class Fixture {
         final ServerLevel level = mock(ServerLevel.class);
         final IGrid grid = mock(IGrid.class);

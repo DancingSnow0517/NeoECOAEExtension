@@ -163,10 +163,14 @@ class ECOVirtualCraftingDispatchTest {
         Fixture(boolean cooling) throws Exception {
             when(level.dimension()).thenReturn(Level.OVERWORLD);
             var clusters = new ArrayList<NECraftingCluster>();
+            var grid = mock(appeng.api.networking.IGrid.class);
             for (int hostIndex = 0; hostIndex < 8; hostIndex++) {
                 var cluster = new NECraftingCluster(BlockPos.ZERO, BlockPos.ZERO);
                 var host = mock(ECOCraftingSystemBlockEntity.class, CALLS_REAL_METHODS);
                 setField(NEBlockEntity.class, host, "cluster", cluster);
+                var node = mock(IManagedGridNode.class);
+                when(node.getGrid()).thenReturn(grid);
+                doReturn(node).when(host).getMainNode();
                 setField(ECOCraftingSystemBlockEntity.class, host, "overclocked", true);
                 setField(ECOCraftingSystemBlockEntity.class, host, "activeCooling", cooling);
                 doReturn(new BlockPos(hostIndex * 16, 0, 0)).when(host).getBlockPos();
@@ -184,6 +188,7 @@ class ECOVirtualCraftingDispatchTest {
                     var worker = mock(ECOCraftingWorkerBlockEntity.class, CALLS_REAL_METHODS);
                     setField(NEBlockEntity.class, worker, "cluster", cluster);
                     setField(ECOCraftingWorkerBlockEntity.class, worker, "craftingThreads", new ArrayList<ECOCraftingThread>());
+                    setField(ECOCraftingWorkerBlockEntity.class, worker, "threadsByJob", new java.util.HashMap<>());
                     doReturn(new BlockPos(hostIndex * 16 + lane, 0, 0)).when(worker).getBlockPos();
                     doReturn(mock(IManagedGridNode.class)).when(worker).getMainNode();
                     doReturn(false).when(worker).isMonitor();

@@ -24,8 +24,10 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
@@ -34,7 +36,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -94,55 +98,42 @@ class CraftingInterfaceRenderingTest {
         entries[60] = patternEntry(60, ItemStack.EMPTY);
         var fixture = new PatternClickFixture(entries);
         fixture.state.setOutputSearch("gear");
-        fixture.click(0, false);
-
-        assertEquals(1, fixture.actions.size());
-        var action = fixture.actions.getFirst();
-        assertEquals(60, action.getIntOr("slot", 0));
-        assertEquals(0, action.getIntOr("action", 0));
-        assertEquals(0, action.getIntOr("button", 0));
-        assertTrue(action.getCompoundOrEmpty("stack").isEmpty(), "insertion must address an empty physical slot");
+        assertTrue(fixture.click(0, false));
+        verify(fixture.host).rpcToServer("insertCarriedPattern", fixture.player.containerMenu.containerId, false);
     }
 
     @Test void fullCatalogueConsumesLeftClicksWithoutReplacingOrQuickMoving() throws Exception {
         var fixture = new PatternClickFixture(patternEntry(3, new ItemStack(Items.STONE)));
-        fixture.click(0, false);
-        fixture.click(0, true);
-
-        assertTrue(fixture.actions.isEmpty(), "no empty slot must never fall through to a swap");
-        verify(fixture.host, never()).rpcToServer(eq("quickMovePatternPreview"), any(CompoundTag.class));
+        assertTrue(fixture.click(0, false));
+        assertTrue(fixture.click(0, true));
+        // Only the server knows whether a free slot still exists; neither click may fall through to a swap.
+        verify(fixture.host, times(2)).rpcToServer("insertCarriedPattern", fixture.player.containerMenu.containerId, false);
         assertSame(fixture.carried, fixture.player.containerMenu.getCarried());
     }
 
     @Test void rightClickStillAddressesTheSelectedPhysicalPattern() throws Exception {
         var fixture = new PatternClickFixture(patternEntry(3, new ItemStack(Items.STONE)),
                 patternEntry(4, ItemStack.EMPTY));
-        fixture.click(1, false);
-
-        assertEquals(1, fixture.actions.size());
-        var action = fixture.actions.getFirst();
-        assertEquals(3, action.getIntOr("slot", 0));
-        assertEquals(1, action.getIntOr("button", 0));
-        assertFalse(action.getCompoundOrEmpty("stack").isEmpty(), "replacement must validate the selected pattern");
+        assertFalse(fixture.click(1, false), "Physical right-click belongs to the native menu slot");
+        assertSame(fixture.physical.get(new CraftingPatternMenu.Address(10, 3)), fixture.firstSlot());
+        verify(fixture.host, never()).rpcToServer(eq("insertCarriedPattern"), anyInt(), anyBoolean());
     }
 
     @Test void emptyCursorLeftClickStillTakesTheSelectedPattern() throws Exception {
         var fixture = new PatternClickFixture(patternEntry(3, new ItemStack(Items.STONE)));
         when(fixture.player.containerMenu.getCarried()).thenReturn(ItemStack.EMPTY);
-        fixture.click(0, false);
-
-        assertEquals(1, fixture.actions.size());
-        assertEquals(3, fixture.actions.getFirst().getIntOr("slot", 0));
+        assertFalse(fixture.click(0, false), "An empty cursor must reach the bound menu slot");
+        assertSame(fixture.physical.get(new CraftingPatternMenu.Address(10, 3)), fixture.firstSlot());
+        verify(fixture.host, never()).rpcToServer(eq("insertCarriedPattern"), anyInt(), anyBoolean());
     }
 
     @Test void leftClickOnAReadOnlyDiskRecipeInsertsWithoutTargetingTheDisk() throws Exception {
         var disk = new PatternPreviewEntry(10, 0, ItemStack.EMPTY, "", "",
                 List.of(new PatternPreviewEntry.DiskPattern(new ItemStack(Items.STONE), "iron", "gear")), true);
         var fixture = new PatternClickFixture(disk, patternEntry(1, ItemStack.EMPTY));
-        fixture.click(0, false);
-
-        assertEquals(1, fixture.actions.size());
-        assertEquals(1, fixture.actions.getFirst().getIntOr("slot", 0));
+        assertTrue(fixture.click(0, false));
+        verify(fixture.host).rpcToServer("insertCarriedPattern", fixture.player.containerMenu.containerId, false);
+        assertFalse(fixture.physical.containsValue(fixture.firstSlot()), "Disk recipes must stay read-only previews");
         assertSame(fixture.preview, fixture.preview.getChildren().getFirst()
                 .getFirstAncestorOfType(CraftingInterfaceUI.PatternPreview.class));
         try (var patterns = mockStatic(PatternDetailsHelper.class)) {
@@ -159,7 +150,7 @@ class CraftingInterfaceRenderingTest {
         final ECOMachineInterfaceBlockEntity<?> host = mock(ECOMachineInterfaceBlockEntity.class);
         final Player player = mock(Player.class);
         final ItemStack carried = new ItemStack(Items.DIAMOND);
-        final List<CompoundTag> actions = new ArrayList<>();
+        final Map<CraftingPatternMenu.Address, Slot> physical = new LinkedHashMap<>();
         final CraftingPatternPreviewState state;
         final UIElement preview;
 
@@ -179,7 +170,13 @@ class CraftingInterfaceRenderingTest {
             var sync = new PatternPreviewSync(host);
             when(host.getPatternPreviewSync()).thenReturn(sync);
             sync.cacheClientSnapshot(5, 7, entries);
-            state = new CraftingPatternPreviewState(host, player, java.util.Map.of());
+            for (var entry : entries) {
+                if (entry.auxiliaryDisk()) continue;
+                var slot = new Slot(new SimpleContainer(1), 0, 0, 0);
+                slot.set(entry.stack().copy());
+                physical.put(new CraftingPatternMenu.Address(entry.busPosition(), entry.physicalSlot()), slot);
+            }
+            state = new CraftingPatternPreviewState(host, player, physical);
             var reuse = new CompoundTag();
             reuse.putInt("menu", player.containerMenu.containerId);
             reuse.putLong("epoch", 5);
@@ -189,11 +186,11 @@ class CraftingInterfaceRenderingTest {
             reuse.putBoolean("reuse", true);
             state.receive(reuse);
             preview = CraftingInterfaceUI.patternPreview(state);
-            doAnswer(call -> { actions.add(((CompoundTag) call.getArgument(1)).copy()); return null; })
-                    .when(host).rpcToServer(eq("actOnPatternPreview"), any(CompoundTag.class));
         }
 
-        void click(int button, boolean shift) {
+        Slot firstSlot() { return ((PatternItemSlot) preview.getChildren().getFirst()).getSlot(); }
+
+        boolean click(int button, boolean shift) {
             try (var patterns = mockStatic(PatternDetailsHelper.class);
                  var ui = mockStatic(UIElement.class, CALLS_REAL_METHODS)) {
                 patterns.when(() -> PatternDetailsHelper.isEncodedPattern(carried)).thenReturn(true);
@@ -202,7 +199,7 @@ class CraftingInterfaceRenderingTest {
                 event.target = preview.getChildren().getFirst();
                 event.button = button;
                 UIEventDispatcher.dispatchEvent(event, true, true, false);
-                assertTrue(event.hasHandler);
+                return event.hasHandler;
             }
         }
     }

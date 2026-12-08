@@ -164,7 +164,10 @@ public final class ECOBulkStorageCell extends ECOStorageCell implements IECOBulk
                     && result.stream().noneMatch(existing -> ECOCompressionService.sameChain(existing, item))) result.add(item);
         }
         cachedMarkers = markers; cachedSlots = slots; filterRevision = revision;
+        boolean filtersChanged = !result.equals(cachedFilters);
         cachedFilters = List.copyOf(result);
+        // A listing or simulation may refresh the filters before the crafting provider asks for its patterns.
+        if (filtersChanged && conversionPatterns != null) invalidateConversionPatterns();
         return cachedFilters;
     }
     public List<AEItemKey> getStoredChainFilters() { return List.copyOf(effectiveAccounts().keySet()); }

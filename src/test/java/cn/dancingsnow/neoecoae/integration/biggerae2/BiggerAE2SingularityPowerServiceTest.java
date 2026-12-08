@@ -6,7 +6,11 @@ import cn.dancingsnow.neoecoae.blocks.entity.storage.ECODriveBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.storage.ECOStorageSystemBlockEntity;
 import cn.dancingsnow.neoecoae.util.InventoryTestBootstrap;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.fml.ModList;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.mockito.MockedStatic;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -16,6 +20,19 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class BiggerAE2SingularityPowerServiceTest {
+    private MockedStatic<ModList> loader;
+
+    @BeforeEach void loadBiggerAE2() {
+        var mods = mock(ModList.class);
+        loader = mockStatic(ModList.class);
+        loader.when(ModList::get).thenReturn(mods);
+        when(mods.isLoaded("bigger_ae2")).thenReturn(true);
+    }
+
+    @AfterEach void closeLoader() {
+        loader.close();
+    }
+
     @BeforeAll
     static void bootstrap() {
         InventoryTestBootstrap.initialize();

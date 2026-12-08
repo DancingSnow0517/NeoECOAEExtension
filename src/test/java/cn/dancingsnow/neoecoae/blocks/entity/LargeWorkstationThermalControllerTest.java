@@ -168,6 +168,7 @@ class LargeWorkstationThermalControllerTest {
         assertEquals(0, value(host, "recoveryTicks"));
         assertEquals(50_000, input.getFluidAmount(), "A custom tier-9 water recipe cannot bypass cryotheum recovery");
         coolant(cryotheum, 9, FluidStack.EMPTY);
+        cn.dancingsnow.neoecoae.integration.ae2.AE2PatternIntrospection.onRecipeReloadOrServerReload();
         input.setFluid(new FluidStack(cryotheum, 50_000));
         for (int i = 0; i < 299; i++) tick();
         assertTrue((boolean) value(host, "overheated"));
