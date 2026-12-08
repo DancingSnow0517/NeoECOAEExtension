@@ -137,7 +137,7 @@ public final class ECOMultiblockReplacement {
     }
 
     @SubscribeEvent
-    private static void onServerStopping(ServerStoppingEvent event) {
+    public static void onServerStopping(ServerStoppingEvent event) {
         for (ServerLevel level : event.getServer().getAllLevels()) discard(level);
     }
 
