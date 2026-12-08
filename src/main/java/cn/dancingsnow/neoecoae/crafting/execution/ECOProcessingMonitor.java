@@ -1,7 +1,6 @@
 package cn.dancingsnow.neoecoae.crafting.execution;
 
 import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
-
 import appeng.api.stacks.AEKey;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
@@ -29,6 +28,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.Level;
 import org.slf4j.LoggerFactory;
+import cn.dancingsnow.neoecoae.config.NEConfig;
 
 /** Destination records survive reload; all live progress is read-only and refreshed only by an open view. */
 public final class ECOProcessingMonitor implements ECOCraftingJobAttachment {
@@ -72,7 +72,16 @@ public final class ECOProcessingMonitor implements ECOCraftingJobAttachment {
     }
 
     /** A native workstation has a fixed destination even when its safety latch prevents the first push. */
-    void considered(UUID id, IPatternDetails pattern, ICraftingProvider provider) {
+    public void considered(UUID id, IPatternDetails pattern, ICraftingProvider provider) {
+        var mmcr = cn.dancingsnow.neoecoae.integration.mmcr.ECOMmcrPatternDispatch.processingRoot(provider);
+        if (mmcr != null) {
+            bind(id);
+            for (var output : pattern.getOutputs()) {
+                var destinations = targets.get(output.what());
+                if (output.amount() > 0 && (destinations == null || destinations.isEmpty())) observe(output.what(), mmcr);
+            }
+            return;
+        }
         if (!(provider instanceof LargeWorkstationPatternProvider workstation)) return;
         try {
             if (!(workstation.getWorkstationInterface().getCluster() instanceof NEIntegratedWorkingStationCluster cluster)) return;
@@ -232,7 +241,7 @@ public final class ECOProcessingMonitor implements ECOCraftingJobAttachment {
     }
 
     private void report(Throwable failure) {
-        if (failureReported) return;
+        if (failureReported || !NEConfig.ecoDispatchWatchdogDebug) return;
         failureReported = true;
         LoggerFactory.getLogger("neoecoae").warn("Optional processing status could not be read; crafting continues normally", failure);
     }

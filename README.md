@@ -7,6 +7,13 @@ English | [简体中文](/README_ZH_CN.md) | [繁體中文](/README_ZH_HK.md) | 
 
 </h1>
 
+## Minecraft 26.1.2 integration scope
+
+- **Base:** AE2 and LDLib2 for this Minecraft version; the Computatio planner library is bundled.
+- **UI:** JEI workstation recipe navigation, REI filter-slot dragging, Jade status tooltips and an optional Cloth Config screen. NeoForge config files still work without Cloth Config.
+- **Addons:** Existing ExtendedAE, AdvancedAE, Bigger AE2, Applied Flux, Omni Cells, Applied Replicatics and KubeJS integrations use target-version APIs. ExtendedAE Plus is compiled against its 26.1.2 build (1.6.3). MMCR hosted dispatch and progress inspection target **0.2.4** only.
+- **Not enabled:** the 26.1.2 AE2LT alpha lacks the time-wheel CPU API used by the Thunderbolt planner. No 1.21.1 runtime fallback is installed for Thunderbolt Core, AE2 Pattern Disk, EMI, MEGA Cells, Mekanism / Applied Mekanistics, Applied Create, Applied Botanics, Ars Énergistique or Replication AE2 Bridge. The old OmniSequence: Transfinite dispatch bridge was removed; Omni Cells is a separate, supported addon.
+
 ## Overview
 
 API documentation: [English](docs/API.md) · [简体中文](docs/API_ZH_CN.md).

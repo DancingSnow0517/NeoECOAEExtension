@@ -18,7 +18,7 @@ import java.util.concurrent.Future;
 import org.jetbrains.annotations.Nullable;
 
 /** Server-thread handoff for bounded, asynchronous optimization of CPU-owned remaining work. */
-final class ECOCraftingPlanUpdater {
+public final class ECOCraftingPlanUpdater {
     private static final int MAX_ATTEMPTS = 2;
     private final ECOCraftingCPULogic host;
     private @Nullable ExecutingCraftingJob owner;
@@ -27,9 +27,9 @@ final class ECOCraftingPlanUpdater {
     private int attempts;
     private long nextAttempt;
 
-    ECOCraftingPlanUpdater(ECOCraftingCPULogic host) { this.host = host; }
+    public ECOCraftingPlanUpdater(ECOCraftingCPULogic host) { this.host = host; }
 
-    void reset() {
+    public void reset() {
         if (search != null) search.cancel(true);
         search = null;
         snapshot = null;
@@ -38,11 +38,11 @@ final class ECOCraftingPlanUpdater {
         nextAttempt = 0;
     }
 
-    void tick(long tick) {
+    public void tick(long tick) {
         var job = host.getJob();
         if (job != owner) { reset(); owner = job; }
         if (job == null || job.improvements == null) return;
-        if (!job.improvements.isCurrent() || job.link.isCanceled()) { reset(); return; }
+        if (!isCurrent(job) || job.link.isCanceled()) { reset(); return; }
         if (search != null && search.isDone()) {
             try {
                 if (snapshot != null) install(job, snapshot, search.get());
@@ -63,6 +63,13 @@ final class ECOCraftingPlanUpdater {
         if (search == null) { snapshot = null; nextAttempt = tick + 20; }
     }
 
+    /** A rebuilt grid leaves the old session's provider revision frozen, so its structure looks current forever. */
+    private boolean isCurrent(ExecutingCraftingJob job) {
+        var grid = host.cpu.getGrid();
+        return job.improvements != null && grid != null
+                && job.improvements.belongsTo(grid.getCraftingService()) && job.improvements.isCurrent();
+    }
+
     private boolean quiescent(ExecutingCraftingJob job) {
         return !job.exactOrder && !job.suspended && job.permanentExecutionError == null
                 && !job.link.isCanceled() && !job.link.isDone()
@@ -73,7 +80,7 @@ final class ECOCraftingPlanUpdater {
 
     boolean install(ExecutingCraftingJob job, Snapshot expected, @Nullable ECOPlanningResult candidate) {
         if (host.getJob() != job || !quiescent(job) || !expected.matches(job, host.getInventory().list)
-                || job.improvements == null || !job.improvements.isCurrent()
+                || !isCurrent(job)
                 || candidate == null || !candidate.executable()
                 || candidate.status() != PlanningStatus.SUCCESS) return false;
         var plan = candidate.plan();
@@ -96,7 +103,7 @@ final class ECOCraftingPlanUpdater {
         } catch (RuntimeException unsupported) {
             return false;
         }
-        if (!job.improvements.isCurrent()) return false;
+        if (!isCurrent(job)) return false;
         Set<AEKey> changed = new HashSet<>();
         job.tasks.keySet().forEach(pattern -> pattern.getOutputs().forEach(output -> changed.add(output.what())));
         prepared.tasks.keySet().forEach(pattern -> pattern.getOutputs().forEach(output -> changed.add(output.what())));

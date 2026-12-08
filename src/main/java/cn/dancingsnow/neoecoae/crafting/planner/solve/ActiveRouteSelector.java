@@ -1,8 +1,5 @@
 package cn.dancingsnow.neoecoae.crafting.planner.solve;
 
-import static cn.dancingsnow.neoecoae.crafting.amount.NEMath.saturatingAdd;
-import static cn.dancingsnow.neoecoae.crafting.amount.NEMath.saturatingMultiply;
-
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import cn.dancingsnow.neoecoae.crafting.planner.ECOCancellation;
@@ -25,6 +22,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import static com.y271727uy.computatio.api.math.SafeMath.saturatingAdd;
+import static com.y271727uy.computatio.api.math.SafeMath.saturatingMultiply;
 
 /** Selects one actual producer route before numeric solving; the universe never decides cyclicity. */
 public final class ActiveRouteSelector {
@@ -396,7 +395,7 @@ public final class ActiveRouteSelector {
      * A solve-local cache of the numeric retry's cycle guard, never an externally published Selection.
      * Rows are indexed by producer view, not edge source: secondary-output edges can start at another key.
      */
-    static final class RetryCheck {
+    public static final class RetryCheck {
         private final CraftingDependencyGraph universe;
         private final Set<IPatternDetails> deferred;
         private final AcyclicSolveMetrics metrics;
@@ -411,7 +410,7 @@ public final class ActiveRouteSelector {
         private boolean ordered;
         private boolean requiresCycle;
 
-        RetryCheck(CraftingDependencyGraph universe, Set<IPatternDetails> deferred,
+        public RetryCheck(CraftingDependencyGraph universe, Set<IPatternDetails> deferred,
                 AcyclicSolveMetrics metrics, ECOCancellation cancellation) throws InterruptedException {
             this.universe = universe;
             this.deferred = deferred;
@@ -427,7 +426,7 @@ public final class ActiveRouteSelector {
             }
         }
 
-        boolean requiresCycle(Map<AEKey, Integer> choices, ECOCancellation cancellation) throws InterruptedException {
+        public boolean requiresCycle(Map<AEKey, Integer> choices, ECOCancellation cancellation) throws InterruptedException {
             try {
                 return check(choices, cancellation);
             } catch (InterruptedException | RuntimeException failure) {

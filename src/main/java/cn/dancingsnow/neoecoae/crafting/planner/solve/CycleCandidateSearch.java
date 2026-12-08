@@ -1,7 +1,6 @@
 package cn.dancingsnow.neoecoae.crafting.planner.solve;
 
 import appeng.api.stacks.AEKey;
-import appeng.api.stacks.KeyCounter;
 import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.crafting.planner.ECOCancellation;
 import cn.dancingsnow.neoecoae.crafting.planner.ECOPlanningBudget;
@@ -24,16 +23,16 @@ import java.util.Set;
  * then, when its boundary supply fails, other vectors found by capping the boundary imports that the external planner
  * proved unsuppliable. Seed retention is part of the request targets (see {@code SeedFloors}), not a re-solve here.
  */
-final class CycleCandidateSearch {
+public final class CycleCandidateSearch {
     private static final int MAX_SUPPLY_ROUNDS = 8;
     private static final int MAX_CAP_PROBES = 16;
     private static final long SLICE_WORK = 1_000_000L;
     private static final long SLICE_NANOS = 3_000_000_000L;
 
-    record Candidate(CycleSolveResult result, Map<AEKey, PlannerAmount> targets) {}
+    public record Candidate(CycleSolveResult result, Map<AEKey, PlannerAmount> targets) {}
 
     /** external.solved() means accepted; otherwise this is the first candidate's failure and complete says every alternative branch was closed by proof. */
-    record Supplied(CycleSolveResult result, Map<AEKey, PlannerAmount> targets, Map<AEKey, PlannerAmount> initialReservations,
+    public record Supplied(CycleSolveResult result, Map<AEKey, PlannerAmount> targets, Map<AEKey, PlannerAmount> initialReservations,
             Map<AEKey, PlannerAmount> additionalReservations, ExternalDemandPlanner.Outcome external,
             Map<AEKey, PlannerAmount> caps, boolean searched, boolean complete) {}
 
@@ -56,7 +55,7 @@ final class CycleCandidateSearch {
     private final Map<AEKey, PlannerAmount> knownCaps = new LinkedHashMap<>();
     private boolean complete;
 
-    CycleCandidateSearch(CompiledNetwork network, CondensationGraph condensation, Map<AEKey, Integer> choices,
+    public CycleCandidateSearch(CompiledNetwork network, CondensationGraph condensation, Map<AEKey, Integer> choices,
             CycleComponent cycle, Map<AEKey, PlannerAmount> exactRequiredOutputs, Map<AEKey, PlannerAmount> stock,
             Map<AEKey, PlannerAmount> solveStock, Map<AEKey, PlannerAmount> stockReservations, Map<AEKey, PlannerAmount> plannedCycleInputs,
             PlannerInventorySnapshot inventory, SolveState base, boolean ignorePatternSubstitutions, CycleFailureCache failures,
@@ -79,7 +78,7 @@ final class CycleCandidateSearch {
     }
 
     /** Checks the boundary supply of a candidate; on a supply failure, searches other firing vectors by import caps. */
-    Supplied supply(Candidate candidate) throws InterruptedException {
+    public Supplied supply(Candidate candidate) throws InterruptedException {
         Supplied root = attempt(candidate.result(), candidate.targets(), Map.of(), cancellation);
         if (root.external().solved() || !closable(root.external().status())) return root;
         ECOPlanningBudget slice = slice();

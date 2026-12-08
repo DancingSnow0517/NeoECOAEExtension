@@ -194,6 +194,8 @@ class ComputationItemActionsTest {
 
         Fixture() throws Exception {
             var registries = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
+            var level = mock(net.minecraft.server.level.ServerLevel.class);
+            when(player.level()).thenReturn(level);
             when(player.registryAccess()).thenReturn(registries);
             config = new ComputationControllerUI.Config(
                 () -> true, () -> 1, () -> 0, () -> 0,

@@ -1,51 +1,50 @@
 package cn.dancingsnow.neoecoae.crafting.planner.solve;
 
 import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
-
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
-import java.util.Collections;
 import java.util.Map;
 
 /** Exact planner-side counter. Conversion to AE2's long counter is explicit. */
-final class PlannerCounter implements Iterable<Map.Entry<AEKey, PlannerAmount>> {
+public final class PlannerCounter implements Iterable<Map.Entry<AEKey, PlannerAmount>> {
+    public static final PlannerAmount UNBOUNDED_MARKER = PlannerAmount.of(Long.MAX_VALUE);
     private final Map<AEKey, PlannerAmount> values = new Object2ObjectLinkedOpenHashMap<>();
     private final java.util.Set<AEKey> unbounded = new java.util.LinkedHashSet<>();
 
-    void setUnbounded(AEKey key) {
-        values.put(key, PlannerAmount.of(Long.MAX_VALUE));
+    public void setUnbounded(AEKey key) {
+        values.put(key, UNBOUNDED_MARKER);
         unbounded.add(key);
     }
 
-    boolean isUnbounded(AEKey key) { return unbounded.contains(key); }
+    public boolean isUnbounded(AEKey key) { return unbounded.contains(key); }
 
-    java.util.Set<AEKey> unboundedKeys() { return unbounded; }
+    public java.util.Set<AEKey> unboundedKeys() { return unbounded; }
 
-    PlannerAmount available(AEKey key, PlannerAmount requested) {
+    public PlannerAmount available(AEKey key, PlannerAmount requested) {
         return isUnbounded(key) ? requested : requested.min(get(key));
     }
 
-    PlannerAmount get(AEKey key) {
+    public PlannerAmount get(AEKey key) {
         return values.getOrDefault(key, PlannerAmount.ZERO);
     }
 
-    void set(AEKey key, PlannerAmount amount) {
+    public void set(AEKey key, PlannerAmount amount) {
         if (amount.signum() < 0) throw new IllegalArgumentException("negative planner counter amount");
         unbounded.remove(key);
         if (amount.isZero()) values.remove(key);
         else values.put(key, amount);
     }
 
-    void add(AEKey key, PlannerAmount amount) {
+    public void add(AEKey key, PlannerAmount amount) {
         set(key, get(key).add(amount));
     }
 
-    void add(AEKey key, long amount) {
+    public void add(AEKey key, long amount) {
         add(key, PlannerAmount.of(amount));
     }
 
-    void remove(AEKey key, PlannerAmount amount) {
+    public void remove(AEKey key, PlannerAmount amount) {
         if (amount.signum() < 0) throw new IllegalArgumentException("negative removal");
         if (isUnbounded(key)) return;
         PlannerAmount current = get(key);
@@ -57,7 +56,7 @@ final class PlannerCounter implements Iterable<Map.Entry<AEKey, PlannerAmount>> 
         return values.isEmpty();
     }
 
-    Map<AEKey, PlannerAmount> asMap() {
+    public Map<AEKey, PlannerAmount> asMap() {
         return values;
     }
 

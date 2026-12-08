@@ -1,14 +1,12 @@
 package cn.dancingsnow.neoecoae.blocks.entity.computation;
 
 import cn.dancingsnow.neoecoae.api.computation.ECOComputationCells;
-
 import cn.dancingsnow.neoecoae.api.IECOTier;
 import cn.dancingsnow.neoecoae.blocks.computation.ECOComputationDrive;
 import cn.dancingsnow.neoecoae.items.ECOComputationCellItem;
 import cn.dancingsnow.neoecoae.util.CellHostItemHandler;
 import cn.dancingsnow.neoecoae.util.ICellHost;
 import cn.dancingsnow.neoecoae.util.ServerTaskUtil;
-
 import com.lowdragmc.lowdraglib2.syncdata.annotation.DescSynced;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.RequireRerender;
@@ -23,8 +21,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
+import cn.dancingsnow.neoecoae.all.NEBlocks;
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockParts;
 
 public class ECOComputationDriveBlockEntity
     extends cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity<cn.dancingsnow.neoecoae.multiblock.cluster.NEComputationCluster, ECOComputationDriveBlockEntity> implements ISyncPersistRPCBlockEntity, ICellHost {
@@ -116,9 +115,18 @@ public class ECOComputationDriveBlockEntity
         setChanged();
     }
 
+    public boolean resolveLowerDrive(Level level) {
+        var context = ECOMultiblockParts.context(level, getBlockPos());
+        var below = ECOMultiblockParts.context(level, getBlockPos().below());
+        boolean transmitter = ECOMultiblockParts.matches(below,
+            ECOMultiblockParts.Role.TRANSMITTER, below.state().is(NEBlocks.COMPUTATION_TRANSMITTER));
+        return ECOMultiblockParts.driveRow(context, transmitter ? ECOMultiblockParts.DriveRow.UPPER
+            : ECOMultiblockParts.DriveRow.LOWER) == ECOMultiblockParts.DriveRow.LOWER;
+    }
+
     @Override
     public void updateState(boolean updateExposed) {
-        if (isServerStopping()) {
+        if (isServerStopping() || isMultiblockReplacementInProgress()) {
             return;
         }
         super.updateState(updateExposed);

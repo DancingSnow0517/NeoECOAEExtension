@@ -3,20 +3,20 @@ package cn.dancingsnow.neoecoae.crafting.planner.solve;
 import cn.dancingsnow.neoecoae.crafting.planner.ECOPlanningStageLogger;
 
 /** One invocation's optional counters; no node logging or state shared with another solve. */
-final class AcyclicSolveMetrics {
+public final class AcyclicSolveMetrics {
     final long startedNanos = System.nanoTime();
     int attempts;
     int candidateSwitches;
     int universeBuilds;
     long universeNanos;
-    int activeGraphBuilds;
-    long activeGraphNanos;
-    int prunedGraphBuilds;
-    long prunedGraphNanos;
-    int sccPasses;
-    long sccNanos;
-    int condensationBuilds;
-    long condensationNanos;
+    public int activeGraphBuilds;
+    public long activeGraphNanos;
+    public int prunedGraphBuilds;
+    public long prunedGraphNanos;
+    public int sccPasses;
+    public long sccNanos;
+    public int condensationBuilds;
+    public long condensationNanos;
     /** Complete material passes; resumed passes are counted by incrementalRestores. */
     int runOnceCalls;
     long runOnceNanos;
@@ -37,10 +37,10 @@ final class AcyclicSolveMetrics {
     long materialVisits;
     long patternExpansions;
     long inputExpansions;
-    int graphCacheHits;
-    int graphInvalidations;
-    long edgeRowsReused;
-    long edgeRowsRebuilt;
+    public int graphCacheHits;
+    public int graphInvalidations;
+    public long edgeRowsReused;
+    public long edgeRowsRebuilt;
     long expansionCacheHits;
     long expansionCacheMisses;
     long expansionInvalidations;

@@ -7,6 +7,7 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEKey;
 import cn.dancingsnow.neoecoae.api.me.lifecycle.ECOCraftingDispatchEvent;
 import cn.dancingsnow.neoecoae.api.me.lifecycle.ECOCraftingJobContext;
+import cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProviders;
 import cn.dancingsnow.neoecoae.config.NEConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,7 +56,7 @@ final class ECOCraftingDispatchAccounting {
             }
             dispatchEvent.accept(new ECOCraftingDispatchEvent(contextFactory.apply(job), request.pattern(),
                 batch.craftCount(), provider));
-            cn.dancingsnow.neoecoae.integration.omnisequence.ECOOmniSequenceDirectDispatch.flushAfterCpuAccounting(provider);
+            ECOParallelCraftingProviders.afterCpuAccounting(provider);
             batch.outputQuantities().keySet().forEach(postChange);
             batch.remainderQuantities().keySet().forEach(postChange);
             markDirty.run();
@@ -102,7 +103,7 @@ final class ECOCraftingDispatchAccounting {
             if (provider != null) {
                 dispatchEvent.accept(new ECOCraftingDispatchEvent(
                         contextFactory.apply(request.job()), request.pattern(), result.acceptedCrafts(), provider));
-                cn.dancingsnow.neoecoae.integration.omnisequence.ECOOmniSequenceDirectDispatch.flushAfterCpuAccounting(provider);
+                ECOParallelCraftingProviders.afterCpuAccounting(provider);
             }
             for (var output : request.pattern().getOutputs()) {
                 postChange.accept(output.what());

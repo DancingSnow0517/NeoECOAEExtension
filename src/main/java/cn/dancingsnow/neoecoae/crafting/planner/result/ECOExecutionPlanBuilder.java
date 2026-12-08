@@ -11,7 +11,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -108,7 +107,7 @@ public final class ECOExecutionPlanBuilder {
             ComponentPlanningResult component = componentById.get(schedulePhase.componentId());
             if (schedulePhase.type() == ECOExecutionSchedule.Type.CYCLE && component != null
                     && component.cycleResult() != null) {
-                for (PatternRun run : component.cycleResult().executionPlan()) {
+                for (PatternRun run : ECOOrderedCycleBatching.normalize(component.cycleResult().executionPlan())) {
                     if (run.plannerCount().signum() <= 0) continue;
                     Integer taskId = taskIdByIdentity.get(requireIdentity(run.details()));
                     if (taskId == null || !taskIds.contains(taskId)) {

@@ -8,6 +8,7 @@ import java.util.UUID;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
+import cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECORecipeClassifier;
 import cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOFastPathStacks;
 import cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOExtractedPatternExecution;
 import net.minecraft.world.level.Level;
@@ -81,6 +82,11 @@ public final class ECOBatchDispatchContext {
             execution = result;
         }
         return result;
+    }
+
+    /** True when this copy has no durability or reusable-component state, so a batch scales its plain vector. */
+    public boolean isNormalRecipe() {
+        return execution().fastPathType() == ECORecipeClassifier.Type.NORMAL;
     }
 
     private static KeyCounter counter(List<GenericStack> stacks) {

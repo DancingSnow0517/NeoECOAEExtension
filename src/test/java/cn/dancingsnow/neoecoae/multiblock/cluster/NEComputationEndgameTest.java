@@ -124,6 +124,8 @@ class NEComputationEndgameTest {
                 when(controller.hasHighEnergyNetworkSwitch()).thenReturn(true);
                 var member = mock(NEComputationCluster.class);
                 when(member.getController()).thenReturn(controller);
+                when(member.getThreadingCores()).thenReturn(java.util.Collections.nCopies(11,
+                    mock(cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationThreadingCoreBlockEntity.class)));
                 when(member.getNetworkMultiplier()).thenReturn(8);
                 when(member.getOwnMaxThreads()).thenReturn(10);
                 when(member.getCPUAccelerators()).thenReturn(20);

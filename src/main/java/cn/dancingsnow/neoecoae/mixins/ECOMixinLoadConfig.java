@@ -38,6 +38,11 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         String mixin = mixinClassName.substring(MIXIN_PACKAGE.length());
+        if (mixin.startsWith("compat.mmcr.")) {
+            var mods = LoadingModList.get();
+            return mods != null && mods.getMods().stream().anyMatch(mod -> mod.getModId().equals("mmcr")
+                && mod.getVersion().toString().equals("0.2.4"));
+        }
         if (AE2_VERSION_CHECKED.contains(mixin)) {
             var mods = LoadingModList.get();
             return mods != null && mods.getMods().stream().anyMatch(mod -> mod.getModId().equals("ae2")
@@ -74,7 +79,7 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
                 default -> false;
             };
         }
-        return !mixin.startsWith("compat.omnisequence.") || supportsOmniBatchApi();
+        return true;
     }
 
     private static boolean isModLoaded(String modId) {
@@ -84,16 +89,6 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
 
     private static boolean hasClassResource(String resource) {
         return ECOMixinLoadConfig.class.getClassLoader().getResource(resource) != null;
-    }
-
-    private static boolean supportsOmniBatchApi() {
-        try {
-            var api = Class.forName("com.atir.molecularmanipulator.api.crafting.OmniBatchCraftingApi",
-                false, ECOMixinLoadConfig.class.getClassLoader());
-            return (int) api.getMethod("apiVersion").invoke(null) == 1;
-        } catch (ReflectiveOperationException | LinkageError unavailable) {
-            return false;
-        }
     }
 
     private static boolean supportsSharedKey(String targetClassName, String stackType, boolean checkHashCode) {

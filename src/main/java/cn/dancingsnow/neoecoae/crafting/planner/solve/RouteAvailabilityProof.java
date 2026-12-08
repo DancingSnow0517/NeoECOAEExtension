@@ -7,10 +7,10 @@ import java.util.HashSet;
 import java.util.Set;
 
 /** Presence-only overapproximation: a negative answer proves impossibility, a positive one proves nothing. */
-final class RouteAvailabilityProof {
+public final class RouteAvailabilityProof {
     private RouteAvailabilityProof() {}
 
-    static boolean goalUnreachable(CompiledNetwork network, PlannerInventorySnapshot stock,
+    public static boolean goalUnreachable(CompiledNetwork network, PlannerInventorySnapshot stock,
             ECOCancellation cancellation) throws InterruptedException {
         OptimisticSupplyModel model = OptimisticSupplyModel.compile(network, cancellation);
         if (model == null) return false;

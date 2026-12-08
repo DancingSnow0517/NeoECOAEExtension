@@ -26,6 +26,10 @@ public final class ECOPatternIntegrations {
         registerWrapper("thunderbolt_provider_lookup", 200, ThunderboltApi.PROVIDER_LOOKUP,
             "providerLookupPattern");
         registerWrapper("thunderbolt_wrapper", 100, ThunderboltApi.WRAPPER, "wrappedPatternDetails");
+        if (cn.dancingsnow.neoecoae.integration.mmcr.ECOMmcrPatternDispatch.isAvailable()) {
+            cn.dancingsnow.neoecoae.api.me.diagnostics.ECOProcessingStatusRegistry.register(id("mmcr_processing"),
+                new cn.dancingsnow.neoecoae.integration.mmcr.processing.MmcrProcessingStatus());
+        }
         initialized = true;
     }
 

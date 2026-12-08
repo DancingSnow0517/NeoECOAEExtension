@@ -2,7 +2,6 @@ package cn.dancingsnow.neoecoae.multiblock.cluster;
 
 import cn.dancingsnow.neoecoae.api.computation.ECOComputationCells;
 import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockParts;
-
 import appeng.api.config.CpuSelectionMode;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
@@ -13,7 +12,6 @@ import appeng.api.networking.crafting.CraftingSubmitErrorCode;
 import appeng.api.networking.events.GridCraftingCpuChange;
 import appeng.api.networking.security.IActionSource;
 import appeng.crafting.execution.CraftingSubmitResult;
-import cn.dancingsnow.neoecoae.all.NEBlocks;
 import cn.dancingsnow.neoecoae.api.ECOTier;
 import cn.dancingsnow.neoecoae.crafting.execution.ECOCraftingCPU;
 import cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity;
@@ -21,23 +19,19 @@ import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationDriveBloc
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationParallelCoreBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationSystemBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationThreadingCoreBlockEntity;
-import cn.dancingsnow.neoecoae.items.ECOComputationCellItem;
 import cn.dancingsnow.neoecoae.multiblock.network.NELogicalNetworkManager;
-import cn.dancingsnow.neoecoae.crafting.amount.NEMath;
 import lombok.Getter;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
-
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ReferenceSet;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import com.y271727uy.computatio.api.math.SafeMath;
 
 public class NEComputationCluster extends NECluster<NEComputationCluster> {
 
@@ -228,14 +222,7 @@ public class NEComputationCluster extends NECluster<NEComputationCluster> {
     public void reclassifyDrive(ECOComputationDriveBlockEntity drive) {
         Level level = drive.getLevel();
         if (level == null) return;
-        var context = ECOMultiblockParts.context(level, drive.getBlockPos());
-        var below = ECOMultiblockParts.context(level, drive.getBlockPos().below());
-        boolean transmitter = ECOMultiblockParts.matches(below,
-            ECOMultiblockParts.Role.TRANSMITTER, below.state().is(NEBlocks.COMPUTATION_TRANSMITTER));
-        var row = ECOMultiblockParts.driveRow(context,
-            transmitter ? ECOMultiblockParts.DriveRow.UPPER
-                : ECOMultiblockParts.DriveRow.LOWER);
-        boolean lower = row == ECOMultiblockParts.DriveRow.LOWER;
+        boolean lower = drive.resolveLowerDrive(level);
         List<ECOComputationDriveBlockEntity> selected = lower ? lowerDrives : upperDrives;
         List<ECOComputationDriveBlockEntity> other = lower ? upperDrives : lowerDrives;
         other.remove(drive);
@@ -263,7 +250,7 @@ public class NEComputationCluster extends NECluster<NEComputationCluster> {
             recalculateRemainingStorage();
             // The placeholder CPU is created lazily by getFakeCPU() and must never be replaced while the
             // cluster lives, so it is deliberately not (re)assigned here.
-            this.maxThreads = threadingCores.stream().mapToInt(it -> it.getTier().getCPUThreads()).sum();
+            this.maxThreads = threadingCores.stream().mapToInt(it -> it.getCpus().length).sum();
             if (controller != null) {
                 this.selectionMode = controller.getCpuSelectionMode();
             }
@@ -278,7 +265,7 @@ public class NEComputationCluster extends NECluster<NEComputationCluster> {
             ItemStack itemStack = driveBlockEntity.getCellStack();
             if (itemStack != null && !itemStack.isEmpty()) {
                 var memory = ECOComputationCells.describe(itemStack);
-                if (memory != null) ret = NEMath.saturatingAdd(ret, memory.bytes());
+                if (memory != null) ret = SafeMath.saturatingAdd(ret, memory.bytes());
             }
         }
         return ret;
@@ -470,7 +457,7 @@ public class NEComputationCluster extends NECluster<NEComputationCluster> {
         long usedStorage = 0L;
         for (ICraftingPlan plan : new ArrayList<>(this.activeCpus.keySet())) {
             if (bigOrderPlans.contains(plan)) continue;
-            usedStorage = NEMath.saturatingAdd(
+            usedStorage = SafeMath.saturatingAdd(
                 usedStorage,
                 Math.max(0L, plan.bytes())
             );

@@ -42,7 +42,7 @@ class ECOExternalCpuCompletionTest {
 
         try (var lifecycle = mockStatic(ECOCraftingJobLifecycle.class)) {
             hook.invoke(mixin, true, new CallbackInfo("finishJob", false));
-            lifecycle.verify(() -> ECOCraftingJobLifecycle.finish(level, jobId, true));
+            lifecycle.verify(() -> ECOCraftingJobLifecycle.finishOwner(eq(level), eq(jobId), eq(true), any()));
             lifecycle.verifyNoMoreInteractions();
         }
     }

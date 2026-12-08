@@ -244,11 +244,11 @@ class AcyclicStockRouteTest {
             Set<IPatternDetails> deferred, ECOCancellation cancellation, AcyclicSolveMetrics metrics) throws Exception {
         var method = AcyclicCraftingSolver.class.getDeclaredMethod("solveGoals", CompiledNetwork.class,
             PlannerInventorySnapshot.class, Map.class, boolean.class, Map.class, Set.class, boolean.class,
-            ECOCancellation.class, AcyclicSolveMetrics.class);
+            ECOCancellation.class, AcyclicSolveMetrics.class, cn.dancingsnow.neoecoae.crafting.planner.route.AcyclicRoutePlan.class);
         method.setAccessible(true);
         try {
             return (AcyclicCraftingSolver.Outcome) method.invoke(solver, network, inventory, goals, false, choices,
-                deferred, false, cancellation, metrics);
+                deferred, false, cancellation, metrics, null);
         } catch (java.lang.reflect.InvocationTargetException failure) {
             if (failure.getCause() instanceof Exception cause) throw cause;
             throw failure;

@@ -11,6 +11,7 @@ import appeng.crafting.inv.ListCraftingInventory;
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingPatternBusBlockEntity;
 import cn.dancingsnow.neoecoae.crafting.execution.ECOExternalCpuJob;
 import cn.dancingsnow.neoecoae.crafting.execution.worker.ECOCraftingJobLifecycle;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.world.level.Level;
@@ -67,11 +68,19 @@ public abstract class AdvancedAeCraftingCpuLogicMixin implements ECOJobOutputRec
         return amount;
     }
 
+    @ModifyExpressionValue(method = "trySubmitJob", at = @At(value = "INVOKE",
+        target = "Ljava/util/UUID;randomUUID()Ljava/util/UUID;"), remap = false, require = 0)
+    private UUID neoecoae$trackNewJob(UUID jobId) {
+        ECOCraftingJobLifecycle.startNewJob(cpu.getLevel(), jobId);
+        return jobId;
+    }
+
     @Inject(method = "finishJob", at = @At("HEAD"), remap = false)
     private void neoecoae$releaseCompletedWorkerOutputs(boolean success, CallbackInfo ci) {
         if (!(job instanceof ECOExternalCpuJob access)) return;
         var craftingJobId = access.neoecoae$link().getCraftingID();
-        ECOCraftingJobLifecycle.finish(cpu.getLevel(), craftingJobId, success);
+        ECOCraftingJobLifecycle.finishOwner(cpu.getLevel(), craftingJobId, success,
+                () -> job instanceof ECOExternalCpuJob current && craftingJobId.equals(current.neoecoae$link().getCraftingID()));
     }
 
     @Unique private cn.dancingsnow.neoecoae.crafting.execution.ECOExternalCpuFastPath neoecoae$batchDispatcher;
@@ -85,8 +94,7 @@ public abstract class AdvancedAeCraftingCpuLogicMixin implements ECOJobOutputRec
     @Inject(method = "executeCrafting", at = @At("HEAD"), cancellable = true, remap = false)
     private void neoecoae$tryFastPath(int maxPatterns, appeng.me.service.CraftingService craftingService,
             IEnergyService energyService, @Nullable Level level, CallbackInfoReturnable<Integer> cir) {
-        // Keep OmniSequence's extraction/accounting owner consistent with the AE2 adapter.
-        if (level == null || cn.dancingsnow.neoecoae.NeoECOAE.isIntegrationActive("molecularmanipulator")) return;
+        if (level == null || cn.dancingsnow.neoecoae.api.me.ECOExternalCrafting.ownsDispatch(this)) return;
         try {
             int pushed = neoecoae$batchDispatcher().execute(job, inventory,
                     maxPatterns, craftingService, energyService, level);

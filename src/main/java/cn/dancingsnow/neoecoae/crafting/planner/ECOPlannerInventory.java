@@ -10,11 +10,10 @@ import cn.dancingsnow.neoecoae.integration.common.storage.ECOOptionalUnboundedCe
 import cn.dancingsnow.neoecoae.crafting.planner.solve.PlannerInventorySnapshot;
 import cn.dancingsnow.neoecoae.crafting.display.terminal.ExactAmountSource;
 import cn.dancingsnow.neoecoae.crafting.display.terminal.SparseExactAmountSource;
-import cn.dancingsnow.neoecoae.grid.NEMachineLookup;
 import cn.dancingsnow.neoecoae.storage.ECOCreativeCell;
-
 import java.util.HashSet;
 import java.util.Set;
+import cn.dancingsnow.neoecoae.integration.ae2.ECOGridMachineFinder;
 
 /** Captured on the server thread, preserving unlimited-source identity alongside AE2's long counter. */
 public final class ECOPlannerInventory {
@@ -46,13 +45,13 @@ public final class ECOPlannerInventory {
      */
     public static Set<AEKey> collectUnboundedKeys(IGrid grid) {
         Set<AEKey> unbounded = new HashSet<>();
-        for (var drive : grid.getMachines(ECODriveBlockEntity.class)) {
+        for (var drive : ECOGridMachineFinder.getMachines(grid, ECODriveBlockEntity.class)) {
             if (!drive.isMounted() || !drive.isOnline()) continue;
             var cell = drive.getCellInventory();
             if (cell instanceof ECOCreativeCell creative) unbounded.addAll(creative.configuredKeys());
             if (cell instanceof ExactAmountSource source) markUnbounded(source, unbounded);
         }
-        for (IChestOrDrive host : NEMachineLookup.getMachines(grid, IChestOrDrive.class)) {
+        for (IChestOrDrive host : ECOGridMachineFinder.getMachines(grid, IChestOrDrive.class)) {
             if (!host.isPowered()) continue;
             for (int slot = 0; slot < host.getCellCount(); slot++) {
                 StorageCell cell = host.getOriginalCellInventory(slot);

@@ -1,7 +1,6 @@
 package cn.dancingsnow.neoecoae.crafting.planner.solve;
 
 import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
-
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEItemKey;
@@ -203,7 +202,7 @@ public final class ECOPlanMaterialValidator {
         else supply.remove(key);
     }
 
-    private static boolean sameItemStateTransition(AEKey source, AEKey returned) {
+    static boolean sameItemStateTransition(AEKey source, AEKey returned) {
         if (!(source instanceof AEItemKey sourceItem) || !(returned instanceof AEItemKey returnedItem)) return false;
         ItemStack left = sourceItem.toStack(1);
         ItemStack right = returnedItem.toStack(1);

@@ -7,7 +7,11 @@ import appeng.crafting.inv.ListCraftingInventory;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.me.service.CraftingService;
 import cn.dancingsnow.neoecoae.crafting.execution.ECOExternalCpuFastPath;
+import cn.dancingsnow.neoecoae.crafting.execution.ECOExternalCpuJob;
 import cn.dancingsnow.neoecoae.crafting.execution.worker.ECOCraftingJobLifecycle;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import java.util.UUID;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Final;
@@ -35,10 +39,7 @@ public abstract class Ae2CraftingCpuFastPathMixin {
     @Inject(method = "executeCrafting", at = @At("HEAD"), cancellable = true)
     private void neoecoae$dispatch(int maxPatterns, CraftingService crafting, IEnergyService energy,
             Level level, CallbackInfoReturnable<Integer> cir) {
-        // OmniSequence owns extraction/accounting and has an ECO provider adapter.
-        // Thunderbolt's outer batch loop falls back here for ECO providers, which
-        // deliberately do not implement its foreign batch-provider interface.
-        if (cn.dancingsnow.neoecoae.NeoECOAE.isIntegrationActive("molecularmanipulator")) return;
+        if (cn.dancingsnow.neoecoae.api.me.ECOExternalCrafting.ownsDispatch(this)) return;
         try {
             int consumed = neoecoae$fastPath().execute(job, inventory, maxPatterns, crafting, energy, level);
             if (consumed > 0) cir.setReturnValue(consumed);
@@ -66,11 +67,19 @@ public abstract class Ae2CraftingCpuFastPathMixin {
         if (neoecoae$fastPath != null) neoecoae$fastPath.refundIdleCredit(energy);
     }
 
+    @ModifyExpressionValue(method = "trySubmitJob", at = @At(value = "INVOKE",
+        target = "Ljava/util/UUID;randomUUID()Ljava/util/UUID;"), remap = false, require = 0)
+    private UUID neoecoae$trackNewJob(UUID jobId) {
+        ECOCraftingJobLifecycle.startNewJob(cluster.getLevel(), jobId);
+        return jobId;
+    }
+
     @Inject(method = "finishJob", at = @At("HEAD"))
     private void neoecoae$releaseWorkerOutput(boolean success, CallbackInfo ci) {
-        if (!(job instanceof cn.dancingsnow.neoecoae.crafting.execution.ECOExternalCpuJob access)) return;
+        if (!(job instanceof ECOExternalCpuJob access)) return;
         var craftingJobId = access.neoecoae$link().getCraftingID();
-        ECOCraftingJobLifecycle.finish(cluster.getLevel(), craftingJobId, success);
+        ECOCraftingJobLifecycle.finishOwner(cluster.getLevel(), craftingJobId, success,
+                () -> job instanceof ECOExternalCpuJob current && craftingJobId.equals(current.neoecoae$link().getCraftingID()));
     }
 
     @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "executeCrafting",

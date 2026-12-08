@@ -470,6 +470,10 @@ public final class JointRouteOptimizer {
         return true;
     }
 
+    public static boolean ordinaryConsumables(CompiledPattern pattern) {
+        return safe(pattern, false);
+    }
+
     private static boolean safe(CompiledPattern pattern, boolean allowOrdered) {
         return pattern.fastSupported() && (pattern.unsupportedReason() == null || pattern.unsupportedReason().isEmpty())
                 && pattern.semantics().completeForStaticPlanning()
@@ -618,7 +622,7 @@ public final class JointRouteOptimizer {
         return state;
     }
 
-    static PlannerAmount cost(SolveState state) {
+    public static PlannerAmount cost(SolveState state) {
         return state.plannerPatternTimes().values().stream().reduce(PlannerAmount.ZERO, PlannerAmount::add);
     }
 

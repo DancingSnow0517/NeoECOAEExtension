@@ -24,9 +24,9 @@ import org.jetbrains.annotations.Nullable;
  * combination of irrelevant choices. Routes come in ascending number of choices that differ from the baseline
  * (iterative deepening); the baseline itself is never returned.
  */
-final class RouteSearch {
+public final class RouteSearch {
     @FunctionalInterface
-    interface BranchPruner {
+    public interface BranchPruner {
         boolean reject(Map<AEKey, Integer> choices, Set<AEKey> fixed, ECOCancellation cancellation)
             throws InterruptedException;
     }
@@ -64,11 +64,11 @@ final class RouteSearch {
     private long prunedBranches;
     private final BranchPruner pruner;
 
-    RouteSearch(CompiledNetwork network, Map<AEKey, Integer> baseline) {
+    public RouteSearch(CompiledNetwork network, Map<AEKey, Integer> baseline) {
         this(network, baseline, (choices, fixed, cancellation) -> false);
     }
 
-    RouteSearch(CompiledNetwork network, Map<AEKey, Integer> baseline, BranchPruner pruner) {
+    public RouteSearch(CompiledNetwork network, Map<AEKey, Integer> baseline, BranchPruner pruner) {
         this.network = network;
         this.pruner = pruner;
         this.choices = new Object2IntLinkedOpenHashMap<>(baseline);
@@ -90,27 +90,27 @@ final class RouteSearch {
     }
 
     /** Current iterative-deepening limit: the deviation count of the last returned route. */
-    int pass() {
+    public int pass() {
         return limit;
     }
 
     /** Number of reachability walks performed. */
-    long expansions() {
+    public long expansions() {
         return expansions;
     }
 
-    long prunedBranches() {
+    public long prunedBranches() {
         return prunedBranches;
     }
 
-    Map<AEKey, Integer> changedChoices() {
+    public Map<AEKey, Integer> changedChoices() {
         var changed = new Object2IntLinkedOpenHashMap<AEKey>(stack.size());
         for (Frame frame : stack) if (frame.offset() != 0) changed.put(frame.key, choices.getInt(frame.key));
         return changed;
     }
 
     /** Next route as a full choice map, or null once every route has been returned. */
-    @Nullable Map<AEKey, Integer> next(ECOCancellation cancellation) throws InterruptedException {
+    public @Nullable Map<AEKey, Integer> next(ECOCancellation cancellation) throws InterruptedException {
         while (true) {
             if (!passOpen) {
                 if (!deeper) return null;

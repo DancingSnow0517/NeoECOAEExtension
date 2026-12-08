@@ -276,6 +276,11 @@ class ECOCraftingPlanUpdaterTest {
 
         Fixture() {
             when(cpu.getAvailableStorage()).thenReturn(100000L);
+            var service = mock(appeng.api.networking.crafting.ICraftingService.class);
+            var grid = mock(appeng.api.networking.IGrid.class);
+            when(cpu.getGrid()).thenReturn(grid);
+            when(grid.getCraftingService()).thenReturn(service);
+            when(context.belongsTo(service)).thenReturn(true);
             when(context.isCurrent()).thenReturn(true);
             var link = new CraftingLink(UUID.randomUUID(), true, cpu);
             job = new ExecutingCraftingJob(plan(product, 10, Map.of(first, 10L, second, 10L), stock(raw, 10)),

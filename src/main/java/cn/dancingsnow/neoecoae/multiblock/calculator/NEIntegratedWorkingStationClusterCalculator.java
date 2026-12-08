@@ -33,17 +33,14 @@ public class NEIntegratedWorkingStationClusterCalculator
 
     @Override
     public void calculateMultiblock(ServerLevel level, BlockPos pos) {
+        if (isModificationInProgress() || target.isRemoved()) return;
         for (BlockPos candidate : BlockPos.betweenClosed(pos.offset(-2, -1, -2), pos.offset(2, 1, 2))) {
             if (level.hasChunkAt(candidate)
-                && level.getBlockEntity(candidate) instanceof ECOLargeIntegratedWorkingStationBlockEntity controller) {
+                && level.getBlockEntity(candidate) instanceof ECOLargeIntegratedWorkingStationBlockEntity controller
+                && NEIntegratedWorkingStationControllerCalculator.footprint(controller).isInside(pos)) {
                 controller.rebuildMultiblock();
             }
         }
-    }
-
-    @Override
-    public void updateMultiblockAfterNeighborChange(ServerLevel level, BlockPos pos, BlockPos changedPos) {
-        calculateMultiblock(level, pos);
     }
 
     @Override

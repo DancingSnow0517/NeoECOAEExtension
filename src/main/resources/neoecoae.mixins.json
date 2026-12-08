@@ -4,6 +4,8 @@
   "package": "cn.dancingsnow.neoecoae.mixins",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
+    "compat.mmcr.MachineControllerAccessor",
+    "compat.mmcr.MachineControllerRuntimeAccessor",
     "ae2.accessor.AEBaseMenuAccessor",
     "ae2.accessor.AECraftingPatternAccessor",
     "ae2.accessor.CraftingPlanSummaryAccessor",
@@ -28,6 +30,7 @@
     "ae2.menu.CraftingCpuListEntryMixin",
     "ae2.menu.CraftingCpuMenuMixin",
     "ae2.menu.CraftingStatusMenuMixin",
+    "ae2.menu.PatternProviderMenuMixin",
     "ae2.menu.PatternAccessTermMenuMixin",
     "ae2.menu.IOPortMenuMixin",
     "ae2.menu.PatternEncodingTermMenuMixin",
@@ -58,6 +61,7 @@
     "minecraft.SavedDataStorageMixin"
   ],
   "client": [
+    "ae2.client.PatternProviderScreenMixin",
     "ae2.client.PatternAccessTermScreenMixin",
     "ae2.client.ECOContainerSlotHitMixin",
     "jei.client.RecipeLayoutMixin",

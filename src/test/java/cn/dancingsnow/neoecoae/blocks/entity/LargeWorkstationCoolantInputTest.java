@@ -332,20 +332,23 @@ class LargeWorkstationCoolantInputTest {
         try (var visuals = mockStatic(appeng.hooks.VisualStateSaving.class)) {
             var smart = smartHatch();
             smart.setMarkedCoolant(new FluidStack(Fluids.WATER, 1000));
-            smart.setTargetTemperature(80);
+            smart.setTargetTemperature(LargeWorkstationThermal.fromLegacyPercent(80));
             smart.tank.fill(new FluidStack(Fluids.WATER, 16_000_000), FluidAction.EXECUTE);
             var registries = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
             var saved = new CompoundTag();
             saved.merge(cn.dancingsnow.neoecoae.util.LegacyNbt.output(registries, smart::saveAdditional));
             var restored = smartHatch();
             restored.loadTag(cn.dancingsnow.neoecoae.util.LegacyNbt.input(registries, saved));
-            assertEquals(80, restored.getTargetTemperature());
+            assertEquals(LargeWorkstationThermal.fromLegacyPercent(80), restored.getTargetTemperature());
             assertEquals(1, restored.getMarkedCoolant().getAmount());
             assertEquals(Fluids.WATER, restored.getMarkedCoolant().getFluid());
             assertEquals(16_000_000, restored.tank.getFluidAmount());
+            saved.remove("targetKelvin");
+            saved.putInt("targetTemperature", 75); // legacy target survives conversion
             saved.remove("markedCoolant");
             saved.remove("returnUnmarkedCoolant");
             restored.loadTag(cn.dancingsnow.neoecoae.util.LegacyNbt.input(registries, saved));
+            assertEquals(LargeWorkstationThermal.fromLegacyPercent(75), restored.getTargetTemperature());
             assertTrue(restored.getMarkedCoolant().isEmpty());
             assertEquals(16_000_000, restored.tank.getFluidAmount());
             restored.tick(restored.getLevel(), BlockPos.ZERO, restored.getBlockState());

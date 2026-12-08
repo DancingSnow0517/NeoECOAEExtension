@@ -75,7 +75,7 @@ final class ECOInfiniteStorageModeController {
     }
 
     void update() {
-        if (host.getLevel() == null || host.getLevel().isClientSide() || host.isStorageServerStopping()
+        if (host.getLevel() == null || host.getLevel().isClientSide() || host.isChunkUnloaded() || host.isStorageServerStopping()
                 || updating || modeCheckTick == host.getLevel().getGameTime()) {
             return;
         }
@@ -582,7 +582,7 @@ final class ECOInfiniteStorageModeController {
     @Nullable
     Component recoverDomain(UUID domainId) {
         String prefix = "command.neoecoae.storage_recover.";
-        if (!(host.getLevel() instanceof ServerLevel level) || host.isStorageServerStopping()
+        if (!(host.getLevel() instanceof ServerLevel level) || host.isChunkUnloaded() || host.isStorageServerStopping()
                 || !host.isFormed() || host.getCluster() == null
                 || host.storageHostMode() != ECOStorageHostMode.FORMED_INFINITE
                 || !host.hasRequiredInfiniteComponents() || host.isInfiniteExitRequested()

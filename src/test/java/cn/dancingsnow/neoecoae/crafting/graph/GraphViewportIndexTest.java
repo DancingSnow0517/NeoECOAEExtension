@@ -45,15 +45,13 @@ class GraphViewportIndexTest {
     }
 
     @Test
-    void rowFramesAreMergedOnceAndQueriedByTheirOwnBounds() {
+    void sideBySideNodesAreCulledByTheirIndividualBounds() {
         var boxes = Map.of(0, new Box(0, 0, 0, 20, 30), 1, new Box(1, 20, 0, 20, 34),
             2, new Box(2, 100, 0, 20, 30), 3, new Box(3, 0, 100, 20, 30));
         var layout = new GraphLayoutSnapshot(boxes, List.of(), new Bounds(0, 0, 120, 130), 0, 1);
-        var expected = List.of(new Bounds(0, 0, 40, 34), new Bounds(100, 0, 120, 30), new Bounds(0, 100, 20, 130));
-        assertEquals(expected, layout.rowFrames());
-        assertSame(layout.rowFrames(), layout.rowFrames());
-        assertEquals(List.of(expected.get(0)), layout.queryRowFrames(new Bounds(10, 10, 15, 15)));
-        assertTrue(layout.queryRowFrames(new Bounds(50, 50, 60, 60)).isEmpty());
+        assertEquals(List.of(boxes.get(0)), layout.query(new Bounds(10, 10, 15, 15), 10));
+        assertEquals(List.of(boxes.get(1)), layout.query(new Bounds(30, 10, 35, 15), 10));
+        assertTrue(layout.query(new Bounds(50, 50, 60, 60), 10).isEmpty());
     }
 
     @Test

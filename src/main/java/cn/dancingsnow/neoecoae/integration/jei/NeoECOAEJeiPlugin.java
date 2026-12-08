@@ -15,6 +15,7 @@ import cn.dancingsnow.neoecoae.recipe.LargeWorkstationRecipe;
 import cn.dancingsnow.neoecoae.recipe.LargeWorkstationRecipes;
 import cn.dancingsnow.neoecoae.integration.jei.categories.LargeWorkingStationCategory;
 import cn.dancingsnow.neoecoae.all.NEBlocks;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
@@ -33,6 +34,7 @@ import mezz.jei.api.recipe.types.IRecipeType;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import org.jetbrains.annotations.Nullable;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
 
@@ -86,6 +88,21 @@ public class NeoECOAEJeiPlugin implements IModPlugin {
     }
 
     public static @Nullable IJeiRuntime runtime() { return runtime; }
+
+    public static boolean openLargeWorkstationRecipe(Identifier recipeId, InputConstants.Key key) {
+        var jei = runtime();
+        var level = Minecraft.getInstance().level;
+        if (jei == null || level == null || !jei.getKeyMappings().getShowRecipe().isActiveAndMatches(key)) return false;
+        var group = LargeWorkstationRecipes.getGroup(level, recipeId);
+        if (group == null) return false;
+        var representativeId = group.representative().id();
+        var manager = jei.getRecipeManager();
+        var recipe = manager.createRecipeLookup(LARGE_WORKING_STATION_TYPE).get()
+            .filter(candidate -> candidate.id().equals(representativeId)).findFirst().orElse(null);
+        if (recipe == null) return false;
+        jei.getRecipesGui().showRecipes(manager.getRecipeCategory(LARGE_WORKING_STATION_TYPE), List.of(recipe), List.of());
+        return true;
+    }
 
     /** Exposes custom AE-key hit regions through LDLib's normal JEI recipe/usage lookup. */
     public static void bindIngredient(UIElement element, Supplier<@Nullable AEKey> keySupplier) {

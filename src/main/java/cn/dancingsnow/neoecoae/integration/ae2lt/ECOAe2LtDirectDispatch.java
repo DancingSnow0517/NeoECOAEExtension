@@ -42,6 +42,7 @@ public final class ECOAe2LtDirectDispatch {
         return session != null && session.canBatchWhileBlocking();
     }
     @Nullable private static Object logic(Object provider) {
+        if (!cn.dancingsnow.neoecoae.NeoECOAE.isIntegrationActive("ae2lt")) return null;
         return logic(provider, new ReferenceOpenHashSet<>());
     }
     @Nullable private static Object logic(Object provider, ReferenceSet<Object> visited) {

@@ -98,6 +98,7 @@ class CreativeSupplyPlanningTest {
         var cell = mock(ECOCreativeCell.class);
         when(cell.configuredKeys()).thenReturn(Set.of(key));
         when(drive.getCellInventory()).thenReturn(cell);
+        when(grid.getMachineClasses()).thenReturn(Set.of(ECODriveBlockEntity.class));
         when(grid.getMachines(ECODriveBlockEntity.class)).thenReturn(Set.of(drive));
         when(drive.isMounted()).thenReturn(true);
         assertFalse(counter(ECOPlannerInventory.capture(grid)).isUnbounded(key));

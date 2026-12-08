@@ -13,6 +13,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import appeng.api.stacks.GenericStack;
 
 public final class SolveWorkspace {
     // Bound retained amounts, including recipes that are tried only once. This is local to one solveGoals.
@@ -29,6 +30,7 @@ public final class SolveWorkspace {
     private boolean checkpointConsidered;
     private boolean checkpointRetryPossible;
     RetryCheckpoint checkpoint;
+    boolean tryOrderedProducers;
 
     public SolveWorkspace(KeyCounter inventory, Map<AEKey, Integer> candidateChoice) {
         this(PlannerInventorySnapshot.of(inventory), candidateChoice);
@@ -125,8 +127,12 @@ public final class SolveWorkspace {
     }
 
     static Map<AEKey, PlannerAmount> outputAmounts(CompiledPattern pattern, PlannerAmount times) {
+        return outputAmounts(pattern.outputs(), times);
+    }
+
+    static Map<AEKey, PlannerAmount> outputAmounts(List<GenericStack> outputs, PlannerAmount times) {
         Map<AEKey, PlannerAmount> produced = new LinkedHashMap<>();
-        for (var output : pattern.outputs()) {
+        for (var output : outputs) {
             PlannerAmount total = PlannerAmount.of(output.amount()).multiply(times);
             produced.put(output.what(), produced.getOrDefault(output.what(), PlannerAmount.ZERO).add(total));
         }

@@ -8,6 +8,19 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LargeWorkstationOverclockTest {
+    private LargeWorkstationThermalDifficulty previousDifficulty;
+
+    @org.junit.jupiter.api.BeforeEach void selectEasyMode() {
+        previousDifficulty = cn.dancingsnow.neoecoae.config.NEConfig.largeWorkstationThermalDifficulty;
+        cn.dancingsnow.neoecoae.config.NEConfig.largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.EASY;
+    }
+
+    @org.junit.jupiter.api.AfterEach void restoreDifficulty() {
+        cn.dancingsnow.neoecoae.config.NEConfig.largeWorkstationThermalDifficulty = previousDifficulty;
+    }
+
+    private static double kelvin(double celsius) { return LargeWorkstationThermal.MIN_TEMPERATURE + celsius; }
+
     @Test
     void mapsCoolingRecipeTiersToBatchLimitsAndEnergyMultipliers() {
         assertEquals(new LargeWorkstationOverclock(2, 16_384, 1), LargeWorkstationOverclock.forCoolingTier(2));
@@ -19,15 +32,15 @@ class LargeWorkstationOverclockTest {
     @Test
     void temperatureAutomaticallyControlsCapacityWithoutASelectedMaximum() {
         assertEquals(256, LargeWorkstationOverclock.NORMAL.maxParallelism());
-        assertEquals(256, LargeWorkstationOverclock.forTemperature(false, 90).maxParallelism());
-        assertEquals(256, LargeWorkstationOverclock.forTemperature(true, 19.999).maxParallelism());
-        assertEquals(16_384, LargeWorkstationOverclock.forTemperature(true, 20).maxParallelism());
-        assertEquals(16_384, LargeWorkstationOverclock.forTemperature(true, 49.999).maxParallelism());
-        assertEquals(65_536, LargeWorkstationOverclock.forTemperature(true, 50).maxParallelism());
-        assertEquals(65_536, LargeWorkstationOverclock.forTemperature(true, 79.999).maxParallelism());
-        assertEquals(262_144, LargeWorkstationOverclock.forTemperature(true, 80).maxParallelism());
-        assertEquals(262_144, LargeWorkstationOverclock.forTemperature(true, 90).maxParallelism());
-        assertEquals(256, LargeWorkstationOverclock.forTemperature(true, 100).maxParallelism());
+        assertEquals(256, LargeWorkstationOverclock.forTemperature(false, kelvin(90)).maxParallelism());
+        assertEquals(256, LargeWorkstationOverclock.forTemperature(true, kelvin(19.999)).maxParallelism());
+        assertEquals(16_384, LargeWorkstationOverclock.forTemperature(true, kelvin(20)).maxParallelism());
+        assertEquals(16_384, LargeWorkstationOverclock.forTemperature(true, kelvin(49.999)).maxParallelism());
+        assertEquals(65_536, LargeWorkstationOverclock.forTemperature(true, kelvin(50)).maxParallelism());
+        assertEquals(65_536, LargeWorkstationOverclock.forTemperature(true, kelvin(79.999)).maxParallelism());
+        assertEquals(262_144, LargeWorkstationOverclock.forTemperature(true, kelvin(80)).maxParallelism());
+        assertEquals(262_144, LargeWorkstationOverclock.forTemperature(true, kelvin(90)).maxParallelism());
+        assertEquals(256, LargeWorkstationOverclock.forTemperature(true, kelvin(100)).maxParallelism());
     }
 
     @Test

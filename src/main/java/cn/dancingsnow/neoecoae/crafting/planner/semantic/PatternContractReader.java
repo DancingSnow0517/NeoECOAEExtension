@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import cn.dancingsnow.neoecoae.config.NEConfig;
 
 /**
  * Single defensive read of the public {@link IPatternDetails} input/output contract.
@@ -37,6 +38,23 @@ public final class PatternContractReader {
      * omitted; {@code wellFormed} is false when anything was omitted or the pattern threw.
      */
     public record View(List<GenericStack> outputs, List<Input> inputs, boolean wellFormed) {
+    }
+
+    public static View readFixedProcessingInputs(IPatternDetails pattern) {
+        try {
+            if (!pattern.supportsPushInputsToExternalInventory()) return EMPTY;
+        } catch (RuntimeException unavailable) {
+            if (NEConfig.ecoDispatchWatchdogDebug) LOGGER.debug(
+                "Pattern {} failed supportsPushInputsToExternalInventory; treating inputs as unfixed",
+                pattern.getClass().getName(), unavailable);
+            return EMPTY;
+        }
+        View view = read(pattern);
+        if (!view.wellFormed()) return EMPTY;
+        for (Input input : view.inputs()) {
+            if (input.possible().length != 1 || input.primary().amount() <= 0L || input.multiplier() <= 0L) return EMPTY;
+        }
+        return view;
     }
 
     public static View read(IPatternDetails pattern) {
@@ -89,7 +107,7 @@ public final class PatternContractReader {
     }
 
     private static void report(IPatternDetails pattern, String problem, RuntimeException failure) {
-        if (!REPORTED.add(pattern.getClass())) return;
+        if (!NEConfig.ecoPlanningStageDebug || !REPORTED.add(pattern.getClass())) return;
         LOGGER.warn("Pattern implementation {} violates the IPatternDetails input/output contract ({}); "
             + "affected data is ignored. Further reports for this class are suppressed.",
             pattern.getClass().getName(), problem, failure);

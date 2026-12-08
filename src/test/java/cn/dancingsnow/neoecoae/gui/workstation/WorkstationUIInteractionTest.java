@@ -245,13 +245,13 @@ class WorkstationUIInteractionTest {
             host.setLevel(mock(Level.class));
             UIElement root = SmartCoolingModuleUI.createRoot(host);
             TextField field = (TextField) root.selectId("target").findFirst().orElseThrow();
-            for (int target : List.of(0, 99, 75)) {
+            for (int target : List.of(275, 356, 348)) {
                 field.setText(String.valueOf(target));
                 assertEquals(target, host.getTargetTemperature());
             }
             field.setText("");
-            assertEquals(75, host.getTargetTemperature());
-            assertEquals("75%", ((TextElement) root.selectId("target-value").findFirst().orElseThrow()).getText().getString());
+            assertEquals(348, host.getTargetTemperature());
+            assertEquals(cn.dancingsnow.neoecoae.gui.workstation.WorkstationTemperatureUnit.KELVIN.format(348, 1), ((TextElement) root.selectId("target-value").findFirst().orElseThrow()).getText().getString());
             FluidSlot coolant = (FluidSlot) root.selectId("coolant").findFirst().orElseThrow();
             assertFalse(coolant.isAllowClickFilled());
             assertTrue(coolant.isAllowClickDrained());
@@ -835,7 +835,7 @@ class WorkstationUIInteractionTest {
             LayoutProperties.init();
             installFont(minecraft);
             var snapshot = new CompoundTag();
-            snapshot.putDouble("temperature", 15.5);
+            snapshot.putDouble("temperature", 288.65);
             snapshot.putDouble("temperatureChangePerSecond", 0.123);
             snapshot.putDouble("naturalCoolingPerSecond", 0.1);
             var panel = new LargeWorkstationPanel(new LargeWorkstationUI.Config(new FluidTank(1000),
@@ -850,7 +850,7 @@ class WorkstationUIInteractionTest {
             assertEquals(1, cn.dancingsnow.neoecoae.gui.common.UiTestRendering.tooltipTexts(hover.hoverTooltips).size());
             assertNotNull(cn.dancingsnow.neoecoae.gui.common.UiTestRendering.tooltipComponent(hover.hoverTooltips));
             var texts = panel.temperatureCardBuilder().texts();
-            assertTrue(texts.stream().anyMatch(text -> "15.50%".equals(text.getString())));
+            assertTrue(texts.stream().anyMatch(text -> WorkstationTemperatureUnit.KELVIN.format(288.65, 2).equals(text.getString())));
             // Rows follow the card order: net change, processing heat, active cooling, natural cooling.
             var net = translatable(texts, "gui.neoecoae.workstation.card.rate");
             assertEquals("+0.12", net.getArgs()[0]);

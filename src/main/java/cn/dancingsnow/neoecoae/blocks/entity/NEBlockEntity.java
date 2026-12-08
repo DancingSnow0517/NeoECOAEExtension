@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.blocks.entity;
 
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockReplacement;
 import cn.dancingsnow.neoecoae.api.power.ECOPowerProfiles;
 import cn.dancingsnow.neoecoae.api.power.ECOPowerRole;
 
@@ -115,13 +116,14 @@ public abstract class NEBlockEntity<C extends NECluster<C>, E extends NEBlockEnt
         }
         super.onReady();
         onGridConnectableSidesChanged();
-        if (level instanceof ServerLevel serverLevel) {
+        if (level instanceof ServerLevel serverLevel && !isMultiblockReplacementInProgress()) {
             calculator.calculateMultiblock(serverLevel, worldPosition);
             // During chunk loading, neighboring block entities may not be available yet. A single
             // immediate calculation can therefore leave a valid structure disconnected until a
             // block update occurs. Retry after the load queue has finished restoring the chunk.
             serverLevel.getServer().executeIfPossible(() -> {
-                if (!isRemoved() && level == serverLevel && hasLevel() && level.hasChunkAt(worldPosition)) {
+                if (!isRemoved() && level == serverLevel && hasLevel() && level.hasChunkAt(worldPosition)
+                    && !isMultiblockReplacementInProgress()) {
                     calculator.calculateMultiblock(serverLevel, worldPosition);
                 }
             });
@@ -167,7 +169,7 @@ public abstract class NEBlockEntity<C extends NECluster<C>, E extends NEBlockEnt
     }
 
     public void updateMultiBlock(BlockPos changedPos) {
-        if (isServerStopping()) {
+        if (isServerStopping() || isMultiblockReplacementInProgress()) {
             return;
         }
         if (level instanceof ServerLevel serverLevel) {
@@ -176,7 +178,7 @@ public abstract class NEBlockEntity<C extends NECluster<C>, E extends NEBlockEnt
     }
 
     public void rebuildMultiblock() {
-        if (isServerStopping()) {
+        if (isServerStopping() || isMultiblockReplacementInProgress()) {
             return;
         }
         if (level instanceof ServerLevel serverLevel) {
@@ -191,7 +193,7 @@ public abstract class NEBlockEntity<C extends NECluster<C>, E extends NEBlockEnt
 
     @Override
     public void onMainNodeStateChanged(IGridNodeListener.State reason) {
-        if (isServerStopping()) {
+        if (isServerStopping() || isMultiblockReplacementInProgress()) {
             return;
         }
         if (reason != IGridNodeListener.State.GRID_BOOT) {
@@ -215,8 +217,11 @@ public abstract class NEBlockEntity<C extends NECluster<C>, E extends NEBlockEnt
         if (level != null) {
             for (Direction value : Direction.values()) {
                 BlockPos adjacentPos = this.worldPosition.relative(value);
-                if (level.hasChunkAt(adjacentPos)
-                    && level.getBlockEntity(adjacentPos) instanceof IGridConnectedBlockEntity) {
+                if (!level.hasChunkAt(adjacentPos)) continue;
+                var adjacent = level.getBlockEntity(adjacentPos);
+                if (adjacent instanceof NEBlockEntity<?, ?> member
+                    && (cluster == null || !cluster.containsBlockEntity(member))) continue;
+                if (adjacent instanceof IGridConnectedBlockEntity) {
                     directions.add(value);
                 }
             }
@@ -224,9 +229,17 @@ public abstract class NEBlockEntity<C extends NECluster<C>, E extends NEBlockEnt
         return directions;
     }
 
+    @Override
+    public void onChunkUnloaded() {
+        // Releasing the footprint lets freshly loaded parts rejoin the surviving controller.
+        if (level instanceof ServerLevel && !isServerStopping()) disconnect(false);
+        super.onChunkUnloaded();
+    }
+
     @MustBeInvokedByOverriders
     public void updateState(boolean updateExposed) {
-        if (this.level == null || this.notLoaded() || this.isRemoved() || isServerStopping()) {
+        if (this.level == null || this.notLoaded() || this.isRemoved() || isServerStopping()
+            || isMultiblockReplacementInProgress()) {
             return;
         }
         BlockState state = level.getBlockState(worldPosition);
@@ -304,11 +317,20 @@ public abstract class NEBlockEntity<C extends NECluster<C>, E extends NEBlockEnt
     public void updateCluster(@Nullable C cluster) {
         this.cluster = cluster;
         formed = cluster != null;
+        if (isMultiblockReplacementInProgress()) {
+            if (getMainNode().isReady() && !notLoaded() && !isRemoved()) onGridConnectableSidesChanged();
+            return;
+        }
         updateState(true);
     }
 
+    protected final boolean isMultiblockReplacementInProgress() {
+        return ECOMultiblockReplacement.isActive(level, worldPosition);
+    }
+
     protected boolean isServerStopping() {
-        return this.level instanceof ServerLevel serverLevel && serverLevel.getServer().isStopped();
+        return this.level instanceof ServerLevel serverLevel
+            && (serverLevel.getServer().isStopped() || !serverLevel.getServer().isRunning());
     }
 
     @Override

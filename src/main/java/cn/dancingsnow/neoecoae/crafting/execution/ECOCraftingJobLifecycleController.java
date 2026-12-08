@@ -76,6 +76,7 @@ final class ECOCraftingJobLifecycleController {
                         ? IPlayerRegistry.getPlayerId(serverPlayer) : null)
                 .orElse(null);
         var craftId = UUID.randomUUID();
+        ECOCraftingJobLifecycle.startNewJob(host.cpu.getLevel(), craftId);
         var linkCpu = new CraftingLink(craftId, requester == null, host.cpu);
         var job = new ExecutingCraftingJob(
                 plan, executionPlan, host::postChange, linkCpu, playerId);
@@ -140,7 +141,8 @@ final class ECOCraftingJobLifecycleController {
                 success ? ECOCraftingJobResult.Status.SUCCESS : ECOCraftingJobResult.Status.CANCELLED,
                 context.requestedAmount(), completedAmount, remainingAmount);
 
-        ECOCraftingJobLifecycle.finish(host.cpu.getLevel(), finishingJob.link.getCraftingID(), success);
+        ECOCraftingJobLifecycle.finishOwner(host.cpu.getLevel(), finishingJob.link.getCraftingID(), success,
+                () -> hasJob(finishingJob.link.getCraftingID()));
         if (success) {
             finishingJob.link.markDone();
         } else {
@@ -173,9 +175,15 @@ final class ECOCraftingJobLifecycleController {
         }
         if (host.bigOrder.progress() != null) {
             host.bigOrder.cancel();
-            ECOCraftingJobLifecycle.finish(host.cpu.getLevel(), current.link.getCraftingID(), false);
+            ECOCraftingJobLifecycle.finishOwner(host.cpu.getLevel(), current.link.getCraftingID(), false,
+                    () -> hasJob(current.link.getCraftingID()));
         }
         finish(false);
+    }
+
+    private boolean hasJob(UUID jobId) {
+        var current = host.getJob();
+        return current != null && jobId.equals(current.link.getCraftingID());
     }
 
     void initializeJobAttachments() {

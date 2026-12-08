@@ -2,6 +2,12 @@
 
 ## 未发布
 
+- 同步 1.21.1 `21.3.1` 的单路线及有序规划、递归合成树和精确快照接口；算法库升级至 Computatio 0.1.5。
+- 新增内置档位数值与多方块逐格替换 API，修复相邻多方块部件归属。相邻外壳不再代替 ME 线缆连网。
+- 大型工作站采用开尔文温控，默认 MEDIUM，旧规则可选 EASY；原先禁用温度的整合包请改设 `largeWorkstationThermalDifficulty = NONE`。部分退料后不再加工。JEI 可从任务行查看配方，Jade 显示温控状态，Cloth Config 为可选界面。
+- 已终止的订单按恢复引用保留，新增决策采用分页记录。备份存档时，保留原命名空间的 `crafting_job_lifecycle.dat` 与 `data/neoecoae_crafting_job_lifecycle/` 目录。
+- 适配 26.1.2 的 MMCR 0.2.4 批量投料与状态读取，移除 OmniSequence 专用发配和会拦截未适配 Mod 的旧版依赖范围。详见[联动范围](README_ZH_CN.md#2612-的联动范围)。
+
 - 对齐联动与客户端 Mixin 包结构，统一 Mixin 加载条件，移除「无用之物」联动及其依赖声明。
 - 补齐合成计划、智能冷却预览和存储恢复等界面的中文翻译。
 

@@ -1,7 +1,6 @@
 package cn.dancingsnow.neoecoae.crafting.planner.solve;
 
 import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
-
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import cn.dancingsnow.neoecoae.crafting.planner.ECOCancellation;
@@ -22,13 +21,13 @@ import org.jetbrains.annotations.Nullable;
 /** Proof-only relaxation: recipes and slots receive independent stock, alternatives may mix,
  * reusable/special slots impose no quantity limit, and opaque recipes have unlimited output.
  * These optimistic contracts never authorize execution or cache another order's numeric result. */
-final class OptimisticSupplyModel {
-    record Alternative(AEKey key, PlannerAmount units) {}
-    record InputGroup(List<Alternative> alternatives, PlannerAmount multiplier) {
-        boolean available(Set<AEKey> stock) {
+public final class OptimisticSupplyModel {
+    public record Alternative(AEKey key, PlannerAmount units) {}
+    public record InputGroup(List<Alternative> alternatives, PlannerAmount multiplier) {
+        public boolean available(Set<AEKey> stock) {
             return alternatives.isEmpty() || alternatives.stream().anyMatch(a -> stock.contains(a.key()));
         }
-        @Nullable PlannerAmount firings(Map<AEKey, PlannerAmount> finite, ECOCancellation cancellation)
+        public @Nullable PlannerAmount firings(Map<AEKey, PlannerAmount> finite, ECOCancellation cancellation)
                 throws InterruptedException {
             if (alternatives.isEmpty()) return null;
             PlannerAmount units = PlannerAmount.ZERO;
@@ -41,8 +40,8 @@ final class OptimisticSupplyModel {
             return units.divide(multiplier);
         }
     }
-    record Recipe(Map<AEKey, Integer> owners, List<InputGroup> inputs, Map<AEKey, PlannerAmount> outputs) {
-        boolean allowed(Map<AEKey, Integer> choices, Set<AEKey> fixed) {
+    public record Recipe(Map<AEKey, Integer> owners, List<InputGroup> inputs, Map<AEKey, PlannerAmount> outputs) {
+        public boolean allowed(Map<AEKey, Integer> choices, Set<AEKey> fixed) {
             for (var owner : owners.entrySet()) {
                 if (owner.getValue() < 0 || !fixed.contains(owner.getKey())
                         || choices.getOrDefault(owner.getKey(), 0).equals(owner.getValue())) return true;
@@ -50,15 +49,15 @@ final class OptimisticSupplyModel {
             return false;
         }
     }
-    record Production(Recipe recipe, PlannerAmount amount) {}
+    public record Production(Recipe recipe, PlannerAmount amount) {}
 
-    final AEKey goal;
-    final Set<AEKey> keys;
-    final Set<AEKey> emitted;
-    final Set<AEKey> variableKeys;
-    final List<Recipe> recipes;
-    final Map<AEKey, List<Production>> producers;
-    final Map<AEKey, Set<AEKey>> dependents;
+    public final AEKey goal;
+    public final Set<AEKey> keys;
+    public final Set<AEKey> emitted;
+    public final Set<AEKey> variableKeys;
+    public final List<Recipe> recipes;
+    public final Map<AEKey, List<Production>> producers;
+    public final Map<AEKey, Set<AEKey>> dependents;
 
     private OptimisticSupplyModel(CompiledNetwork network, Set<AEKey> keys, List<Recipe> recipes,
             Map<AEKey, List<Production>> producers, Map<AEKey, Set<AEKey>> dependents) {
@@ -68,7 +67,7 @@ final class OptimisticSupplyModel {
         this.recipes = recipes; this.producers = producers; this.dependents = dependents;
     }
 
-    static @Nullable OptimisticSupplyModel compile(CompiledNetwork network, ECOCancellation cancellation)
+    public static @Nullable OptimisticSupplyModel compile(CompiledNetwork network, ECOCancellation cancellation)
             throws InterruptedException {
         Set<AEKey> keys = new ObjectLinkedOpenHashSet<>(network.keys());
         keys.add(network.goal());

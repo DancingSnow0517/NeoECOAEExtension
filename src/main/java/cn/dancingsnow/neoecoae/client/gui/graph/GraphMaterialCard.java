@@ -20,13 +20,12 @@ import org.jetbrains.annotations.Nullable;
 
 /** Material details and hover content composed from the shared card rows, measured once per selection. */
 final class GraphMaterialCard {
-    /** The shared card rows draw shadowed light text, so material cards stay dark in both themes. */
-    private static final GraphTheme THEME = GraphTheme.DARK;
     private static final int PADDING = 8;
     private final ClientCraftingGraph graph;
     private final ClientCraftingGraph.Node node;
     private final Language language = Language.getInstance();
     private final Font font;
+    private final GraphTheme theme = GraphTheme.current();
     private final @Nullable CraftingGraphProgress progress;
     private final ClientTooltipComponent content;
     private final int width, height;
@@ -37,7 +36,7 @@ final class GraphMaterialCard {
         this.node = node;
         this.font = font;
         this.progress = progress;
-        content = ClientTooltipComponent.create(builder(graph, node, details, progress).buildComponent());
+        content = ClientTooltipComponent.create(builder(graph, node, details, progress, theme).buildComponent());
         width = content.getWidth(font) + PADDING * 2;
         height = content.getHeight(font) + PADDING * 2;
     }
@@ -51,7 +50,7 @@ final class GraphMaterialCard {
     boolean matches(ClientCraftingGraph graph, ClientCraftingGraph.Node node, Font font,
             @Nullable CraftingGraphProgress progress) {
         return this.graph == graph && this.node == node && this.font == font && this.progress == progress
-            && language == Language.getInstance();
+            && language == Language.getInstance() && theme == GraphTheme.current();
     }
 
     static CraftingListCard.Builder builder(ClientCraftingGraph graph, ClientCraftingGraph.Node node, boolean details) {
@@ -60,10 +59,14 @@ final class GraphMaterialCard {
 
     static CraftingListCard.Builder builder(ClientCraftingGraph graph, ClientCraftingGraph.Node node, boolean details,
             @Nullable CraftingGraphProgress progress) {
+        return builder(graph, node, details, progress, GraphTheme.DARK);
+    }
+
+    private static CraftingListCard.Builder builder(ClientCraftingGraph graph, ClientCraftingGraph.Node node,
+            boolean details, @Nullable CraftingGraphProgress progress, GraphTheme theme) {
         if (progress != null && progress.amounts().containsKey(node.material().nodeId()))
-            return liveBuilder(node, details, progress);
-        var theme = THEME;
-        int primary = theme.text(), muted = theme.faint(), gold = theme.pending(), cyan = theme.accent();
+            return liveBuilder(node, details, progress, theme);
+        int primary = theme.text(), muted = theme.muted(), gold = theme.pending(), cyan = theme.accent();
         int green = theme.stock(), red = theme.missing(), divider = theme.line();
         var material = node.material();
         var key = material.key();
@@ -83,66 +86,66 @@ final class GraphMaterialCard {
         var status = Component.literal(material.status() == MaterialStatus.SATISFIED ? "✓ " : "○ ")
             .append(Component.translatable("gui.neoecoae.crafting_graph.status." + material.status().name().toLowerCase(Locale.ROOT)))
             .withStyle(style -> style.withColor(statusColor & 0xffffff));
-        var card = CraftingListCard.builder().minimumWidth(details ? 272 : 150);
-        if (details) card.header(CraftingListCard.Glyph.SPARKLE, title, label("request"), muted);
+        var card = CraftingListCard.builder().withoutTextShadow().minimumWidth(details ? 272 : 150);
+        if (details) card.header(CraftingListCard.Glyph.SPARKLE, title, label(theme, "request"), muted);
         else card.header(null, title, Component.empty(), cyan, CraftingListCard.Glyph.CUBE);
         var treeNode = graph.compactTreeNode(node.id());
         if (treeNode != null && treeNode.sharedBatch()) {
             card.space(6).row(null, 0,
-                Component.translatable("gui.neoecoae.crafting_graph.shared_batch"), Component.empty(), muted);
+                Component.translatable("gui.neoecoae.crafting_graph.shared_batch").withColor(muted), Component.empty(), muted);
         } else if (node.kind() == ClientCraftingGraph.Kind.REFERENCE) {
             card.space(6).row(null, 0,
-                Component.translatable("gui.neoecoae.crafting_graph.reference.description"), Component.empty(), muted);
+                Component.translatable("gui.neoecoae.crafting_graph.reference.description").withColor(muted), Component.empty(), muted);
         }
         card.space(8).divider(divider).space(6);
         if (details) {
-            card.metricColumns(label("requested"), requested, primary, label("inventory"), inventory, muted)
+            card.metricColumns(label(theme, "requested"), requested, primary, label(theme, "inventory"), inventory, muted)
                 .space(8)
-                .metricColumns(label("to_craft"), toCraft, gold, label("missing"), missing, green)
+                .metricColumns(label(theme, "to_craft"), toCraft, gold, label(theme, "missing"), missing, green)
                 .space(8).divider(divider).space(6)
-                .row(null, 0, label("consumed").append(" ").append(consumed),
-                    label("produced").append(" ").append(produced), cyan)
+                .row(null, 0, label(theme, "consumed").append(" ").append(consumed),
+                    label(theme, "produced").append(" ").append(produced), cyan)
                 .space(6).divider(divider).space(6)
-                .row(null, 0, status, label("source_patterns", DisplayNumbers.grouped(graph.source().patterns().size())), muted);
+                .row(null, 0, status, label(theme, "source_patterns", DisplayNumbers.grouped(graph.source().patterns().size())), muted);
         } else {
-            card.row(null, 0, label("requested"), requested, primary).space(7)
-                .row(null, 0, label("inventory"), inventory, muted).space(7)
-                .row(null, 0, label("to_craft"), toCraft, gold).space(7)
-                .row(null, 0, label("missing"), missing, green)
+            card.row(null, 0, label(theme, "requested"), requested, primary).space(7)
+                .row(null, 0, label(theme, "inventory"), inventory, muted).space(7)
+                .row(null, 0, label(theme, "to_craft"), toCraft, gold).space(7)
+                .row(null, 0, label(theme, "missing"), missing, green)
                 .space(7).divider(divider).space(6)
-                .row(null, 0, label("consumed"), consumed, muted).space(7)
-                .row(null, 0, label("produced"), produced, cyan)
+                .row(null, 0, label(theme, "consumed"), consumed, muted).space(7)
+                .row(null, 0, label(theme, "produced"), produced, cyan)
                 .space(7).divider(divider).space(6)
-                .row(null, 0, label("status"), status, statusColor);
+                .row(null, 0, label(theme, "status"), status, statusColor);
         }
         return card;
     }
 
     private static CraftingListCard.Builder liveBuilder(ClientCraftingGraph.Node node, boolean details,
-            CraftingGraphProgress progress) {
+            CraftingGraphProgress progress, GraphTheme theme) {
         var material = node.material();
         var amounts = progress.amounts().get(material.nodeId());
         var key = material.key();
         boolean complete = progress.completed().contains(material.nodeId());
-        int color = progress.cancelled() ? THEME.missing() : complete ? THEME.stock() : THEME.pending();
+        int color = progress.cancelled() ? theme.missing() : complete ? theme.stock() : theme.pending();
         String state = progress.cancelled() ? "gui.neoecoae.crafting_graph.status.cancelled"
             : progress.paused() ? "gui.neoecoae.cpu.status.suspended"
             : complete ? "gui.neoecoae.crafting_graph.status.satisfied"
             : "gui.neoecoae.computation.ui.card.state." + (amounts.active().signum() > 0 ? "crafting" : "scheduled");
-        var card = CraftingListCard.builder().minimumWidth(details ? 272 : 150)
-            .header(CraftingListCard.Glyph.CUBE, key.getDisplayName(), Component.empty(), THEME.accent())
-            .space(8).divider(THEME.line()).space(6)
-            .row(null, 0, label("requested"), value(key, material.requestedBigInteger(), !details, THEME.text()), THEME.text())
-            .space(7).row(null, 0, Component.translatable("gui.neoecoae.computation.ui.card.stored"),
-                value(key, amounts.stored(), !details, THEME.stock()), THEME.muted())
-            .space(7).row(null, 0, Component.translatable("gui.neoecoae.computation.ui.card.crafting"),
-                value(key, amounts.active(), !details, THEME.accent()), THEME.accent())
-            .space(7).row(null, 0, Component.translatable("gui.neoecoae.computation.ui.card.scheduled"),
-                value(key, amounts.pending(), !details, THEME.pending()), THEME.pending())
-            .space(7).row(null, 0, Component.translatable("gui.neoecoae.big_order.completed"),
-                value(key, amounts.produced(), !details, THEME.stock()), THEME.stock())
-            .space(7).divider(THEME.line()).space(6)
-            .row(null, 0, label("status"), Component.translatable(state), color);
+        var card = CraftingListCard.builder().withoutTextShadow().minimumWidth(details ? 272 : 150)
+            .header(CraftingListCard.Glyph.CUBE, key.getDisplayName().copy().withColor(theme.accent()), Component.empty(), theme.accent())
+            .space(8).divider(theme.line()).space(6)
+            .row(null, 0, label(theme, "requested"), value(key, material.requestedBigInteger(), !details, theme.text()), theme.text())
+            .space(7).row(null, 0, Component.translatable("gui.neoecoae.computation.ui.card.stored").withColor(theme.muted()),
+                value(key, amounts.stored(), !details, theme.stock()), theme.muted())
+            .space(7).row(null, 0, Component.translatable("gui.neoecoae.computation.ui.card.crafting").withColor(theme.muted()),
+                value(key, amounts.active(), !details, theme.accent()), theme.accent())
+            .space(7).row(null, 0, Component.translatable("gui.neoecoae.computation.ui.card.scheduled").withColor(theme.muted()),
+                value(key, amounts.pending(), !details, theme.pending()), theme.pending())
+            .space(7).row(null, 0, Component.translatable("gui.neoecoae.big_order.completed").withColor(theme.muted()),
+                value(key, amounts.produced(), !details, theme.stock()), theme.stock())
+            .space(7).divider(theme.line()).space(6)
+            .row(null, 0, label(theme, "status"), Component.translatable(state), color);
         return card;
     }
 
@@ -179,8 +182,8 @@ final class GraphMaterialCard {
             graphics.nextStratum();
             pose.translate(left, top);
             pose.scale(scale, scale);
-            rounded(graphics, 0, 0, width, height, THEME.line());
-            rounded(graphics, 1, 1, width - 2, height - 2, THEME.panel());
+            rounded(graphics, 0, 0, width, height, theme.line());
+            rounded(graphics, 1, 1, width - 2, height - 2, theme.panel());
 
             content.extractImage(font, PADDING, PADDING, width, height, graphics);
         } finally {
@@ -195,8 +198,8 @@ final class GraphMaterialCard {
         graphics.fill(x, y + 3, x + width, y + height - 3, color);
     }
 
-    private static MutableComponent label(String key, Object... args) {
-        return Component.translatable("gui.neoecoae.crafting_graph.card." + key, args).withStyle(style -> style.withColor(THEME.muted() & 0xffffff));
+    private static MutableComponent label(GraphTheme theme, String key, Object... args) {
+        return Component.translatable("gui.neoecoae.crafting_graph.card." + key, args).withColor(theme.muted());
     }
 
     private static Component value(AEKey key, BigInteger amount, boolean full, int color) {

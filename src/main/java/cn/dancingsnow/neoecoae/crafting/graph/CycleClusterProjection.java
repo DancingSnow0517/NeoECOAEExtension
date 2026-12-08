@@ -17,6 +17,7 @@ public final class CycleClusterProjection {
 
     public static List<CycleCluster> derive(CraftingGraphSnapshot snapshot) {
         Set<Integer> components = snapshot.cycleGroups().stream()
+            .filter(CraftingGraphSnapshot.CycleGroup::relevantToOrder)
             .map(CraftingGraphSnapshot.CycleGroup::componentId).collect(java.util.stream.Collectors.toSet());
         Map<Integer, List<Endpoint>> producers = new LinkedHashMap<>();
         Map<Integer, List<Endpoint>> consumers = new LinkedHashMap<>();

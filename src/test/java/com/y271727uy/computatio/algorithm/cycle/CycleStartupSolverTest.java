@@ -1,8 +1,6 @@
-package cn.dancingsnow.neoecoae.crafting.planner.cycle;
+package com.y271727uy.computatio.algorithm.cycle;
 
-import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
-import cn.dancingsnow.neoecoae.crafting.planner.ECOCancellation;
-import cn.dancingsnow.neoecoae.crafting.planner.ECOPlanningBudget;
+import com.y271727uy.computatio.algorithm.amount.PlannerAmount;
 import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -152,7 +150,7 @@ class CycleStartupSolverTest {
         memory.retain(128);
         var result = CycleStartupSolver.solve(new long[][] {{2, 0}, {0, 1}},
             new long[][] {{0, 2}, {1, 0}}, new boolean[2], amounts(2000, 2000), amounts(3L, 2L),
-            ECOCancellation.NONE, memory);
+            Cancellation.NONE, memory);
         assertEquals(CycleStartupSolver.Status.UNKNOWN, result.status());
         assertTrue(result.witness().isEmpty());
         assertEquals(128, memory.retainedBytes());
@@ -162,7 +160,7 @@ class CycleStartupSolverTest {
         CycleMemoryBudget memory = new CycleMemoryBudget(256);
         memory.retain(128);
         var result = CycleStartupSolver.solve(new long[][] {{1}}, new long[][] {{2}}, new boolean[1],
-            amounts(1), amounts(1L), ECOCancellation.NONE, memory);
+            amounts(1), amounts(1L), Cancellation.NONE, memory);
         assertEquals(CycleStartupSolver.Status.UNKNOWN, result.status());
         assertEquals(128, memory.retainedBytes());
     }
@@ -171,19 +169,19 @@ class CycleStartupSolverTest {
         CycleMemoryBudget memory = new CycleMemoryBudget(1_000_000);
         memory.retain(128);
         int[] checkpoints = {0};
-        ECOCancellation cancel = () -> { if (++checkpoints[0] == 6) throw new InterruptedException("cancel"); };
+        Cancellation cancel = () -> { if (++checkpoints[0] == 6) throw new InterruptedException("cancel"); };
         assertThrows(InterruptedException.class, () -> CycleStartupSolver.solve(new long[][] {{1, 0}, {1, 1}},
             new long[][] {{0, 1}, {1, 0}}, new boolean[2], amounts(2, 2), amounts(2L, 1L), cancel, memory));
         assertEquals(128, memory.retainedBytes());
-        var budget = new ECOPlanningBudget(ECOCancellation.NONE, 6, Long.MAX_VALUE, () -> 0L);
-        assertThrows(ECOPlanningBudget.Exhausted.class, () -> CycleStartupSolver.solve(new long[][] {{1, 0}, {1, 1}},
+        var budget = new PlanningBudget(Cancellation.NONE, 6, Long.MAX_VALUE, () -> 0L);
+        assertThrows(PlanningBudget.Exhausted.class, () -> CycleStartupSolver.solve(new long[][] {{1, 0}, {1, 1}},
             new long[][] {{0, 1}, {1, 0}}, new boolean[2], amounts(2, 2), amounts(2L, 1L), budget, memory));
         assertEquals(128, memory.retainedBytes());
     }
 
     private static CycleStartupSolver.Result solve(long[][] in, long[][] out, boolean[] imports,
             PlannerAmount[] counts, PlannerAmount[] stock) throws InterruptedException {
-        return CycleStartupSolver.solve(in, out, imports, counts, stock, ECOCancellation.NONE,
+        return CycleStartupSolver.solve(in, out, imports, counts, stock, Cancellation.NONE,
             new CycleMemoryBudget(64L * 1024 * 1024));
     }
 

@@ -8,7 +8,6 @@ import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlannerOptions;
 import cn.dancingsnow.neoecoae.crafting.planner.result.ECOPlanningResult;
-
 import java.util.concurrent.Future;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -16,7 +15,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
-
 import net.minecraft.world.level.Level;
 
 /**
@@ -123,10 +121,6 @@ public final class ECOPlanningService {
 
         private Request(ECOCraftingPlannerService.Session session) {
             this.session = session;
-        }
-
-        public boolean isConfirmationCurrent(ICraftingService service) {
-            return session.isConfirmationCurrent(service);
         }
 
         private synchronized void attach(Future<?> task) {

@@ -45,6 +45,7 @@ public final class ThunderboltApi {
     }
 
     private static Class<?> findType(String... names) {
+        if (cn.dancingsnow.neoecoae.NeoECOAE.UNPORTED_INTEGRATIONS.contains("thunderbolt")) return null;
         for (String name : names) {
             try {
                 return Class.forName(name, false, ThunderboltApi.class.getClassLoader());

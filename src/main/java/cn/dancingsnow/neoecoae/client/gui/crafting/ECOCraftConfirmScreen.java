@@ -48,6 +48,13 @@ import org.lwjgl.glfw.GLFW;
 
 /** ECO-owned crafting report. Server menu and job execution remain AE2-native. */
 public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> {
+    private static net.minecraft.client.gui.components.Tooltip createPlanningDiagnosticTooltip(ECOCraftConfirmMenuMode mode) {
+        String diagnostic = mode.neoecoae$getPlanningDiagnostic();
+        String text = diagnostic.isBlank() ? String.valueOf(mode.neoecoae$getPlanningStatus())
+            : mode.neoecoae$getPlanningStatus() + "\n" + diagnostic;
+        return net.minecraft.client.gui.components.Tooltip.create(Component.literal(text));
+    }
+
     private static final int AE2_TEXT_DARK = 0x20212B;
     private static final int CPU_TIER_TARGET_X = 38;
     private static final int CPU_TIER_TARGET_Y = 5;
@@ -226,6 +233,10 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
             ? Component.translatable(materialData.hasEstimatedStartupSeed()
                     ? "gui.neoecoae.crafting_report.seed_requirement_unknown"
                     : "gui.neoecoae.crafting_report.complex_tree_hint").withColor(0xFFCC66)
+            : (Object) menu instanceof ECOCraftConfirmMenuMode mode
+                && mode.neoecoae$getPlanningStatus() == PlanningStatus.MISSING_ITEMS
+                && mode.neoecoae$getOptimizationState() == ECOPlanningService.Request.LIMITED
+                ? Component.translatable("gui.neoecoae.crafting_report.alternatives_unverified").withColor(0xFFCC66)
             : Component.empty());
         setTextContent("cycle_status", Component.empty());
         backgroundOptimizing = false;
@@ -233,6 +244,11 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
                 && (mode.neoecoae$getPlanningStatus() == PlanningStatus.SUCCESS || mode.neoecoae$exactPlanReady())) {
             backgroundOptimizing = mode.neoecoae$getOptimizationState() == ECOPlanningService.Request.SEARCHING;
             setTextContent("complex_tree_hint", Component.empty());
+        }
+        if ((Object) menu instanceof ECOCraftConfirmMenuMode mode && mode.neoecoae$allRoutesExceedAe2Bytes()) {
+            selectCPU.setTooltip(createPlanningDiagnosticTooltip(mode));
+            setTextContent("complex_tree_hint", Component.translatable("gui.neoecoae.crafting_report.ae2_byte_bound")
+                .withColor(0xFFCC66));
         }
         setTextContent("cpu_status", cpuDetails);
         boolean exactMaterialTable = shouldUseExactMaterialTable();

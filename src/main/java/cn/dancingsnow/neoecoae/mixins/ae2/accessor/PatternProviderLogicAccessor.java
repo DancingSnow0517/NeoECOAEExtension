@@ -15,6 +15,9 @@ public interface PatternProviderLogicAccessor {
     @Accessor("host")
     PatternProviderLogicHost neoecoae$getHost();
 
+    @Invoker("getActiveSides")
+    java.util.Set<net.minecraft.core.Direction> neoecoae$getActiveSides();
+
     @Accessor("sendList")
     List<GenericStack> neoecoae$getSendList();
 

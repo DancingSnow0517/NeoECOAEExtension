@@ -7,15 +7,14 @@ import cn.dancingsnow.neoecoae.crafting.planner.component.AcyclicComponent;
 import cn.dancingsnow.neoecoae.crafting.planner.component.ComponentDependency;
 import cn.dancingsnow.neoecoae.crafting.planner.component.CycleComponent;
 import cn.dancingsnow.neoecoae.crafting.planner.component.PlanningComponent;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.jetbrains.annotations.Nullable;
+import com.y271727uy.computatio.api.graph.Graphs;
 
 /** SCC contraction result. Its component graph is validated and topologically ordered. */
 public final class CondensationGraph {
@@ -80,24 +79,15 @@ public final class CondensationGraph {
             components.put(scc.componentId(), component);
         }
 
-        Map<Integer, Integer> indegree = new HashMap<>();
-        for (Integer id : components.keySet()) indegree.put(id, 0);
-        for (ComponentDependency edge : dependencies) indegree.merge(edge.toComponentId(), 1, Integer::sum);
-        ArrayDeque<Integer> ready = new ArrayDeque<>();
-        for (Integer id : components.keySet()) if (indegree.get(id) == 0) ready.addLast(id);
-        List<PlanningComponent> order = new ArrayList<>(components.size());
-        while (!ready.isEmpty()) {
-            cancellation.checkpoint();
-            int id = ready.removeFirst();
-            order.add(components.get(id));
-            for (ComponentDependency edge : outgoing.getOrDefault(id, List.of())) {
-                int remaining = indegree.merge(edge.toComponentId(), -1, Integer::sum);
-                if (remaining == 0) ready.addLast(edge.toComponentId());
-            }
-        }
-        if (order.size() != components.size()) {
+        // FIFO Kahn: ready components in SCC order, successors in dependency order.
+        Graphs.TopologicalOrder<Integer> sorted = Graphs.topologicalSort(components.keySet(),
+            id -> outgoing.getOrDefault(id, List.of()).stream().map(ComponentDependency::toComponentId).toList(),
+            cancellation::checkpoint);
+        if (!sorted.acyclic()) {
             throw new IllegalStateException("SCC condensation graph must be acyclic");
         }
+        List<PlanningComponent> order = new ArrayList<>(components.size());
+        for (Integer id : sorted.order()) order.add(components.get(id));
         return new CondensationGraph(graph, components, componentByKey, dependencies, order);
     }
 

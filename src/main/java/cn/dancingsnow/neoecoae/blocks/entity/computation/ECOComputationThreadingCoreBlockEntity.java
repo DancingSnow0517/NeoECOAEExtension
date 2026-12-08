@@ -1,7 +1,6 @@
 package cn.dancingsnow.neoecoae.blocks.entity.computation;
 
 import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
-
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
@@ -29,9 +28,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
 import java.util.Arrays;
 import java.util.List;
+import cn.dancingsnow.neoecoae.config.NEConfig;
 
 public class ECOComputationThreadingCoreBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity<cn.dancingsnow.neoecoae.multiblock.cluster.NEComputationCluster, ECOComputationThreadingCoreBlockEntity> {
     private static final Logger LOGGER = LoggerFactory.getLogger(ECOComputationThreadingCoreBlockEntity.class);
@@ -149,11 +148,11 @@ public class ECOComputationThreadingCoreBlockEntity extends cn.dancingsnow.neoec
                             deferredInit[i] = null;
                             cluster.pickup(cpu.getPlan(), cpu);
                         } else {
-                            LOGGER.error("Deferred ECO crafting CPU at {} has no valid plan; keeping it quarantined for retry",
+                            if (NEConfig.ecoDispatchWatchdogDebug) LOGGER.error("Deferred ECO crafting CPU at {} has no valid plan; keeping it quarantined for retry",
                                 worldPosition);
                         }
                     } catch (RuntimeException e) {
-                        LOGGER.error("Unable to restore deferred ECO crafting CPU at {}; keeping its data for retry",
+                        if (NEConfig.ecoDispatchWatchdogDebug) LOGGER.error("Unable to restore deferred ECO crafting CPU at {}; keeping its data for retry",
                             worldPosition, e);
                     }
                 }
@@ -288,7 +287,7 @@ public class ECOComputationThreadingCoreBlockEntity extends cn.dancingsnow.neoec
                 out.add(finalOutput.what(), buffered);
             }
         } catch (RuntimeException e) {
-            LOGGER.error("Unable to decode buffered output from deferred ECO crafting CPU", e);
+            if (NEConfig.ecoDispatchWatchdogDebug) LOGGER.error("Unable to decode buffered output from deferred ECO crafting CPU", e);
         }
     }
 

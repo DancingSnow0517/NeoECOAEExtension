@@ -1,6 +1,7 @@
 package cn.dancingsnow.neoecoae.crafting.execution;
 
 import java.util.UUID;
+import cn.dancingsnow.neoecoae.crafting.execution.worker.ECOCraftingJobLifecycle;
 
 import appeng.api.networking.IGrid;
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingWorkerBlockEntity;
@@ -21,7 +22,7 @@ final class ECOCraftingWorkerRecovery {
     static void recoverTerminatedInputs(Level level, UUID craftingJobId) {
         if (level == null || level.getServer() == null) return;
         // Loaded workers may already have left this grid. Unloaded workers reconcile the durable decision later.
-        for (var worker : ECOCraftingWorkerBlockEntity.getLoadedServerWorkers()) {
+        for (var worker : ECOCraftingJobLifecycle.loadedWorkersForJob(level, craftingJobId)) {
             if (worker.getLevel() != null && worker.getLevel().getServer() == level.getServer()) {
                 worker.recoverTerminatedJob(craftingJobId);
             }

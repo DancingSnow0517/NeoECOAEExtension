@@ -1,7 +1,6 @@
 package cn.dancingsnow.neoecoae.crafting.planner.solve;
 
 import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
-
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
@@ -11,7 +10,6 @@ import cn.dancingsnow.neoecoae.crafting.planner.provenance.MaterialProvenance;
 import cn.dancingsnow.neoecoae.crafting.planner.provenance.MaterialSource;
 import cn.dancingsnow.neoecoae.crafting.planner.provenance.MaterialDemand;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -19,32 +17,41 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import cn.dancingsnow.neoecoae.crafting.planner.cycle.CycleSolveResult;
+import cn.dancingsnow.neoecoae.crafting.planner.semantic.PatternContractReader;
 
 public final class SolveState {
-    final PlannerCounter stored = new PlannerCounter();
+    public final PlannerCounter stored = new PlannerCounter();
     private final PlannerCounter crafted = new PlannerCounter();
-    final MaterialProvenance provenance = new MaterialProvenance();
-    final PlannerCounter used = new PlannerCounter();
-    final PlannerCounter emitted = new PlannerCounter();
-    final PlannerCounter missing = new PlannerCounter();
-    final Map<AEKey, PlannerAmount> demand = new LinkedHashMap<>();
+    public final MaterialProvenance provenance;
+    public final PlannerCounter used = new PlannerCounter();
+    public final PlannerCounter emitted = new PlannerCounter();
+    public final PlannerCounter missing = new PlannerCounter();
+    public final Map<AEKey, PlannerAmount> demand = new LinkedHashMap<>();
     final Map<AEKey, PlannerAmount> stockedWorkingInputs = new HashMap<>();
     final Map<IPatternDetails, Map<AEKey, PlannerAmount>> pendingWorkingInputs = new HashMap<>();
-    final Map<IPatternDetails, PlannerAmount> patternTimes = new LinkedHashMap<>();
+    public final Map<IPatternDetails, PlannerAmount> patternTimes = new LinkedHashMap<>();
     final Map<AEKey, IPatternDetails> demandProducers = new HashMap<>();
-    final Map<AEKey, CompiledPattern> selected = new HashMap<>();
+    public final Map<AEKey, CompiledPattern> selected = new HashMap<>();
+    final Map<AEKey, Set<CompiledPattern>> orderedProducers = new LinkedHashMap<>();
+    boolean orderedProducerShortage;
     final Map<AEKey, IPatternDetails> deferredSuppliers = new LinkedHashMap<>();
-    final Map<AEKey, Set<AEKey>> parents = new HashMap<>();
-    final Set<AEKey> unsupported = new LinkedHashSet<>();
-    PlannerAmount bytes = PlannerAmount.ZERO;
+    public final Map<AEKey, Set<AEKey>> parents = new HashMap<>();
+    public final Set<AEKey> unsupported = new LinkedHashSet<>();
+    public PlannerAmount bytes = PlannerAmount.ZERO;
     private PlannerAmount uncommittedPreviewBytes = PlannerAmount.ZERO;
 
-    SolveState(KeyCounter inventory) {
+    public SolveState(KeyCounter inventory) {
+        this(new MaterialProvenance());
         for (var entry : inventory) if (entry.getLongValue() > 0) stored.add(entry.getKey(), entry.getLongValue());
     }
 
-    SolveState(PlannerInventorySnapshot inventory) {
+    public SolveState(PlannerInventorySnapshot inventory) {
+        this(new MaterialProvenance());
         inventory.initialize(stored);
+    }
+
+    private SolveState(MaterialProvenance provenance) {
+        this.provenance = provenance;
     }
 
     /** AE2-facing view. Callers must only use this after execution representability was checked. */
@@ -75,29 +82,38 @@ public final class SolveState {
     public long demandFor(AEKey key) { return demandAmountFor(key).longValueExact(); }
     public PlannerAmount demandAmountFor(AEKey key) { return demand.getOrDefault(key, PlannerAmount.ZERO); }
     public boolean hasPlannedCrafting() { return !patternTimes.isEmpty(); }
+    Set<CompiledPattern> selectedProducers(AEKey key) {
+        CompiledPattern primary = selected.get(key);
+        var ordered = orderedProducers.get(key);
+        if (ordered == null) return primary == null ? Set.of() : Set.of(primary);
+        if (primary == null || ordered.contains(primary)) return ordered;
+        Set<CompiledPattern> result = new LinkedHashSet<>(ordered);
+        result.add(primary);
+        return result;
+    }
     /** AE2-facing storage size; exact only after representability has been established. */
     public long bytes() { return bytes.longValueExact(); }
     /** Includes expanded missing-material branches without treating their tasks as executable. */
     public PlannerAmount plannerBytes() { return bytes.add(uncommittedPreviewBytes); }
     public ExecutionProvenance executionProvenance() { return provenance.freeze(); }
 
-    void retainPreviewBytes(PlannerAmount amount) {
+    public void retainPreviewBytes(PlannerAmount amount) {
         uncommittedPreviewBytes = uncommittedPreviewBytes.add(amount);
     }
 
-    PlannerAmount craftedAmount(AEKey key) { return crafted.get(key); }
+    public PlannerAmount craftedAmount(AEKey key) { return crafted.get(key); }
 
-    void creditCrafted(AEKey key, IPatternDetails pattern, PlannerAmount amount) {
+    public void creditCrafted(AEKey key, IPatternDetails pattern, PlannerAmount amount) {
         crafted.add(key, amount);
         provenance.credit(key, pattern, amount);
     }
 
-    void consumeCrafted(AEKey key, PlannerAmount amount) {
+    public void consumeCrafted(AEKey key, PlannerAmount amount) {
         provenance.consumePendingCredit(key, amount);
         crafted.remove(key, amount);
     }
 
-    void consumeCrafted(MaterialDemand demand, AEKey key, PlannerAmount amount) {
+    public void consumeCrafted(MaterialDemand demand, AEKey key, PlannerAmount amount) {
         provenance.consumeCredit(demand, key, amount);
         crafted.remove(key, amount);
     }
@@ -110,9 +126,7 @@ public final class SolveState {
     }
 
     /**
-     * Finds quantities that are eventually passed through AE2's long-valued CraftingPlan fields.
-     * Intermediate demand is intentionally not included: it may exceed long and still collapse to a
-     * representable firing count/output plan.
+     * Finds quantities that need exact execution because they exceed AE2's long-valued plan or batch fields.
      */
     public List<ExecutionAmountIssue> executionAmountIssues() {
         List<ExecutionAmountIssue> issues = new ArrayList<>();
@@ -120,8 +134,19 @@ public final class SolveState {
         collectExecutionIssues(issues, emitted, "emitted items");
         collectExecutionIssues(issues, missing, "missing items");
         for (var entry : patternTimes.entrySet()) {
-            if (!entry.getValue().fitsLong()) {
-                issues.add(new ExecutionAmountIssue(null, entry.getKey(), entry.getValue(), "pattern firing count"));
+            IPatternDetails pattern = entry.getKey();
+            PlannerAmount count = entry.getValue();
+            if (!count.fitsLong()) {
+                issues.add(new ExecutionAmountIssue(null, pattern, count, "pattern firing count"));
+            } else if (count.compareTo(PlannerAmount.ONE) > 0) {
+                var outputs = PatternContractReader.read(pattern).outputs();
+                if (outputs.size() == 1) {
+                    var output = outputs.getFirst();
+                    addBatchOutputIssue(issues, pattern, output.what(), count.multiply(output.amount()));
+                } else if (!outputs.isEmpty()) {
+                    SolveWorkspace.outputAmounts(outputs, count).forEach((key, amount) ->
+                        addBatchOutputIssue(issues, pattern, key, amount));
+                }
             }
         }
         if (!bytes.fitsLong()) issues.add(new ExecutionAmountIssue(null, null, bytes, "plan bytes"));
@@ -129,6 +154,13 @@ public final class SolveState {
     }
 
     public record ExecutionAmountIssue(AEKey key, IPatternDetails producer, PlannerAmount amount, String stage) {}
+
+    private static void addBatchOutputIssue(List<ExecutionAmountIssue> issues, IPatternDetails pattern,
+            AEKey key, PlannerAmount amount) {
+        if (!amount.fitsLong()) {
+            issues.add(new ExecutionAmountIssue(key, pattern, amount, "pattern batch output"));
+        }
+    }
 
     /** Exposes a disabled cycle as a normal AE2 missing entry without inventing missing internal SCC members. */
     void markCycleMissing(Map<AEKey, Long> requiredOutputs) {
@@ -239,7 +271,15 @@ public final class SolveState {
     }
 
     public SolveState copy() {
-        SolveState copy = new SolveState(new KeyCounter());
+        return copyWithProvenance(provenance.copy());
+    }
+
+    SolveState forkOrderedTrial() {
+        return copyWithProvenance(provenance.forkTrial());
+    }
+
+    private SolveState copyWithProvenance(MaterialProvenance provenance) {
+        SolveState copy = new SolveState(provenance);
         copy.stored.replaceFrom(stored); copy.crafted.replaceFrom(crafted);
         copy.used.replaceFrom(used); copy.emitted.replaceFrom(emitted);
         copy.missing.replaceFrom(missing);
@@ -247,11 +287,12 @@ public final class SolveState {
         copy.stockedWorkingInputs.putAll(stockedWorkingInputs);
         pendingWorkingInputs.forEach((pattern, amounts) -> copy.pendingWorkingInputs.put(pattern, new HashMap<>(amounts)));
         copy.selected.putAll(selected);
+        orderedProducers.forEach((key, patterns) -> copy.orderedProducers.put(key, new LinkedHashSet<>(patterns)));
+        copy.orderedProducerShortage = orderedProducerShortage;
         copy.deferredSuppliers.putAll(deferredSuppliers);
         parents.forEach((key, value) -> copy.parents.put(key, new LinkedHashSet<>(value)));
         copy.unsupported.addAll(unsupported); copy.bytes = bytes;
         copy.uncommittedPreviewBytes = uncommittedPreviewBytes;
-        copy.provenance.replaceWith(provenance);
         return copy;
     }
 
@@ -270,17 +311,28 @@ public final class SolveState {
         bytes = bytes.add(external.bytes);
     }
 
-    private void replaceWith(SolveState source) {
+    void replaceWith(SolveState source) {
+        replacePlanningState(source);
+        provenance.replaceWith(source.provenance);
+    }
+
+    void commitOrderedTrial(SolveState trial) {
+        provenance.commitTrial(trial.provenance);
+        replacePlanningState(trial);
+    }
+
+    private void replacePlanningState(SolveState source) {
         replaceCounter(stored, source.stored); replaceCounter(crafted, source.crafted);
         replaceCounter(used, source.used); replaceCounter(emitted, source.emitted); replaceCounter(missing, source.missing);
         demand.clear(); demand.putAll(source.demand); patternTimes.clear(); patternTimes.putAll(source.patternTimes);
         demandProducers.clear(); demandProducers.putAll(source.demandProducers);
         selected.clear(); selected.putAll(source.selected); parents.clear();
+        orderedProducers.clear(); orderedProducers.putAll(source.orderedProducers);
+        orderedProducerShortage = source.orderedProducerShortage;
         deferredSuppliers.clear(); deferredSuppliers.putAll(source.deferredSuppliers);
         source.parents.forEach((key, value) -> parents.put(key, new LinkedHashSet<>(value)));
         unsupported.clear(); unsupported.addAll(source.unsupported); bytes = source.bytes;
         uncommittedPreviewBytes = source.uncommittedPreviewBytes;
-        provenance.replaceWith(source.provenance);
     }
 
     private void collectExecutionIssues(List<ExecutionAmountIssue> issues, PlannerCounter counter, String stage) {

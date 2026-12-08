@@ -216,6 +216,10 @@ FastPath true 表示整批接收；false 或普通异常保证未接收，可由
 
 [EcoFastpathHost](../src/main/java/cn/dancingsnow/neoecoae/api/fastpath/EcoFastpathHost.java) 是另外的 inspect/submit 协议，需要通过实际接入获取实现，不提供全局能力查询，也不替代 CPU 事务。
 
+`ECOParallelCraftingProviders.registerPostAccounting(providerClass, flush)` 在 ECO CPU 已按回执记账后调用。只交付已持有的产物；拒收部分仍归供应器，不重做配方。外部派发可查询 `ECOFastPathFacade.isBlocked` 和 `ECOBatchDispatchContext.isNormalRecipe()`。
+
+[`ECOCraftingGraphPlan`](../src/main/java/cn/dancingsnow/neoecoae/api/me/planning/ECOCraftingGraphPlan.java) 接收精确 `BigInteger` 目标、库存、缺料和执行次数。每个 `Step` 的输入输出是单次执行量；`snapshot()` 仅生成显示数据。客户端可用 `ECOCraftingGraphClient.open(parent, snapshot, plannerLabel)` 打开合成树；没有可展示内容时返回 `false`。不依赖雷霆核心。
+
 ## 产物、进度与机器诊断
 
 [ECOCraftingOutputClaimSink.claimCraftingOutput](../src/main/java/cn/dancingsnow/neoecoae/api/me/output/ECOCraftingOutputClaimSink.java) 接收 `ECOCraftingOutputClaimRequest(jobId, expected, actual, amount, mode)`，统一完成任务身份、预期需求、实际产物路由与记账。预期 Key 和实际 Key 可以不同。
@@ -324,6 +328,8 @@ root.addChild(priority.window()); // 客户端和服务端都添加到同一位�
 | `computation_cells` | [ECOComputationCells](../src/main/java/cn/dancingsnow/neoecoae/api/computation/ECOComputationCells.java) | 独立晶阵与按栈容量 |
 | `host_cable_models` | [ECOComputationModels](../src/main/java/cn/dancingsnow/neoecoae/api/client/ECOComputationModels.java) | 按档位、宿主提供模型 |
 | `tier_features` | [IECOTier.supportsFeature](../src/main/java/cn/dancingsnow/neoecoae/api/IECOTier.java) | 交换机、虚拟合成与无限存储资格 |
+| `tier_values` | [ECOTierValueProfiles](../src/main/java/cn/dancingsnow/neoecoae/api/ECOTierValueProfiles.java) | 替换内置 L4/L6/L9 档位参数 |
+| `multiblock_replacement` | [ECOMultiblockReplacement](../src/main/java/cn/dancingsnow/neoecoae/api/multiblock/ECOMultiblockReplacement.java) | 跨 tick 预留并替换真实多方块部件 |
 | `storage_channel_displays` | [ECOStorageChannelDisplays](../src/main/java/cn/dancingsnow/neoecoae/api/storage/ECOStorageChannelDisplays.java) | 存储通道名称、图标与别名 |
 | `native_me_storage_restrictions` | [INativeMEStorageRestrictedItem](../src/main/java/cn/dancingsnow/neoecoae/api/storage/INativeMEStorageRestrictedItem.java) | 原版 ME 驱动器、ME 箱子插入限制 |
 | `workstation_adapters` | [ECOWorkstationRecipeAdapters](../src/main/java/cn/dancingsnow/neoecoae/api/workstation/ECOWorkstationRecipeAdapters.java) | 外部配方完整转换 |
@@ -338,6 +344,10 @@ root.addChild(priority.window()); // 客户端和服务端都添加到同一位�
 部件角色用于识别与排序，不自行创建执行后端；对应核心、驱动器仍须使用兼容实体/计算器。`IECOComputationCellItem` 按实际栈返回非负字节容量，外部 Item 可注册适配器，不按 Item 缓存动态容量。`IECOTier.supportsFeature(ECOFeature)` 声明高级资格，不能绕过结构、材料或恢复要求。
 
 `ECOStorageChannelDisplays.Display` 的别名只合并展示通道，不合并不同 AEKey 的真实库存。名称/颜色/纹理随服务端快照发送，统计保持精确数量。图标与色条为独立 8×8 图，色条两端保留边框。
+在两端 setup 阶段注册 `ECOTierValueProfiles.Provider`。接收的 `ECOTierValues` 是默认档位数值；返回 `null` 交给下一提供器。线程核心按创建时的实际槽位计入集群，不能靠更改显示数值增加已加载核心的槽位。
+
+`ECOMultiblockReplacement.begin(level, hostPos, positions, timeoutTicks)` 仅在服务端所属线程、区块已加载时调用；超时范围为 1–1200 tick。会话内的 `replace(pos, expected, replacement)` 只替换符合预期的方块。关闭或超时后按现状重建，不撤销已经完成的替换。
+
 ### 工作站配方与模块
 
 `ECOLargeIntegratedWorkingStationBlockEntity.getCluster()` 在结构拆除或断开时返回 `null`，附属调用必须保留判空。旧公开方法 `getSelectedTierText/getTemperatureText/getEnergyText/getRecipeText/returnStoredInputs` 自 21.2.15 标记为弃用，仍保留原签名和行为，未计划移除。新面板使用 `getCoolingTierText/getTemperature/getAECurrentPower/getAEMaxPower/getTask` 等对应数据入口；`returnStoredInputs` 暂无通用替代，仅供所属服务器线程恢复旧批次，拒收后仍须保留未退回资源。

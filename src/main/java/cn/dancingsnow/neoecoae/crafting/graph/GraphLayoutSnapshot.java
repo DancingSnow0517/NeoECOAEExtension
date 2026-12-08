@@ -1,12 +1,11 @@
 package cn.dancingsnow.neoecoae.crafting.graph;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Immutable layout and bounds indices for nodes, routed edges and precomputed row frames. */
+/** Immutable layout and bounds indices for nodes and routed edges. */
 public final class GraphLayoutSnapshot {
     public static final int MATERIAL_WIDTH = 132;
     public static final int MATERIAL_HEIGHT = 76;
@@ -51,8 +50,6 @@ public final class GraphLayoutSnapshot {
     private final Map<Integer, Box> boxes;
     private final GraphSpatialIndex<Box> nodeIndex;
     private final GraphSpatialIndex<ClientCraftingGraph.Link> edgeIndex;
-    private final GraphSpatialIndex<Bounds> rowIndex;
-    private final List<Bounds> rowFrames;
     private final List<RecursionRegion> recursionRegions;
     private final List<ClientCraftingGraph.Link> links;
     private final Map<ClientCraftingGraph.Link, List<Point>> edgeRoutes;
@@ -62,17 +59,17 @@ public final class GraphLayoutSnapshot {
     private final long spatialIndexNanos;
     private final long version;
 
-    GraphLayoutSnapshot(Map<Integer, Box> boxes, List<ClientCraftingGraph.Link> links, Bounds bounds,
+    public GraphLayoutSnapshot(Map<Integer, Box> boxes, List<ClientCraftingGraph.Link> links, Bounds bounds,
             long layoutNanos, long version) {
         this(boxes, links, Map.of(), bounds, layoutNanos, version);
     }
 
-    GraphLayoutSnapshot(Map<Integer, Box> boxes, List<ClientCraftingGraph.Link> links,
+    public GraphLayoutSnapshot(Map<Integer, Box> boxes, List<ClientCraftingGraph.Link> links,
             Map<ClientCraftingGraph.Link, List<Point>> edgeRoutes, Bounds bounds, long layoutNanos, long version) {
         this(boxes, links, edgeRoutes, bounds, layoutNanos, version, List.of());
     }
 
-    GraphLayoutSnapshot(Map<Integer, Box> boxes, List<ClientCraftingGraph.Link> links,
+    public GraphLayoutSnapshot(Map<Integer, Box> boxes, List<ClientCraftingGraph.Link> links,
             Map<ClientCraftingGraph.Link, List<Point>> edgeRoutes, Bounds bounds, long layoutNanos, long version,
             List<RecursionRegion> recursionRegions) {
         this.boxes = Map.copyOf(boxes);
@@ -88,9 +85,6 @@ public final class GraphLayoutSnapshot {
             .map(box -> new GraphSpatialIndex.Entry<>(boxBounds(box), box)).toList());
         edgeIndex = new GraphSpatialIndex<>(this.links.stream()
             .map(link -> new GraphSpatialIndex.Entry<>(linkBounds(link), link)).toList());
-        rowFrames = buildRowFrames();
-        rowIndex = new GraphSpatialIndex<>(rowFrames.stream()
-            .map(row -> new GraphSpatialIndex.Entry<>(row, row)).toList());
 
         Map<Integer, List<Integer>> mutableEdges = new HashMap<>();
         for (int i = 0; i < links.size(); i++) {
@@ -111,11 +105,9 @@ public final class GraphLayoutSnapshot {
     public Bounds bounds() { return bounds; }
     public Map<ClientCraftingGraph.Link, List<Point>> edgeRoutes() { return edgeRoutes; }
     public List<Point> edgePoints(ClientCraftingGraph.Link link) { return edgeRoutes.getOrDefault(link, List.of()); }
-    public List<Bounds> rowFrames() { return rowFrames; }
     public List<RecursionRegion> recursionRegions() { return recursionRegions; }
     public int nodeCount(Bounds area) { return nodeIndex.count(area); }
     public int edgeCount(Bounds area) { return edgeIndex.count(area); }
-    public List<Bounds> queryRowFrames(Bounds area) { return rowIndex.query(area, Integer.MAX_VALUE); }
     public List<ClientCraftingGraph.Link> linksAt(int nodeId) {
         int[] ids = edgesByNode.get(nodeId);
         if (ids == null) return List.of();
@@ -173,24 +165,6 @@ public final class GraphLayoutSnapshot {
         return new Bounds(Math.min(from.x(), to.x()), Math.min(from.y(), to.y()),
             Math.max(from.x() + from.width(), to.x() + to.width()),
             Math.max(from.y() + from.height(), to.y() + to.height())).padded(8);
-    }
-
-    private List<Bounds> buildRowFrames() {
-        List<Box> ordered = new ArrayList<>(boxes.values());
-        ordered.sort(Comparator.comparingDouble(Box::y).thenComparingDouble(Box::x));
-        List<Bounds> result = new ArrayList<>();
-        Bounds active = null;
-        for (var box : ordered) {
-            if (active == null || box.y() != active.top() || box.x() > active.right() + 0.001f) {
-                if (active != null) result.add(active);
-                active = boxBounds(box);
-            } else {
-                active = new Bounds(active.left(), active.top(), Math.max(active.right(), box.x() + box.width()),
-                    Math.max(active.bottom(), box.y() + box.height()));
-            }
-        }
-        if (active != null) result.add(active);
-        return List.copyOf(result);
     }
 
     static float widthFor(ClientCraftingGraph.Node node) {

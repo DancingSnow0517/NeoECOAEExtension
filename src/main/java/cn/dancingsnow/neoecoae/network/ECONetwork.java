@@ -28,7 +28,6 @@ public final class ECONetwork {
     }
 
     static String protocolVersion(String modVersion) {
-        // Includes exact live graph amounts and graph-context item actions.
-        return "9/" + modVersion;
+        return "11/" + modVersion;
     }
 }

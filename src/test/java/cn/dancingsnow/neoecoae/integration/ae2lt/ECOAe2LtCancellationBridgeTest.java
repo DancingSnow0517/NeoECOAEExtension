@@ -14,25 +14,34 @@ import cn.dancingsnow.neoecoae.util.InventoryTestBootstrap;
 import com.moakiee.ae2lt.crafting.timewheel.Ae2LtTimeWheelCraftingCpuLogic;
 import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCPU;
 import java.lang.reflect.Field;
-import java.util.Set;
+import org.junit.jupiter.api.io.TempDir;
+import java.nio.file.Path;
+import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.storage.SavedDataStorage;
 
 class ECOAe2LtCancellationBridgeTest {
     @BeforeAll static void bootstrap() { InventoryTestBootstrap.initialize(); }
 
+    @TempDir Path world;
+    private MinecraftServer running;
+
+    @org.junit.jupiter.api.AfterEach void stopLifecycle() {
+        if (running != null) ECOCraftingJobLifecycle.onServerStopped(new ServerStoppedEvent(running));
+    }
+
     @Test
     void actualTimeWheelJobPublishesCancellationBeforeRecoveringLoadedWorkers() throws Exception {
         var id = UUID.randomUUID();
-        var decisions = new ECOCraftingJobLifecycle();
         var server = mock(MinecraftServer.class);
         var level = mock(ServerLevel.class);
-        var storage = mock(SavedDataStorage.class);
+        when(server.isSameThread()).thenReturn(true);
+        when(server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)).thenReturn(world);
+        ECOCraftingJobLifecycle.onServerAboutToStart(new ServerAboutToStartEvent(server));
+        running = server;
         when(level.getServer()).thenReturn(server);
         when(server.overworld()).thenReturn(level);
-        when(level.getDataStorage()).thenReturn(storage);
-        doReturn(decisions).when(storage).computeIfAbsent(any(net.minecraft.world.level.saveddata.SavedDataType.class));
         var cpu = mock(TimeWheelCraftingCPU.class);
         when(cpu.getLevel()).thenReturn(level);
         var logic = mock(Ae2LtTimeWheelCraftingCpuLogic.class);
@@ -50,10 +59,8 @@ class ECOAe2LtCancellationBridgeTest {
             assertSame(job, jobField.get(logic), "notification must precede CPU job clearing");
             return null;
         }).when(worker).recoverTerminatedJob(id);
-        try (var workers = mockStatic(ECOCraftingWorkerBlockEntity.class)) {
-            workers.when(ECOCraftingWorkerBlockEntity::getLoadedServerWorkers).thenReturn(Set.of(worker));
-            ECOAe2LtCancellationBridge.cancel(logic);
-        }
+        ECOCraftingJobLifecycle.trackWorker(level, id, worker, true);
+        ECOAe2LtCancellationBridge.cancel(logic);
         assertTrue(ECOCraftingJobLifecycle.isTerminated(level, id));
         verify(worker).recoverTerminatedJob(id);
 

@@ -16,13 +16,13 @@ import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 
 /** Optimistic, exact-quantity proofs; unknown capacity always means infinity, never zero. */
-final class RouteQuantityProof {
+public final class RouteQuantityProof {
     private static final int MAX_REVISIONS = 65_536;
     private static final int MAX_BRANCH_PROOFS = 256;
 
     private RouteQuantityProof() {}
 
-    static @Nullable PlannerAmount insufficientOutput(CompiledNetwork network, PlannerInventorySnapshot inventory,
+    public static @Nullable PlannerAmount insufficientOutput(CompiledNetwork network, PlannerInventorySnapshot inventory,
             long requested, ECOCancellation cancellation) throws InterruptedException {
         Prepared prepared = prepare(network, inventory, cancellation);
         return prepared == null ? null : prepared.insufficientOutput(requested, Map.of(), Set.of(), cancellation);
@@ -34,7 +34,7 @@ final class RouteQuantityProof {
         return model == null ? null : new Prepared(model, inventory, cancellation);
     }
 
-    static @Nullable Prepared prepareBounded(CompiledNetwork network, PlannerInventorySnapshot inventory,
+    public static @Nullable Prepared prepareBounded(CompiledNetwork network, PlannerInventorySnapshot inventory,
             ECOCancellation cancellation) throws InterruptedException {
         try {
             return prepare(network, inventory, allowance(cancellation, 200_000L, 50_000_000L));
@@ -49,7 +49,7 @@ final class RouteQuantityProof {
     }
 
     /** Invocation-local immutable stock and structure; never reuses another order's numeric proof. */
-    static final class Prepared {
+    public static final class Prepared {
         private record Branch(long requested, Map<AEKey, Integer> choices) {}
         private final OptimisticSupplyModel model;
         private final PlannerInventorySnapshot inventory;
@@ -62,12 +62,12 @@ final class RouteQuantityProof {
         private int limited;
         private String explanation = "";
 
-        String metrics() {
+        public String metrics() {
             return "proofCalls=" + calls + " proofCacheHits=" + cacheHits + " proofLimited=" + limited
                 + " proofCheckpoints=" + checkpoints + " branchProofMs=" + proofNanos / 1_000_000.0D;
         }
 
-        String explanation() { return explanation; }
+        public String explanation() { return explanation; }
 
         private Prepared(OptimisticSupplyModel model, PlannerInventorySnapshot inventory, ECOCancellation cancellation)
                 throws InterruptedException {
@@ -80,7 +80,7 @@ final class RouteQuantityProof {
             }
         }
 
-        boolean rejectsBranch(long requested, Map<AEKey, Integer> choices, Set<AEKey> fixed,
+        public boolean rejectsBranch(long requested, Map<AEKey, Integer> choices, Set<AEKey> fixed,
                 ECOCancellation cancellation) throws InterruptedException {
             cancellation.checkpoint();
             var signature = new Object2IntOpenHashMap<AEKey>(Math.min(model.variableKeys.size(), fixed.size()));
@@ -95,7 +95,7 @@ final class RouteQuantityProof {
             return rejected;
         }
 
-        @Nullable PlannerAmount insufficientOutput(long requested, Map<AEKey, Integer> choices, Set<AEKey> fixed,
+        public @Nullable PlannerAmount insufficientOutput(long requested, Map<AEKey, Integer> choices, Set<AEKey> fixed,
                 ECOCancellation cancellation) throws InterruptedException {
             boolean global = fixed.isEmpty();
             ECOPlanningBudget budget = allowance(cancellation, global ? 200_000L : 25_000L,

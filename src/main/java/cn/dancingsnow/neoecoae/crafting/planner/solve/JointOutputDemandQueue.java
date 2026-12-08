@@ -18,7 +18,7 @@ import java.util.PriorityQueue;
 import java.util.Set;
 
 /** Demand ordering only: this never creates a producer or starts a recipe for its secondary output. */
-final class JointOutputDemandQueue {
+public final class JointOutputDemandQueue {
     private final Map<AEKey, Integer> rank = new LinkedHashMap<>();
     private final Map<AEKey, Set<AEKey>> dependents = new HashMap<>();
     private final Map<AEKey, Set<AEKey>> jointSources = new HashMap<>();
@@ -26,7 +26,7 @@ final class JointOutputDemandQueue {
     private final PriorityQueue<AEKey> ready = new PriorityQueue<>(Comparator.comparingInt(rank::get));
     private final int initialRanks;
 
-    JointOutputDemandQueue(List<AEKey> order, Map<AEKey, CompiledPattern> selected,
+    public JointOutputDemandQueue(List<AEKey> order, Map<AEKey, CompiledPattern> selected,
             Set<IPatternDetails> deferredPatterns, Set<AEKey> stockLeaves) {
         for (AEKey key : order) rank.putIfAbsent(key, rank.size());
         initialRanks = rank.size();
@@ -45,12 +45,12 @@ final class JointOutputDemandQueue {
         });
     }
 
-    void add(AEKey key) {
+    public void add(AEKey key) {
         rank.putIfAbsent(key, rank.size());
         if (queued.add(key)) ready.add(key);
     }
 
-    boolean isEmpty() { return ready.isEmpty(); }
+    public boolean isEmpty() { return ready.isEmpty(); }
 
     /**
      * Restore only queue operations, using this attempt's ranks and potential joint-output dependencies.
@@ -58,7 +58,7 @@ final class JointOutputDemandQueue {
      * input additions are replayed only for steps that actually expanded a recipe. No quantities or
      * material allocations are recomputed here. The caller resets the queue if the prefix diverges.
      */
-    boolean restorePrefix(List<AEKey> polled, BitSet expanded, Map<AEKey, CompiledPattern> previous,
+    public boolean restorePrefix(List<AEKey> polled, BitSet expanded, Map<AEKey, CompiledPattern> previous,
             Map<AEKey, CompiledPattern> selected, ECOCancellation cancellation)
             throws InterruptedException {
         for (int i = 0; i < polled.size(); i++) {
@@ -72,14 +72,14 @@ final class JointOutputDemandQueue {
         return true;
     }
 
-    void reset(Set<AEKey> goals) {
+    public void reset(Set<AEKey> goals) {
         ready.clear();
         queued.clear();
         if (rank.size() != initialRanks) rank.values().removeIf(value -> value >= initialRanks);
         goals.forEach(this::add);
     }
 
-    AEKey poll(ECOCancellation cancellation) throws InterruptedException {
+    public AEKey poll(ECOCancellation cancellation) throws InterruptedException {
         List<AEKey> waiting = new ArrayList<>();
         AEKey chosen = null;
         while (!ready.isEmpty()) {

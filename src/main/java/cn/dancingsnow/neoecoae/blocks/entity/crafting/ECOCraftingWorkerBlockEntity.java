@@ -45,14 +45,12 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.WeakHashMap;
 import java.util.function.Predicate;
 import net.minecraft.server.level.ServerLevel;
 import org.jetbrains.annotations.Nullable;
@@ -63,8 +61,6 @@ public class ECOCraftingWorkerBlockEntity extends cn.dancingsnow.neoecoae.blocks
     implements IGridTickable {
     private static final Logger LOGGER = LoggerFactory.getLogger(NeoECOAE.MOD_ID);
     private static final int MAX_PERSISTED_THREAD_RECORDS = 65_536;
-    private static final Set<ECOCraftingWorkerBlockEntity> LOADED_SERVER_WORKERS =
-        Collections.newSetFromMap(new WeakHashMap<>());
 
     private final List<ECOCraftingThread> craftingThreads = new ArrayList<>();
     private final Map<UUID, Set<ECOCraftingThread>> threadsByJob = new HashMap<>();
@@ -97,13 +93,12 @@ public class ECOCraftingWorkerBlockEntity extends cn.dancingsnow.neoecoae.blocks
 
     @Override
     public void onReady() {
+        requireServerThread();
         boolean wasUnloading = unloading;
         unloading = false;
         super.onReady();
-        if (level instanceof ServerLevel && !registeredForJobs) {
-            synchronized (LOADED_SERVER_WORKERS) {
-                LOADED_SERVER_WORKERS.add(this);
-            }
+        if (level instanceof ServerLevel serverLevel && !registeredForJobs) {
+            ECOCraftingJobLifecycle.trackLoadedWorker(serverLevel, this, true);
             registeredForJobs = true;
             trackCurrentJobs(true);
         }
@@ -128,24 +123,25 @@ public class ECOCraftingWorkerBlockEntity extends cn.dancingsnow.neoecoae.blocks
 
     private void unregisterLoadedWorker() {
         if (unloading) return;
+        if (registeredForJobs) requireServerThread();
         unloading = true;
-        if (registeredForJobs) trackCurrentJobs(false);
-        registeredForJobs = false;
-        synchronized (LOADED_SERVER_WORKERS) {
-            LOADED_SERVER_WORKERS.remove(this);
+        if (registeredForJobs && level instanceof ServerLevel serverLevel) {
+            trackCurrentJobs(false);
+            ECOCraftingJobLifecycle.trackLoadedWorker(serverLevel, this, false);
         }
+        registeredForJobs = false;
         onThreadAvailabilityChanged();
         if (cluster != null) cluster.invalidateDispatchTopology();
     }
 
-    public boolean isLoadedForDispatch() {
-        return !unloading && !isRemoved();
+    private void requireServerThread() {
+        if (level instanceof ServerLevel serverLevel && !serverLevel.getServer().isSameThread()) {
+            throw new IllegalStateException("ECO crafting worker lifecycle requires the server thread");
+        }
     }
 
-    public static Set<ECOCraftingWorkerBlockEntity> getLoadedServerWorkers() {
-        synchronized (LOADED_SERVER_WORKERS) {
-            return LOADED_SERVER_WORKERS;
-        }
+    public boolean isLoadedForDispatch() {
+        return !unloading && !isRemoved();
     }
 
     @Override
@@ -210,7 +206,7 @@ public class ECOCraftingWorkerBlockEntity extends cn.dancingsnow.neoecoae.blocks
 
     public void terminateRunningJobs() {
         if (!(level instanceof ServerLevel)) return;
-        for (UUID jobId : threadsByJob.keySet()) ECOCraftingJobLifecycle.finish(level, jobId, false);
+        for (UUID jobId : List.copyOf(threadsByJob.keySet())) ECOCraftingJobLifecycle.finish(level, jobId, false);
         reconcileJobTermination();
     }
 
@@ -488,6 +484,7 @@ public class ECOCraftingWorkerBlockEntity extends cn.dancingsnow.neoecoae.blocks
     }
 
     public void onBatchStarted(ECOCraftingThread thread, @Nullable UUID jobId) {
+        ECOCraftingJobLifecycle.retainForRecovery(level, jobId);
         runningThreads = Math.addExact(runningThreads, 1);
         trackThread(thread, jobId);
         onThreadAvailabilityChanged();

@@ -216,6 +216,10 @@ External CPUs call `ECOFastPathFacade.prepare(...)` and single-use `PreparedBatc
 
 [EcoFastpathHost](../src/main/java/cn/dancingsnow/neoecoae/api/fastpath/EcoFastpathHost.java) is a separate inspect/submit protocol obtained from an actual host integration, without global capability discovery or replacement of CPU transactions.
 
+`ECOParallelCraftingProviders.registerPostAccounting(providerClass, flush)` runs after the ECO CPU accounts for a receipt. Deliver only outputs already owned by the provider; retain rejected output and never re-execute the recipe. External dispatchers can query `ECOFastPathFacade.isBlocked` and `ECOBatchDispatchContext.isNormalRecipe()`.
+
+[`ECOCraftingGraphPlan`](../src/main/java/cn/dancingsnow/neoecoae/api/me/planning/ECOCraftingGraphPlan.java) accepts exact `BigInteger` goal, stock, shortages and firing counts. Step inputs and outputs are per firing; `snapshot()` only builds display data. On the client call `ECOCraftingGraphClient.open(parent, snapshot, plannerLabel)`; it returns `false` for an empty graph. Thunderbolt is not required.
+
 ## Outputs, progress and machine diagnostics
 
 [ECOCraftingOutputClaimSink.claimCraftingOutput](../src/main/java/cn/dancingsnow/neoecoae/api/me/output/ECOCraftingOutputClaimSink.java) accepts `ECOCraftingOutputClaimRequest(jobId, expected, actual, amount, mode)`, combining job identity, expected demand, actual output routing and accounting. Expected and actual keys may differ.
@@ -324,6 +328,8 @@ Query these feature names with `ECOAddonApi.supports(name)`:
 | `computation_cells` | [ECOComputationCells](../src/main/java/cn/dancingsnow/neoecoae/api/computation/ECOComputationCells.java) | Independent computation items and per-stack capacity |
 | `host_cable_models` | [ECOComputationModels](../src/main/java/cn/dancingsnow/neoecoae/api/client/ECOComputationModels.java) | Models by tier and host |
 | `tier_features` | [IECOTier.supportsFeature](../src/main/java/cn/dancingsnow/neoecoae/api/IECOTier.java) | Switch, virtual crafting and infinite storage eligibility |
+| `tier_values` | [ECOTierValueProfiles](../src/main/java/cn/dancingsnow/neoecoae/api/ECOTierValueProfiles.java) | Override built-in L4/L6/L9 numeric values |
+| `multiblock_replacement` | [ECOMultiblockReplacement](../src/main/java/cn/dancingsnow/neoecoae/api/multiblock/ECOMultiblockReplacement.java) | Reserve and replace real multiblock parts across ticks |
 | `storage_channel_displays` | [ECOStorageChannelDisplays](../src/main/java/cn/dancingsnow/neoecoae/api/storage/ECOStorageChannelDisplays.java) | Storage channel names, icons and aliases |
 | `native_me_storage_restrictions` | [INativeMEStorageRestrictedItem](../src/main/java/cn/dancingsnow/neoecoae/api/storage/INativeMEStorageRestrictedItem.java) | Native ME drive/chest insertion restrictions |
 | `workstation_adapters` | [ECOWorkstationRecipeAdapters](../src/main/java/cn/dancingsnow/neoecoae/api/workstation/ECOWorkstationRecipeAdapters.java) | Complete external recipe conversion |
@@ -338,6 +344,10 @@ Build definitions resolve through the registry, `IECOTier.getBuildDefinition(kin
 Roles provide classification/ordering, not execution backends; cores and drives still require compatible entities/calculators. `IECOComputationCellItem` reports nonnegative bytes per actual stack; adapt external Items without caching dynamic capacity by Item. `IECOTier.supportsFeature(ECOFeature)` declares eligibility without bypassing physical, material or recovery requirements.
 
 `ECOStorageChannelDisplays.Display` aliases merge display channels, never distinct AEKey inventories. Names, colors and texture IDs travel in server snapshots; statistics stay exact. Icons/bars use separate 8×8 images with bar borders.
+Register an `ECOTierValueProfiles.Provider` on both logical sides during setup. It receives the tier defaults; returning `null` delegates to the next provider. A cluster counts the slots actually created on each threading core, not a retroactive change to the tier display.
+
+Call `ECOMultiblockReplacement.begin(level, hostPos, positions, timeoutTicks)` on the owning server thread with already loaded chunks and a timeout of 1–1200 ticks. `replace(pos, expected, replacement)` checks the expected state. Closing or timing out rebuilds from the actual blocks; it does not roll changes back.
+
 ### Workstation recipes and modules
 
 `ECOLargeIntegratedWorkingStationBlockEntity.getCluster()` returns `null` when the structure is dismantled or disconnected; addon callers must retain their null checks. The legacy public methods `getSelectedTierText/getTemperatureText/getEnergyText/getRecipeText/returnStoredInputs` are deprecated since 21.2.15, with their signatures and behavior retained and no removal planned. New panels should use the corresponding data from `getCoolingTierText/getTemperature/getAECurrentPower/getAEMaxPower/getTask`. There is no general replacement for `returnStoredInputs`: legacy callers must run it on the owning server thread and retain any resources the network rejects for a later recovery attempt.

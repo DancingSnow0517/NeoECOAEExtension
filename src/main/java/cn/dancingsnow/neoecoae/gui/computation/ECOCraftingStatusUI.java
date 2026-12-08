@@ -105,6 +105,7 @@ public final class ECOCraftingStatusUI {
                 () -> player.level().getGameTime(),
                 () -> context != null && context.valid(player),
                 () -> context == null ? List.of() : context.cpus(),
+                () -> context == null ? null : grid(context.host),
                 ECOCraftingStatusUI::toggleSuspended,
                 ICraftingCPU::cancelJob,
                 () -> { if (context != null) context.back(player); });

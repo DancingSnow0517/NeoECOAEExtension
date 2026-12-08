@@ -9,7 +9,6 @@ import io.netty.buffer.Unpooled;
 import org.junit.jupiter.api.BeforeAll;
 import appeng.menu.me.crafting.CraftConfirmMenu;
 import appeng.api.stacks.AEKey;
-import com.atir.molecularmanipulator.api.crafting.OmniBatchCraftingApi;
 import java.io.File;
 import java.io.InputStream;
 import java.nio.file.Path;
@@ -32,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class CraftConfirmMenuPlanningContractTest {
     private static final String MENU = "appeng/menu/me/crafting/CraftConfirmMenu";
     private static final List<String> PREFIXES = List.of(
-        "data_energistics$plan", "molecularmanipulator$plan", "appliedenhancements$plan");
+        "data_energistics$plan", "appliedenhancements$plan");
 
     @Test
     void vanillaPlanningResetIsRequiredEvenWithoutOptionalMods() throws Exception {
@@ -54,7 +53,6 @@ class CraftConfirmMenuPlanningContractTest {
     @Test
     void releasedForeignPlanningEntriesAreCoveredAfterTheyAreMerged() throws Exception {
         Set<Path> releases = new HashSet<>();
-        releases.add(Path.of(OmniBatchCraftingApi.class.getProtectionDomain().getCodeSource().getLocation().toURI()));
         // Supply minimum/current mod releases when checking a supported installation or changing version floors.
         String supplied = System.getenv("ECO_CRAFT_CONFIRM_CONTRACT_JARS");
         if (supplied != null && !supplied.isBlank()) {
@@ -62,6 +60,7 @@ class CraftConfirmMenuPlanningContractTest {
                 if (!jar.isBlank()) releases.add(Path.of(jar));
             }
         }
+        org.junit.jupiter.api.Assumptions.assumeFalse(releases.isEmpty(), "No target-version optional contract JAR supplied");
         Set<String> selectors = Set.of(hook("resetExtendedPlannerDiagnostics").method());
         int ourPriority = priority(mixinAnnotation(readClass(CraftConfirmMenuMixin.class)));
         for (Path release : releases) {

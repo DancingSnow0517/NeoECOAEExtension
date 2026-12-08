@@ -314,6 +314,8 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
         // 兼容性约定：
         // 必须在 ECOCraftingCPULogic 中原样保留此 ICraftingProvider.pushPattern 调用。
         // Thunderbolt 的集成可能针对其所属类、方法描述符或调用点进行包装。
+        var registered = ECOParallelCraftingProviders.pushForJob(provider, request.pattern(), request.inputs(), request.job().link.getCraftingID());
+        if (registered != null) return registered;
         return provider.pushPattern(request.pattern(), request.inputs());
     }
 

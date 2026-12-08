@@ -27,6 +27,7 @@ import cn.dancingsnow.neoecoae.command.NECommands;
 import cn.dancingsnow.neoecoae.config.NEConfig;
 import cn.dancingsnow.neoecoae.data.NEDataGen;
 import cn.dancingsnow.neoecoae.event.ECOStorageLifecycleEvents;
+import cn.dancingsnow.neoecoae.crafting.execution.worker.ECOCraftingJobLifecycle;
 import cn.dancingsnow.neoecoae.items.ECOStorageCellItem;
 import cn.dancingsnow.neoecoae.storage.ECOCreativeCell;
 import cn.dancingsnow.neoecoae.network.ECONetwork;
@@ -74,6 +75,7 @@ public class NeoECOAE {
         LargeIntegratedWorkingStationPatternProviderMenu.TYPE.toString();
 
         NECreativeTabs.register();
+        cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockReplacement.registerTickets(modBus);
         NEMenus.register(modBus);
         cn.dancingsnow.neoecoae.menu.StorageCellWorkbenchLocator.register();
         cn.dancingsnow.neoecoae.gui.computation.ECOCraftingStatusUI.register();
@@ -114,6 +116,8 @@ public class NeoECOAE {
             cn.dancingsnow.neoecoae.config.KeyReuseConfig.SPEC, "neoecoae-key-reuse.toml");
         modContainer.registerConfig(ModConfig.Type.COMMON,
             cn.dancingsnow.neoecoae.config.DevToolsConfig.SPEC, "neoecoae-dev-tools.toml");
+        modContainer.registerConfig(ModConfig.Type.CLIENT,
+            cn.dancingsnow.neoecoae.config.NEClientConfig.SPEC, "neoeco/client.toml");
 
         modBus.addListener(NeoECOAE::registerCapabilities);
         modBus.addListener(NeoECOAE::initUpgrades);
@@ -134,6 +138,10 @@ public class NeoECOAE {
         NeoForge.EVENT_BUS.addListener(ECOStorageLifecycleEvents::onServerStopped);
         NeoForge.EVENT_BUS.addListener(ECOStorageLifecycleEvents::onServerStopping);
         NeoForge.EVENT_BUS.addListener(ECOStorageLifecycleEvents::onServerTick);
+        NeoForge.EVENT_BUS.addListener(ECOCraftingJobLifecycle::onServerAboutToStart);
+        NeoForge.EVENT_BUS.addListener(ECOCraftingJobLifecycle::onLevelSave);
+        NeoForge.EVENT_BUS.addListener(ECOCraftingJobLifecycle::onServerTick);
+        NeoForge.EVENT_BUS.addListener(ECOCraftingJobLifecycle::onServerStopped);
         if (Boolean.getBoolean("neoecoae.mixinAudit")) {
             // Dev check (./gradlew runServer|runClient -PmixinAudit): apply every mixin now so a stale
             // target fails at startup instead of when the class is first used.

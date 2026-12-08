@@ -11,14 +11,15 @@ import java.util.List;
 import java.util.Set;
 import java.util.Map;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
-import java.util.PriorityQueue;
 import java.util.HashSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.y271727uy.computatio.api.graph.Graphs;
+import java.util.Comparator;
+import java.util.stream.IntStream;
 
 /** Runtime component phases. The list is explicitly execution (supplier-to-consumer) order. */
 public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<PhaseDependency> dependencies) {
@@ -173,7 +174,6 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
         }
 
         List<Set<Integer>> outgoing = new ArrayList<>(phases.size());
-        int[] indegree = new int[phases.size()];
         Map<PhaseDependency, Set<String>> edgeKeys = new LinkedHashMap<>();
         for (int i = 0; i < phases.size(); i++) outgoing.add(new LinkedHashSet<>());
         if (provenance != null) {
@@ -212,7 +212,7 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
                     throw new IllegalStateException("Unresolved selected task self-cycle: demand=" + demand
                         + " allocation=" + allocation);
                 }
-                addAttributedDependency(phases, outgoing, indegree, edgeKeys, producer, consumer,
+                addAttributedDependency(phases, outgoing, edgeKeys, producer, consumer,
                     demand.consumer(), allocation.material(), null, allocation.toString());
             }
         } else {
@@ -225,7 +225,7 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
                         Set<Integer> fallbackProducers = primaryProducersByKey.getOrDefault(
                             key, producersByKey.getOrDefault(key, Set.of()));
                         for (int producer : fallbackProducers) {
-                            addAttributedDependency(phases, outgoing, indegree, edgeKeys, producer, consumer,
+                            addAttributedDependency(phases, outgoing, edgeKeys, producer, consumer,
                                 pattern, key, semantics, "legacy");
                         }
                     }
@@ -233,19 +233,14 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
             }
         }
 
-        PriorityQueue<Integer> ready = new PriorityQueue<>();
-        for (int i = 0; i < indegree.length; i++) if (indegree[i] == 0) ready.add(i);
+        // Kahn with the lowest ready phase index first; outgoing sets hold each dependency once.
+        List<Integer> phaseIndices = IntStream.range(0, phases.size()).boxed().toList();
+        Graphs.TopologicalOrder<Integer> sorted = Graphs.topologicalSort(phaseIndices, outgoing::get,
+            Comparator.naturalOrder());
+        List<Integer> orderedIndices = sorted.order();
         List<ComponentExecutionPhase> ordered = new ArrayList<>(phases.size());
-        List<Integer> orderedIndices = new ArrayList<>(phases.size());
-        while (!ready.isEmpty()) {
-            int phaseIndex = ready.remove();
-            ordered.add(phases.get(phaseIndex));
-            orderedIndices.add(phaseIndex);
-            for (int dependent : outgoing.get(phaseIndex)) {
-                if (--indegree[dependent] == 0) ready.add(dependent);
-            }
-        }
-        if (ordered.size() != phases.size()) {
+        for (int phaseIndex : orderedIndices) ordered.add(phases.get(phaseIndex));
+        if (!sorted.acyclic()) {
             String cycles = describeResidualCycles(phases, outgoing, edgeKeys, orderedIndices);
             throw new IllegalStateException(
                 "Final executable pattern dependencies contain a cycle outside a solved cycle phase: " + cycles);
@@ -276,7 +271,8 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
             Map<PhaseDependency, Set<String>> edgeKeys, List<Integer> orderedIndices) {
         Set<Integer> remaining = new LinkedHashSet<>();
         for (int i = 0; i < phases.size(); i++) if (!orderedIndices.contains(i)) remaining.add(i);
-        List<List<Integer>> cycles = stronglyConnectedComponents(remaining, outgoing).stream()
+        List<List<Integer>> cycles = Graphs.stronglyConnectedComponents(remaining,
+                node -> outgoing.get(node).stream().filter(remaining::contains).toList()).stream()
             .filter(scc -> scc.size() > 1).toList();
         StringBuilder text = new StringBuilder("remainingPhases=").append(remaining.size())
             .append(" cyclicGroups=").append(cycles.size());
@@ -307,45 +303,19 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
         return text.toString();
     }
 
-    private static List<List<Integer>> stronglyConnectedComponents(Set<Integer> nodes, List<Set<Integer>> outgoing) {
-        List<List<Integer>> result = new ArrayList<>();
-        Map<Integer, Integer> index = new HashMap<>(), low = new HashMap<>();
-        Set<Integer> onStack = new HashSet<>();
-        java.util.ArrayDeque<Integer> stack = new java.util.ArrayDeque<>();
-        int[] next = {0};
-        for (int node : nodes) if (!index.containsKey(node)) tarjan(node, nodes, outgoing, index, low, onStack, stack, next, result);
-        return result;
-    }
-
-    private static void tarjan(int v, Set<Integer> nodes, List<Set<Integer>> outgoing, Map<Integer,Integer> index,
-            Map<Integer,Integer> low, Set<Integer> onStack, java.util.ArrayDeque<Integer> stack, int[] next,
-            List<List<Integer>> result) {
-        index.put(v, next[0]); low.put(v, next[0]++); stack.push(v); onStack.add(v);
-        for (int w : outgoing.get(v)) if (nodes.contains(w)) {
-            if (!index.containsKey(w)) { tarjan(w,nodes,outgoing,index,low,onStack,stack,next,result); low.put(v, Math.min(low.get(v), low.get(w))); }
-            else if (onStack.contains(w)) low.put(v, Math.min(low.get(v), index.get(w)));
-        }
-        if (low.get(v).equals(index.get(v))) { List<Integer> scc = new ArrayList<>(); int w; do { w=stack.pop(); onStack.remove(w); scc.add(w); } while (w!=v); result.add(scc); }
-    }
-
-    private static boolean addDependency(List<Set<Integer>> outgoing, int[] indegree,
-            int producer, int consumer) {
+    private static boolean addDependency(List<Set<Integer>> outgoing, int producer, int consumer) {
         if (producer == consumer) return false;
-        if (outgoing.get(producer).add(consumer)) {
-            indegree[consumer]++;
-            return true;
-        }
-        return false;
+        return outgoing.get(producer).add(consumer);
     }
 
     private static void addAttributedDependency(List<ComponentExecutionPhase> phases,
-            List<Set<Integer>> outgoing, int[] indegree, Map<PhaseDependency, Set<String>> edgeKeys,
+            List<Set<Integer>> outgoing, Map<PhaseDependency, Set<String>> edgeKeys,
             int producer, int consumer, IPatternDetails consumerPattern, AEKey key,
             PatternSemantics semantics, String source) {
         if (producer == consumer) return;
         edgeKeys.computeIfAbsent(new PhaseDependency(producer, consumer), ignored -> new LinkedHashSet<>())
             .add(key + " (" + source + ")");
-        addDependency(outgoing, indegree, producer, consumer);
+        addDependency(outgoing, producer, consumer);
     }
 
     private static Integer matchingPhase(IPatternDetails pattern, PatternIndex phaseOfPattern) {
@@ -408,7 +378,6 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
      * must retain the original instance-only matching semantics.
      */
     private static final class PatternIndex {
-        private final boolean plannedTaskIndex;
         private final List<IPatternDetails> entries = new ArrayList<>();
         private final IdentityHashMap<IPatternDetails, IPatternDetails> byInstance = new IdentityHashMap<>();
         private final Map<PlanIdentity.PatternIdentity, IdentityBucket> byIdentity = new LinkedHashMap<>();
@@ -417,16 +386,6 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
         private final IdentityHashMap<IPatternDetails, Integer> phaseByInstance = new IdentityHashMap<>();
         private final Map<PlanIdentity.PatternIdentity, Integer> phaseByIdentity = new LinkedHashMap<>();
         private final Set<PlanIdentity.PatternIdentity> ambiguousPhaseOwnership = new HashSet<>();
-        private final IdentityHashMap<IPatternDetails, Long> plannedCountsByInstance = new IdentityHashMap<>();
-        private final Map<PlanIdentity.PatternIdentity, Long> plannedCountsByIdentity = new LinkedHashMap<>();
-
-        private PatternIndex() {
-            this(false);
-        }
-
-        private PatternIndex(boolean plannedTaskIndex) {
-            this.plannedTaskIndex = plannedTaskIndex;
-        }
 
         private static PatternIndex from(Iterable<IPatternDetails> patterns) {
             PatternIndex index = new PatternIndex();
@@ -435,10 +394,10 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
         }
 
         private static PatternIndex fromPlannedTasks(Map<IPatternDetails, Long> plannedTasks) {
-            PatternIndex index = new PatternIndex(true);
+            PatternIndex index = new PatternIndex();
             for (var entry : plannedTasks.entrySet()) {
                 Long count = entry.getValue();
-                if (count != null && count > 0L) index.addPlanned(entry.getKey(), count);
+                if (count != null && count > 0L) index.add(entry.getKey());
             }
             return index;
         }
@@ -468,17 +427,6 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
             if (!containsPhysicalPattern(pattern)) add(pattern);
         }
 
-        private void addPlanned(IPatternDetails pattern, long count) {
-            add(pattern);
-            PlanIdentity.PatternIdentity identity = identityOf(pattern);
-            if (identity == null) {
-                plannedCountsByInstance.put(pattern, addCounts(plannedCountsByInstance.get(pattern), count));
-            } else {
-                Long previous = plannedCountsByIdentity.get(identity);
-                plannedCountsByIdentity.put(identity, addCounts(previous, count));
-            }
-        }
-
         private boolean containsPhysicalPattern(IPatternDetails candidate) {
             if (byInstance.containsKey(candidate)) return true;
             return lookupByIdentity(identityOf(candidate)) != null;
@@ -502,21 +450,6 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
             return phaseByIdentity.get(identity);
         }
 
-        /** Planned-task coverage with the same physical identity rules as schedule construction. */
-        private long plannedCount(IPatternDetails pattern) {
-            PlanIdentity.PatternIdentity identity = identityOf(pattern);
-            if (identity == null) {
-                Long count = plannedCountsByInstance.get(pattern);
-                return count == null ? 0L : count;
-            }
-            Long count = plannedCountsByIdentity.get(identity);
-            return count == null ? 0L : count;
-        }
-
-        private boolean hasPlannedTask(IPatternDetails pattern) {
-            return plannedTaskIndex ? plannedCount(pattern) > 0L : containsPhysicalPattern(pattern);
-        }
-
         private IdentityBucket lookupByIdentity(PlanIdentity.PatternIdentity identity) {
             return identity == null ? null : byIdentity.get(identity);
         }
@@ -526,11 +459,6 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
             PlanIdentity.PatternIdentity identity = pattern == null ? null : PlanIdentity.patternIdentityFor(pattern);
             identityByInstance.put(pattern, identity);
             return identity;
-        }
-
-        private static long addCounts(Long previous, long count) {
-            return previous == null ? count
-                : Long.MAX_VALUE - previous < count ? Long.MAX_VALUE : previous + count;
         }
 
         private static final class IdentityBucket {

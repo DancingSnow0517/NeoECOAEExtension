@@ -55,7 +55,7 @@ class ECOConfirmationAvailabilityTest {
         var inject = resetMethod.getAnnotation(org.spongepowered.asm.mixin.injection.Inject.class);
         assertNotNull(inject);
         List<String> injectTargets = List.of(inject.method());
-        assertTrue(injectTargets.contains("molecularmanipulator$planLong"));
+        assertFalse(injectTargets.contains("molecularmanipulator$planLong"));
         assertTrue(injectTargets.contains("appliedenhancements$planLong"));
         assertTrue(injectTargets.contains("appliedenhancements$planRequested"));
 
@@ -72,7 +72,7 @@ class ECOConfirmationAvailabilityTest {
         var wrapOp = routeMethod.getAnnotation(com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation.class);
         assertNotNull(wrapOp);
         List<String> wrapTargets = List.of(wrapOp.method());
-        assertTrue(wrapTargets.contains("molecularmanipulator$planLong"));
+        assertFalse(wrapTargets.contains("molecularmanipulator$planLong"));
         assertTrue(wrapTargets.contains("appliedenhancements$planRequested"));
     }
 

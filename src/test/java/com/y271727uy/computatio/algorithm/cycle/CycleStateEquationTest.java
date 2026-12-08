@@ -1,8 +1,6 @@
-package cn.dancingsnow.neoecoae.crafting.planner.cycle;
+package com.y271727uy.computatio.algorithm.cycle;
 
-import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
-import cn.dancingsnow.neoecoae.crafting.planner.ECOCancellation;
-import cn.dancingsnow.neoecoae.crafting.planner.ECOPlanningBudget;
+import com.y271727uy.computatio.algorithm.amount.PlannerAmount;
 import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.Random;
@@ -26,7 +24,7 @@ class CycleStateEquationTest {
         assertEquals(CycleStateEquation.Status.FEASIBLE, first.status());
         assertEquals(CycleStateEquation.Status.OPTIMAL, optimal.status());
         assertTrue(feasibleWork.get() < optimalWork.get(), "Feasibility must leave the remaining branches unexplored");
-        var shared = new ECOPlanningBudget(ECOCancellation.NONE, feasibleWork.get() * 2 + 4, Long.MAX_VALUE, () -> 0L);
+        var shared = new PlanningBudget(Cancellation.NONE, feasibleWork.get() * 2 + 4, Long.MAX_VALUE, () -> 0L);
         var candidate = CycleStateEquation.solve(consumed, produced, new boolean[3], stock, target, true,
                 shared.slice(Long.MAX_VALUE, Long.MAX_VALUE), new CycleMemoryBudget());
         assertArrayEquals(first.counts(), candidate.counts());
@@ -45,7 +43,7 @@ class CycleStateEquationTest {
         assertEquals(CycleStateEquation.Status.FEASIBLE, first.status());
         long firstWork = checkpoints.get();
         var bounded = CycleStateEquation.solveSparseMaterialBalance(columns, new boolean[3], stock, target,
-            false, new ECOPlanningBudget(ECOCancellation.NONE, firstWork, Long.MAX_VALUE, () -> 0));
+            false, new PlanningBudget(Cancellation.NONE, firstWork, Long.MAX_VALUE, () -> 0));
         assertEquals(CycleStateEquation.Status.FEASIBLE, bounded.status());
         assertArrayEquals(first.counts(), bounded.counts());
         AtomicLong cancelled = new AtomicLong();
@@ -61,7 +59,7 @@ class CycleStateEquationTest {
         var result = CycleStateEquation.solve(new long[][] {{0, 0, 3000}, {0, 0, 3000}},
             new long[][] {{2000, 1000, 0}, {2000, 1000, 0}}, new boolean[] {false, false, true},
             amounts(6_249_500, 16_934_750, 0), amounts(27_615_000, 1_503_000, 0),
-            new ECOPlanningBudget(ECOCancellation.NONE, 2000, Long.MAX_VALUE, () -> 0L));
+            new PlanningBudget(Cancellation.NONE, 2000, Long.MAX_VALUE, () -> 0L));
         assertEquals(CycleStateEquation.Status.OPTIMAL, result.status());
         assertEquals(10_683, Arrays.stream(result.counts()).mapToLong(PlannerAmount::longValueExact).sum());
     }
@@ -87,7 +85,7 @@ class CycleStateEquationTest {
                 }
                 if (feasible) optimum = Math.min(optimum, a + b + c);
             }
-            var result = CycleStateEquation.solve(in, out, new boolean[4], amounts(stock), amounts(target), ECOCancellation.NONE);
+            var result = CycleStateEquation.solve(in, out, new boolean[4], amounts(stock), amounts(target), Cancellation.NONE);
             if (optimum == Integer.MAX_VALUE) {
                 assertEquals(CycleStateEquation.Status.INFEASIBLE, result.status(), "sample=" + sample);
             } else {
@@ -105,7 +103,7 @@ class CycleStateEquationTest {
     @Test void fractionalRelaxationDoesNotCertifyIntegerFeasibility() throws Exception {
         // x >= 1/2 from output; x <= 1/2 from finite input. No integer solution.
         var result = CycleStateEquation.solve(new long[][] {{0, 2}}, new long[][] {{2, 0}},
-            new boolean[2], amounts(0, 1), amounts(1, 0), ECOCancellation.NONE);
+            new boolean[2], amounts(0, 1), amounts(1, 0), Cancellation.NONE);
         assertEquals(CycleStateEquation.Status.INFEASIBLE, result.status());
     }
 
@@ -113,13 +111,13 @@ class CycleStateEquationTest {
         BigInteger stock = BigInteger.TEN.pow(50);
         var result = CycleStateEquation.solve(new long[][] {{1, 0}}, new long[][] {{0, 1}}, new boolean[2],
             new PlannerAmount[] {PlannerAmount.of(stock), PlannerAmount.ZERO},
-            new PlannerAmount[] {PlannerAmount.ZERO, PlannerAmount.of(stock.add(BigInteger.ONE))}, ECOCancellation.NONE);
+            new PlannerAmount[] {PlannerAmount.ZERO, PlannerAmount.of(stock.add(BigInteger.ONE))}, Cancellation.NONE);
         assertEquals(CycleStateEquation.Status.INFEASIBLE, result.status());
     }
 
     @Test void unboundedIrrelevantGrowthStillAllowsAnInfeasibilityProof() throws Exception {
         var result = CycleStateEquation.solve(new long[][] {{1, 0, 0}, {0, 1, 0}},
-            new long[][] {{2, 0, 0}, {0, 0, 1}}, new boolean[3], amounts(1, 0, 0), amounts(0, 0, 1), ECOCancellation.NONE);
+            new long[][] {{2, 0, 0}, {0, 0, 1}}, new boolean[3], amounts(1, 0, 0), amounts(0, 0, 1), Cancellation.NONE);
         assertEquals(CycleStateEquation.Status.INFEASIBLE, result.status());
     }
 
@@ -127,7 +125,7 @@ class CycleStateEquationTest {
         for (long scale : new long[] {1, 1000, 1_000_000_000}) {
             var result = CycleStateEquation.solve(new long[][] {{scale, 0, 1000}, {0, scale, 0}},
                 new long[][] {{0, scale, 0}, {2 * scale, 0, 0}}, new boolean[] {false, false, true},
-                amounts(scale, 0, 0), amounts(10 * scale, 0, 0), ECOCancellation.NONE);
+                amounts(scale, 0, 0), amounts(10 * scale, 0, 0), Cancellation.NONE);
             assertEquals(CycleStateEquation.Status.OPTIMAL, result.status());
             assertArrayEquals(amounts(9, 9), result.counts());
         }
@@ -147,7 +145,7 @@ class CycleStateEquationTest {
 
     @Test void largeExactIntegersHaveNoBitCutoffAndCancellationPropagates() throws Exception {
         var result = CycleStateEquation.solve(new long[][] {{1}}, new long[][] {{2}}, new boolean[1],
-            amounts(1), new PlannerAmount[] {PlannerAmount.of(BigInteger.ONE.shiftLeft(5000))}, ECOCancellation.NONE);
+            amounts(1), new PlannerAmount[] {PlannerAmount.of(BigInteger.ONE.shiftLeft(5000))}, Cancellation.NONE);
         assertEquals(CycleStateEquation.Status.OPTIMAL, result.status());
         assertEquals(BigInteger.ONE.shiftLeft(5000).subtract(BigInteger.ONE), result.counts()[0].toBigInteger());
         assertThrows(InterruptedException.class, () -> CycleStateEquation.solve(new long[][] {{1}},
@@ -165,7 +163,7 @@ class CycleStateEquationTest {
         }
         target[variables] = 9;
         var result = CycleStateEquation.solve(consumed, produced, new boolean[variables + 1],
-            amounts(stock), amounts(target), ECOCancellation.NONE);
+            amounts(stock), amounts(target), Cancellation.NONE);
         assertEquals(CycleStateEquation.Status.OPTIMAL, result.status());
         assertEquals(5, Arrays.stream(result.counts()).mapToLong(PlannerAmount::longValueExact).sum());
     }
@@ -173,7 +171,7 @@ class CycleStateEquationTest {
     @Test void matrixMemoryIsLimitedInBytesRatherThanVariablesOrIntegerBits() {
         assertThrows(CycleMemoryBudget.Exhausted.class, () -> CycleStateEquation.solve(
             new long[][] {{1}}, new long[][] {{2}}, new boolean[1], amounts(1), amounts(10),
-            ECOCancellation.NONE, new CycleMemoryBudget(512)));
+            Cancellation.NONE, new CycleMemoryBudget(512)));
     }
 
     private static PlannerAmount[] amounts(long... values) {

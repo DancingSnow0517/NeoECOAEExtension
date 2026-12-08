@@ -47,10 +47,10 @@ import java.util.concurrent.ConcurrentMap;
  * <p>The minimum is the startup requirement of the cycle solver's own lap from that member alone, computed once
  * per compiled structure. The member kept is the one the stock can restart most often (the form the player holds).
  */
-final class SeedFloors {
-    record Floor(AEKey key, PlannerAmount minimum, PlannerAmount reserved, Set<AEKey> members) {}
+public final class SeedFloors {
+    public record Floor(AEKey key, PlannerAmount minimum, PlannerAmount reserved, Set<AEKey> members) {}
 
-    static final SeedFloors NONE = new SeedFloors(List.of(), List.of());
+    public static final SeedFloors NONE = new SeedFloors(List.of(), List.of());
 
     /** Extra stock above the component's exact per-firing requirements for a startup probe. */
     private static final long PROBE_STOCK = 1L << 32;
@@ -76,10 +76,10 @@ final class SeedFloors {
 
     List<Set<AEKey>> undetermined() { return undetermined; }
 
-    boolean isEmpty() { return floors.isEmpty(); }
+    public boolean isEmpty() { return floors.isEmpty(); }
 
     /** Floors whose kept member belongs to this planned cycle component. */
-    List<Floor> within(CycleComponent component) {
+    public List<Floor> within(CycleComponent component) {
         if (floors.isEmpty()) return List.of();
         List<Floor> result = new ArrayList<>();
         for (Floor floor : floors) if (component.members().contains(floor.key())) result.add(floor);
@@ -94,7 +94,7 @@ final class SeedFloors {
     }
 
     /** Seed that is not yet in stock and must be grown by the order on top of the reserved copies. */
-    Map<AEKey, PlannerAmount> shortfallTargets() {
+    public Map<AEKey, PlannerAmount> shortfallTargets() {
         Map<AEKey, PlannerAmount> result = new LinkedHashMap<>();
         for (Floor floor : floors) {
             PlannerAmount missing = floor.minimum().subtract(floor.reserved());
@@ -103,16 +103,16 @@ final class SeedFloors {
         return result;
     }
 
-    KeyCounter reduce(KeyCounter inventory) {
+    public KeyCounter reduce(KeyCounter inventory) {
         return reduce(PlannerInventorySnapshot.of(inventory)).toKeyCounter();
     }
 
-    PlannerInventorySnapshot reduce(PlannerInventorySnapshot snapshot) {
+    public PlannerInventorySnapshot reduce(PlannerInventorySnapshot snapshot) {
         return floors.isEmpty() ? snapshot : snapshot.withoutReserved(reservations());
     }
 
     /** Make an unmeasured seed visible on the published plan instead of silently consuming it. */
-    void report(cn.dancingsnow.neoecoae.crafting.planner.trace.ECOPlanTrace trace) {
+    public void report(cn.dancingsnow.neoecoae.crafting.planner.trace.ECOPlanTrace trace) {
         for (Set<AEKey> members : undetermined) {
             trace.addDiagnostic(new cn.dancingsnow.neoecoae.crafting.planner.trace.PlannerDiagnostic(
                 cn.dancingsnow.neoecoae.crafting.planner.trace.PlannerDiagnostic.Code.CYCLE_SEED_NOT_RETAINED,
@@ -131,7 +131,7 @@ final class SeedFloors {
         return sb.append('}').toString();
     }
 
-    static SeedFloors compute(CompiledNetwork network, List<CycleComponent> components,
+    public static SeedFloors compute(CompiledNetwork network, List<CycleComponent> components,
             PlannerInventorySnapshot snapshot, CycleSolver solver, ECOCancellation cancellation)
             throws InterruptedException {
         if (components.isEmpty()) return NONE;

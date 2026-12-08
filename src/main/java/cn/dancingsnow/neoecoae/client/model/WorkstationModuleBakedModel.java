@@ -76,9 +76,13 @@ public final class WorkstationModuleBakedModel extends DelegateBlockStateModel {
 
     @SubscribeEvent
     public static void wrapModels(ModelEvent.ModifyBakingResult event) {
-        event.getBakingResult().blockStateModels().replaceAll((state, model) ->
-            isFormedWorkstation(state) && !(model instanceof WorkstationModuleBakedModel)
-                ? new WorkstationModuleBakedModel(model) : model);
+        var models = event.getBakingResult().blockStateModels();
+        for (var state : cn.dancingsnow.neoecoae.all.NEBlocks.INTEGRATED_WORKING_STATION.get().getStateDefinition().getPossibleStates()) {
+            if (isFormedWorkstation(state)) {
+                models.computeIfPresent(state, (key, model) -> model instanceof WorkstationModuleBakedModel
+                    ? model : new WorkstationModuleBakedModel(model));
+            }
+        }
     }
 
     private static boolean isFormedWorkstation(BlockState state) {

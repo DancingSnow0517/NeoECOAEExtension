@@ -176,6 +176,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
     // Transient derived state rebuilt by the calculator; the BlockState property is render-only persistence.
     @Setter
     private boolean mirrored;
+    private boolean chunkUnloaded;
 
     public ECOStorageSystemBlockEntity(
             BlockEntityType<?> type,
@@ -215,6 +216,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
 
     @Override
     public void onReady() {
+        chunkUnloaded = false;
         super.onReady();
         infiniteMembersDirty = true;
         infiniteModeController.refreshHostAccess();
@@ -223,12 +225,12 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
 
     @Override
     public void updateState(boolean updateExposed) {
-        if (isServerStopping()) {
+        if (isServerStopping() || isMultiblockReplacementInProgress()) {
             return;
         }
         super.updateState(updateExposed);
         infiniteModeController.refreshHostAccess();
-        if (level != null) {
+        if (level != null && !notLoaded() && !isRemoved()) {
             BlockState state = level.getBlockState(worldPosition);
             if (state.hasProperty(ECOStorageSystemBlock.MIRRORED)) {
                 var interfaceMode = getStorageInterface();
@@ -248,6 +250,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
     }
 
     public void tick(Level level, BlockPos pos, BlockState state) {
+        if (isMultiblockReplacementInProgress()) return;
         long startNanos = System.nanoTime();
         try (var cellBatch = cn.dancingsnow.neoecoae.storage.ECOCellMutationBatch.open()) {
             if (!stageRunner.run("migration", this::updateInfiniteStorageMode)) return;
@@ -929,20 +932,28 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
             infiniteModeController.release();
         }
         super.updateCluster(nextCluster);
-        invalidateInfiniteMembers();
-        infiniteModeController.refreshHostAccess();
+        if (!chunkUnloaded) {
+            invalidateInfiniteMembers();
+            infiniteModeController.refreshHostAccess();
+        }
     }
 
     @Override
     public void onChunkUnloaded() {
+        chunkUnloaded = true;
         infiniteModeController.release();
         super.onChunkUnloaded();
     }
 
     @Override
     public void setRemoved() {
+        chunkUnloaded = true;
         infiniteModeController.release();
         super.setRemoved();
+    }
+
+    boolean isChunkUnloaded() {
+        return chunkUnloaded;
     }
 
     @Nullable

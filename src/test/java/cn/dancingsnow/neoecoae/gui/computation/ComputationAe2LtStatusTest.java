@@ -246,7 +246,7 @@ class ComputationAe2LtStatusTest {
                 cpuReads++;
                 return this.cpus;
             },
-                ignored -> {}, ICraftingCPU::cancelJob, () -> {});
+                () -> null, ignored -> {}, ICraftingCPU::cancelJob, () -> {});
             var type = Class.forName(ComputationCpuStatusPanel.class.getName() + "$ServerState");
             var constructor = type.getDeclaredConstructor(ComputationCpuStatusPanel.Source.class, CpuSelectionState.Identities.class);
             constructor.setAccessible(true);

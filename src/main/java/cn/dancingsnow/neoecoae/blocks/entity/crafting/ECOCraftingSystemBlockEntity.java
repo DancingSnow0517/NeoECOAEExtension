@@ -203,21 +203,22 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
 
     @Override
     public void updateState(boolean updateExposed) {
-        if (isServerStopping()) {
+        if (isServerStopping() || isMultiblockReplacementInProgress()) {
             return;
         }
         super.updateState(updateExposed);
-        if (level != null) {
-            BlockState state = level.getBlockState(worldPosition);
-            if (state.hasProperty(ECOCraftingSystem.MIRRORED)) {
-                BlockState newState = state.setValue(ECOCraftingSystem.MIRRORED, formed && mirrored);
-                if (newState != state) {
-                    level.setBlock(
-                        worldPosition,
-                        newState,
-                        Block.UPDATE_CLIENTS
-                    );
-                }
+        if (this.level == null || this.notLoaded() || this.isRemoved()) {
+            return;
+        }
+        BlockState state = level.getBlockState(worldPosition);
+        if (state.hasProperty(ECOCraftingSystem.MIRRORED)) {
+            BlockState newState = state.setValue(ECOCraftingSystem.MIRRORED, formed && mirrored);
+            if (newState != state) {
+                level.setBlock(
+                    worldPosition,
+                    newState,
+                    Block.UPDATE_CLIENTS
+                );
             }
         }
         if (updateExposed) {
@@ -864,6 +865,7 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
     }
 
     public void tick(Level level, BlockPos pos, BlockState state) {
+        if (isMultiblockReplacementInProgress()) return;
         clearExpiredModeSwitchBlockedNotice();
         long startNanos = System.nanoTime();
         try {

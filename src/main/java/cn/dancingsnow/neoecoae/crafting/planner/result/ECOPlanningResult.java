@@ -12,6 +12,7 @@ import java.util.Set;
 import java.math.BigInteger;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
+import cn.dancingsnow.neoecoae.config.NEConfig;
 
 /** Planning answer. Its execution plan is interpreted at most once, on first access when needed. */
 public final class ECOPlanningResult {
@@ -115,7 +116,7 @@ public final class ECOPlanningResult {
                 }
             } catch (RuntimeException failure) {
                 // The UI diagnostic is length-limited; keep the complete demand/allocation in the log.
-                LOGGER.error("[ECO-EXECUTION-PLAN] Failed to build execution plan planningId={}", planningId, failure);
+                if (NEConfig.ecoPlanningStageDebug) LOGGER.error("[ECO-EXECUTION-PLAN] Failed to build execution plan planningId={}", planningId, failure);
                 error = "EXECUTION_PLAN_BUILD_FAILED:" + failure.getClass().getSimpleName()
                     + (failure.getMessage() == null ? "" : ":" + failure.getMessage());
             }

@@ -16,6 +16,7 @@ import cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOFastPathStacks;
 import cn.dancingsnow.neoecoae.integration.thunderbolt.ECOOverloadCpuAccountingBridge;
 import cn.dancingsnow.neoecoae.integration.ae2.ECOProviderPatternIntrospection;
 import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtDirectDispatch;
+import cn.dancingsnow.neoecoae.integration.mmcr.ECOMmcrPatternDispatch;
 import cn.dancingsnow.neoecoae.integration.ae2.ECOProcessingExecutionPattern;
 import cn.dancingsnow.neoecoae.integration.mekenergistics.ECOMekEnergisticsBatchCapability;
 import cn.dancingsnow.neoecoae.integration.ae2.ECOExternalProviderBlocking;
@@ -194,8 +195,9 @@ final class ECOProcessingPatternDispatcher {
         if (blocksScaledDispatch(provider, direct)
                 || isScaledAttemptBudgetExhausted(request.pattern()) || isScaledDispatchDeferred(request, provider)
                 || !supportsScaledDispatchCached(request, provider)) return null;
-        Object logic = direct == null ? providerLogic(provider) : null;
-        boolean advancedPattern = direct == null && ECOAdvancedAEPatternScaling.isAdvancedPattern(request.pattern());
+        var mmcr = direct == null ? ECOMmcrPatternDispatch.open(provider, request.pattern()) : null;
+        Object logic = direct == null && mmcr == null ? providerLogic(provider) : null;
+        boolean advancedPattern = direct == null && mmcr == null && ECOAdvancedAEPatternScaling.isAdvancedPattern(request.pattern());
         long transportLimit = direct == null ? Long.MAX_VALUE : direct.maxBatchSize(request.pattern());
         var overload = ECOOverloadCpuAccountingBridge.prepare(owner, request.pattern(),
                 request.job().link.getCraftingID(),
@@ -216,14 +218,25 @@ final class ECOProcessingPatternDispatcher {
                 && !blocksScaledDispatch(provider, direct)) {
             claimAttempt(request.pattern());
             visitAttempts++;
-            long offer = Math.min(ramp.offer(limit - ramp.owned), transportLimit);
-            var plan = planning.plan(offer, limit - ramp.owned, onePower, service, ECOBatchMode.LINEAR);
-            if (plan == null) {
+            long remaining = limit - ramp.owned;
+            boolean declaredCapacity = mmcr != null;
+            long finiteTargetOffer = ramp.offer(remaining);
+            long capacity = Math.min(declaredCapacity ? remaining : finiteTargetOffer, transportLimit);
+            var fundedPlan = planning.plan(capacity, remaining, onePower, service, ECOBatchMode.LINEAR);
+            if (fundedPlan == null) {
                 ramp.pause(tick);
                 break;
             }
-            offer = plan.craftCount();
-            if (direct == null && cachedCopies != offer) {
+            // MMCR previews which native lane the offered materials can actually fund.
+            long offer = mmcr == null ? fundedPlan.craftCount()
+                    : mmcr.suggestCopies(request.inputs(), fundedPlan.craftCount());
+            if (offer <= 0L) {
+                ramp.pause(tick);
+                break;
+            }
+            var plan = offer == fundedPlan.craftCount() ? fundedPlan
+                    : new ECOBatchPlan(fundedPlan.identity(), offer, fundedPlan.mode(), fundedPlan.limits());
+            if (direct == null && mmcr == null && cachedCopies != offer) {
                 cachedExecutionPattern = offer == 1 ? request.pattern()
                         : advancedPattern ? ECOAdvancedAEPatternScaling.scale(request.pattern(), offer)
                         : new ECOProcessingExecutionPattern(request.pattern(), offer);
@@ -236,6 +249,7 @@ final class ECOProcessingPatternDispatcher {
                         request.inventory(), request.level(), request.job().link.getCraftingID(),
                         () -> energy.reserve(service, onePower, plan.craftCount()), batch -> {
                             mark.accept(provider);
+                            if (mmcr != null) return mmcr.submit(batch.inputCounters(), batch.craftCount());
                             if (direct != null) return direct.submit(request.pattern(), request.inputs(), batch.craftCount());
                             // Only this external API boundary needs an AE2 pattern-shaped execution view.
                             // The task, plan and accounting retain the original pattern identity.
@@ -311,7 +325,7 @@ final class ECOProcessingPatternDispatcher {
         var direct = ECOAe2LtDirectDispatch.open(provider);
         if (blocksScaledDispatch(provider, direct)) return false;
         if (provider instanceof ECOParallelCraftingProvider) return false;
-        if (Contract.forProvider(provider) != null) return false;
+        if (Contract.forProvider(provider) != null || cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProviders.ownsJobPush(provider)) return false;
         // A successful push can still own overflow. Require a live observation of AE2's send buffer.
         if (ECOAe2LtDirectDispatch.isProvider(provider)) {
             return direct != null
@@ -319,6 +333,7 @@ final class ECOProcessingPatternDispatcher {
                     && request.pattern().getInputs().length > 0 && !request.pattern().getOutputs().isEmpty()
                     && request.pattern().supportsPushInputsToExternalInventory();
         }
+        if (ECOMmcrPatternDispatch.open(provider, request.pattern()) != null) return true;
         Object providerLogic = providerLogic(provider);
         boolean ae2Logic = providerLogic instanceof PatternProviderLogic
                 && providerLogic instanceof PatternProviderLogicAccessor;

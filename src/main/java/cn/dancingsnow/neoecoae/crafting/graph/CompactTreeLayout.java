@@ -34,14 +34,14 @@ public final class CompactTreeLayout implements GraphLayoutEngine {
         float[] rootPositions = new float[roots.size()];
         for (int i = roots.size() - 1; i >= 0; i--) {
             int root = roots.get(i);
-            float width = widths.getOrDefault(root, nodeWidth(graph, root));
+            float width = widths.getOrDefault(root, nodeWidth(graph, children, root));
             rootPositions[i] = x;
             x += width + SIBLING_GAP;
         }
         for (int i = roots.size() - 1; i >= 0; i--) {
             int root = roots.get(i);
             placements.push(new Placement(root, rootPositions[i], 0,
-                widths.getOrDefault(root, nodeWidth(graph, root))));
+                widths.getOrDefault(root, nodeWidth(graph, children, root))));
         }
         place(placements, children, widths, graph, boxes);
 
@@ -65,10 +65,15 @@ public final class CompactTreeLayout implements GraphLayoutEngine {
             new GraphLayoutSnapshot.Bounds(0, 0, right, bottom), System.nanoTime() - started, version);
     }
 
-    static float nodeWidth(ClientCraftingGraph graph, int id) {
+    private static float nodeWidth(ClientCraftingGraph graph, Map<Integer, List<Integer>> children, int id) {
         return switch (graph.nodes().get(id).kind()) {
             case MATERIAL -> GraphLayoutSnapshot.COMPACT_MATERIAL_WIDTH;
-            case CYCLE_GROUP, CYCLE_CLUSTER, RECURSION -> GraphLayoutSnapshot.COMPACT_CYCLE_WIDTH;
+            case CYCLE_GROUP, CYCLE_CLUSTER -> {
+                int inputs = children.getOrDefault(id, List.of()).size();
+                yield inputs == 0 ? GraphLayoutSnapshot.COMPACT_CYCLE_WIDTH
+                    : inputs * GraphLayoutSnapshot.COMPACT_MATERIAL_WIDTH + (inputs - 1) * SIBLING_GAP;
+            }
+            case RECURSION -> GraphLayoutSnapshot.COMPACT_CYCLE_WIDTH;
             case FOLDER -> GraphLayoutSnapshot.COMPACT_FOLDER_WIDTH;
             case REFERENCE -> GraphLayoutSnapshot.COMPACT_REFERENCE_WIDTH;
             case PATTERN -> GraphLayoutSnapshot.PATTERN_WIDTH;
@@ -114,9 +119,9 @@ public final class CompactTreeLayout implements GraphLayoutEngine {
                 List<Integer> childIds = children.getOrDefault(frame.id(), List.of());
                 if (frame.exit()) {
                     float childWidth = 0;
-                    for (int child : childIds) childWidth += widths.getOrDefault(child, nodeWidth(graph, child));
+                    for (int child : childIds) childWidth += widths.getOrDefault(child, nodeWidth(graph, children, child));
                     if (childIds.size() > 1) childWidth += SIBLING_GAP * (childIds.size() - 1);
-                    widths.put(frame.id(), Math.max(nodeWidth(graph, frame.id()), childWidth));
+                    widths.put(frame.id(), Math.max(nodeWidth(graph, children, frame.id()), childWidth));
                     continue;
                 }
                 stack.push(new WidthFrame(frame.id(), true));
@@ -138,27 +143,27 @@ public final class CompactTreeLayout implements GraphLayoutEngine {
             float left = placement.left();
             float top = placement.top();
             float allocatedWidth = placement.allocatedWidth();
-            float width = nodeWidth(graph, id);
+            float width = nodeWidth(graph, children, id);
             float height = nodeHeight(graph, id);
             float nodeX = left + (allocatedWidth - width) / 2;
             boxes.put(id, new GraphLayoutSnapshot.Box(id, nodeX, top, width, height));
             List<Integer> childIds = children.getOrDefault(id, List.of());
             if (childIds.isEmpty()) continue;
             float childTotal = (float) childIds.stream()
-                .mapToDouble(child -> widths.getOrDefault(child, nodeWidth(graph, child))).sum()
+                .mapToDouble(child -> widths.getOrDefault(child, nodeWidth(graph, children, child))).sum()
                 + SIBLING_GAP * (childIds.size() - 1);
             float childLeft = left + (allocatedWidth - childTotal) / 2;
             float childTop = top + height + LEVEL_GAP;
             float[] positions = new float[childIds.size()];
             for (int i = 0; i < childIds.size(); i++) {
                 positions[i] = childLeft;
-                childLeft += widths.getOrDefault(childIds.get(i), nodeWidth(graph, childIds.get(i)))
+                childLeft += widths.getOrDefault(childIds.get(i), nodeWidth(graph, children, childIds.get(i)))
                     + SIBLING_GAP;
             }
             for (int i = childIds.size() - 1; i >= 0; i--) {
                 int child = childIds.get(i);
                 placements.push(new Placement(child, positions[i], childTop,
-                    widths.getOrDefault(child, nodeWidth(graph, child))));
+                    widths.getOrDefault(child, nodeWidth(graph, children, child))));
             }
         }
     }

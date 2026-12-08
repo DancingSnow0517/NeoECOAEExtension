@@ -49,7 +49,7 @@ class LargeWorkstationThermalControllerTest {
     private org.mockito.MockedStatic<appeng.crafting.RecipeAccess> recipeAccess;
     private FluidTank input;
     private FluidTank output;
-    private boolean previousTemperatureEnabled;
+    private LargeWorkstationThermalDifficulty previousThermalDifficulty;
     private long gameTime;
 
     @BeforeAll
@@ -82,8 +82,8 @@ class LargeWorkstationThermalControllerTest {
 
     @BeforeEach
     void setup() throws Exception {
-        previousTemperatureEnabled = NEConfig.largeWorkstationTemperatureEnabled;
-        NEConfig.largeWorkstationTemperatureEnabled = true;
+        previousThermalDifficulty = NEConfig.largeWorkstationThermalDifficulty;
+        NEConfig.largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.EASY;
         host = mock(ECOLargeIntegratedWorkingStationBlockEntity.class, CALLS_REAL_METHODS);
         field(host, "coolantLookup", new LargeWorkstationCoolantLookup());
         var node = mock(IManagedGridNode.class);
@@ -115,14 +115,15 @@ class LargeWorkstationThermalControllerTest {
         field(host, "uiEnergyUsage", new LargeWorkstationEnergyUsage());
         field(host, "uiFluxUsage", new LargeWorkstationEnergyUsage());
         field(host, "uiThermalUsage", new LargeWorkstationThermalUsage());
-        field(host, "lastProcessingHeatTick", Long.MIN_VALUE);
+        field(host, "pendingProcessingCrafts", 0L);
+        field(host, "lastEasyProcessingHeatTick", Long.MIN_VALUE);
         field(host, "moduleInventory", new LargeWorkstationModuleInventory(() -> {}));
     }
 
     @AfterEach
     void restoreConfig() {
         if (recipeAccess != null) recipeAccess.close();
-        NEConfig.largeWorkstationTemperatureEnabled = previousTemperatureEnabled;
+        NEConfig.largeWorkstationThermalDifficulty = previousThermalDifficulty;
     }
 
     @Test
@@ -133,7 +134,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void strongCoolantLowersIdleMachineTemperatureAndAdvertisedCapacity() throws Exception {
-        field(host, "temperature", 20.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(20.0));
         field(host, "activeCooling", true);
         coolant(Fluids.WATER, 9, FluidStack.EMPTY);
         input.setFluid(new FluidStack(Fluids.WATER, 1000));
@@ -146,7 +147,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void coolantOutputBlockagePreventsConsumptionAndCooling() throws Exception {
-        field(host, "temperature", 50.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(50.0));
         field(host, "activeCooling", true);
         coolant(Fluids.WATER, 6, new FluidStack(Fluids.LAVA, 100));
         input.setFluid(new FluidStack(Fluids.WATER, 1000));
@@ -158,7 +159,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void recoveryRequiresRealCryotheumAndThreeHundredActualConsumptionTicks() throws Exception {
-        field(host, "temperature", 100.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(100.0));
         field(host, "overheated", true);
         field(host, "activeCooling", true);
         coolant(Fluids.WATER, 9, FluidStack.EMPTY);
@@ -180,7 +181,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void recoveryResetsWhenCoolingStopsOrItsOutputBlocks() throws Exception {
-        field(host, "temperature", 100.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(100.0));
         field(host, "overheated", true);
         field(host, "activeCooling", true);
         coolant(cryotheum, 9, new FluidStack(Fluids.LAVA, 100));
@@ -190,14 +191,14 @@ class LargeWorkstationThermalControllerTest {
         output.setFluid(new FluidStack(Fluids.WATER, 100_000));
         tick();
         assertEquals(0, value(host, "recoveryTicks"));
-        assertEquals(100, host.getTemperature());
+        assertEquals(LargeWorkstationThermal.fromLegacyPercent(100), host.getTemperatureKelvin());
         assertEquals(40_000, input.getFluidAmount());
     }
 
     @ParameterizedTest
     @CsvSource({"19.95,20", "49.95,50", "79.95,80"})
     void preheatIsPaidSeparatelyStopsAtTheNextThresholdAndNeverRestartsAutomatically(double start, double target) throws Exception {
-        field(host, "temperature", start);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(start));
         field(host, "activeCooling", true);
         doAnswer(call -> call.getArgument(0)).when(host).extractAEPower(anyDouble(), any(), any());
         host.togglePreheating();
@@ -205,9 +206,9 @@ class LargeWorkstationThermalControllerTest {
         tick();
         assertEquals(target, host.getTemperature(), 1e-10);
         assertFalse((boolean) value(host, "preheating"));
-        double finalTickPayment = 1000 * (target - start) * 20 / LargeWorkstationThermal.preheatPerSecond(start);
+        double finalTickPayment = 1000 * (target - start) * 20 / LargeWorkstationThermal.preheatPerSecond(LargeWorkstationThermal.fromLegacyPercent(start));
         verify(host).extractAEPower(doubleThat(amount -> Math.abs(amount - finalTickPayment) < 1e-8), eq(Actionable.MODULATE), any());
-        field(host, "temperature", 19.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(19.0));
         clearInvocations(host);
         tick();
         assertEquals(18.995, host.getTemperature(), 1e-10);
@@ -229,7 +230,7 @@ class LargeWorkstationThermalControllerTest {
         var queue = new ArrayDeque<>();
         queue.add(batch);
         field(host, "pendingBatches", queue);
-        field(host, "temperature", 19.9);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(19.9));
         host.tickingRequest(mock(IGridNode.class), 20);
         assertSame(batch, queue.getFirst());
         assertEquals(50, value(batch, "progress"));
@@ -252,7 +253,7 @@ class LargeWorkstationThermalControllerTest {
         var queue = new ArrayDeque<>();
         queue.add(batch);
         field(host, "pendingBatches", queue);
-        field(host, "temperature", 80.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(80.0));
         doAnswer(call -> call.getArgument(0)).when(host).extractAEPower(anyDouble(), any(), any());
         host.tickingRequest(mock(IGridNode.class), 1);
         verify(host).extractAEPower(eq(100_000.0), eq(Actionable.MODULATE), any());
@@ -266,7 +267,7 @@ class LargeWorkstationThermalControllerTest {
     @ParameterizedTest
     @CsvSource({"0,256", "2,16384", "6,65536", "9,262144"})
     void disabledTemperatureUsesCoolantTierRegardlessOfHeatOrSelectedMaximum(int tier, int expected) throws Exception {
-        NEConfig.largeWorkstationTemperatureEnabled = false;
+        NEConfig.largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.NONE;
         field(host, "activeCooling", true);
         if (tier == 0) recipeAccess.when(() -> appeng.crafting.RecipeAccess.byType(any(), eq(NERecipeTypes.COOLING.get()))).thenReturn(List.of());
         else {
@@ -274,7 +275,7 @@ class LargeWorkstationThermalControllerTest {
             input.setFluid(new FluidStack(Fluids.WATER, 1000));
         }
         assertEquals(expected, host.getMaxBatchParallelism(), "Cold machine needs no preheat");
-        field(host, "temperature", 100.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(100.0));
         field(host, "overheated", true);
         assertEquals(expected, host.getMaxBatchParallelism(), "Saved overheat cannot block coolant mode");
         assertTrue(host.canAcceptPattern());
@@ -287,14 +288,14 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void coolantModeDoesNotConsumeWhileIdleOrRunThermalControls() throws Exception {
-        NEConfig.largeWorkstationTemperatureEnabled = false;
-        field(host, "temperature", 50.0);
+        NEConfig.largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.NONE;
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(50.0));
         field(host, "activeCooling", true);
         coolant(cryotheum, 9, FluidStack.EMPTY);
         input.setFluid(new FluidStack(cryotheum, 1000));
         host.togglePreheating();
         for (int i = 0; i < 20; i++) tick();
-        assertEquals(50, host.getTemperature());
+        assertEquals(LargeWorkstationThermal.fromLegacyPercent(50), host.getTemperatureKelvin());
         assertEquals(1000, input.getFluidAmount());
         assertFalse((boolean) value(host, "preheating"));
         verify(host, never()).extractAEPower(anyDouble(), any(), any());
@@ -302,9 +303,9 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void coolantModeConsumesOneHundredMbWithByproductAndChargesOnlyBaseRecipeEnergy() throws Exception {
-        NEConfig.largeWorkstationTemperatureEnabled = false;
+        NEConfig.largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.NONE;
         field(host, "activeCooling", true);
-        field(host, "temperature", 100.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(100.0));
         field(host, "overheated", true);
         coolant(Fluids.WATER, 6, new FluidStack(Fluids.LAVA, 100));
         input.setFluid(new FluidStack(Fluids.WATER, 1000));
@@ -315,7 +316,7 @@ class LargeWorkstationThermalControllerTest {
         assertEquals(200, value(batch, "progress"));
         assertEquals(900, input.getFluidAmount());
         assertEquals(100, output.getFluidAmount());
-        assertEquals(100, host.getTemperature(), "Temperature state is frozen");
+        assertEquals(LargeWorkstationThermal.fromLegacyPercent(100), host.getTemperatureKelvin(), "Temperature state is frozen");
         assertTrue((boolean) value(host, "overheated"), "Latch is saved for re-enabling temperature mode");
         assertEquals(100, ((KeyCounter) value(batch, "pendingOutput")).get(AEItemKey.of(Items.DIAMOND)));
     }
@@ -325,7 +326,7 @@ class LargeWorkstationThermalControllerTest {
     void coolantModePausesForLowTierLowAmountDisabledCoolingOrBlockedOutput(
         int coolantTier, int amount, boolean enabled, boolean blocked
     ) throws Exception {
-        NEConfig.largeWorkstationTemperatureEnabled = false;
+        NEConfig.largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.NONE;
         field(host, "activeCooling", enabled);
         coolant(Fluids.WATER, coolantTier, new FluidStack(Fluids.LAVA, 100));
         input.setFluid(new FluidStack(Fluids.WATER, amount));
@@ -340,7 +341,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void coolantModeDoesNotConsumeWithoutProcessingPower() throws Exception {
-        NEConfig.largeWorkstationTemperatureEnabled = false;
+        NEConfig.largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.NONE;
         field(host, "activeCooling", true);
         coolant(Fluids.WATER, 9, FluidStack.EMPTY);
         input.setFluid(new FluidStack(Fluids.WATER, 1000));
@@ -352,9 +353,9 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void reEnablingTemperatureContinuesAColdBatchAtBaseParallelismWithoutChargingPaidWorkAgain() throws Exception {
-        NEConfig.largeWorkstationTemperatureEnabled = false;
+        NEConfig.largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.NONE;
         field(host, "activeCooling", true);
-        field(host, "temperature", 10.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(10.0));
         coolant(Fluids.WATER, 9, FluidStack.EMPTY);
         input.setFluid(new FluidStack(Fluids.WATER, 1000));
         var batch = queuedBatch(9);
@@ -362,7 +363,7 @@ class LargeWorkstationThermalControllerTest {
             .when(host).extractAEPower(anyDouble(), any(), any());
         host.tickingRequest(mock(IGridNode.class), 1);
         assertEquals(100, value(batch, "progress"));
-        NEConfig.largeWorkstationTemperatureEnabled = true;
+        NEConfig.largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.EASY;
         host.tickingRequest(mock(IGridNode.class), 1);
         assertEquals(200, value(batch, "progress"));
         assertTrue((boolean) value(batch, "segmented"));
@@ -374,22 +375,22 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void disablingTemperatureBypassesButDoesNotEraseSavedProtection() throws Exception {
-        field(host, "temperature", 100.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(100.0));
         field(host, "overheated", true);
         assertEquals(0, host.getMaxBatchParallelism());
-        NEConfig.largeWorkstationTemperatureEnabled = false;
+        NEConfig.largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.NONE;
         assertEquals(256, host.getMaxBatchParallelism());
         host.togglePreheating();
         tick();
         assertTrue((boolean) value(host, "overheated"));
-        assertEquals(100, host.getTemperature());
-        NEConfig.largeWorkstationTemperatureEnabled = true;
+        assertEquals(LargeWorkstationThermal.fromLegacyPercent(100), host.getTemperatureKelvin());
+        NEConfig.largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.EASY;
         assertEquals(0, host.getMaxBatchParallelism());
     }
 
     @Test
     void normalCoolantModeBatchNeedsNoLiquidAndDoesNotConsumeAvailableCoolant() throws Exception {
-        NEConfig.largeWorkstationTemperatureEnabled = false;
+        NEConfig.largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.NONE;
         field(host, "activeCooling", true);
         coolant(Fluids.WATER, 9, FluidStack.EMPTY);
         input.setFluid(new FluidStack(Fluids.WATER, 1000));
@@ -402,7 +403,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void acceptedCoolantBatchWaitsWhenNoCoolantRecipeIsAvailable() throws Exception {
-        NEConfig.largeWorkstationTemperatureEnabled = false;
+        NEConfig.largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.NONE;
         field(host, "activeCooling", true);
         recipeAccess.when(() -> appeng.crafting.RecipeAccess.byType(any(), eq(NERecipeTypes.COOLING.get()))).thenReturn(List.of());
         var batch = queuedBatch(9);
@@ -414,8 +415,8 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void menuSnapshotReportsServerSelectedModeAndHidesInactiveThermalReadings() throws Exception {
-        NEConfig.largeWorkstationTemperatureEnabled = false;
-        field(host, "temperature", 100.0);
+        NEConfig.largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.NONE;
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(100.0));
         field(host, "overheated", true);
         field(host, "preheating", true);
         var snapshot = ECOLargeIntegratedWorkingStationBlockEntity.class.getDeclaredMethod("getUiSnapshot", int.class);
@@ -423,16 +424,16 @@ class LargeWorkstationThermalControllerTest {
         var value = (net.minecraft.nbt.CompoundTag) snapshot.invoke(host, 0);
         assertFalse(value.getBooleanOr("temperatureEnabled", false));
         assertFalse(value.getBooleanOr("preheating", false));
-        assertEquals(0, value.getDoubleOr("temperature", 0.0D));
+        assertEquals(LargeWorkstationThermal.MIN_TEMPERATURE, value.getDoubleOr("temperature", 0.0D));
         assertEquals(256, value.getLongOr("parallelCapacity", 0L));
         assertFalse(value.getStringOr("pause", "").endsWith("overheated"));
-        assertEquals(100, host.getTemperature(), "Only the display is hidden, persisted state remains intact");
+        assertEquals(LargeWorkstationThermal.fromLegacyPercent(100), host.getTemperatureKelvin(), "Only the display is hidden, persisted state remains intact");
     }
 
     @ParameterizedTest
     @CsvSource({"2,0.1", "6,0.3", "9,0.6"})
     void menuReportsActualCoolingSpeedAndZeroWhenCoolantIsNotConsumed(int tier, double speed) throws Exception {
-        field(host, "temperature", 40.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(40.0));
         field(host, "activeCooling", true);
         coolant(Fluids.WATER, tier, FluidStack.EMPTY);
         input.setFluid(new FluidStack(Fluids.WATER, 10_000));
@@ -497,7 +498,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void temperatureUpgradeImmediatelyRefillsTheRunningBatchFromItsExistingQueue() throws Exception {
-        field(host, "temperature", 80.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(80.0));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object first = sizedBatch(65_536, 6, 50, null);
         queue.add(first);
@@ -518,7 +519,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void refillingOnlyTakesThePartOfTheNextBatchThatFits() throws Exception {
-        field(host, "temperature", 80.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(80.0));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object first = sizedBatch(65_536, 6, 0, null);
         Object next = sizedBatch(262_144, 9, 0, null);
@@ -536,7 +537,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void refillingPreservesEveryPaidCraftStepEvenWhenTheNewProgressDoesNotDivideExactly() throws Exception {
-        field(host, "temperature", 80.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(80.0));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object first = sizedBatch(65_535, 6, 7, null);
         queue.add(first);
@@ -558,7 +559,7 @@ class LargeWorkstationThermalControllerTest {
     @ParameterizedTest
     @CsvSource({"job", "recipe", "output", "progress"})
     void refillingDoesNotCombineUnrelatedOrAlreadyProcessingTasks(String difference) throws Exception {
-        field(host, "temperature", 80.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(80.0));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         var job = java.util.UUID.randomUUID();
         Object first = sizedBatch(65_536, 6, 0, job);
@@ -578,7 +579,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void refillingFindsReadyMatchingWorkAcrossOtherRecipesAndPreservesItsLedgerOnReload() throws Exception {
-        field(host, "temperature", 80.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(80.0));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object first = sizedBatch(65_535, 6, 7, null);
         Object otherRecipe = sizedBatch(100, 6, 0, null);
@@ -607,7 +608,7 @@ class LargeWorkstationThermalControllerTest {
     @ParameterizedTest
     @ValueSource(longs = {0, 1000})
     void outOfOrderRefillingPreservesARunnableSmallBatchWhenTheLargerStepCannotBePowered(long fe) throws Exception {
-        field(host, "temperature", 80.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(80.0));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object first = sizedBatch(100, 6, 0, null);
         Object otherRecipe = sizedBatch(1, 6, 0, null);
@@ -639,7 +640,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void outOfOrderRefillingUsesBufferedFeWithoutChargingOrWithdrawingItDuringAdmission() throws Exception {
-        field(host, "temperature", 80.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(80.0));
         field(host, "processingFeBuffer", 300_000L);
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object first = sizedBatch(100, 6, 0, null);
@@ -667,7 +668,7 @@ class LargeWorkstationThermalControllerTest {
     @ParameterizedTest
     @CsvSource({"job", "progress", "progressRemainder", "feRemainder", "output", "segmented", "extras"})
     void refillingCannotCrossAnotherJobOrUnreadyWorkToReachALaterMatchingBatch(String barrier) throws Exception {
-        field(host, "temperature", 80.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(80.0));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object first = sizedBatch(100, 6, 0, null);
         Object blocked = sizedBatch(100, 6, 0, barrier.equals("job") ? java.util.UUID.randomUUID() : null);
@@ -690,7 +691,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void refillingCannotAcquireLaterCompatibilityInputsAheadOfAnotherRecipe() throws Exception {
-        field(host, "temperature", 80.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(80.0));
         var storage = networkStorage();
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object first = sizedBatch(100, 6, 0, null);
@@ -710,7 +711,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void coolantUpgradeRefillsExistingBatchesAndConsumesOnlyOneProcessingTicksCoolant() throws Exception {
-        NEConfig.largeWorkstationTemperatureEnabled = false;
+        NEConfig.largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.NONE;
         field(host, "activeCooling", true);
         coolant(cryotheum, 9, FluidStack.EMPTY);
         input.fill(new FluidStack(cryotheum, 1_000), net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE);
@@ -731,7 +732,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void limitedPowerPaysOnlyTheUnpaidPartOfTheNextProgressStepAfterRefilling() throws Exception {
-        field(host, "temperature", 80.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(80.0));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object first = sizedBatch(65_535, 6, 7, null);
         queue.add(first);
@@ -751,7 +752,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void refillingCannotOverflowAnOwnedInputOrOutputCounter() throws Exception {
-        field(host, "temperature", 80.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(80.0));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object first = sizedBatch(1, 6, 0, null);
         Object next = sizedBatch(1, 6, 0, null);
@@ -774,7 +775,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void refillingWaitsForTheNextTasksCompatibilityInputsWithoutBorrowingItsUnpaidWork() throws Exception {
-        field(host, "temperature", 80.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(80.0));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object first = sizedBatch(65_536, 6, 7, null);
         Object next = sizedBatch(65_536, 6, 0, null);
@@ -809,7 +810,7 @@ class LargeWorkstationThermalControllerTest {
     @ParameterizedTest
     @ValueSource(doubles = {0, 19.9, 49.9, 79.9})
     void temperatureDowngradeCompletesOnly256CraftsAndKeepsTheRemainingTaskInOneQueueSlot(double temperature) throws Exception {
-        field(host, "temperature", temperature);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(temperature));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object batch = sizedBatch(262_144, 9, 0, null);
         queue.add(batch);
@@ -844,7 +845,7 @@ class LargeWorkstationThermalControllerTest {
             if (call.getArgument(1) == Actionable.MODULATE) charged.add(amount);
             return amount;
         }).when(host).extractAEPower(anyDouble(), any(), any());
-        field(host, "temperature", 79.9);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(79.9));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object batch = sizedBatch(262_143, 9, 7, null);
         field(batch, "progressRemainder", 196_601L);
@@ -874,7 +875,7 @@ class LargeWorkstationThermalControllerTest {
     void reheatingRestoresDowngradedParallelismAndCreditsEveryPaidCraftStep(
         int tier, long count, double cold, double recovered, boolean reload
     ) throws Exception {
-        field(host, "temperature", cold);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(cold));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object batch = sizedBatch(count, tier, 0, null);
         field(batch, "recipeId", null);
@@ -890,7 +891,7 @@ class LargeWorkstationThermalControllerTest {
             queue.add(batch);
         }
 
-        field(host, "temperature", recovered);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(recovered));
         doReturn(0.0).when(host).extractAEPower(anyDouble(), any(), any());
         host.tickingRequest(mock(IGridNode.class), 1);
 
@@ -906,10 +907,10 @@ class LargeWorkstationThermalControllerTest {
         assertEquals(count, tag.getLongOr("parallelCapacity", 0L));
         var settings = (net.minecraft.network.chat.contents.TranslatableContents) host.getBatchSettingsText().getContents();
         assertEquals((int) count, settings.getArgs()[0]);
-        field(host, "temperature", cold);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(cold));
         host.tickingRequest(mock(IGridNode.class), 1);
         assertTrue((boolean) value(batch, "segmented"), "A later temperature drop must still enforce fallback");
-        field(host, "temperature", recovered);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(recovered));
         host.tickingRequest(mock(IGridNode.class), 1);
         assertFalse((boolean) value(batch, "segmented"));
         assertEquals(25_600L, (int) value(batch, "progress") * count + (long) value(batch, "progressRemainder"));
@@ -931,14 +932,14 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void reheatedTaskDeliversItsBlockedPortionBeforeRestoringTheRemainingParallelism() throws Exception {
-        field(host, "temperature", 49.9);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(49.9));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object batch = sizedBatch(1_024, 6, 0, null);
         queue.add(batch);
         doAnswer(call -> call.getArgument(0)).when(host).extractAEPower(anyDouble(), any(), any());
         host.tickingRequest(mock(IGridNode.class), 1);
         assertEquals(256, ((KeyCounter) value(batch, "pendingOutput")).get(AEItemKey.of(Items.DIAMOND)));
-        field(host, "temperature", 50.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(50.0));
         clearInvocations(host);
         host.tickingRequest(mock(IGridNode.class), 1);
         verify(host, never()).extractAEPower(anyDouble(), eq(Actionable.MODULATE), any());
@@ -961,7 +962,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void reheatedTaskKeepsItsFallbackAndPaidWorkUntilAllCompatibilityInputsAreOwned() throws Exception {
-        field(host, "temperature", 49.9);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(49.9));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object batch = sizedBatch(1_024, 6, 0, null);
         ((KeyCounter) value(batch, "missingExtras")).add(AEItemKey.of(Items.GOLD_INGOT), 1_024);
@@ -971,7 +972,7 @@ class LargeWorkstationThermalControllerTest {
         doAnswer(call -> Math.min((double) call.getArgument(0), 128_000.0))
             .when(host).extractAEPower(anyDouble(), any(), any());
         host.tickingRequest(mock(IGridNode.class), 1);
-        field(host, "temperature", 50.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(50.0));
         when(storage.extract(any(), anyLong(), eq(Actionable.MODULATE), any())).thenReturn(0L);
         clearInvocations(host, storage);
         host.tickingRequest(mock(IGridNode.class), 1);
@@ -996,13 +997,13 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void coolantModeRestoresADowngradedTaskWhenItsOriginalCoolingRequirementsAreMet() throws Exception {
-        field(host, "temperature", 49.9);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(49.9));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object batch = sizedBatch(1_024, 6, 0, null);
         queue.add(batch);
         host.tickingRequest(mock(IGridNode.class), 1);
         assertTrue((boolean) value(batch, "segmented"));
-        NEConfig.largeWorkstationTemperatureEnabled = false;
+        NEConfig.largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.NONE;
         coolant(Fluids.WATER, 6, FluidStack.EMPTY);
         input.setFluid(new FluidStack(Fluids.WATER, 1_000));
         host.tickingRequest(mock(IGridNode.class), 1);
@@ -1050,7 +1051,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void downgradedPortionPreservesPartialPaymentAndWaitsForItsOutputBeforeStartingTheNext() throws Exception {
-        field(host, "temperature", 10.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(10.0));
         Object batch = sizedBatch(1_024, 9, 0, null);
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         queue.add(batch);
@@ -1082,7 +1083,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void returningADowngradedTaskDeliversItsCompletedPortionAndRefundsOnlyUnprocessedInputs() throws Exception {
-        field(host, "temperature", 10.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(10.0));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object batch = sizedBatch(1_024, 9, 0, null);
         queue.add(batch);
@@ -1110,7 +1111,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void downgradedTaskAcquiresCompatibilityInputsForOnlyItsCurrent256CraftPortion() throws Exception {
-        field(host, "temperature", 10.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(10.0));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object batch = sizedBatch(1_024, 9, 0, null);
         ((KeyCounter) value(batch, "missingExtras")).add(AEItemKey.of(Items.GOLD_INGOT), 1_024);
@@ -1129,7 +1130,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void downgradeDoesNotExpandAFullQueueOrBypassOverheatProtection() throws Exception {
-        field(host, "temperature", 10.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(10.0));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object first = sizedBatch(262_144, 9, 0, null);
         queue.add(first);
@@ -1139,7 +1140,7 @@ class LargeWorkstationThermalControllerTest {
         assertTrue((boolean) value(first, "segmented"));
         assertEquals(262_144L, value(first, "craftCount"), "Missing power cannot consume a portion");
         field(host, "overheated", true);
-        field(host, "temperature", 100.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(100.0));
         doAnswer(call -> call.getArgument(0)).when(host).extractAEPower(anyDouble(), any(), any());
         clearInvocations(host);
         host.tickingRequest(mock(IGridNode.class), 1);
@@ -1149,7 +1150,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void cancelledDowngradedTaskDeliversItsBlockedPortionAndReturnsTheUnprocessedInputs() throws Exception {
-        field(host, "temperature", 10.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(10.0));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         var job = java.util.UUID.randomUUID();
         Object batch = sizedBatch(1_024, 9, 0, job);
@@ -1179,7 +1180,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void downgradedTaskMenuShows256ActiveCraftsWhileNewTaskCapacityStillFollowsTemperature() throws Exception {
-        field(host, "temperature", 79.9);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(79.9));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object batch = sizedBatch(262_144, 9, 0, null);
         field(batch, "recipeId", null);
@@ -1201,7 +1202,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void refillingCannotAbsorbADowngradedTaskIntoAHighTierBatch() throws Exception {
-        field(host, "temperature", 80.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(80.0));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object first = sizedBatch(65_536, 6, 0, null);
         Object next = sizedBatch(262_144, 9, 0, null);
@@ -1218,7 +1219,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void breakingADowngradedWorkstationDropsCompletedProductsAndUnprocessedInputs() throws Exception {
-        field(host, "temperature", 10.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(10.0));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object batch = sizedBatch(1_024, 9, 0, null);
         queue.add(batch);
@@ -1246,7 +1247,7 @@ class LargeWorkstationThermalControllerTest {
     @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
     void coldNormalBatchGeneratesHeatOnlyWhileOverclockingAndActuallyAdvancing(boolean enabled) throws Exception {
-        field(host, "temperature", 10.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(10.0));
         field(host, "overclocked", enabled);
         queuedBatch(0);
         doAnswer(call -> call.getArgument(0)).when(host).extractAEPower(anyDouble(), any(), any());
@@ -1263,7 +1264,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void overclockSwitchAloneAndUnpaidBatchesCannotGenerateHeatWhileColdBatchesResumeAtBaseParallelism() throws Exception {
-        field(host, "temperature", 10.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(10.0));
         tick();
         assertEquals(9.995, host.getTemperature(), 1e-10);
         var batch = queuedBatch(0);
@@ -1276,13 +1277,13 @@ class LargeWorkstationThermalControllerTest {
         double before = host.getTemperature();
         host.tickingRequest(mock(IGridNode.class), 1);
         tick();
-        assertEquals(before + LargeWorkstationThermal.heatingPerSecond(before) / 20, host.getTemperature(), 1e-10);
+        assertEquals(before + LargeWorkstationThermal.heatingPerSecond(LargeWorkstationThermal.fromLegacyPercent(before)) / 20, host.getTemperature(), 1e-10);
         assertEquals(200, value(batch, "progress"));
     }
 
     @Test
     void actualProcessingStopsIndependentPreheatInsteadOfMaintainingTemperature() throws Exception {
-        field(host, "temperature", 10.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(10.0));
         host.togglePreheating();
         queuedBatch(0);
         doAnswer(call -> call.getArgument(0)).when(host).extractAEPower(anyDouble(), any(), any());
@@ -1299,7 +1300,7 @@ class LargeWorkstationThermalControllerTest {
     void paidWorkTickGeneratesTheSameHeatRegardlessOfBatchSizeTierDurationOrPatternMultiplier(
         long count, int tier, int duration, boolean legacy, long multiplier
     ) throws Exception {
-        field(host, "temperature", 80.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(80.0));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object batch = sizedBatch(count, tier, 0, null);
         field(batch, "processingTicks", duration);
@@ -1317,14 +1318,14 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void repeatedPaidProgressWithinOneServerTickGeneratesHeatOnlyOnceAcrossThermalSettlement() throws Exception {
-        field(host, "temperature", 10.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(10.0));
         Object batch = timedBatch(10, 0);
         field(host, "overclocked", true);
         var paid = unlimitedPower();
 
         host.tickingRequest(mock(IGridNode.class), 1);
         host.tickThermal(level, BlockPos.ZERO, Blocks.AIR.defaultBlockState());
-        double firstTemperature = 10 + LargeWorkstationThermal.heatingPerSecond(10) / 20;
+        double firstTemperature = 10 + LargeWorkstationThermal.heatingPerSecond(LargeWorkstationThermal.fromLegacyPercent(10)) / 20;
         assertEquals(firstTemperature, host.getTemperature(), 1e-10);
         host.tickingRequest(mock(IGridNode.class), 1);
         tick();
@@ -1334,7 +1335,7 @@ class LargeWorkstationThermalControllerTest {
         host.tickingRequest(mock(IGridNode.class), 1);
         double before = host.getTemperature();
         tick();
-        assertEquals(before + LargeWorkstationThermal.heatingPerSecond(before) / 20, host.getTemperature(), 1e-10);
+        assertEquals(before + LargeWorkstationThermal.heatingPerSecond(LargeWorkstationThermal.fromLegacyPercent(before)) / 20, host.getTemperature(), 1e-10);
         assertEquals(3, value(batch, "progress"));
         assertEquals(15, paid.sum(), "All three processing steps still pay their recipe energy");
     }
@@ -1342,7 +1343,7 @@ class LargeWorkstationThermalControllerTest {
     @ParameterizedTest
     @ValueSource(doubles = {0, 2})
     void failedProcessingPaymentGeneratesNoHeatAndPreservesInputs(double actualPayment) throws Exception {
-        field(host, "temperature", 10.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(10.0));
         Object batch = timedBatch(10, 0);
         field(host, "overclocked", true);
         doAnswer(call -> call.getArgument(1) == Actionable.SIMULATE ? call.<Double>getArgument(0) : actualPayment)
@@ -1360,7 +1361,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void savedPaidProgressCompletesADowngradedPortionWithoutGeneratingHeatAgain() throws Exception {
-        field(host, "temperature", 10.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(10.0));
         var queue = (java.util.Deque<Object>) value(host, "pendingBatches");
         Object batch = reloadBatch(sizedBatch(1024, 9, 80, null));
         queue.add(batch);
@@ -1376,7 +1377,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void smallContinuousBatchesWarmUpEvenWithCryotheumAndReportActualHeatInTheMenu() throws Exception {
-        field(host, "temperature", 80.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(80.0));
         field(host, "activeCooling", true);
         coolant(cryotheum, 9, FluidStack.EMPTY);
         input.setFluid(new FluidStack(cryotheum, 10_000));
@@ -1434,7 +1435,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void insufficientPreheatPowerScalesHeatAndDoesNotInventProcessingHeat() throws Exception {
-        field(host, "temperature", 10.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(10.0));
         host.togglePreheating();
         doAnswer(call -> 250.0).when(host).extractAEPower(anyDouble(), any(), any());
         tick();
@@ -1472,10 +1473,10 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void thermalSnapshotUsesActualWorkAndExposesTheTemperatureBandWhileOverclockIsOff() throws Exception {
-        field(host, "temperature", 50.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(50.0));
         field(host, "overclocked", false);
         for (int i = 0; i < 20; i++) tick();
-        field(host, "temperature", 50.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(50.0));
         var snapshot = ECOLargeIntegratedWorkingStationBlockEntity.class.getDeclaredMethod("getUiSnapshot", int.class);
         snapshot.setAccessible(true);
         var tag = (net.minecraft.nbt.CompoundTag) snapshot.invoke(host, 0);
@@ -1483,7 +1484,7 @@ class LargeWorkstationThermalControllerTest {
         assertEquals(256, tag.getLongOr("parallelCapacity", 0L));
         assertEquals(0, tag.getDoubleOr("processingHeatPerSecond", 0.0D));
         assertEquals(-0.1, tag.getDoubleOr("temperatureChangePerSecond", 0.0D), 1e-10);
-        NEConfig.largeWorkstationTemperatureEnabled = false;
+        NEConfig.largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.NONE;
         tick();
         tag = (net.minecraft.nbt.CompoundTag) snapshot.invoke(host, 0);
         for (String key : List.of("processingHeatPerSecond", "preheatPerSecond", "coolingPerSecond",
@@ -1718,7 +1719,7 @@ class LargeWorkstationThermalControllerTest {
     @Test
     void smartModuleAutomaticallyHeatsToItsExactTargetAndKeepsPayingToHoldIt() throws Exception {
         installSmartModule(80);
-        field(host, "temperature", 79.95);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(79.95));
         coolant(cryotheum, 9, FluidStack.EMPTY);
         input.setFluid(new FluidStack(cryotheum, 1000));
         var paid = unlimitedPower();
@@ -1735,7 +1736,7 @@ class LargeWorkstationThermalControllerTest {
     @Test
     void smartModulePowerShortageStopsHeatingAndResumesAfterPowerReturns() throws Exception {
         installSmartModule(80);
-        field(host, "temperature", 79.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(79.0));
         coolant(cryotheum, 9, FluidStack.EMPTY);
         input.setFluid(new FluidStack(cryotheum, 1000));
         doAnswer(call -> Math.min(call.<Double>getArgument(0), 99_999.0))
@@ -1754,7 +1755,7 @@ class LargeWorkstationThermalControllerTest {
     @Test
     void smartCoolingUsesTripleCoolantAndByproductsForControlledCooling() throws Exception {
         installSmartModule(0);
-        field(host, "temperature", 50.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(50.0));
         coolant(Fluids.WATER, 6, new FluidStack(Fluids.LAVA, 200));
         input.setFluid(new FluidStack(Fluids.WATER, 1000));
         var paid = unlimitedPower();
@@ -1769,7 +1770,7 @@ class LargeWorkstationThermalControllerTest {
     @Test
     void smartCoolingShortagesAndBlockedByproductsDoNotDrainFluid() throws Exception {
         installSmartModule(0);
-        field(host, "temperature", 50.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(50.0));
         coolant(Fluids.WATER, 6, new FluidStack(Fluids.LAVA, 100));
         var paid = unlimitedPower();
         input.setFluid(new FluidStack(Fluids.WATER, 299));
@@ -1786,7 +1787,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void smartModuleUsesTripleCoolantDuringCoolantModeProgress() throws Exception {
-        NEConfig.largeWorkstationTemperatureEnabled = false;
+        NEConfig.largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.NONE;
         installSmartModule(75);
         var batch = timedBatch(10, 0);
         field(batch, "coolingTier", 2);
@@ -1811,7 +1812,7 @@ class LargeWorkstationThermalControllerTest {
     @Test
     void smartModuleRecoveryUsesTripleCryotheumAndPaysItsOperatingCost() throws Exception {
         installSmartModule(75);
-        field(host, "temperature", 100.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(100.0));
         field(host, "overheated", true);
         coolant(cryotheum, 9, FluidStack.EMPTY);
         input.setFluid(new FluidStack(cryotheum, 1000));
@@ -1825,14 +1826,14 @@ class LargeWorkstationThermalControllerTest {
     @Test
     void smartModuleHoldsEightyPercentAcrossWorkingAndIdleTicksAndAdjustsFluidCosts() throws Exception {
         installSmartModule(80);
-        field(host, "temperature", 80.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(80.0));
         coolant(Fluids.WATER, 2, new FluidStack(Fluids.LAVA, 100));
         var paid = unlimitedPower();
         long consumed = 0;
         for (boolean working : List.of(false, true, true, true, false)) {
             input.setFluid(new FluidStack(Fluids.WATER, 10_000));
             output.setFluid(FluidStack.EMPTY);
-            field(host, "pendingProcessingHeat", working);
+            field(host, "pendingProcessingCrafts", working ? 1L : 0L);
             tick();
             assertEquals(80, host.getTemperature());
             int amount = 10_000 - input.getFluidAmount();
@@ -1848,17 +1849,17 @@ class LargeWorkstationThermalControllerTest {
     @Test
     void smartModuleChangesTargetsWithoutOvershootAndCannotHeatWithoutCoolant() throws Exception {
         var hatch = installSmartModule(80);
-        field(host, "temperature", 80.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(80.0));
         coolant(cryotheum, 9, FluidStack.EMPTY);
         var paid = unlimitedPower();
         tick();
         assertEquals(79.995, host.getTemperature(), 1e-10);
         assertEquals(0, paid.sum());
-        when(hatch.getTargetTemperature()).thenReturn(79);
+        when(hatch.getTargetTemperature()).thenReturn(LargeWorkstationThermal.fromLegacyPercent(79));
         input.setFluid(new FluidStack(cryotheum, 10_000));
         for (int i = 0; i < 20; i++) tick();
         assertEquals(79, host.getTemperature());
-        when(hatch.getTargetTemperature()).thenReturn(80);
+        when(hatch.getTargetTemperature()).thenReturn(LargeWorkstationThermal.fromLegacyPercent(80));
         input.setFluid(new FluidStack(cryotheum, 10_000));
         for (int i = 0; i < 20; i++) tick();
         assertEquals(80, host.getTemperature());
@@ -1868,7 +1869,7 @@ class LargeWorkstationThermalControllerTest {
     @Test
     void shortThermostatPaymentIsRefundedWithoutFluidOrTemperatureControl() throws Exception {
         installSmartModule(80);
-        field(host, "temperature", 79.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(79.0));
         coolant(cryotheum, 9, FluidStack.EMPTY);
         input.setFluid(new FluidStack(cryotheum, 1000));
         doAnswer(call -> call.getArgument(1) == Actionable.SIMULATE ? call.<Double>getArgument(0) : 40_000.0)
@@ -1884,7 +1885,7 @@ class LargeWorkstationThermalControllerTest {
     @Test
     void refusedThermostatByproductRollsBackPowerAndFluidWithoutHeating() throws Exception {
         installSmartModule(80);
-        field(host, "temperature", 79.0);
+        field(host, "temperature", LargeWorkstationThermal.fromLegacyPercent(79.0));
         coolant(Fluids.WATER, 2, new FluidStack(Fluids.LAVA, 100));
         input.setFluid(new FluidStack(Fluids.WATER, 1000));
         var rejecting = new FluidTank(100_000) {
@@ -1908,7 +1909,7 @@ class LargeWorkstationThermalControllerTest {
         var cluster = mock(cn.dancingsnow.neoecoae.multiblock.cluster.NEIntegratedWorkingStationCluster.class);
         var hatch = mock(ECOLargeIntegratedWorkingStationInputHatchBlockEntity.class);
         when(hatch.isSmartCoolingModule()).thenReturn(true);
-        when(hatch.getTargetTemperature()).thenReturn(target);
+        when(hatch.getTargetTemperature()).thenReturn(LargeWorkstationThermal.fromLegacyPercent(target));
         when(cluster.getSmartCoolingController()).thenReturn(hatch);
         field(host, "cluster", cluster);
         return hatch;
@@ -2066,7 +2067,7 @@ class LargeWorkstationThermalControllerTest {
 
     @Test
     void ordinaryInletFeedsTheRearCoolingBufferWithoutLosingOverflowOrMixingMarkedFluids() throws Exception {
-        NEConfig.largeWorkstationTemperatureEnabled = false;
+        NEConfig.largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.NONE;
         var smart = installSmartModule(80);
         field(smart, "markedCoolant", FluidStack.EMPTY);
         doCallRealMethod().when(smart).acceptsManualCoolant(any());

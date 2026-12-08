@@ -5,10 +5,23 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class LargeWorkstationThermalUsageTest {
+    private LargeWorkstationThermalDifficulty previousDifficulty;
+
+    @org.junit.jupiter.api.BeforeEach void selectEasyMode() {
+        previousDifficulty = cn.dancingsnow.neoecoae.config.NEConfig.largeWorkstationThermalDifficulty;
+        cn.dancingsnow.neoecoae.config.NEConfig.largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.EASY;
+    }
+
+    @org.junit.jupiter.api.AfterEach void restoreDifficulty() {
+        cn.dancingsnow.neoecoae.config.NEConfig.largeWorkstationThermalDifficulty = previousDifficulty;
+    }
+
+    private static double kelvin(double celsius) { return LargeWorkstationThermal.MIN_TEMPERATURE + celsius; }
+
     @Test
     void allSourcesAndNetTemperatureUseTheSameActualOneSecondWindow() {
         var usage = new LargeWorkstationThermalUsage();
-        var before = new LargeWorkstationThermal.State(80, false, 0);
+        var before = new LargeWorkstationThermal.State(kelvin(80), false, 0);
         var step = LargeWorkstationThermal.step(before, 0.5, 0, 9, true);
         for (int tick = 1; tick <= 20; tick++) usage.record(tick, before, step);
         var rates = usage.rates(20);
@@ -24,7 +37,7 @@ class LargeWorkstationThermalUsageTest {
     @Test
     void idleAndUnpoweredTicksDoNotReportTheoreticalProcessingOrPreheat() {
         var usage = new LargeWorkstationThermalUsage();
-        var before = new LargeWorkstationThermal.State(50, false, 0);
+        var before = new LargeWorkstationThermal.State(kelvin(50), false, 0);
         for (int tick = 1; tick <= 20; tick++) {
             usage.record(tick, before, LargeWorkstationThermal.step(before, 0, 0, 0, false));
         }
@@ -40,9 +53,9 @@ class LargeWorkstationThermalUsageTest {
 
     @Test
     void coolingAtZeroIsClampedToTheHeatActuallyRemoved() {
-        var before = new LargeWorkstationThermal.State(0.001, false, 0);
+        var before = new LargeWorkstationThermal.State(kelvin(0.001), false, 0);
         var step = LargeWorkstationThermal.step(before, 0, 0, 9, true);
-        assertEquals(0, step.state().temperature());
+        assertEquals(kelvin(0), step.state().temperature());
         assertEquals(0.001, step.cooling(), 1e-12);
         assertEquals(0, step.naturalCooling());
     }
@@ -50,7 +63,7 @@ class LargeWorkstationThermalUsageTest {
     @Test
     void repeatedSamplesForTheSameServerTickAreNotDoubleCountedAndFutureTicksAreIgnored() {
         var usage = new LargeWorkstationThermalUsage();
-        var before = new LargeWorkstationThermal.State(0, false, 0);
+        var before = new LargeWorkstationThermal.State(kelvin(0), false, 0);
         var step = LargeWorkstationThermal.step(before, 0, 1, 0, false);
         usage.record(12, before, step);
         usage.record(12, before, step);

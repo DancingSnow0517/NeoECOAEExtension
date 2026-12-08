@@ -1,7 +1,6 @@
 package cn.dancingsnow.neoecoae.client.gui.graph;
 
 import static cn.dancingsnow.neoecoae.client.gui.graph.GraphRenderer.recursionText;
-
 import appeng.client.api.AEKeyRendering;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEKey;
@@ -48,15 +47,16 @@ final class RecursiveCycleRenderer {
         boolean checkpoint = region.role() == Role.SEED || region.role() == Role.STOCK || region.role() == Role.RETAINED;
         int accent = color(region.role());
         if (region.role() != Role.STOCK) {
-            GraphDraw.fill(graphics, bounds.left(), bounds.top(), bounds.right(), bounds.bottom(),
-                0x12000000 | accent & 0xffffff);
             float half = GraphRenderer.halfWidth(pixelsPerUnit, 0.5f);
+            GraphDraw.rounded(graphics, bounds.left(), bounds.top(), bounds.right(), bounds.bottom(),
+                0x12000000 | accent & 0xffffff, half * 2);
             if (region.role() == Role.INPUT) {
                 GraphDraw.dashedLine(graphics, bounds.left(), bounds.top(), bounds.right(), bounds.top(), accent, half);
                 GraphDraw.dashedLine(graphics, bounds.right(), bounds.top(), bounds.right(), bounds.bottom(), accent, half);
                 GraphDraw.dashedLine(graphics, bounds.right(), bounds.bottom(), bounds.left(), bounds.bottom(), accent, half);
                 GraphDraw.dashedLine(graphics, bounds.left(), bounds.bottom(), bounds.left(), bounds.top(), accent, half);
-            } else GraphDraw.frame(graphics, bounds.left(), bounds.top(), bounds.right(), bounds.bottom(), accent, half * 2);
+            } else GraphDraw.roundedFrame(graphics, bounds.left(), bounds.top(), bounds.right(), bounds.bottom(), accent,
+                half * 2, false);
             if (!checkpoint) {
                 String label = recursionText("zone_" + region.role().name().toLowerCase(java.util.Locale.ROOT)).getString();
                 GraphDraw.fill(graphics, bounds.left() + 3, bounds.top() - 5,
@@ -77,10 +77,17 @@ final class RecursiveCycleRenderer {
     }
 
     static void drawBody(GuiGraphicsExtractor graphics, ClientCraftingGraph.Node node, Box box, double pixelsPerUnit) {
-        if (node.key() != null) CompactTreeRenderer.drawBody(graphics, box);
-        else if (node.recursion().role() != Role.STEP && node.recursion().role() != Role.UNKNOWN) {
-            GraphDraw.fill(graphics, box.x(), box.y(), box.x() + box.width(), box.y() + box.height(),
-                GraphTheme.current().panel());
+        var detail = node.recursion();
+        float thickness = GraphRenderer.halfWidth(pixelsPerUnit, 0.5f) * 2;
+        if (node.key() != null) {
+            CompactTreeRenderer.drawBody(graphics, box, detail.role() == Role.SEED && detail.balance() != null
+                && detail.balance().seedShortfall() != null && detail.balance().seedShortfall().signum() > 0
+                ? GraphTheme.current().missing() : GraphTheme.current().line(), thickness);
+        } else if (detail.role() == Role.STEP && GraphTheme.current().light()) {
+            GraphDraw.card(graphics, box.x(), box.y(), box.x() + box.width(), box.y() + box.height(),
+                GraphTheme.current().step(), GraphTheme.current().panel(), thickness);
+        } else if (detail.role() != Role.STEP && detail.role() != Role.UNKNOWN) {
+            CompactTreeRenderer.drawBody(graphics, box, color(detail.role()), thickness);
         }
     }
 
@@ -105,19 +112,13 @@ final class RecursiveCycleRenderer {
         if (node.key() != null) {
             CompactTreeRenderer.drawText(graphics, graph, node, box);
             if (detail.role() == Role.RETAINED && detail.amount().isZero()) {
-                GraphDraw.fill(graphics, box.x(), box.y(), box.x() + box.width(), box.y() + box.height(),
-                    GraphTheme.alpha(GraphTheme.current().faint(), 0x66));
+                GraphDraw.rounded(graphics, box.x(), box.y(), box.x() + box.width(), box.y() + box.height(),
+                    GraphTheme.alpha(GraphTheme.current().faint(), 0x66), thickness);
             }
-            int border = detail.role() == Role.SEED && detail.balance() != null
-                && detail.balance().seedShortfall() != null && detail.balance().seedShortfall().signum() > 0
-                ? GraphTheme.current().missing() : GraphTheme.current().line();
-            GraphDraw.frame(graphics, box.x(), box.y(), box.x() + box.width(), box.y() + box.height(), border, thickness);
         } else if (detail.role() == Role.UNKNOWN) {
             GraphDraw.centeredText(graphics, Minecraft.getInstance().font, "?", box.centerX(),
                 box.y() + (box.height() - 9) / 2, GraphTheme.current().missing(), 1);
         } else if (detail.role() != Role.STEP) {
-            GraphDraw.frame(graphics, box.x(), box.y(), box.x() + box.width(), box.y() + box.height(),
-                color(detail.role()), thickness);
             text(graphics, Minecraft.getInstance().font,
                 detail.role() == Role.SEED ? recursionText("no_seed").getString() : title(node).getString(),
                 box.x() + 4, box.y() + (box.height() - 9) / 2, box.width() - 8, GraphTheme.current().muted(), 0.8f);
@@ -202,7 +203,7 @@ final class RecursiveCycleRenderer {
                 .findFirst().orElse(null);
             lines.add(Component.literal("  ").withStyle(ChatFormatting.WHITE).append(patternOutputName(graph, pattern, firing.patternNodeId())));
             String identity = pattern == null ? recursionText("pattern_id", firing.patternNodeId()).getString() : pattern.displayIdentity();
-            lines.add(Component.literal("  " + identity).withStyle(ChatFormatting.DARK_GRAY));
+            lines.add(Component.literal("  " + identity).withStyle(ChatFormatting.GRAY));
         }
         lines.add(Component.empty());
         lines.add(Component.literal("◆ ").withStyle(ChatFormatting.GOLD).append(recursionText("external_additions")));

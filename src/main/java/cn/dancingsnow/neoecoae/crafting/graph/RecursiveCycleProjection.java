@@ -15,10 +15,10 @@ import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 
 /** Acyclic occurrences of one recursive module: initial stock, execution checkpoints and final material results. */
-final class RecursiveCycleProjection {
+public final class RecursiveCycleProjection {
     private RecursiveCycleProjection() {}
 
-    static ClientCraftingGraph project(CraftingGraphSnapshot snapshot, int componentId, @Nullable AEKey focusedKey) {
+    public static ClientCraftingGraph project(CraftingGraphSnapshot snapshot, int componentId, @Nullable AEKey focusedKey) {
         var cycle = snapshot.cycleGroups().stream().filter(value -> value.componentId() == componentId).findFirst()
             .orElseThrow(() -> new IllegalArgumentException("Unknown cycle component " + componentId));
         var builder = new Builder(snapshot, cycle);
