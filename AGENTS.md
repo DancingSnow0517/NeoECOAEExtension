@@ -8,7 +8,7 @@
 - 本仓是 Minecraft 26.1.2 / NeoForge、Java 25 项目。实际版本、依赖与任务分别以 [gradle.properties](gradle.properties)、[build.gradle](build.gradle)、[settings.gradle](settings.gradle) 为准，不在文档中维护另一份依赖版本表。
 - Mod 源码仓库统一位于 `E:\Minecraft Project`。查找外部 Mod 时先确认远端与分支；没有本地仓库则从 GitHub 克隆，有远端更新则先拉取再阅读。已有未提交修改或分支分叉时不得强制覆盖；可使用隔离检出读取远端。
 - 接入以本仓实际依赖和目标实例 JAR 为准。最新版源码不等于编译/运行版本；必要时读取匹配 tag 或用 `javap` 核对签名、Mixin 目标。
-- 先用 `rg` 定位实际入口，再读取相关代码和测试。按任务查阅下表，不在每次开始时加载全部源码或文档。
+- 先用 `rg` 定位实际入口，再读取相关实现和调用点。按任务查阅下表，不在每次开始时加载全部源码或文档。
 
 ## 任务路由
 
@@ -16,12 +16,12 @@ Java 包路径均相对于 `src/main/java/cn/dancingsnow/neoecoae/`。
 
 | 任务 | 优先读取 |
 | --- | --- |
-| API 或附属接入 | [API](docs/API_ZH_CN.md)、`api/` 及对应调用点；示例在 `src/test/java/cn/dancingsnow/neoecoae/api/extension/AddonApiExample.java` |
+| API 或附属接入 | [API](docs/API_ZH_CN.md)、`api/` 及对应调用点 |
 | 注册、依赖、可选联动 | `NeoECOAE.java`、`all/`、`api/integration/`、`integration/`、`mixins/compat/`、`build.gradle`、`src/main/templates/META-INF/neoforge.mods.toml` |
-| 规划、循环、精确订单 | `api/me/planning/`、`api/me/bigorder/`、`crafting/planner/`、`crafting/adapter/` 和对应测试 |
+| 规划、循环、精确订单 | `api/me/planning/`、`api/me/bigorder/`、`crafting/planner/`、`crafting/adapter/` |
 | CPU、发配、事务、产物 | `api/me/provider/`、`api/me/output/`、`crafting/execution/`；先区分准备、接收、记账与交付 |
 | 样板导入或迁移 | `api/IECOPatternStorage*.java`、`api/ECOPatternInsertion.java`、`api/PatternStorageHost.java` 及服务实现 |
-| 存储盘、精确数量、迁移 | `api/storage/`、`storage/`、`storage/bulk/` 和对应持久化/恢复测试 |
+| 存储盘、精确数量、迁移 | `api/storage/`、`storage/`、`storage/bulk/` 和对应的持久化与恢复逻辑 |
 | 多方块、档位、模型 | `api/IECOTier.java`、`api/multiblock/`、`multiblock/`、`blocks/entity/` 与客户端模型实现 |
 | 工作站、配方、温控 | `recipe/`、`api/workstation/`、`blocks/entity/ECOLargeIntegratedWorkingStationBlockEntity.java`、`config/NEConfig.java` |
 | UI、同步、面板贴图 | `gui/`、`menu/`、`network/`、`src/main/resources/assets/neoecoae/screens/`；面板扩展见 [API](docs/API_ZH_CN.md#面板与模型) |
@@ -46,18 +46,17 @@ Java 包路径均相对于 `src/main/java/cn/dancingsnow/neoecoae/`。
 ```powershell
 java -version
 .\gradlew.bat compileJava --console=plain
-.\gradlew.bat test --tests 'cn.dancingsnow.neoecoae.api.*' --console=plain
 .\gradlew.bat jar --console=plain
 ```
 
-按实际改动选择测试范围，不把上述 API 过滤器当成所有任务的完整测试。纯文档变更检查链接、源码引用与 diff 即可，不要求运行 Gradle。当前构建没有 Spotless 插件，不照搬其他项目的格式化任务。
+本分支不包含 JUnit 测试套件；按实际改动选择验证方式。纯文档变更检查链接、源码引用与 diff 即可，不要求运行 Gradle。当前构建没有 Spotless 插件，不照搬其他项目的格式化任务。
 
 - `src/generated/resources/` 是 datagen 输出。改生成源后运行 `.\gradlew.bat runData`，核对实际生成的 diff；不要手改生成文件作为最终结果。
 - 英文语言入口为 `data/lang/NELangGenerator.java`；其他语言源位于 `src/main/resources/assets/neoecoae/lang/`，由 `NELangMergerProvider` 合并。不要照搬其他仓库的繁体自动转换规则。
 - `guidebook/` 是指南源，`copyGuidebook` 复制到资源目录，且 `processResources` 已依赖该任务；修改源后验证打包内容。
 - `runData` 默认加载开发依赖。遇到可选模组冲突先核对实际加载集与日志；隔离输出、保留无关生成结果，不把无关依赖修复混入当前任务。
 - 避免多个 Gradle 进程同时写同一构建/生成目录。缓存完备时可用 `--offline`；缺失依赖时不要将离线失败归为源码错误。
-- 按变更选择编译、相关单测、打包、datagen 和真实客户端验证，分别报告。测试通过不等于界面、玩家交互或整合包兼容性通过。
+- 按变更选择编译、打包、datagen 和真实客户端验证，分别报告。编译与打包成功不等于界面、玩家交互或整合包兼容性通过。
 
 ## 游戏内验证与 mcpfabric
 
