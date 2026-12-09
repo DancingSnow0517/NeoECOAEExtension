@@ -256,6 +256,7 @@ public class NeoECOAE {
         event.enqueueWork(() -> {
             ECOStorageCells.register(ECOStorageCellItem.Handler.INSTANCE);
             ECOStorageCells.register(ECOCreativeCell.Handler.INSTANCE);
+            cn.dancingsnow.neoecoae.integration.thunderbolt.ThunderboltApi.registerPlanningEngine();
             appeng.api.crafting.PatternDetailsHelper.registerDecoder(
                 cn.dancingsnow.neoecoae.grid.storage.bulk.ECOBulkConversionPattern.DECODER);
         });

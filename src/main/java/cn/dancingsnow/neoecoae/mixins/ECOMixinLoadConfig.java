@@ -52,7 +52,7 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
         if (mixin.startsWith(THUNDERBOLT_MIXINS)) {
             return switch (mixin.substring(THUNDERBOLT_MIXINS.length())) {
                 case "Ae2LtIOPortBlockEntityMixin", "Ae2LtIOPortMenuMixin", "Ae2LtTimeWheelCraftingCpuLogicMixin" ->
-                    hasTarget(targetClassName);
+                    hasTarget(targetClassName) && hasClassResource(THUNDERBOLT_BATCH + "IBatchCraftingProvider.class");
                 case "ECOThunderboltWorkstationProviderMixin" ->
                     hasClassResource(THUNDERBOLT_BATCH + "IBatchCraftingProvider.class")
                         && hasClassResource(THUNDERBOLT_BATCH + "BatchJobView.class");

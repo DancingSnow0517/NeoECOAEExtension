@@ -31,6 +31,7 @@ import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.route.ActiveRouteSelector;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.route.CandidateResolver;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.route.JointRouteOptimizer;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.route.JointOutputDemandQueue;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.PlannerInventorySnapshot;
 
@@ -253,6 +254,27 @@ public final class AcyclicCraftingSolver {
             ignorePatternSubstitutions, cancellation);
     }
 
+    public static AcyclicRoutePlan ordinaryRoute(CompiledNetwork network, ECOCancellation cancellation)
+            throws InterruptedException {
+        if (!network.emittable().isEmpty() || network.multiplePaths() || network.fastProducersOf(network.goal()).isEmpty()) return null;
+        for (var entry : network.producers().entrySet()) {
+            cancellation.checkpoint();
+            if (entry.getValue().isEmpty()) continue;
+            if (entry.getValue().size() != 1) return null;
+            var pattern = entry.getValue().get(0);
+            if (pattern.outputs().size() != 1 || !JointRouteOptimizer.ordinaryConsumables(pattern)
+                    || !entry.getKey().equals(pattern.outputs().get(0).what())) return null;
+        }
+        var order = selectedRoute(network, Map.of(), Set.of(), Set.of(), Set.of(network.goal()), cancellation);
+        return order == null || order.size() != network.keys().size() ? null : new AcyclicRoutePlan(List.copyOf(order));
+    }
+
+    Outcome solveOrdinary(CompiledNetwork network, AcyclicRoutePlan route, PlannerInventorySnapshot inventory,
+            long amount, ECOCancellation cancellation) throws InterruptedException {
+        return solveGoals(network, inventory, Map.of(network.goal(), PlannerAmount.of(amount)), true,
+            Map.of(), Set.of(), false, cancellation, null, route);
+    }
+
     private Outcome solveGoals(CompiledNetwork network, PlannerInventorySnapshot inventory,
             Map<AEKey, PlannerAmount> goals, boolean additionalGoal, Map<AEKey, Integer> initialChoices,
             Set<IPatternDetails> deferredPatterns, boolean ignorePatternSubstitutions,
@@ -260,7 +282,7 @@ public final class AcyclicCraftingSolver {
         AcyclicSolveMetrics metrics = ECOPlanningStageLogger.isEnabled() ? new AcyclicSolveMetrics() : null;
         try {
             Outcome outcome = solveGoals(network, inventory, goals, additionalGoal, initialChoices,
-                deferredPatterns, ignorePatternSubstitutions, cancellation, metrics);
+                deferredPatterns, ignorePatternSubstitutions, cancellation, metrics, null);
             if (metrics != null) metrics.status = outcome.status().name();
             return outcome;
         } finally {
@@ -271,7 +293,7 @@ public final class AcyclicCraftingSolver {
     private Outcome solveGoals(CompiledNetwork network, PlannerInventorySnapshot inventory,
             Map<AEKey, PlannerAmount> goals, boolean additionalGoal, Map<AEKey, Integer> initialChoices,
             Set<IPatternDetails> deferredPatterns, boolean ignorePatternSubstitutions,
-            ECOCancellation cancellation, AcyclicSolveMetrics metrics) throws InterruptedException {
+            ECOCancellation cancellation, AcyclicSolveMetrics metrics, AcyclicRoutePlan prepared) throws InterruptedException {
         PlannerAmount amount = goals.getOrDefault(network.goal(), PlannerAmount.ZERO);
         ECOPlanTrace trace = new ECOPlanTrace();
         if (goals.values().stream().anyMatch(value -> value.signum() <= 0)) {
@@ -308,7 +330,7 @@ public final class AcyclicCraftingSolver {
                     return cyclicRouteOutcome(network, inventory, choices, trace, missingRoute);
                 }
             }
-            List<AEKey> currentRoute = selectedRoute(
+            List<AEKey> currentRoute = attempt == 0 && prepared != null ? prepared.keys() : selectedRoute(
                 network, choices, deferredPatterns, Set.of(), goals.keySet(), cancellation);
             state = currentRoute == null
                 ? solveStockBackedRoute(network, workspace, goals, additionalGoal, deferredPatterns,

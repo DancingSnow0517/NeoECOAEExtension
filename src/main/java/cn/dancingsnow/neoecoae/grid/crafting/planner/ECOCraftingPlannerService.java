@@ -22,7 +22,9 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolveResul
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolveStatus;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.AcyclicCraftingSolver;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.route.ActiveRouteSelector;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.route.AcyclicRoutePlan;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.ComponentPlanner;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.ComponentPlanner.RouteTarget;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.proof.ECOPlanMaterialValidator;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.PlannerInventorySnapshot;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.trace.ECOPlanTrace;
@@ -43,6 +45,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOPlanningBudget;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOPlanningStageLogger;
 
 public final class ECOCraftingPlannerService {
+    public static final ECOCraftingPlannerService INSTANCE = new ECOCraftingPlannerService();
     private static final Logger LOGGER = LoggerFactory.getLogger(ECOCraftingPlannerService.class);
 
     private final CraftingNetworkCompiler compiler = new CraftingNetworkCompiler();
@@ -68,6 +71,7 @@ public final class ECOCraftingPlannerService {
         private ECOPlanningBudget planningBudget;
         private volatile CompiledNetwork compiled;
         private volatile CondensationGraph condensation;
+        private volatile AcyclicRoutePlan ordinaryRoute;
         private volatile ActiveRouteSelector.Selection activeSelection;
         private volatile long compiledContractGeneration = -1L;
         private volatile long compiledProviderRevision = -1L;
@@ -103,6 +107,18 @@ public final class ECOCraftingPlannerService {
         public ECOPlanningResult plan(long amount, boolean simulation, ECOCancellation cancellation,
                 @org.jetbrains.annotations.Nullable java.util.function.Consumer<ECOPlanningResult> onReady)
                 throws InterruptedException {
+            return plan(amount, simulation, cancellation, onReady, RouteTarget.AE2_OR_EXACT);
+        }
+
+        /** External AE2 CPUs and segmented child orders cannot submit an ECO exact plan. */
+        public ECOPlanningResult planAe2(long amount, boolean simulation, ECOCancellation cancellation)
+                throws InterruptedException {
+            return plan(amount, simulation, cancellation, null, RouteTarget.AE2_LONG);
+        }
+
+        private ECOPlanningResult plan(long amount, boolean simulation, ECOCancellation cancellation,
+                @org.jetbrains.annotations.Nullable java.util.function.Consumer<ECOPlanningResult> onReady, RouteTarget target)
+                throws InterruptedException {
             ECOCancellation callerCancellation = cancellation;
             synchronized (initializationLock) {
                 if (planningBudget == null) planningBudget = new ECOPlanningBudget(ECOCancellation.NONE);
@@ -121,7 +137,10 @@ public final class ECOCraftingPlannerService {
                     ComponentPlanner.Outcome solved;
                     long componentStarted = ECOPlanningStageLogger.start();
                     try {
-                        if (liteCraftingMode) {
+                        if (ordinaryRoute != null) {
+                            budgetStage = "ordinary_dag";
+                            solved = componentPlanner.planOrdinary(compiled, ordinaryRoute, inventorySnapshot, amount, cancellation);
+                        } else if (liteCraftingMode) {
                             solved = componentPlanner.planLite(compiled, condensation, inventorySnapshot, amount,
                                     cyclePlanningEnabled, cancellation);
                         } else {
@@ -136,6 +155,9 @@ public final class ECOCraftingPlannerService {
                             solved = componentPlanner.planWithRouteFallback(compiled, condensation, activeSelection,
                                     inventorySnapshot, amount, cyclePlanningEnabled, ignorePatternSubstitutions, cancellation,
                                     candidate -> {
+                                        if (target == RouteTarget.AE2_LONG
+                                                && candidate.status() == PlanningStatus.PLANNED_BUT_AMOUNT_UNREPRESENTABLE)
+                                            return false;
                                         ECOCancellation candidateCancellation = accepted[0] == null
                                             ? callerCancellation : searchCancellation;
                                         ECOPlanningResult ready = buildResult(candidate, amount, simulation, startedNanos,
@@ -165,7 +187,7 @@ public final class ECOCraftingPlannerService {
                                             startedNanos, true, "backend=" + (ready.status() == PlanningStatus.SUCCESS
                                                 ? "AE2_LONG" : "ECO_EXACT"));
                                         return true;
-                                    }, onReady != null, captureQuantityProof && (onReady != null || simulation));
+                                    }, onReady != null, captureQuantityProof && (onReady != null || simulation), target);
                         }
                     } catch (InterruptedException | RuntimeException e) {
                         ECOPlanningStageLogger.finish("component_planning", componentStarted, false,
@@ -188,6 +210,11 @@ public final class ECOCraftingPlannerService {
                     callerCancellation.checkpoint();
                     result.finishCalculation(elapsedSince(startedNanos));
                     attach(result);
+                    if (ordinaryRoute != null && onReady != null && (result.executable()
+                            || !result.exactMissingItems().isEmpty() && (result.status() == PlanningStatus.MISSING_ITEMS
+                                || result.status() == PlanningStatus.PLANNED_BUT_AMOUNT_UNREPRESENTABLE))) {
+                        onReady.accept(result);
+                    }
                     logTotal(startedNanos, result);
                     return result;
                 } catch (InterruptedException e) {
@@ -282,7 +309,7 @@ public final class ECOCraftingPlannerService {
         }
 
         private void ensureCompiled(ECOCancellation cancellation) throws InterruptedException {
-            if (compiled != null && condensation != null
+            if (compiled != null && (condensation != null || ordinaryRoute != null)
                     && compiledContractGeneration == AE2PatternIntrospection.reloadGeneration()) {
                 long reused = ECOPlanningStageLogger.start();
                 ECOPlanningStageLogger.finish("structural_initialization", reused, true, "REUSED");
@@ -293,6 +320,7 @@ public final class ECOCraftingPlannerService {
                 if (compiledContractGeneration != contractGeneration) {
                     compiled = null;
                     condensation = null;
+                    ordinaryRoute = null;
                     activeSelection = null;
                 }
                 long snapshotRevision = CompiledStructureCache.providerRevision(craftingService);
@@ -302,6 +330,7 @@ public final class ECOCraftingPlannerService {
                 if (cached != null) {
                     compiled = cached.network();
                     condensation = cached.condensation();
+                    ordinaryRoute = cached.ordinaryRoute();
                     liteCraftingMode = cached.liteCraftingMode();
                     compiledProviderRevision = snapshotRevision;
                     compiledContractGeneration = contractGeneration;
@@ -322,7 +351,11 @@ public final class ECOCraftingPlannerService {
                         throw e;
                     }
                 }
-                if (condensation == null) {
+                if (condensation == null && ordinaryRoute == null) {
+                    ordinaryRoute = liteCraftingMode || !fuzzyPlanningItemIds.isEmpty() ? null
+                        : AcyclicCraftingSolver.ordinaryRoute(compiled, cancellation);
+                }
+                if (condensation == null && ordinaryRoute == null) {
                     long graphStarted = ECOPlanningStageLogger.start();
                     var graph = graphBuilder.build(compiled, cancellation);
                     ECOPlanningStageLogger.finish("graph_build", graphStarted, true, null);
@@ -336,12 +369,13 @@ public final class ECOCraftingPlannerService {
                 if (contractGeneration != AE2PatternIntrospection.reloadGeneration()) {
                     compiled = null;
                     condensation = null;
+                    ordinaryRoute = null;
                     throw new IllegalStateException("PATTERN_CONTRACT_CHANGED_DURING_COMPILATION");
                 }
                 compiledProviderRevision = snapshotRevision;
                 compiledContractGeneration = contractGeneration;
                 CompiledStructureCache.put(craftingService, providerRevision, contractGeneration, goal, cyclePlanningEnabled,
-                        ignorePatternSubstitutions, fuzzyPlanningItemIds, new CompiledStructureCache.Structure(compiled, condensation, liteCraftingMode));
+                        ignorePatternSubstitutions, fuzzyPlanningItemIds, new CompiledStructureCache.Structure(compiled, condensation, liteCraftingMode, ordinaryRoute));
             }
         }
 

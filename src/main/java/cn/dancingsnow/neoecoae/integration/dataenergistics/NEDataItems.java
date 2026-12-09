@@ -6,7 +6,6 @@ import cn.dancingsnow.neoecoae.all.NEItems;
 import cn.dancingsnow.neoecoae.all.NETags;
 import cn.dancingsnow.neoecoae.api.ECOTier;
 import cn.dancingsnow.neoecoae.recipe.IntegratedWorkingStationRecipe;
-import cn.dancingsnow.neoecoae.util.ItemModelUtil;
 import com.tterrag.registrate.providers.ProviderType;
 import com.tterrag.registrate.providers.RegistrateRecipeProvider;
 import com.tterrag.registrate.util.entry.ItemEntry;
@@ -28,7 +27,7 @@ public class NEDataItems {
         .item("eco_data_cell_housing", MaterialItem::new)
 
         .setData(ProviderType.LANG, NonNullBiConsumer.noop())
-        .model(ItemModelUtil.importedCellModel("eco_data_cell_housing"))
+        .model((ctx, prov) -> {})
         .register();
 
     public static final ItemEntry<ECODataStorageCellItem> ECO_DATA_CELL_16M = REGISTRATE
@@ -39,7 +38,7 @@ public class NEDataItems {
         .properties(p -> p.stacksTo(1).rarity(Rarity.UNCOMMON))
 
         .setData(ProviderType.LANG, NonNullBiConsumer.noop())
-        .model(ItemModelUtil.cellModel("data", "16m"))
+        .model((ctx, prov) -> {})
         .register();
 
     public static final ItemEntry<ECODataStorageCellItem> ECO_DATA_CELL_64M = REGISTRATE
@@ -50,7 +49,7 @@ public class NEDataItems {
         .properties(p -> p.stacksTo(1).rarity(Rarity.RARE))
 
         .setData(ProviderType.LANG, NonNullBiConsumer.noop())
-        .model(ItemModelUtil.cellModel("data", "64m"))
+        .model((ctx, prov) -> {})
         .register();
 
     public static final ItemEntry<ECODataStorageCellItem> ECO_DATA_CELL_256M = REGISTRATE
@@ -61,7 +60,7 @@ public class NEDataItems {
         .properties(p -> p.stacksTo(1).rarity(Rarity.EPIC))
 
         .setData(ProviderType.LANG, NonNullBiConsumer.noop())
-        .model(ItemModelUtil.cellModel("data", "256m"))
+        .model((ctx, prov) -> {})
         .register();
 
     public static void register() {

@@ -1,14 +1,14 @@
 package cn.dancingsnow.neoecoae.client.model;
 
 import cn.dancingsnow.neoecoae.NeoECOAE;
+import cn.dancingsnow.neoecoae.all.NEBlocks;
+import cn.dancingsnow.neoecoae.blocks.NEBlock;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.resources.model.BakedModel;
-import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.api.distmarker.Dist;
@@ -21,7 +21,6 @@ import net.minecraftforge.client.model.data.ModelProperty;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
-import java.util.Set;
 
 /** Keeps the resource-pack model, but emits formed cooling geometry through the section lighting path. */
 @EventBusSubscriber(modid = NeoECOAE.MOD_ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
@@ -29,8 +28,6 @@ public final class CoolingControllerBakedModel extends BakedModelWrapper<BakedMo
     private static final Direction[] DIRECTIONS = Direction.values();
     private static final ModelProperty<Boolean> FIXED_GEOMETRY = new ModelProperty<>();
     private static final ModelData FIXED_MODEL_DATA = ModelData.builder().with(FIXED_GEOMETRY, true).build();
-    private static final Set<String> CONTROLLERS = Set.of(
-        "computation_cooling_controller_l4", "computation_cooling_controller_l6", "computation_cooling_controller_l9");
 
     public CoolingControllerBakedModel(BakedModel originalModel) {
         super(originalModel);
@@ -38,14 +35,9 @@ public final class CoolingControllerBakedModel extends BakedModelWrapper<BakedMo
 
     @SubscribeEvent
     public static void onModifyBakingResult(ModelEvent.ModifyBakingResult event) {
-        event.getModels().replaceAll((location, model) -> isFormedController(location)
-            && !(model instanceof CoolingControllerBakedModel) ? new CoolingControllerBakedModel(model) : model);
-    }
-
-    static boolean isFormedController(ResourceLocation location) {
-        return location instanceof ModelResourceLocation model && model.getNamespace().equals(NeoECOAE.MOD_ID)
-            && CONTROLLERS.contains(model.getPath())
-            && List.of(model.getVariant().split(",")).contains("formed=true");
+        TargetedModelWrapping.wrapFormed(event, NEBlock.FORMED, CoolingControllerBakedModel.class,
+            CoolingControllerBakedModel::new, NEBlocks.COMPUTATION_COOLING_CONTROLLER_L4.get(),
+            NEBlocks.COMPUTATION_COOLING_CONTROLLER_L6.get(), NEBlocks.COMPUTATION_COOLING_CONTROLLER_L9.get());
     }
 
     @Override

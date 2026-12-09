@@ -18,10 +18,17 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ExecutionM
 public final class ECOExternalCpuSupport {
     private ECOExternalCpuSupport() {}
     public static boolean accepts(ICraftingCPU cpu, ICraftingPlan plan) {
-        if (ECOExternalCrafting.accepts(cpu, plan)) return true;
-        boolean supported = cpu instanceof CraftingCPUCluster
-                || cpu != null && cpu.getClass().getName().equals("net.pedroksl.advanced_ae.common.cluster.AdvCraftingCPU");
-        return supported && supportsPlan(plan);
+        return ECOExternalCrafting.accepts(cpu, plan) || isSupported(cpu) && supportsPlan(plan);
+    }
+    public static boolean isSupported(ICraftingCPU cpu) {
+        if (cpu instanceof CraftingCPUCluster) return true;
+        if (cpu == null) return false;
+        return switch (cpu.getClass().getName()) {
+            case "net.pedroksl.advanced_ae.common.cluster.AdvCraftingCPU",
+                 "com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCpuPool",
+                 "com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCPU" -> true;
+            default -> false;
+        };
     }
     public static boolean supportsPlan(ICraftingPlan plan) {
         if (ECOExternalCrafting.isSubmitting(plan)) return true;

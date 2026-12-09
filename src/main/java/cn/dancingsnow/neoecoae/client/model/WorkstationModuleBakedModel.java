@@ -1,6 +1,8 @@
 package cn.dancingsnow.neoecoae.client.model;
 
 import cn.dancingsnow.neoecoae.NeoECOAE;
+import cn.dancingsnow.neoecoae.all.NEBlocks;
+import cn.dancingsnow.neoecoae.blocks.ECOIntegratedWorkingStation;
 import cn.dancingsnow.neoecoae.api.workstation.ECOWorkstationModules;
 import cn.dancingsnow.neoecoae.blocks.entity.ECOLargeIntegratedWorkingStationBlockEntity;
 import java.util.ArrayList;
@@ -9,7 +11,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.resources.model.BakedModel;
-import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
@@ -47,10 +48,8 @@ public final class WorkstationModuleBakedModel extends BakedModelWrapper<BakedMo
     }
 
     @SubscribeEvent public static void wrapModels(ModelEvent.ModifyBakingResult event) {
-        event.getModels().replaceAll((id, model) -> id instanceof ModelResourceLocation mrl
-            && mrl.getNamespace().equals(NeoECOAE.MOD_ID) && mrl.getPath().equals("integrated_working_station")
-            && mrl.getVariant().contains("formed=true") && !(model instanceof WorkstationModuleBakedModel)
-            ? new WorkstationModuleBakedModel(model) : model);
+        TargetedModelWrapping.wrapFormed(event, ECOIntegratedWorkingStation.FORMED,
+            WorkstationModuleBakedModel.class, WorkstationModuleBakedModel::new, NEBlocks.INTEGRATED_WORKING_STATION.get());
     }
 
     @Override public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
@@ -63,7 +62,7 @@ public final class WorkstationModuleBakedModel extends BakedModelWrapper<BakedMo
     private BakedModel selected(@Nullable BlockState state, ModelData data) {
         var module = ECOWorkstationModules.find(data.get(MODULE));
         if (module == null) return originalModel;
-        boolean working = state != null && state.getOptionalValue(cn.dancingsnow.neoecoae.blocks.ECOIntegratedWorkingStation.WORKING).orElse(false);
+        boolean working = state != null && state.getOptionalValue(ECOIntegratedWorkingStation.WORKING).orElse(false);
         ResourceLocation id = working && module.workingModel() != null ? module.workingModel() : module.idleModel();
         if (id == null) return originalModel;
         BakedModel model = Minecraft.getInstance().getModelManager().getModel(id);

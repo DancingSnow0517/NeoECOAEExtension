@@ -141,6 +141,7 @@ public class NELangGenerator {
         provider.add("gui.neoecoae.storage_interface.exclude_storage_bus.off", "Exclude storage bus containers: Off");
         provider.add("gui.neoecoae.storage_interface.exclude_storage_bus.description", "Input and output modes: skip storage exposed through ME storage buses");
         GuiLangs.accept(provider);
+        addOptionalStorageNames(provider);
         ConfigLangs.accept(provider);
         provider.add("gui.neoecoae.crafting.ui.batch_parallel", "Batch");
         provider.add("gui.neoecoae.crafting.smart_doubling", "ECO Smart Doubling");
@@ -443,6 +444,68 @@ public class NELangGenerator {
         provider.add("neoecoae.unknow_cell_type", "Unknown cell type");
 
         provider.add("tooltip.neoecoae.budding_energized_crystal_block", "Obtained by striking Budding Certus Quartz with lightning");
+    }
+
+    // Datagen normally runs without the optional storage mods. Keep their names in every language pack.
+    private static void addOptionalStorageNames(RegistrateLangProvider provider) {
+        provider.add("item.neoecoae.eco_lightning_cell_housing", "ECO Lightning Storage Matrix Housing");
+        provider.add("item.neoecoae.eco_lightning_cell_16m", "ECO - LE4 Storage Matrix (Lightning)");
+        provider.add("item.neoecoae.eco_lightning_cell_64m", "ECO - LE6 Storage Matrix (Lightning)");
+        provider.add("item.neoecoae.eco_lightning_cell_256m", "ECO - LE9 Storage Matrix (Lightning)");
+        provider.add("cell_type.neoecoae.air", "Air");
+        provider.add("item.neoecoae.eco_air_cell_housing", "ECO Storage Matrix Housing (Air)");
+        provider.add("item.neoecoae.eco_air_cell_16m", "ECO - LE1 Storage Matrix (Air)");
+        provider.add("item.neoecoae.eco_air_cell_64m", "ECO - LE2 Storage Matrix (Air)");
+        provider.add("item.neoecoae.eco_air_cell_256m", "ECO - LE3 Storage Matrix (Air)");
+        provider.add("cell_type.neoecoae.experience", "Experience");
+        provider.add("item.neoecoae.eco_experience_cell_housing", "ECO Storage Matrix Housing (Experience)");
+        provider.add("item.neoecoae.eco_experience_cell_16m", "ECO - LE1 Storage Matrix (Experience)");
+        provider.add("item.neoecoae.eco_experience_cell_64m", "ECO - LE2 Storage Matrix (Experience)");
+        provider.add("item.neoecoae.eco_experience_cell_256m", "ECO - LE3 Storage Matrix (Experience)");
+        provider.add("cell_type.neoecoae.soul", "Soul");
+        provider.add("item.neoecoae.eco_soul_cell_housing", "ECO Storage Matrix Housing (Soul)");
+        provider.add("item.neoecoae.eco_soul_cell_16m", "ECO - LE1 Storage Matrix (Soul)");
+        provider.add("item.neoecoae.eco_soul_cell_64m", "ECO - LE2 Storage Matrix (Soul)");
+        provider.add("item.neoecoae.eco_soul_cell_256m", "ECO - LE3 Storage Matrix (Soul)");
+        provider.add("cell_type.neoecoae.stress", "Stress");
+        provider.add("item.neoecoae.eco_stress_cell_housing", "ECO Storage Matrix Housing (Stress)");
+        provider.add("item.neoecoae.eco_stress_cell_16m", "ECO - LE4 Storage Matrix (Stress)");
+        provider.add("item.neoecoae.eco_stress_cell_64m", "ECO - LE6 Storage Matrix (Stress)");
+        provider.add("item.neoecoae.eco_stress_cell_256m", "ECO - LE9 Storage Matrix (Stress)");
+        provider.add("cell_type.neoecoae.bigger_ae2_item", "Bigger AE2 Item");
+        provider.add("cell_type.neoecoae.bigger_ae2_fluid", "Bigger AE2 Fluid");
+        provider.add("cell_type.neoecoae.bigger_ae2_chemical", "Bigger AE2 Chemical");
+        provider.add("cell_type.neoecoae.bigger_ae2_fe", "Bigger AE2 FE");
+        provider.add("cell_type.neoecoae.bigger_ae2_experience", "Bigger AE2 Experience");
+        provider.add("cell_type.neoecoae.bigger_ae2_source", "Bigger AE2 Source");
+        provider.add("item.neoecoae.eco_quantum_item_storage_cell", "ECO - L6 Quantum Storage Matrix (Item)");
+        provider.add("item.neoecoae.eco_quantum_fluid_storage_cell", "ECO - L6 Quantum Storage Matrix (Fluid)");
+        provider.add("item.neoecoae.eco_quantum_chemical_storage_cell", "ECO - L6 Quantum Storage Matrix (Chemical)");
+        provider.add("item.neoecoae.eco_quantum_fe_storage_cell", "ECO - L6 Quantum Storage Matrix (FE)");
+        provider.add("item.neoecoae.eco_quantum_experience_storage_cell", "ECO - L6 Quantum Storage Matrix (Experience)");
+        provider.add("item.neoecoae.eco_quantum_source_storage_cell", "ECO - L6 Quantum Storage Matrix (Source)");
+        provider.add("item.neoecoae.eco_digital_singularity_item_storage_cell", "ECO - L9 Digital Singularity Storage Matrix (Item)");
+        provider.add("item.neoecoae.eco_digital_singularity_fluid_storage_cell", "ECO - L9 Digital Singularity Storage Matrix (Fluid)");
+        provider.add("item.neoecoae.eco_digital_singularity_chemical_storage_cell", "ECO - L9 Digital Singularity Storage Matrix (Chemical)");
+        provider.add("item.neoecoae.eco_digital_singularity_fe_storage_cell", "ECO - L9 Digital Singularity Storage Matrix (FE)");
+        provider.add("item.neoecoae.eco_digital_singularity_experience_storage_cell", "ECO - L9 Digital Singularity Storage Matrix (Experience)");
+        provider.add("item.neoecoae.eco_digital_singularity_source_storage_cell", "ECO - L9 Digital Singularity Storage Matrix (Source)");
+        provider.add("cell_type.neoecoae.mega_air", "MEGA Air");
+        provider.add("cell_type.neoecoae.mega_data", "MEGA Data");
+        provider.add("cell_type.neoecoae.mega_experience", "MEGA Experience");
+        provider.add("cell_type.neoecoae.mega_soul", "MEGA Soul");
+        provider.add("cell_type.neoecoae.mega_stress", "MEGA Stress");
+        provider.add("item.neoecoae.mega_air_cell_housing", "ECO MEGA Storage Matrix Housing (Air)");
+        provider.add("item.neoecoae.mega_data_cell_housing", "ECO MEGA Storage Matrix Housing (Data)");
+        provider.add("item.neoecoae.mega_experience_cell_housing", "ECO MEGA Storage Matrix Housing (Experience)");
+        provider.add("item.neoecoae.mega_soul_cell_housing", "ECO MEGA Storage Matrix Housing (Soul)");
+        provider.add("item.neoecoae.mega_stress_cell_housing", "ECO MEGA Storage Matrix Housing (Stress)");
+        provider.add("item.neoecoae.eco_mega_air_cell_4g", "ECO - LE9 Storage Matrix (Mega Air)");
+        provider.add("item.neoecoae.eco_mega_data_cell_4g", "ECO - LE9 Storage Matrix (Mega Data)");
+        provider.add("item.neoecoae.eco_mega_experience_cell_4g", "ECO - LE9 Storage Matrix (Mega Experience)");
+        provider.add("item.neoecoae.eco_mega_soul_cell_4g", "ECO - LE9 Storage Matrix (Mega Soul)");
+        provider.add("item.neoecoae.eco_mega_stress_cell_4g", "ECO - LE9 Storage Matrix (Mega Stress)");
+        provider.add("cell_type.neoecoae.mega_source", "MEGA Source");
     }
 
     private static void addLangs(RegistrateLangProvider provider, String key, String... langs) {

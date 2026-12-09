@@ -1,6 +1,5 @@
 package cn.dancingsnow.neoecoae.integration.megacells;
 
-import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.api.storage.ECOCellType;
 import cn.dancingsnow.neoecoae.registration.NECellTypeEntry;
 import net.minecraft.network.chat.Component;
@@ -45,8 +44,7 @@ final class NEMegaExternalCellTypes {
         return Data.TYPE;
     }
 
-    private static NECellTypeEntry register(String id, String name, int color) {
-        REGISTRATE.addLang("cell_type", NeoECOAE.id(id), name);
+    private static NECellTypeEntry register(String id, int color) {
         return REGISTRATE.cellType(id)
             .desc(Component.translatable("cell_type.neoecoae." + id).withStyle(style -> style.withColor(color)))
             .typeCount(1)
@@ -54,15 +52,15 @@ final class NEMegaExternalCellTypes {
     }
 
     private static final class Air {
-        private static final NECellTypeEntry TYPE = register("mega_air", "MEGA Air", 0x61c8e8);
+        private static final NECellTypeEntry TYPE = register("mega_air", 0x61c8e8);
     }
 
     private static final class Experience {
-        private static final NECellTypeEntry TYPE = register("mega_experience", "MEGA Experience", 0x74d56d);
+        private static final NECellTypeEntry TYPE = register("mega_experience", 0x74d56d);
     }
 
     private static final class Soul {
-        private static final NECellTypeEntry TYPE = register("mega_soul", "MEGA Soul", 0xa56acb);
+        private static final NECellTypeEntry TYPE = register("mega_soul", 0xa56acb);
     }
 
     private static final class Mana {
@@ -74,7 +72,7 @@ final class NEMegaExternalCellTypes {
     }
 
     private static final class Source {
-        private static final NECellTypeEntry TYPE = register("mega_source", "MEGA Source", 0x9d60d1);
+        private static final NECellTypeEntry TYPE = register("mega_source", 0x9d60d1);
     }
 
     private static final class Matter {
@@ -85,13 +83,10 @@ final class NEMegaExternalCellTypes {
     }
 
     private static final class Stress {
-        private static final NECellTypeEntry TYPE = register("mega_stress", "MEGA Stress", 0xEFC700);
+        private static final NECellTypeEntry TYPE = register("mega_stress", 0xEFC700);
     }
 
     private static final class Data {
-        static {
-            REGISTRATE.addLang("cell_type", NeoECOAE.id("mega_data"), "MEGA Data");
-        }
 
         private static final NECellTypeEntry TYPE = REGISTRATE.cellType("mega_data")
             .desc(Component.translatable("cell_type.neoecoae.mega_data").withStyle(style -> style.withColor(0x15BFAE)))

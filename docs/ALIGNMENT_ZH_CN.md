@@ -1,5 +1,34 @@
 # 与 1.21.1 主线的对齐：1.20.1
 
+## 2026-12-08：21.3.1 正式版的发布增量
+
+以 [21.3.1 正式版](https://github.com/DancingSnow0517/NeoECOAEExtension/releases/tag/21.3.1)（`ed8e6ddb6`）及 [21.3.0 → 21.3.1 差异](https://github.com/DancingSnow0517/NeoECOAEExtension/compare/21.3.0...21.3.1) 对照 Forge **20.5.11 开发版**。这是增量对齐，不是用主线替换 1.20.1 工程或更改历史移植基线。
+
+| 联动 | Forge 1.20.1 的证据与处理 |
+| --- | --- |
+| [Thunderbolt Core 2.0.5](https://github.com/AE2-Lightning-Tech-Reborn/Thunderbolt-Core-Reborn/releases/tag/1.20.1-2.0.5) + [AE2LT 2.1.4](https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/releases/tag/1.20.1-2.1.4) | 锁定的 Forge JAR 有 `CraftingPlanningEngines.register`、时轮池/单 CPU 及 `trySubmitJob`。两者同时安装才注册 **私有** 引擎 `neoecoae:planner`（优先级 800）；时轮使用与其他外部 CPU 相同的计划准入。物质扭曲矩阵的 `getBatchCapacity` / `pushBatch` 快速路径已存在，不再注册第二次。 |
+| [ModernFix](https://modrinth.com/mod/modernfix/version/bN1zN6sT) | Forge 5.28.9 的按需模型表也会对 `replaceAll` 警告。冷却控制器与工作站现在只按已注册方块的成型状态键读写模型；正常 Forge 同样适用，不需要链接 ModernFix 类。 |
+| AdvancedAE / ExtendedAE / ExtendedAE Plus | Forge 已锁定 `1.3.6` / `1.4.21`（`expatternprovider`）/ `1.6.3`。保留 AdvancedAE 的 CPU 准入，Plus 超级装配矩阵和 AE2LT 矩阵共用现有的单份输入核验；不引入主线专有模块。 |
+| JEI / EMI、Jade / Cloth Config | 保留 Forge 的已有入口：工作站任务按实际配方 ID 响应 JEI 键位；两种配方查看器保留冷却结构预览；温度提示及配置沿用现有集成。没有把它们改成必装。 |
+| [MMCR Refoxed](https://modrinth.com/mod/modular-machinery-community-refoxed/versions) | 主线适配的是 `0.2.1` 的 `cn.howxu.mmcr` 托管输入和控制器进度。官方版本表未列 Forge 1.20.1；不引入其类、Mixin 或依赖。名称相近的 Community Edition Reborn 不是同一 API。 |
+| [AE2 Pattern Disk](https://modrinth.com/mod/ae2-pattern-disk/versions)、[Applied Generators](https://modrinth.com/mod/applied-generators/versions) | 两个项目的官方版本表都未列 Forge 1.20.1。不添加样板盘矩阵、对应注入或发电工作站卡，也不为未注册物品生成资源。 |
+| [Replication AE2 Bridge](https://modrinth.com/mod/replication-ae2-bridge/version/toLttViz) | 有 Forge 版，但 `2.1.0.0.3` 的 `MatterItemsStorage` 使用 `AEItemKey` 表示物质，不提供主线专盘要查的 `rep_ae2_bridge:matter` 键类型。不要添加 `eco_rep_matter_cell_*` 或与另一模组 Applied Replicatics 的 `apprep:m` 混用。 |
+| [OmniSequence: Transfinite](https://github.com/AyaYumi/OmniSequence-Transfinite/tree/1.20.1-forge) | 有 Forge 分支。此发布**移除**的是 ECO 对 Omni 私有刷出入口和版本下限的依赖，不是移除通用扩展 API。Forge 保留 `registerPostAccounting` → CPU 结算后回调，不新增 Omni 专用调用。 |
+| 其他可选存储、工作站资源 | 保留 Forge 已有条件注册和配方 ID。数据/魔力矩阵和已有工作站卡的模型、配方不再依赖生成时安装对应 Mod。Data Energistics 原有条件存储资源不等于主线的工作站模块；本次不新增模块类型。 |
+
+**天枢的发布限制：注册不等于可选。** Thunderbolt 仅允许提供节点选择自己声明的私有算法。Forge AE2LT 2.1.4 的控制器用单算法构造器，端口只提供 `ThunderboltV2PlanningEngine.ID`，因此安装这两个正式包也不会在天枢菜单里看到 ECO。AE2LT 的 [Forge 提交 d833e634](https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/commit/d833e634) 才把 ECO 加入天枢提供列表并同步端口选择；核对时该改动不在已发布的 2.1.4 JAR 中。本次不把 ECO 强行注册成公共算法，不修改第三方 JAR。此限制与时轮接受普通 ECO DAG、矩阵批量发配是三条不同的路径。
+
+通用修复还包括按已成型线程核心数判断算力集群是否满长，以及从 AE2 终端进入 ECO 状态页时不发送中间关屏包。工作区已有的单路线与有序样板规划、合成树、工作站温控、退料状态和附属 API 沿用本版实现。
+
+**本次验证：**
+
+- Java 17 离线 `build` 和重混淆打包通过。正式 JAR 中的 13 个模型和 14 个带 Forge 加载条件的配方均保留原资源 ID、内容一致且没有重复条目；未新增必装依赖。
+- `runData` 使用隔离的运行、构建及生成目录。默认 `datagen`（无 AE2LT）和 `combined`（含 AE2LT / Thunderbolt）均通过，两边核对的 64 个英文名称一致。单独 `lightning` 配置不能用于全量数据生成：现有 `EAERecipes.init` 需要 ExtendedAE 的 `CircuitCutterRecipeBuilder`。这是数据生成的依赖，不是游戏启动结果。
+- `combined` 仍能看到已发布 AE2LT 尝试查找旧可选 Mixin 目标 `NELightningTransformEvents` 的警告；不据此宣称 AE2LT 的历史反向联动均已验证。
+- 未启动客户端或专服，未在存档中验证时轮提交与拒绝、ModernFix 开启按需烘焙时的模型、终端往返光标或实际成型长度。
+
+## 历史调查（2026-11-11，不作为当前缺口清单）
+
 本文件记录 Forge 1.20.1 版相对 1.21.1 主线的差异，分为特殊（不对齐）、落后（要补）、领先（主线没有）三类。主线的总表在 `NeoECOAEExtension-1.21.1/docs/ALIGNMENT_ZH_CN.md`。
 
 - 调查日期：2026-11-11

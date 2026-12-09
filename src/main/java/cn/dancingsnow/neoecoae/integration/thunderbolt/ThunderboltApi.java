@@ -16,6 +16,14 @@ public final class ThunderboltApi {
 
     private ThunderboltApi() {}
 
+    public static void registerPlanningEngine() {
+        var mods = net.minecraftforge.fml.ModList.get();
+        if (mods.isLoaded("ae2lt") && mods.isLoaded("thunderbolt")
+                && findType("com.moakiee.thunderbolt.api.crafting.CraftingPlanningEngine") != null) {
+            ECOThunderboltPlanningEngine.register();
+        }
+    }
+
     public static boolean isInstance(Class<?> contract, Object value) {
         return contract != null && contract.isInstance(value);
     }

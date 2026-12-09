@@ -35,6 +35,7 @@ import cn.dancingsnow.neoecoae.api.me.menu.ECOCycleItemList;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlanningResultRegistry;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ECOPlanningResult;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.PlanningStatus;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.report.trace.PlannerDiagnostic;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGraphSnapshot;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGraphSnapshotFactory;
 import cn.dancingsnow.neoecoae.config.NEConfig;
@@ -142,11 +143,16 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
     @Unique @GuiSync(12017) private boolean neoecoae$completeByteEstimate;
     @Unique @GuiSync(12019) private String neoecoae$planRejection = "";
     @Unique @GuiSync(12020) private boolean neoecoae$thunderboltGraph;
+    @Unique @GuiSync(12021) private boolean neoecoae$allRoutesExceedAe2Bytes;
 
     @Override public boolean neoecoae$isThunderboltGraph() { return neoecoae$thunderboltGraph; }
+    @Unique private @Nullable ICraftingPlan neoecoae$cpuCheckedPlan;
+    @Unique private boolean neoecoae$cpuCheckOwned;
+    @Unique private boolean neoecoae$cpuCheckSupportsExternal;
 
     @Override public int neoecoae$getOptimizationState() { return neoecoae$optimizationState; }
     @Override public boolean neoecoae$exactPlanReady() { return neoecoae$exactPlanReady; }
+    @Override public boolean neoecoae$allRoutesExceedAe2Bytes() { return neoecoae$allRoutesExceedAe2Bytes; }
     @Override public boolean neoecoae$provenInfeasible() { return neoecoae$provenInfeasible; }
     @Override public boolean neoecoae$hasByteEstimate() { return neoecoae$hasByteEstimate; }
     @Override public boolean neoecoae$hasCompleteByteEstimate() { return neoecoae$completeByteEstimate; }
@@ -210,6 +216,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
     private void neoecoae$cancelClosedPlanning(net.minecraft.world.entity.player.Player player, CallbackInfo ci) {
         neoecoae$stopOptimization();
         neoecoae$planningRequest = null;
+        neoecoae$cpuCheckedPlan = null;
         neoecoae$displayedPlans.clear();
     }
 
@@ -378,9 +385,15 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
 
     @Unique
     private boolean neoecoae$incompatibleCpu(@Nullable ICraftingCPU cpu, @Nullable ICraftingPlan plan) {
-        return cpu != null && !(cpu instanceof cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU)
-            && plan != null && ECOPlanningResultRegistry.isECOOwnedPlan(plan)
-            && !ECOExternalCpuSupport.accepts(cpu, plan);
+        if (cpu == null || cpu instanceof cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU
+                || plan == null) return false;
+        if (neoecoae$cpuCheckedPlan != plan) {
+            neoecoae$cpuCheckOwned = ECOPlanningResultRegistry.isECOOwnedPlan(plan);
+            neoecoae$cpuCheckSupportsExternal = neoecoae$cpuCheckOwned && ECOExternalCpuSupport.supportsPlan(plan);
+            neoecoae$cpuCheckedPlan = plan;
+        }
+        return neoecoae$cpuCheckOwned && (!neoecoae$cpuCheckSupportsExternal || !ECOExternalCpuSupport.isSupported(cpu))
+            && !cn.dancingsnow.neoecoae.api.me.ECOExternalCrafting.accepts(cpu, plan);
     }
 
     @Override public void neoecoae$startBigOrder(boolean forced) {
@@ -567,9 +580,11 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
         neoecoae$thunderboltGraph = false;
         neoecoae$stopOptimization();
         neoecoae$planningRequest = null;
+        neoecoae$cpuCheckedPlan = null;
         neoecoae$displayedPlans.clear();
         neoecoae$exactPlanReady = false;
         neoecoae$provenInfeasible = false;
+        neoecoae$allRoutesExceedAe2Bytes = false;
         neoecoae$planningDiagnostic = "";
         neoecoae$showFastPlannerReport = false;
         neoecoae$ecoReportReady = false;
@@ -795,6 +810,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
         neoecoae$planningStatusCode = 0;
         neoecoae$exactPlanReady = false;
         neoecoae$provenInfeasible = false;
+        neoecoae$allRoutesExceedAe2Bytes = false;
         neoecoae$cycleItems = ECOCycleItemList.EMPTY;
         neoecoae$craftingGraph = CraftingGraphSnapshot.EMPTY;
         ECOPlanningResult planningResult = neoecoae$resolveOwnedPlanningResult(diagnosticPlan);
@@ -806,8 +822,12 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
             neoecoae$planningStatusCode = planningResult.status().ordinal() + 1;
             neoecoae$exactPlanReady = planningResult.exactPlan() != null;
             neoecoae$provenInfeasible = planningResult.provenInfeasible();
-            String diagnosticText = planningResult.trace().diagnostics().stream()
-                .map(diagnostic -> diagnostic.code() + ": " + diagnostic.message())
+            neoecoae$allRoutesExceedAe2Bytes = planningResult.trace().diagnostics().stream().anyMatch(diagnostic ->
+                diagnostic.code() == PlannerDiagnostic.Code.ALL_ROUTES_EXCEED_AE2_BYTES);
+            var diagnostics = planningResult.trace().diagnostics().stream();
+            if (neoecoae$allRoutesExceedAe2Bytes) diagnostics = diagnostics.sorted(java.util.Comparator.comparing(
+                diagnostic -> diagnostic.code() != PlannerDiagnostic.Code.ALL_ROUTES_EXCEED_AE2_BYTES));
+            String diagnosticText = diagnostics.map(diagnostic -> diagnostic.code() + ": " + diagnostic.message())
                 .collect(java.util.stream.Collectors.joining("\n"));
             if (planningResult.shouldUseNativeFallback() && NEConfig.ecoCraftSubmissionDebug) {
                 NEOECOAE_LOGGER.warn("[ECO-CRAFT-SUBMIT] ECO diagnostic: status={}, output={}, diagnostics={}",

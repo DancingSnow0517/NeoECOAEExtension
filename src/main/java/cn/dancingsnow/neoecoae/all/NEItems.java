@@ -22,9 +22,11 @@ import cn.dancingsnow.neoecoae.items.ECOInfiniteResourceCellItem;
 import cn.dancingsnow.neoecoae.items.ECOStorageCellItem;
 import cn.dancingsnow.neoecoae.recipe.IntegratedWorkingStationRecipe;
 import cn.dancingsnow.neoecoae.util.ItemModelUtil;
+import com.tterrag.registrate.providers.ProviderType;
 import com.tterrag.registrate.providers.RegistrateRecipeProvider;
 import com.tterrag.registrate.util.DataIngredient;
 import com.tterrag.registrate.util.entry.ItemEntry;
+import com.tterrag.registrate.util.nullness.NonNullBiConsumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.data.recipes.RecipeCategory;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -97,6 +99,8 @@ public class NEItems {
         "ae2cs", "AE2 Crystal Science Integrated Working Station Upgrade Card");
 
     private static ItemEntry<Item> workstationModule(String variant, String name) {
+        String id = "integrated_working_station_module_" + variant;
+        REGISTRATE.addLang("item", NeoECOAE.id(id), name);
         String requiredMod = switch (variant) {
             case "empty" -> null;
             case "aelt" -> "ae2lt";
@@ -106,10 +110,9 @@ public class NEItems {
         if (requiredMod != null && !ModList.get().isLoaded(requiredMod)) {
             return null;
         }
-        return REGISTRATE.item("integrated_working_station_module_" + variant, Upgrades::createUpgradeCardItem)
-            .lang(name)
-            .model((ctx, prov) -> prov.generated(ctx::get,
-                prov.modLoc("item/integrated_working_station_modules/" + variant)))
+        return REGISTRATE.item(id, Upgrades::createUpgradeCardItem)
+            .setData(ProviderType.LANG, NonNullBiConsumer.noop())
+            .model((ctx, prov) -> {})
             .register();
     }
 

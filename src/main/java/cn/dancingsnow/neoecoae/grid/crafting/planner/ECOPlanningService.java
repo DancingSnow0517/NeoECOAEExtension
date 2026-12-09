@@ -26,7 +26,6 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOCancellation;
  * {@code ICraftingService.beginCraftingCalculation}, keeping this request outside other planner wrappers.
  */
 public final class ECOPlanningService {
-    private static final ECOCraftingPlannerService PLANNER = new ECOCraftingPlannerService();
 
     private ECOPlanningService() {
     }
@@ -39,7 +38,7 @@ public final class ECOPlanningService {
     public static Request begin(Level level, IGrid grid, IActionSource source, AEKey goal, long amount,
             CalculationStrategy strategy, ECOPlannerOptions options, boolean captureQuantityProof) {
         var inventory = ECOPlannerInventory.capture(grid);
-        ECOCraftingPlannerService.Session session = PLANNER.createSession(grid.getCraftingService(), goal, inventory,
+        ECOCraftingPlannerService.Session session = ECOCraftingPlannerService.INSTANCE.createSession(grid.getCraftingService(), goal, inventory,
                 options, captureQuantityProof);
         return begin(session, goal, amount, strategy);
     }

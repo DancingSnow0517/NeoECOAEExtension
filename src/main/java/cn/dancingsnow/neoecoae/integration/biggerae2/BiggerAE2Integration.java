@@ -11,8 +11,9 @@ import appeng.api.upgrades.Upgrades;
 import appeng.core.localization.GuiText;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
-import cn.dancingsnow.neoecoae.util.ItemModelUtil;
+import com.tterrag.registrate.providers.ProviderType;
 import com.tterrag.registrate.util.entry.ItemEntry;
+import com.tterrag.registrate.util.nullness.NonNullBiConsumer;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.fml.ModList;
 
@@ -30,7 +31,6 @@ public final class BiggerAE2Integration {
         for (BiggerAE2Channel channel : BiggerAE2Channel.values()) {
             if (channel.requiredMod != null && !ModList.get().isLoaded(channel.requiredMod)) continue;
             String typeId = "bigger_ae2_" + channel.id;
-            REGISTRATE.addLang("cell_type", NeoECOAE.id(typeId), "Bigger AE2 " + channel.displayName);
             var type = REGISTRATE.cellType(typeId)
                 .desc(Component.translatable("cell_type.neoecoae." + typeId).withStyle(style -> style.withColor(channel.color)))
                 .typeCount(channel.typeLimit)
@@ -38,16 +38,12 @@ public final class BiggerAE2Integration {
             for (boolean singularity : new boolean[]{false, true}) {
                 ECOTier tier = singularity ? ECOTier.L9 : ECOTier.L6;
                 String family = singularity ? "digital_singularity" : "quantum";
-                String housing = family + "_" + channel.id + "_cell_housing";
-                String[] overlays = singularity ? new String[]{"digital_singularity_cell_layer"} : new String[0];
                 boolean bulk = singularity && channel == BiggerAE2Channel.ITEM;
                 var cell = REGISTRATE.<ECOStorageCellItem>item(channel.cellId(singularity), properties -> bulk
                         ? new BiggerAE2BulkStorageCellItem(properties.stacksTo(1), type)
                         : new BiggerAE2StorageCellItem(properties.stacksTo(1), channel, singularity, type))
-                    .lang("ECO - " + tier.name() + " " + (singularity ? "Digital Singularity" : "Quantum")
-                        + " Storage Matrix (" + channel.displayName + ")")
-                    .model(ItemModelUtil.compatCellModel("bigger_ae2", housing,
-                        singularity ? "l9" : "l6", overlays))
+                    .setData(ProviderType.LANG, NonNullBiConsumer.noop())
+                    .model((ctx, prov) -> {})
                     .register();
                 ECOCellModels.register(cell, NeoECOAE.id(
                     "block/cell/storage_cell_" + family + "_" + tier.name().toLowerCase(java.util.Locale.ROOT)

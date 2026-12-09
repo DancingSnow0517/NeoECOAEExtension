@@ -6,6 +6,7 @@ import appeng.api.networking.security.IActionHost;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.api.storage.ISubMenuHost;
 import appeng.api.storage.ITerminalHost;
+import appeng.menu.AEBaseMenu;
 import appeng.menu.ISubMenu;
 import appeng.menu.locator.MenuLocator;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationSystemBlockEntity;
@@ -49,6 +50,9 @@ public final class ECOCraftingStatusUI {
         if (grid == null || !hasFunctionalHost(grid)) return false;
         OPENING.put(player.getUUID(), new Context(host, locator));
         try {
+            // Like Forge NetworkHooks on the return trip: release the server menu without an intermediate
+            // close-screen packet. LDLib otherwise makes the client grab and recenter the mouse here.
+            if (player.containerMenu instanceof AEBaseMenu) player.doCloseContainer();
             return PlayerUIMenuType.openUI(player, ID);
         } finally {
             OPENING.remove(player.getUUID());

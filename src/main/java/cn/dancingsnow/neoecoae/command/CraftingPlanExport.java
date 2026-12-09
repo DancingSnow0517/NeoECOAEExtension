@@ -510,6 +510,10 @@ public final class CraftingPlanExport {
                 var cached = CompiledStructureCache.get(service, CompiledStructureCache.revision(service),
                     AE2PatternIntrospection.reloadGeneration(), goal.what(), cycles, lite, fuzzy);
                 if (cached != null) {
+                    if (cached.ordinaryRoute() != null) {
+                        out.append("\n## CYCLES (planner structural SCCs reachable from the goal: 0, cached ordinary DAG)\n");
+                        return;
+                    }
                     condensation = cached.condensation();
                     source = "cached planner structure";
                 } else {

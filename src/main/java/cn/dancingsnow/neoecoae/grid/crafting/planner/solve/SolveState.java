@@ -25,7 +25,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.PlannerInvento
 public final class SolveState {
     public final PlannerCounter stored;
     private final PlannerCounter crafted = new PlannerCounter();
-    public final MaterialProvenance provenance = new MaterialProvenance();
+    public final MaterialProvenance provenance;
     public final PlannerCounter used = new PlannerCounter();
     public final PlannerCounter emitted = new PlannerCounter();
     public final PlannerCounter missing = new PlannerCounter();
@@ -43,7 +43,14 @@ public final class SolveState {
     public PlannerAmount bytes = PlannerAmount.ZERO;
     private PlannerAmount uncommittedPreviewBytes = PlannerAmount.ZERO;
 
-    private SolveState(PlannerCounter stored) { this.stored = stored; }
+    private SolveState(PlannerCounter stored) {
+        this(stored, new MaterialProvenance());
+    }
+
+    private SolveState(PlannerCounter stored, MaterialProvenance provenance) {
+        this.stored = stored;
+        this.provenance = provenance;
+    }
 
     public SolveState(KeyCounter inventory) {
         this(new PlannerCounter());
@@ -271,7 +278,15 @@ public final class SolveState {
     }
 
     public SolveState copy() {
-        SolveState copy = new SolveState(stored.copy());
+        return copyWithProvenance(provenance.copy());
+    }
+
+    SolveState forkOrderedTrial() {
+        return copyWithProvenance(provenance.forkTrial());
+    }
+
+    private SolveState copyWithProvenance(MaterialProvenance provenance) {
+        SolveState copy = new SolveState(stored.copy(), provenance);
         copy.crafted.replaceFrom(crafted);
         copy.used.replaceFrom(used); copy.emitted.replaceFrom(emitted);
         copy.missing.replaceFrom(missing);
@@ -285,7 +300,6 @@ public final class SolveState {
         parents.forEach((key, value) -> copy.parents.put(key, new LinkedHashSet<>(value)));
         copy.unsupported.addAll(unsupported); copy.bytes = bytes;
         copy.uncommittedPreviewBytes = uncommittedPreviewBytes;
-        copy.provenance.replaceWith(provenance);
         return copy;
     }
 
@@ -305,6 +319,16 @@ public final class SolveState {
     }
 
     public void replaceWith(SolveState source) {
+        replacePlanningState(source);
+        provenance.replaceWith(source.provenance);
+    }
+
+    void commitOrderedTrial(SolveState trial) {
+        provenance.commitTrial(trial.provenance);
+        replacePlanningState(trial);
+    }
+
+    private void replacePlanningState(SolveState source) {
         replaceCounter(stored, source.stored); replaceCounter(crafted, source.crafted);
         replaceCounter(used, source.used); replaceCounter(emitted, source.emitted); replaceCounter(missing, source.missing);
         demand.clear(); demand.putAll(source.demand); patternTimes.clear(); patternTimes.putAll(source.patternTimes);
@@ -316,7 +340,6 @@ public final class SolveState {
         source.parents.forEach((key, value) -> parents.put(key, new LinkedHashSet<>(value)));
         unsupported.clear(); unsupported.addAll(source.unsupported); bytes = source.bytes;
         uncommittedPreviewBytes = source.uncommittedPreviewBytes;
-        provenance.replaceWith(source.provenance);
     }
 
     private void collectExecutionIssues(List<ExecutionAmountIssue> issues, PlannerCounter counter, String stage) {

@@ -108,7 +108,7 @@ public class NEComputationNetworkCluster {
         for (NEComputationCluster member : members) {
             ECOComputationSystemBlockEntity controller = member.getController();
             if (controller == null || controller.getTier().getTier() != ECOTier.L9.getTier()
-                || controller.getSelectedBuildLength() != controller.getMaxBuildLength()
+                || !hasMaxBuildLength(member, controller)
                 || !controller.hasHighEnergyNetworkSwitch() || !hasAllDriveSlotsFilled(member)) {
                 return false;
             }
@@ -132,6 +132,10 @@ public class NEComputationNetworkCluster {
         return true;
     }
 
+    private static boolean hasMaxBuildLength(NEComputationCluster member, ECOComputationSystemBlockEntity controller) {
+        return member.getThreadingCores().size() == controller.getMaxBuildLength();
+    }
+
     /**
      * Lang-key suffixes for every unmet endgame precondition, each at most once, in display order.
      */
@@ -145,7 +149,7 @@ public class NEComputationNetworkCluster {
             ECOComputationSystemBlockEntity controller = member.getController();
             if (controller != null) {
                 wrongTier |= controller.getTier().getTier() != ECOTier.L9.getTier();
-                wrongLength |= controller.getSelectedBuildLength() != controller.getMaxBuildLength();
+                wrongLength |= !hasMaxBuildLength(member, controller);
                 noHighEnergySwitch |= !controller.hasHighEnergyNetworkSwitch();
             }
             if (!drivesMissing) drivesMissing = !hasAllDriveSlotsFilled(member);

@@ -242,6 +242,11 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
             ? Component.translatable(materialData.hasEstimatedStartupSeed()
                     ? "gui.neoecoae.crafting_report.seed_requirement_unknown"
                     : "gui.neoecoae.crafting_report.complex_tree_hint").withStyle(neColor -> neColor.withColor(0xFFCC66))
+            : (Object) menu instanceof ECOCraftConfirmMenuMode mode
+                && mode.neoecoae$getPlanningStatus() == PlanningStatus.MISSING_ITEMS
+                && mode.neoecoae$getOptimizationState() == ECOPlanningService.Request.LIMITED
+                ? Component.translatable("gui.neoecoae.crafting_report.alternatives_unverified")
+                    .withStyle(style -> style.withColor(0xFFCC66))
             : Component.empty());
         setTextContent("cycle_status", Component.empty());
         backgroundOptimizing = false;
@@ -249,6 +254,11 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
                 && (mode.neoecoae$getPlanningStatus() == PlanningStatus.SUCCESS || mode.neoecoae$exactPlanReady())) {
             backgroundOptimizing = mode.neoecoae$getOptimizationState() == ECOPlanningService.Request.SEARCHING;
             setTextContent("complex_tree_hint", Component.empty());
+        }
+        if ((Object) menu instanceof ECOCraftConfirmMenuMode mode && mode.neoecoae$allRoutesExceedAe2Bytes()) {
+            selectCPU.setTooltip(createPlanningDiagnosticTooltip(mode));
+            setTextContent("complex_tree_hint", Component.translatable("gui.neoecoae.crafting_report.ae2_byte_bound")
+                .withStyle(style -> style.withColor(0xFFCC66)));
         }
         setTextContent("cpu_status", cpuDetails);
         boolean exactMaterialTable = shouldUseExactMaterialTable();

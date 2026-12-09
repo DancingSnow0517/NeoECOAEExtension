@@ -5,7 +5,6 @@ import appeng.items.materials.MaterialItem;
 import cn.dancingsnow.neoecoae.all.NEItems;
 import cn.dancingsnow.neoecoae.api.ECOTier;
 import cn.dancingsnow.neoecoae.items.ECOStorageCellItem;
-import cn.dancingsnow.neoecoae.util.ItemModelUtil;
 import com.tterrag.registrate.providers.ProviderType;
 import com.tterrag.registrate.providers.RegistrateRecipeProvider;
 import com.tterrag.registrate.util.entry.ItemEntry;
@@ -27,7 +26,7 @@ public class NEAppBotItems {
         .item("eco_mana_cell_housing", MaterialItem::new)
 
         .setData(ProviderType.LANG, NonNullBiConsumer.noop())
-        .model(ItemModelUtil.importedCellModel("eco_mana_cell_housing"))
+        .model((ctx, prov) -> {})
         .register();
 
     public static final ItemEntry<ECOStorageCellItem> ECO_MANA_CELL_16M = REGISTRATE
@@ -40,7 +39,7 @@ public class NEAppBotItems {
         .properties(p -> p.stacksTo(1).rarity(Rarity.UNCOMMON))
 
         .setData(ProviderType.LANG, NonNullBiConsumer.noop())
-        .model(ItemModelUtil.cellModel("mana", "16m"))
+        .model((ctx, prov) -> {})
         .register();
 
     public static final ItemEntry<ECOStorageCellItem> ECO_MANA_CELL_64M = REGISTRATE
@@ -53,7 +52,7 @@ public class NEAppBotItems {
         .properties(p -> p.stacksTo(1).rarity(Rarity.RARE))
 
         .setData(ProviderType.LANG, NonNullBiConsumer.noop())
-        .model(ItemModelUtil.cellModel("mana", "64m"))
+        .model((ctx, prov) -> {})
         .register();
 
     public static final ItemEntry<ECOStorageCellItem> ECO_MANA_CELL_256M = REGISTRATE
@@ -66,7 +65,7 @@ public class NEAppBotItems {
         .properties(p -> p.stacksTo(1).rarity(Rarity.EPIC))
 
         .setData(ProviderType.LANG, NonNullBiConsumer.noop())
-        .model(ItemModelUtil.cellModel("mana", "256m"))
+        .model((ctx, prov) -> {})
         .register();
 
     public static void register() {

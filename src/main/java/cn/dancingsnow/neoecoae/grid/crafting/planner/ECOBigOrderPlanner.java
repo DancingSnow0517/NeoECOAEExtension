@@ -13,10 +13,10 @@ public final class ECOBigOrderPlanner {
 
     public static Future<Answer> begin(IGrid grid, AEKey goal, long maximum, long bytes, ECOPlannerOptions options) {
         var inventory = ECOPlannerInventory.capture(grid);
-        var session = new ECOCraftingPlannerService().createSession(grid.getCraftingService(), goal, inventory,
+        var session = ECOCraftingPlannerService.INSTANCE.createSession(grid.getCraftingService(), goal, inventory,
                 options.cyclePlanningEnabled(), options.ignorePatternSubstitutions(), options.fuzzyPlanningItemIds());
         return ECOPlanningExecutor.submit(() -> search(maximum, bytes,
-                amount -> session.plan(amount, false, () -> {
+                amount -> session.planAe2(amount, false, () -> {
                     if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
                 })));
     }
