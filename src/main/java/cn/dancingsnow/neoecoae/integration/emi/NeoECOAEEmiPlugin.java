@@ -16,6 +16,8 @@ import cn.dancingsnow.neoecoae.recipe.LargeWorkstationRecipes;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.integration.xei.emi.LDLibEMIPlugin;
 import appeng.api.stacks.AEFluidKey;
+import appeng.api.integrations.emi.EmiStackConverters;
+import net.neoforged.fml.ModList;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import net.minecraft.client.Minecraft;
@@ -48,6 +50,9 @@ public class NeoECOAEEmiPlugin implements EmiPlugin {
 
     @Override
     public void register(EmiRegistry registry) {
+        if (ModList.get().isLoaded("ae2lt")) {
+            EmiStackConverters.register(LightningEmiStack.CONVERTER);
+        }
         // ECO's planner/report and graph screens draw AE keys directly on a canvas rather than in
         // vanilla slots. Expose those custom hit regions so EMI's recipe and usage actions work there.
         registry.addStackProvider(ECOCraftConfirmScreen.class,

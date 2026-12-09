@@ -9,6 +9,7 @@ import cn.dancingsnow.neoecoae.recipe.LargeWorkstationRecipe;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEFluidKey;
+import appeng.integration.modules.emi.EmiStackHelper;
 import dev.emi.emi.api.recipe.EmiRecipeCategory;
 import net.minecraft.resources.ResourceLocation;
 import dev.emi.emi.api.recipe.BasicEmiRecipe;
@@ -150,6 +151,8 @@ public class IntegrationWorkingStationEmiRecipe extends BasicEmiRecipe {
     private static EmiStack of(GenericStack stack) {
         if (stack.what() instanceof AEItemKey item) return EmiStack.of(item.toStack()).setAmount(stack.amount());
         if (stack.what() instanceof AEFluidKey fluid) return EmiStack.of(fluid.getFluid(), stack.amount());
+        var nativeStack = EmiStackHelper.toEmiStack(stack);
+        if (nativeStack != null) return nativeStack;
         return EmiStack.of(GenericStack.wrapInItemStack(stack.what(), stack.amount()));
     }
 }
