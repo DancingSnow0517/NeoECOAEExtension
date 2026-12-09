@@ -142,6 +142,8 @@ public final class NECommands {
     private static int storageReport(net.minecraft.commands.CommandSourceStack source, net.minecraft.core.BlockPos pos) {
         try {
             var report = cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageDomains.diagnosticReport(source.getServer());
+            report.add("cells", cn.dancingsnow.neoecoae.grid.storage.persistence.ECOStorageRepository
+                .session(source.getServer()).cellDiagnostics());
             if (pos != null && source.getLevel().getBlockEntity(pos)
                 instanceof cn.dancingsnow.neoecoae.blocks.entity.storage.ECOStorageSystemBlockEntity controller) {
                 report.addProperty("controller", pos.toShortString());

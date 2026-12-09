@@ -74,6 +74,10 @@ public final class Legacy2042ServerProbe {
     private static void check(boolean value, String message) { if (!value) throw new IllegalStateException(message); }
 
     private static void run(MinecraftServer server, String phase, Path root) throws Exception {
+        if (phase.startsWith("missing-")) {
+            missingEntries(server, phase, root);
+            return;
+        }
         if (phase.startsWith("omni-")) {
             cn.dancingsnow.neoecoae.integration.ae2omnicells.OmniCellCompatibilityProbe.run(server, root, phase);
             return;
@@ -143,6 +147,159 @@ public final class Legacy2042ServerProbe {
         report.addProperty("interruptedRestoreBarrier", fixture.hasUUID("blockedDomain") ? "PASS" : "not in this fixture revision");
         Files.writeString(root.resolve("legacy-2042-acceptance-" + phase + ".json"), new GsonBuilder().setPrettyPrinting().create().toJson(report));
         drive.setChanged(); bus.setChanged(); controller.setChanged();
+    }
+
+    private static void missingEntries(MinecraftServer server, String phase, Path root) throws Exception {
+        boolean restoredReload = phase.equals("missing-restored-reload");
+        boolean restored = phase.equals("missing-restored") || restoredReload;
+        int recoveredAmount = restoredReload ? 31 : 37;
+        check(phase.equals("missing-upgrade") || phase.equals("missing-read") || restored, "Unexpected missing-entries phase");
+        boolean upgrade = phase.equals("missing-upgrade");
+        ServerLevel world = server.overworld();
+        CompoundTag missingKey = key().toTagGeneric();
+        missingKey.putString("id", "ae2omnicells:charged_ender_ingot");
+        CompoundTag missing = new CompoundTag();
+        missing.put("key", missingKey);
+        missing.putLong("amount", 37);
+        Path fixturePath = root.resolve("missing-entries-fixture.dat");
+        CompoundTag fixture = upgrade ? new CompoundTag() : NbtIo.readCompressed(fixturePath.toFile());
+        if (upgrade) {
+            check(!Files.exists(fixturePath), "Choose a fresh missing-entries world");
+            UUID id = UUID.randomUUID();
+            fixture.putUUID("cell", id);
+            ItemStack stack = NEItems.ECO_ITEM_CELL_16M.asStack();
+            stack.getOrCreateTag().putUUID("eco_cell_id", id);
+            var ref = new CompoundTag();
+            ref.putInt("format", 1); ref.putUUID("id", id);
+            ref.putString("failure", "Unresolved storage entries retained: 1");
+            stack.getOrCreateTag().put(ECOCellReference.TAG, ref);
+            CompoundTag ordinary = new CompoundTag(), known = new CompoundTag();
+            ordinary.putInt("format", 1); ordinary.putUUID("cell", id); ordinary.putLong("revision", 11);
+            known.put("key", key().toTagGeneric()); known.putLong("amount", 900);
+            var entries = new ListTag(); entries.add(known); entries.add(missing.copy()); ordinary.put("entries", entries);
+            verifyInvalidCell(ordinary, id);
+            Path source = root.resolve("data/neoecoae_cells/" + id + ".dat");
+            writeOld(source, ordinary); fixture.putByteArray("source", Files.readAllBytes(source));
+            world.setBlockAndUpdate(DRIVE, NEBlocks.ECO_DRIVE.getDefaultState());
+            var drive = (ECODriveBlockEntity) world.getBlockEntity(DRIVE);
+            CompoundTag legacyDrive = new CompoundTag(); legacyDrive.put("cellStack", stack.save(new CompoundTag()));
+            drive.load(legacyDrive);
+            NEAtomicNbtFile.write(fixture, fixturePath);
+
+            ItemStack inline = NEItems.ECO_ITEM_CELL_16M.asStack();
+            inline.getOrCreateTag().putUUID("eco_cell_id", UUID.randomUUID());
+            var rawInline = new ListTag();
+            var knownInline = key().toTagGeneric(); knownInline.putLong("#", 40); rawInline.add(knownInline);
+            var missingInline = missingKey.copy(); missingInline.putLong("#", 37); rawInline.add(missingInline);
+            inline.getOrCreateTag().put("eco_cell_contents", rawInline);
+            var rawCopy = inline.copy();
+            var inlineInventory = ECOStorageCellItem.getCellInventory(inline, null);
+            check(inlineInventory.storageData().hasMissingEntries() && inlineInventory.getMigrationAmount(key()) == 40,
+                "Inline missing entry blocked known inventory");
+            check(ECOStorageCellItem.getCellInventory(rawCopy.copy(), null).getMigrationAmount(key()) == 40,
+                "Inline source could not reattach to its committed snapshot");
+            var withoutId = rawCopy.copy(); withoutId.getOrCreateTag().remove("eco_cell_id");
+            check(!ECOStorageCellItem.getCellInventory(withoutId, null).storageWritable(),
+                "Inline disk became writable before its assigned UUID could reach the world save");
+            fixture.put("stagedInline", withoutId.save(new CompoundTag()));
+            legacyFileCells(root, known, missing);
+            UUID domainId = UUID.randomUUID(); fixture.putUUID("domain", domainId);
+            CompoundTag domain = new CompoundTag(), wide = new CompoundTag();
+            domain.putInt("format", 2); domain.putUUID("domain", domainId); domain.putLong("revision", 12);
+            wide.put("key", key().toTagGeneric()); wide.putByteArray("amount_wide", huge().toByteArray());
+            var missingWide = new CompoundTag(); missingWide.put("key", missingKey.copy()); missingWide.putLong("amount_long", 37);
+            var rows = new ListTag(); rows.add(wide); rows.add(missingWide); domain.put("entries", rows);
+            domain.put("transfer_receipts", new ListTag());
+            writeOld(root.resolve("data/neoecoae_infinite/domain_" + domainId + ".dat"), domain);
+            NEAtomicNbtFile.write(fixture, fixturePath);
+        } else if (fixture.contains("stagedInline") && !restored) {
+            ItemStack inline = ItemStack.of(fixture.getCompound("stagedInline"));
+            var reloaded = ECOStorageCellItem.getCellInventory(inline, null);
+            check(reloaded.storageWritable() && reloaded.getMigrationAmount(key()) == 40 && reloaded.storageData().hasMissingEntries(),
+                "Staged inline disk did not migrate after a new server session");
+        }
+        if (fixture.hasUUID("domain")) {
+            UUID domainId = fixture.getUUID("domain");
+            var engine = ECOInfiniteStorageDomains.acquireExisting(world, domainId);
+            check(engine.isHealthy() && engine.canUseMountedStorage() && !engine.isEmpty()
+                && engine.getAmount(key()).toBigInteger().equals(huge()) && (engine.migrationBlock() == null) == restored,
+                "Known infinite inventory could not mount, exact quantity changed, or whole-domain migration became available");
+            if (restored) {
+                var recoveredKey = ECOKeyFactory.fromTagGeneric(missingKey);
+                check(recoveredKey != null && engine.getAmount(recoveredKey).toBigInteger().equals(BigInteger.valueOf(recoveredAmount)),
+                    "Infinite inventory was not restored exactly once");
+                if (!restoredReload) {
+                    check(engine.extract(recoveredKey, BigInteger.valueOf(6), Actionable.MODULATE).equals(BigInteger.valueOf(6))
+                        && engine.flush(), "Restored infinite resource could not be durably extracted");
+                }
+            }
+            ECOInfiniteStorageDomains.release(server, domainId);
+        }
+        world.getChunkAt(DRIVE);
+        var drive = (ECODriveBlockEntity) world.getBlockEntity(DRIVE);
+        var cell = (ECOStorageCell) drive.getCellInventory();
+        check(cell.storageWritable() && cell.storageData().missingEntryCount() == (restored ? 0 : 1), "Unexpected disk registration state");
+        check(cell.storageData().canTransferContents() == restored, "Unexpected whole-disk transfer eligibility");
+        check(cell.getMigrationAmount(key()) == (upgrade ? 900 : 800), "Known inventory changed");
+        check(!drive.getCellStack().getTag().getCompound(ECOCellReference.TAG).contains("failure"), "Old failure cache survived");
+        Path archive = root.resolve("data/neoecoae_20_4_2_archive/cells/" + fixture.getUUID("cell") + ".dat");
+        check(Arrays.equals(fixture.getByteArray("source"), Files.readAllBytes(archive)), "Original disk snapshot changed");
+        if (restored) {
+            var recoveredKey = ECOKeyFactory.fromTagGeneric(missingKey);
+            check(recoveredKey != null && cell.getMigrationAmount(recoveredKey) == recoveredAmount, "Disk inventory was not restored exactly once");
+            if (!restoredReload) {
+                check(cell.extract(recoveredKey, 6, Actionable.MODULATE, IActionSource.empty()) == 6,
+                    "Restored disk resource could not be extracted");
+                cell.persistMigrationContents(world);
+                drive.setChanged();
+            }
+        } else {
+            check(cell.storageData().snapshot().getList("entries", Tag.TAG_COMPOUND).contains(missing), "Missing entry was discarded");
+        }
+        if (upgrade) {
+            check(cell.extract(key(), 100, Actionable.MODULATE, IActionSource.empty()) == 100, "Known resource could not be extracted");
+            ItemStack moved = drive.HANDLER.extractItem(0, 1, false);
+            check(!moved.isEmpty() && drive.HANDLER.insertItem(0, moved, false).isEmpty(), "Degraded disk could not be moved");
+            drive.setChanged();
+        }
+    }
+
+    private static void legacyFileCells(Path root, CompoundTag known, CompoundTag missing) throws Exception {
+        for (boolean sharded : new boolean[]{false, true}) {
+            UUID id = UUID.randomUUID();
+            Path directory = root.resolve("data/neoecoae/storage_v2/cells/" + id);
+            Files.createDirectories(directory);
+            CompoundTag data = new CompoundTag();
+            data.putLong("revision", 9);
+            ListTag entries = new ListTag();
+            entries.add(known.copy());
+            Path file = directory.resolve(sharded ? "shard_000.dat" : "cell.dat");
+            if (!sharded) {
+                entries.add(missing.copy());
+                data.putInt("version", 3); data.putString("kind", "cell"); data.putUUID("id", id);
+                data.putInt("storedTypes", 2); data.putString("storedAmount", "937");
+            }
+            data.put("entries", entries);
+            NbtIo.writeCompressed(data, file.toFile());
+            var disk = NEItems.ECO_ITEM_CELL_16M.asStack(); disk.getOrCreateTag().putUUID("eco_cell_id", id);
+            var cell = ECOStorageCellItem.getCellInventory(disk, null);
+            check(cell.storageWritable() && cell.getMigrationAmount(key()) == 900
+                && cell.storageData().missingEntryCount() == (sharded ? 0 : 1), "Legacy file cell did not migrate");
+            Path preserved = root.resolve("data/neoecoae_20_4_2_archive/file_cells/" + id).resolve(file.getFileName());
+            check(Files.mismatch(file, preserved) == -1, "Original legacy cell file changed");
+        }
+    }
+
+    private static void verifyInvalidCell(CompoundTag ordinary, UUID id) {
+        CompoundTag duplicate = ordinary.copy();
+        var entries = duplicate.getList("entries", Tag.TAG_COMPOUND);
+        entries.add(entries.getCompound(1).copy());
+        var invalid = cn.dancingsnow.neoecoae.grid.storage.persistence.ECOCellSavedData.load(duplicate, id);
+        check(!invalid.canRead() && !invalid.canMutate(), "A duplicate raw key was treated as a recoverable missing registration");
+        CompoundTag malformed = ordinary.copy();
+        malformed.getList("entries", Tag.TAG_COMPOUND).getCompound(1).putLong("amount", -37);
+        invalid = cn.dancingsnow.neoecoae.grid.storage.persistence.ECOCellSavedData.load(malformed, id);
+        check(!invalid.canRead() && !invalid.canMutate(), "An invalid quantity was treated as a recoverable missing registration");
     }
 
     private static CompoundTag prepare(ServerLevel world, Path root) throws Exception {
