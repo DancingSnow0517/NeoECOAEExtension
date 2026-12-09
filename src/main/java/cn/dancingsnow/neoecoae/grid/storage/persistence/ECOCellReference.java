@@ -31,6 +31,7 @@ public final class ECOCellReference {
         });
     }
     public static void update(ItemStack stack, ECOCellSavedData data) {
+        if (data.legacy2042Pending()) return;
         if (!data.canRead()) {
             if (!NEItemData.read(stack).contains(TAG)) return;
             NEItemData.update(stack, root -> {
@@ -46,6 +47,7 @@ public final class ECOCellReference {
         if (data.amounts().totalVisible() == Long.MAX_VALUE)
             ref.putString("exactAmount", data.amounts().totalExact().toString());
         ref.put("preview", data.preview());
+        if (data.hasMissingEntries()) ref.putInt("missingEntries", data.missingEntryCount());
         if (data.failure() != null) ref.putString("failure", data.failure());
         NEItemData.update(stack, root -> {
             root.put(TAG, ref);

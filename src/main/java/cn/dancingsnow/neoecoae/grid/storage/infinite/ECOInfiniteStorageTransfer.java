@@ -124,6 +124,9 @@ public final class ECOInfiniteStorageTransfer {
     public StepResult migrate(ItemStack source, IECOStorageMigrationCell cell, UUID domain,
                               ECOInfiniteStorageEngine engine, Runnable persistSeal, Runnable complete, LegacyReceipt legacyReceipt,
                               Map<AEKey, java.util.Set<UUID>> releaseCompatibility, Budget budget) {
+        if (cell instanceof cn.dancingsnow.neoecoae.grid.storage.cell.ECOStorageCell ordinary
+            && ordinary.storageData().hasMissingEntries())
+            return StepResult.blocked("source_unavailable", "Missing registrations: " + ordinary.storageData().missingEntryCount());
         if (!isEligible(cell)) return StepResult.blocked("source_unavailable", "");
         if (!engine.isHealthy()) return StepResult.blocked(domainBlock(engine));
         UUID migration = ECOInfiniteStorageMember.beginMigration(source, domain);

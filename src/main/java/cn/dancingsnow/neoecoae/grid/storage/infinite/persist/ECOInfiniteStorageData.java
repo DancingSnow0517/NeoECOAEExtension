@@ -54,6 +54,7 @@ public final class ECOInfiniteStorageData extends cn.dancingsnow.neoecoae.grid.s
 
     final InfiniteStorageAmounts amounts = new InfiniteStorageAmounts();
     private final List<CompoundTag> rawEntries = new ArrayList<>();
+    private final List<CompoundTag> missingEntries = new ArrayList<>();
     private final Set<UUID> migrationReceipts = new HashSet<>();
     private final Map<AEKey, Restore> restores = new HashMap<>();
     private CompoundTag unresolvedMetadata = new CompoundTag();
@@ -107,7 +108,7 @@ public final class ECOInfiniteStorageData extends cn.dancingsnow.neoecoae.grid.s
             return fresh.get();
         }, tag -> {
             ECOInfiniteStorageData data = load(tag);
-            if (data.canRead()) {
+            if (data.canSaveSnapshot()) {
                 try {
                     // Upgrade worlds written by the old write-ahead journal; the next save folds it in.
                     replayJournal(data, dataFile);
@@ -170,16 +171,25 @@ public final class ECOInfiniteStorageData extends cn.dancingsnow.neoecoae.grid.s
         }
         data.unresolvedMetadata = tag.getCompound("unresolvedMetadata").copy();
         data.journalSequence = tag.getLong("journalSequence");
+        var seen = new HashSet<CompoundTag>();
         for (Tag raw : tag.getList("entries", Tag.TAG_COMPOUND)) {
             CompoundTag entry = (CompoundTag) raw;
             try {
                 CompoundTag amountTag = entry.getCompound("amount");
-                if (amountTag.contains("big") ? !amountTag.contains("big", Tag.TAG_STRING)
-                        : !amountTag.contains("long", Tag.TAG_LONG))
+                if (amountTag.size() != 1 || !amountTag.contains("big", Tag.TAG_STRING)
+                        && !amountTag.contains("long", Tag.TAG_LONG))
                     throw new IllegalArgumentException("Invalid amount");
                 HugeAmount amount = HugeAmount.read(amountTag);
-                AEKey key = codec == null ? ECOKeyFactory.fromTagGeneric(entry.getCompound("key"))
-                        : codec.decode(entry.getCompound("key"));
+                CompoundTag encodedKey = entry.getCompound("key");
+                if (encodedKey.isEmpty() || !seen.add(encodedKey)) throw new IllegalArgumentException("Missing or duplicate domain key");
+                boolean missing = codec == null
+                    && cn.dancingsnow.neoecoae.grid.storage.persistence.Legacy2042Storage.missingRegistration(encodedKey);
+                if (missing && entry.size() == 2 && !amount.isZero()) {
+                    data.missingEntries.add(entry.copy());
+                    continue;
+                }
+                if (missing) throw new IllegalArgumentException("Undecodable domain entry has transfer metadata or invalid amount");
+                AEKey key = codec == null ? ECOKeyFactory.fromTagGeneric(encodedKey) : codec.decode(encodedKey);
                 if (!cn.dancingsnow.neoecoae.grid.storage.persistence.Legacy2042Storage.resolved(key))
                     throw new IllegalArgumentException("Unknown key");
                 Restore restore = null;
@@ -213,6 +223,8 @@ public final class ECOInfiniteStorageData extends cn.dancingsnow.neoecoae.grid.s
                     restore = new Restore(entry.getUUID("restore"), targets, entry.getString("restoreFailure"), plan);
                 }
                 if (amount.isZero() && restore != null) throw new IllegalArgumentException("Empty reserved entry");
+                if (data.encodedKeys.putIfAbsent(key, encodedKey.copy()) != null)
+                    throw new IllegalArgumentException("Duplicate decoded domain key");
                 // Decode all metadata before changing the authoritative quantity.
                 data.amounts.set(key, data.amounts.get(key).add(amount));
                 if (restore != null) data.restores.put(key, restore);
@@ -300,6 +312,7 @@ public final class ECOInfiniteStorageData extends cn.dancingsnow.neoecoae.grid.s
             entries.add(entry);
         });
         rawEntries.forEach(entry -> entries.add(entry.copy()));
+        missingEntries.forEach(entry -> entries.add(entry.copy()));
         tag.put("entries", entries);
         ListTag receipts = new ListTag();
         migrationReceipts.forEach(id -> receipts.add(NbtUtils.createUUID(id)));
@@ -309,12 +322,18 @@ public final class ECOInfiniteStorageData extends cn.dancingsnow.neoecoae.grid.s
         return tag;
     }
 
-    @Override protected boolean canSaveSnapshot() { return !unreadable && !incompleteLegacy; }
+    @Override protected boolean canSaveSnapshot() {
+        return !unreadable && !incompleteLegacy && rawEntries.isEmpty() && unresolvedMetadata.isEmpty();
+    }
 
     public boolean imported2042() { return !legacy2042.isEmpty(); }
 
     public void blockLegacyRestore() {
-        if (!legacy2042RestoreBlocked) { legacy2042RestoreBlocked = true; setDirty(); }
+        if (!legacy2042RestoreBlocked) {
+            legacy2042RestoreBlocked = true;
+            refreshMountedStorageAvailability();
+            if (canSaveSnapshot()) setDirty();
+        }
         flush();
     }
 
@@ -363,7 +382,7 @@ public final class ECOInfiniteStorageData extends cn.dancingsnow.neoecoae.grid.s
     }
 
     private void refreshMountedStorageAvailability() {
-        mountedStorageAvailable = canWrite() && rawEntries.isEmpty() && unresolvedMetadata.isEmpty() && restores.isEmpty() && legacyMigrationSources.isEmpty() && !legacyRosterMalformed;
+        mountedStorageAvailable = canWrite() && restores.isEmpty() && legacyMigrationSources.isEmpty() && !legacyRosterMalformed;
     }
 
     boolean canUseMountedStorage() { return mountedStorageAvailable && writeFailure() == null; }
@@ -431,7 +450,7 @@ public final class ECOInfiniteStorageData extends cn.dancingsnow.neoecoae.grid.s
     }
 
     public boolean isEmpty() {
-        return !unreadable && !incompleteLegacy && amounts.isEmpty() && rawEntries.isEmpty() && restores.isEmpty();
+        return !unreadable && !incompleteLegacy && amounts.isEmpty() && rawEntries.isEmpty() && missingEntries.isEmpty() && restores.isEmpty();
     }
 
     public boolean canRead() {
@@ -441,7 +460,7 @@ public final class ECOInfiniteStorageData extends cn.dancingsnow.neoecoae.grid.s
     public void bindDomain(UUID identity) {
         if (domainIdentity != null && !domainIdentity.equals(identity)) {
             markUnreadable("Infinite domain identity differs from its SavedData name");
-        } else if (domainIdentity == null && canRead()) { domainIdentity = identity; setDirty(); }
+        } else if (domainIdentity == null && canSaveSnapshot()) { domainIdentity = identity; setDirty(); }
     }
 
     public boolean canRead(AEKey key) {
@@ -456,7 +475,7 @@ public final class ECOInfiniteStorageData extends cn.dancingsnow.neoecoae.grid.s
     }
 
     public boolean canWrite() {
-        return !unreadable && !incompleteLegacy && !legacy2042RestoreBlocked;
+        return !unreadable && !incompleteLegacy && !legacy2042RestoreBlocked && rawEntries.isEmpty() && unresolvedMetadata.isEmpty();
     }
 
     public boolean canWrite(AEKey key) {
@@ -465,7 +484,11 @@ public final class ECOInfiniteStorageData extends cn.dancingsnow.neoecoae.grid.s
 
     public boolean canExitOrRestore() {
         // Leaving infinite mode relies on the next snapshot landing; wait until a failed write has recovered.
-        return canWrite() && writeFailure() == null && rawEntries.isEmpty() && unresolvedMetadata.isEmpty();
+        return canPublishMigration() && missingEntries.isEmpty();
+    }
+
+    public boolean canPublishMigration() {
+        return canWrite() && writeFailure() == null;
     }
 
     public boolean canMigrate() {
@@ -482,6 +505,8 @@ public final class ECOInfiniteStorageData extends cn.dancingsnow.neoecoae.grid.s
         if (write != null) return new ECOInfiniteStorageEngine.MigrationBlock("write_failed", write);
         if (!rawEntries.isEmpty()) return new ECOInfiniteStorageEngine.MigrationBlock("undecodable",
             Integer.toString(rawEntries.size()));
+        if (!missingEntries.isEmpty()) return new ECOInfiniteStorageEngine.MigrationBlock("undecodable",
+            Integer.toString(missingEntries.size()));
         if (!unresolvedMetadata.isEmpty()) return new ECOInfiniteStorageEngine.MigrationBlock("unresolved_metadata", "");
         return null;
     }
@@ -572,7 +597,7 @@ public final class ECOInfiniteStorageData extends cn.dancingsnow.neoecoae.grid.s
     public DomainStatus status() {
         if (unreadable) return DomainStatus.UNAVAILABLE;
         if (incompleteLegacy || legacy2042RestoreBlocked) return DomainStatus.RECOVERY_READ_ONLY;
-        if (writeFailure() != null || !rawEntries.isEmpty() || !unresolvedMetadata.isEmpty()
+        if (writeFailure() != null || !rawEntries.isEmpty() || !missingEntries.isEmpty() || !unresolvedMetadata.isEmpty()
                 || restores.values().stream().anyMatch(r -> !r.failure().isEmpty())) return DomainStatus.DEGRADED;
         return DomainStatus.HEALTHY;
     }
@@ -584,6 +609,9 @@ public final class ECOInfiniteStorageData extends cn.dancingsnow.neoecoae.grid.s
         if (failure != null) result.add(failure);
         if (legacy2042RestoreBlocked) result.add("Interrupted 20.4.2 restore requires reconciliation; original inventories retained");
         if (!rawEntries.isEmpty()) result.add("Unresolved entries retained: " + rawEntries.size());
+        if (!missingEntries.isEmpty()) result.add("Missing registrations retained: " + missingEntries.size() + " "
+            + missingEntries.stream().map(cn.dancingsnow.neoecoae.grid.storage.persistence.Legacy2042Storage::registrationDescription)
+                .distinct().sorted().limit(20).toList());
         if (!unresolvedMetadata.isEmpty()) result.add("Unresolved transfer metadata retained");
         restores.values().stream().map(Restore::failure).filter(s -> !s.isEmpty()).forEach(result::add);
         return result;

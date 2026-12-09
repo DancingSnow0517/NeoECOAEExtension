@@ -71,7 +71,7 @@ public final class StorageTransferCoordinator {
         if (record.completed()) return target.hasMigrationReceipt(record.transaction()) && target.finishEscrow(sourceId);
         String key = "neoecoae_cells/" + sourceId;
         var source = session.storage().get(tag -> ECOCellSavedData.load(tag, sourceId), key);
-        if (source == null || !source.canMutate() || !source.amounts().isEmpty()) return false;
+        if (source == null || !source.canTransferContents() || !source.amounts().isEmpty()) return false;
         var seal = source.metadata();
         if (!seal.hasUUID("neoecoae_migration_id") || !record.transaction().equals(seal.getUUID("neoecoae_migration_id"))
             || !seal.hasUUID("neoecoae_migration_domain") || !domain.equals(seal.getUUID("neoecoae_migration_domain"))) return false;
@@ -83,7 +83,7 @@ public final class StorageTransferCoordinator {
     private static boolean transfer(ECOStorageRepository.Session session, ECOCellSavedData source,
             UUID domain, SavedDataInfiniteStorageEngine target, UUID transaction, Consumer<Phase> observer,
             java.util.Map<appeng.api.stacks.AEKey, java.util.Set<UUID>> compatibility, boolean escrow) {
-        if (!source.canMutate() || !target.isHealthy()) return false;
+        if (!source.canTransferContents() || !target.isHealthy()) return false;
         StorageTransferData journal = journal(session, source.id(), true);
         if (!journal.readable()) throw new IllegalStateException("Unreadable ECO transfer journal");
         if (transaction.equals(journal.transaction())) {
@@ -105,7 +105,7 @@ public final class StorageTransferCoordinator {
         if (!journal.flush()) return false;
         observer.accept(Phase.PREPARED);
         ECOCellSavedData baseline = ECOCellSavedData.load(journal.sourceSnapshot(), source.id());
-        if (!baseline.canMutate()) throw new IllegalStateException("Invalid sealed ECO transfer inventory");
+        if (!baseline.canTransferContents()) throw new IllegalStateException("Invalid sealed ECO transfer inventory");
         if (journal.escrow()) return importEscrow(source, target, journal, baseline, observer);
         CompoundTag metadata = source.metadata();
         boolean retired = metadata.getBoolean("neoecoae_infinite_member")

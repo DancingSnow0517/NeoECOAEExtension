@@ -75,7 +75,7 @@ public class ECOStorageCell implements IECOStorageMigrationCell,
     public ECOCellSavedData storageData() { return storageAccess.data(); }
     public ECOStorageRepository.Session storageSession() { return storageAccess.session(); }
     public boolean storageWritable() { return storageAccess.writable(); }
-    @Override public boolean isInfiniteStorageEligible() { return storageWritable(); }
+    @Override public boolean isInfiniteStorageEligible() { return storageWritable() && storageData().canTransferContents(); }
     private boolean unavailableForOrdinaryAccess() {
         return cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageMember.isSealed(cellStack)
             || container instanceof cn.dancingsnow.neoecoae.blocks.entity.storage.ECODriveBlockEntity drive && drive.isLockedByInfiniteMode();
@@ -552,7 +552,7 @@ public class ECOStorageCell implements IECOStorageMigrationCell,
     @Override
     public boolean canFitInsideCell() {
         return !unavailableForOrdinaryAccess()
-            && storageData().canMutate() && getStoredItemTypes() == 0;
+            && storageData().canTransferContents() && getStoredItemTypes() == 0;
     }
 
     @Override
@@ -693,6 +693,7 @@ public class ECOStorageCell implements IECOStorageMigrationCell,
 
     @Override
     public void clearMigrationStacks() {
+        if (!storageData().canTransferContents()) throw new IllegalStateException("Cannot retire an ECO disk with unresolved contents");
         clearAllStoredStacks();
     }
 

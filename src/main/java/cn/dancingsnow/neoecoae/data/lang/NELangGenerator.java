@@ -362,6 +362,7 @@ public class NELangGenerator {
         provider.add("jade.neoecoae.infinite.paused", "Infinite storage paused; domain retained");
         provider.add("tooltip.neoecoae.storage.infinite_required", "Matrix is needed for the infinite storage threshold or an active transfer.");
         provider.add("tooltip.neoecoae.storage.persistence_failed", "Storage data could not be saved; cell extraction is temporarily locked.");
+        provider.add("tooltip.neoecoae.storage.missing_entries", "Retained resource entries with missing registrations: %s");
         provider.add("tooltip.neoecoae.storage.infinite_migration_locked", "This matrix has unresolved legacy transfer evidence");
         provider.add("tooltip.neoecoae.infinite_component.header", "Infinite Storage: Activation Requirements");
         provider.add("tooltip.neoecoae.infinite_component.components",

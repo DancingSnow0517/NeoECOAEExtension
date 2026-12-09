@@ -68,32 +68,38 @@ public final class Legacy2042Transfers {
         });
         records.sort(String::compareTo);
         MessageDigest digest = sha256();
-        integer(digest, records.size());
-        for (String record : records) string(digest, record);
+        integer(digest::update, records.size());
+        for (String record : records) string(digest::update, record);
         return HexFormat.of().formatHex(digest.digest());
     }
 
     public static String keyFingerprint(CompoundTag key) {
         MessageDigest digest = sha256();
-        hashTag(digest, key);
+        hashTag(digest::update, key);
         return HexFormat.of().formatHex(digest.digest());
     }
 
-    private static void hashTag(MessageDigest digest, Tag tag) {
-        integer(digest, tag.getId());
-        if (tag instanceof CompoundTag compound) {
-            var keys = new ArrayList<>(compound.getAllKeys()); keys.sort(String::compareTo);
-            integer(digest, keys.size());
-            for (String key : keys) { string(digest, key); hashTag(digest, compound.get(key)); }
-        } else if (tag instanceof ListTag list) {
-            integer(digest, list.size());
-            for (Tag value : list) hashTag(digest, value);
-        } else string(digest, tag.getAsString());
+    static int legacyShard(CompoundTag key) {
+        var crc = new java.util.zip.CRC32();
+        hashTag(crc::update, key);
+        return Math.floorMod((int) crc.getValue(), 256);
     }
 
-    private static void integer(MessageDigest digest, int value) { digest.update(ByteBuffer.allocate(4).putInt(value).array()); }
-    private static void string(MessageDigest digest, String value) {
-        byte[] bytes = value.getBytes(StandardCharsets.UTF_8); integer(digest, bytes.length); digest.update(bytes);
+    private static void hashTag(java.util.function.Consumer<byte[]> sink, Tag tag) {
+        integer(sink, tag.getId());
+        if (tag instanceof CompoundTag compound) {
+            var keys = new ArrayList<>(compound.getAllKeys()); keys.sort(String::compareTo);
+            integer(sink, keys.size());
+            for (String key : keys) { string(sink, key); hashTag(sink, compound.get(key)); }
+        } else if (tag instanceof ListTag list) {
+            integer(sink, list.size());
+            for (Tag value : list) hashTag(sink, value);
+        } else string(sink, tag.getAsString());
+    }
+
+    private static void integer(java.util.function.Consumer<byte[]> sink, int value) { sink.accept(ByteBuffer.allocate(4).putInt(value).array()); }
+    private static void string(java.util.function.Consumer<byte[]> sink, String value) {
+        byte[] bytes = value.getBytes(StandardCharsets.UTF_8); integer(sink, bytes.length); sink.accept(bytes);
     }
     private static MessageDigest sha256() {
         try { return MessageDigest.getInstance("SHA-256"); }

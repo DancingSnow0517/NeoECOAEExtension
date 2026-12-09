@@ -1857,6 +1857,7 @@
   "tooltip.neoecoae.storage.infinite_migration_locked": "This matrix has unresolved legacy transfer evidence",
   "tooltip.neoecoae.storage.infinite_required": "Matrix is needed for the infinite storage threshold or an active transfer.",
   "tooltip.neoecoae.storage.persistence_failed": "Storage data could not be saved; cell extraction is temporarily locked.",
+  "tooltip.neoecoae.storage.missing_entries": "Retained resource entries with missing registrations: %s",
   "tooltip.neoecoae.storage_dirve.0": "Can drive storage matrix",
   "tooltip.neoecoae.storage_dirve.1": "The drivable storage matrix tier depends on the storage subsystem host controller",
   "tooltip.neoecoae.storage_system": "The core of the storage subsystem",

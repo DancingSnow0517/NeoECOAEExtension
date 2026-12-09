@@ -41,7 +41,13 @@ public final class ECOStorageRepository {
         if (server == null || !server.isSameThread()) {
             UUID id = ECOCellReference.id(stack);
             ECOCellSavedData data = new ECOCellSavedData(id == null ? new UUID(0, 0) : id);
-            if (id == null) data.importLegacy(NECellNbt.readStacks(stack));
+            if (id == null) {
+                try {
+                    var root = NEItemData.read(stack);
+                    if (root.contains(Legacy2042Storage.CONTENTS) && !root.contains(NECellNbt.CONTENTS)) data.importLegacyInline(root);
+                    else data.importLegacy(NECellNbt.readStacks(stack));
+                } catch (RuntimeException invalid) { data.unavailable("Invalid inline ECO inventory; original item retained"); }
+            }
             else {
                 var preview = NEItemData.read(stack).getCompound(ECOCellReference.TAG).getList("preview", 10);
                 for (var raw : preview) {
@@ -86,6 +92,8 @@ public final class ECOStorageRepository {
         private final Path directory;
         private final Map<UUID, ECOCellSavedData> cells = new HashMap<>();
         private final Map<UUID, ISaveProvider> owners = new HashMap<>();
+        private final java.util.Set<UUID> stagedInlineIds = new java.util.HashSet<>();
+        private final java.util.Set<UUID> checkedTransfers = new java.util.HashSet<>();
         private final Map<ItemStack, Runnable> notifications = new IdentityHashMap<>();
         private final java.util.LinkedHashMap<StorageSavedData, Long> dirty = new java.util.LinkedHashMap<>();
         private long currentTick;
@@ -113,6 +121,12 @@ public final class ECOStorageRepository {
                 invalid.unavailable("Invalid ECO disk reference; item data retained");
                 return new Access(invalid, this, owner, false);
             }
+            if (root.contains(ECOCellReference.TAG) && (root.contains(NECellNbt.CONTENTS) || root.contains(Legacy2042Storage.CONTENTS)
+                || root.hasUUID(Legacy2042Storage.CELL_ID) && !ref.getUUID("id").equals(root.getUUID(Legacy2042Storage.CELL_ID)))) {
+                var conflict = new ECOCellSavedData(ref.getUUID("id"));
+                conflict.unavailable("Conflicting ECO disk identities or inventory sources; original item retained");
+                return new Access(conflict, this, owner, false);
+            }
             if (!root.contains(ECOCellReference.TAG) && root.contains(Legacy2042Storage.CELL_ID)
                 && !root.hasUUID(Legacy2042Storage.CELL_ID)) {
                 var invalid = new ECOCellSavedData(new UUID(0, 0));
@@ -120,43 +134,96 @@ public final class ECOStorageRepository {
                 return new Access(invalid, this, owner, false);
             }
             UUID id = ECOCellReference.id(stack);
+            boolean inlineLegacy = !root.contains(ECOCellReference.TAG) && root.contains(Legacy2042Storage.CONTENTS);
+            if (inlineLegacy && !root.contains(NECellNbt.CONTENTS)) {
+                if (id == null) {
+                    id = UUID.randomUUID();
+                    UUID staged = id;
+                    NEItemData.update(stack, tag -> tag.putUUID(Legacy2042Storage.CELL_ID, staged));
+                    stagedInlineIds.add(id);
+                    if (owner instanceof BlockEntity block) block.setChanged();
+                }
+                if (stagedInlineIds.contains(id)) {
+                    var waiting = new ECOCellSavedData(id);
+                    waiting.unavailable("Save and restart to finish migration of an inline disk without an original UUID");
+                    return new Access(waiting, this, owner, false);
+                }
+            }
             boolean fresh = id == null;
             if (fresh) id = UUID.randomUUID();
             final UUID identity = id;
+            Path legacyDirectory = directory.resolve("neoecoae/storage_v2/cells/" + id);
+            Path legacyArchive = directory.getParent().resolve("neoecoae_cell_storage_v1_archive/" + id);
+            Path archive = directory.resolve("neoecoae_20_4_2_archive");
             ECOCellSavedData data = cells.get(id);
-            boolean openedNow = data == null;
             if (data == null) {
                 String key = "neoecoae_cells/" + id;
                 Path file = directory.resolve(key + ".dat");
                 data = storage.get(tag -> ECOCellSavedData.load(tag, identity), key);
+                if (data == null && !fresh && !inlineLegacy && !root.contains(ECOCellReference.TAG)
+                    && Files.exists(legacyDirectory) && !Files.exists(legacyArchive) && !Files.exists(file)
+                    && !Files.exists(file.resolveSibling(file.getFileName() + ".bak"))
+                    && !Files.exists(archive.resolve("cells/" + id + ".dat"))
+                    && !Files.exists(archive.resolve("items/" + id + ".dat"))) {
+                    try { data = ECOCellSavedData.load(Legacy2042Storage.readFileCell(legacyDirectory, id), id); }
+                    catch (java.io.IOException | RuntimeException invalid) {
+                        data = new ECOCellSavedData(id);
+                        data.unavailable("Cannot recover legacy cell files; original retained: " + invalid);
+                    }
+                    storage.set(key, data);
+                }
                 if (data == null) {
                     data = new ECOCellSavedData(id);
-                    boolean inlineLegacy = !root.contains(ECOCellReference.TAG) && root.contains(Legacy2042Storage.CONTENTS);
                     if ((!fresh && !inlineLegacy) || Files.exists(file) || Files.exists(file.resolveSibling(file.getFileName() + ".bak"))
-                        || Files.exists(directory.resolve("neoecoae_20_4_2_archive/cells/" + id + ".dat"))
-                        || Files.exists(directory.resolve("neoecoae_20_4_2_archive/items/" + id + ".dat"))) {
+                        || Files.exists(legacyDirectory) || Files.exists(legacyArchive)
+                        || Files.exists(archive.resolve("cells/" + id + ".dat"))
+                        || Files.exists(archive.resolve("file_cells/" + id))
+                        || Files.exists(archive.resolve("items/" + id + ".dat"))) {
                         data.unavailable("ECO disk SavedData missing or unreadable; identity retained: " + id);
                     } else {
-                        data.importLegacy(NECellNbt.readStacks(stack));
-                        data.metadata(ECOCellReference.metadata(stack));
-                        data.legacyMigration(NEItemData.read(stack).hasUUID("neoecoae_migration_id"));
-                        if (inlineLegacy) data.beginLegacy2042();
+                        try {
+                            if (inlineLegacy && !root.contains(NECellNbt.CONTENTS)) data.importLegacyInline(root);
+                            else data.importLegacy(NECellNbt.readStacks(stack));
+                            if (!inlineLegacy) {
+                                data.metadata(ECOCellReference.metadata(stack));
+                                data.legacyMigration(root.hasUUID("neoecoae_migration_id"));
+                            }
+                        } catch (RuntimeException invalid) {
+                            data.unavailable("Invalid inline ECO inventory; original item retained: " + invalid);
+                        }
                     }
                     storage.set(key, data);
                 }
                 data.bind(file); track(data); cells.put(id, data);
-                if (fresh && !data.legacy2042Pending() && (!data.canMutate() || !data.flush())) {
-                    throw new IllegalStateException("Cannot import ECO disk; original item contents retained: " + data.failure());
+            }
+            if (inlineLegacy && data.canRead()) {
+                try {
+                    if (root.contains(NECellNbt.CONTENTS)) throw new IllegalArgumentException("Conflicting inline inventory formats");
+                    if (data.isUninitializedLegacyFile() && Files.exists(data.dataFile()) && !Files.exists(legacyDirectory)
+                        && !Files.exists(legacyArchive) && !Files.exists(archive.resolve("file_cells/" + id))
+                        && !root.hasUUID("neoecoae_migration_id") && !root.getBoolean("neoecoae_infinite_member")) {
+                        data.importLegacyInline(root);
+                    } else if (!data.matchesLegacyInline(root)
+                        && !Legacy2042Storage.matchesArchivedItem(root, archive.resolve("items/" + id + ".dat"))) {
+                        throw new IllegalArgumentException("Inline inventory does not match the SavedData migration");
+                    }
+                    if (data.legacy2042Pending()) data.proveLegacyInline(root);
+                } catch (java.io.IOException | RuntimeException invalid) {
+                    var conflict = new ECOCellSavedData(id);
+                    conflict.unavailable("Conflicting inline and external inventories; original data retained: " + invalid);
+                    return new Access(conflict, this, owner, false);
                 }
             }
             if (data.legacy2042Pending()) {
                 if (data.legacy2042Decodable()) {
                     try {
-                        Path archive = directory.resolve("neoecoae_20_4_2_archive");
                         if (!data.legacy2042Archived()) {
-                            if (Files.exists(data.dataFile()))
+                            if (inlineLegacy) Legacy2042Storage.archiveItem(stack.save(new net.minecraft.nbt.CompoundTag()), archive.resolve("items/" + id + ".dat"));
+                            if (Files.exists(data.dataFile())) {
+                                Legacy2042Storage.verifyHistoricalCell(data.dataFile(), legacyDirectory, legacyArchive);
                                 Legacy2042Storage.archive(data.dataFile(), archive.resolve("cells/" + id + ".dat"));
-                            else Legacy2042Storage.archiveItem(stack.save(new net.minecraft.nbt.CompoundTag()), archive.resolve("items/" + id + ".dat"));
+                            } else if (Files.exists(legacyDirectory))
+                                Legacy2042Storage.archiveFileCell(legacyDirectory, archive.resolve("file_cells/" + id));
                         }
                         data.prepareLegacy2042(ECOCellReference.metadata(stack));
                         if (data.flush()) data.finishLegacy2042();
@@ -167,8 +234,10 @@ public final class ECOStorageRepository {
                     }
                 }
                 if (data.legacy2042Pending()) return new Access(data, this, owner, false);
+                if (owner instanceof BlockEntity block) block.setChanged();
             }
-            if (!fresh && openedNow && data.canMutate()) StorageTransferCoordinator.recover(this, data);
+            if (fresh && (!data.canMutate() || !data.flush())) return new Access(data, this, owner, false);
+            if (!fresh && data.canMutate() && checkedTransfers.add(id)) StorageTransferCoordinator.recover(this, data);
             if (data.canRead()) ECOCellReference.applyMetadata(stack, data.metadata());
             ISaveProvider existing = owners.get(id);
             if (existing instanceof BlockEntity block && block.isRemoved()) { owners.remove(id); existing = null; }
@@ -178,6 +247,20 @@ public final class ECOStorageRepository {
             if (!claimed) NEItemData.update(stack, tag -> tag.getCompound(ECOCellReference.TAG)
                 .putString("failure", "ECO disk UUID is already mounted by another owner"));
             return new Access(data, this, owner, claimed);
+        }
+
+        public com.google.gson.JsonArray cellDiagnostics() {
+            var report = new com.google.gson.JsonArray();
+            cells.forEach((id, data) -> {
+                if (!data.hasMissingEntries() && data.failure() == null) return;
+                var cell = new com.google.gson.JsonObject();
+                cell.addProperty("id", id.toString());
+                cell.addProperty("missingEntries", data.missingEntryCount());
+                cell.add("missingRegistrations", new com.google.gson.Gson().toJsonTree(data.missingEntryIds()));
+                if (data.failure() != null) cell.addProperty("failure", data.failure());
+                report.add(cell);
+            });
+            return report;
         }
         public void release(ItemStack stack, ISaveProvider owner) {
             UUID id = ECOCellReference.id(stack);

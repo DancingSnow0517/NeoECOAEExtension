@@ -231,6 +231,7 @@ final class StorageCellGrid extends UIElement {
         if (index >= 0 && index < state.cells().size() && state.cells().get(index).installed()) {
             StorageHostUI.CellEntry cell = state.cells().get(index);
             lines.add(cell.stack().getHoverName().copy());
+            cn.dancingsnow.neoecoae.items.ECOStorageCellItem.appendMissingEntriesTooltip(cell.stack(), lines);
             long byteCapacity = cell.infinite() || cell.totalBytes() == Long.MAX_VALUE ? -1 : cell.totalBytes();
             lines.add(Component.translatable("gui.neoecoae.storage.legacy.cell_bytes",
                 HostText.usedPart(HostText.fullBytes(cell.exactUsedBytes()), cell.usedBytes(), byteCapacity),

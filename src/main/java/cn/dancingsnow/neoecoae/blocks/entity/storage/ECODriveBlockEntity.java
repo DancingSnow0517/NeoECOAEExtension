@@ -141,7 +141,7 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
         if (!cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageTransfer.isEligible(inventory)) return false;
         if (inventory.getClass() == cn.dancingsnow.neoecoae.grid.storage.cell.ECOStorageCell.class) {
             var data = ((cn.dancingsnow.neoecoae.grid.storage.cell.ECOStorageCell) inventory).storageData();
-            return data.writeFailure() == null && data.amounts().isEmpty();
+            return data.canTransferContents() && data.writeFailure() == null && data.amounts().isEmpty();
         }
         var contents = new appeng.api.stacks.KeyCounter();
         ((cn.dancingsnow.neoecoae.api.storage.IECOStorageMigrationCell) inventory).getMigrationStacks(contents);

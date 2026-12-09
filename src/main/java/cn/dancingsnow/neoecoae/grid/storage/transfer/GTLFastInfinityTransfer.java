@@ -131,7 +131,7 @@ public final class GTLFastInfinityTransfer {
         if (!journal.flush()) return 0;
         ECOCellSavedData selected = ECOCellSavedData.load(journal.sourceSnapshot(), journal.source());
         ECOCellSavedData before = ECOCellSavedData.load(selected.metadata().getCompound(BEFORE), journal.source());
-        if (!selected.canMutate() || !before.canMutate()) throw new IllegalStateException("Invalid GTL transfer snapshot");
+        if (!selected.canTransferContents() || !before.canTransferContents()) throw new IllegalStateException("Invalid GTL transfer snapshot");
         selected.amounts().forEach((key, amount) -> {
             if (!amount.equals(before.amounts().get(key)))
                 throw new IllegalStateException("GTL transfer selection differs from its source snapshot");

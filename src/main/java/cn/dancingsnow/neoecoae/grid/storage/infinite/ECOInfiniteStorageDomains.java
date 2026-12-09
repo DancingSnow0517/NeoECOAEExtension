@@ -196,7 +196,7 @@ public final class ECOInfiniteStorageDomains {
         data.bind(dataFile);
         data.bindDomain(domainId);
         cn.dancingsnow.neoecoae.grid.storage.persistence.ECOStorageRepository.register(server, data);
-        if (!catalog.contains(domainId) && data.canMigrate() && (!data.flush() || !catalog.publish(domainId))) {
+        if (!catalog.contains(domainId) && data.canPublishMigration() && (!data.flush() || !catalog.publish(domainId))) {
             data.markUnreadable("Cannot publish the durable infinite domain identity");
         }
         if (data.status() != ECOInfiniteStorageData.DomainStatus.HEALTHY) {
@@ -215,7 +215,7 @@ public final class ECOInfiniteStorageDomains {
                     throw new java.io.IOException("Conflicting 20.4.2 and main legacy domain sources");
                 data = ECOInfiniteStorageData.load(cn.dancingsnow.neoecoae.grid.storage.persistence.Legacy2042Storage
                     .domain(Legacy2042DomainSnapshot.read(releaseFile), domainId));
-                if (data.canMigrate()) data.setDirty();
+                if (data.canPublishMigration()) data.setDirty();
                 else data.markIncompleteLegacy(java.util.List.of("Unresolved 20.4.2 inventory; original domain retained"));
                 return data;
             }

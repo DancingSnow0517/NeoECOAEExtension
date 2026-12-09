@@ -134,8 +134,15 @@ public class ECOStorageCellItem extends Item implements IBasicECOCellItem {
         return cellType.get();
     }
 
+    public static void appendMissingEntriesTooltip(ItemStack stack, List<Component> lines) {
+        int missing = cn.dancingsnow.neoecoae.platform.nbt.NEItemData.read(stack)
+            .getCompound(cn.dancingsnow.neoecoae.grid.storage.persistence.ECOCellReference.TAG).getInt("missingEntries");
+        if (missing > 0) lines.add(Component.translatable("tooltip.neoecoae.storage.missing_entries", missing).withStyle(ChatFormatting.GOLD));
+    }
+
     @Override
     public void appendHoverText(ItemStack stack, net.minecraft.world.level.Level level, List<Component> lines, TooltipFlag tooltipFlag) {
+        appendMissingEntriesTooltip(stack, lines);
         if (ECOInfiniteStorageMember.isMember(stack)) {
             lines.add(Component.translatable("tooltip.neoecoae.storage.infinite_member")
                 .withStyle(ChatFormatting.LIGHT_PURPLE));
@@ -331,7 +338,7 @@ public class ECOStorageCellItem extends Item implements IBasicECOCellItem {
         }
 
         ECOStorageCell cellInventory = getCellInventory(stack);
-        if (cellInventory == null || !cellInventory.storageData().canMutate() || cellInventory.getStoredItemTypes() != 0
+        if (cellInventory == null || !cellInventory.storageData().canTransferContents() || cellInventory.getStoredItemTypes() != 0
                 // Bulk disks also own queued conversion outputs, which are not counted as stored types.
                 || cellInventory instanceof cn.dancingsnow.neoecoae.grid.storage.bulk.ECOBulkStorageCell bulk
                     && !bulk.canFitInsideCell()) {

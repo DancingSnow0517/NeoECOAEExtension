@@ -1512,6 +1512,7 @@
   "gui.neoecoae.computation.pause": "暂停",
   "gui.neoecoae.computation.resume": "继续",
   "tooltip.neoecoae.storage.persistence_failed": "存储数据尚未成功保存，暂时无法取出存储盘。",
+  "tooltip.neoecoae.storage.missing_entries": "因缺少注册项而保留的资源条目：%s",
   "gui.neoecoae.crafting.ui.runtime_ticks_short": "耗时 %st",
   "gui.neoecoae.crafting.ui.virtual_crafting": "虚拟合成",
   "gui.neoecoae.crafting.ui.virtual_crafting_short": "虚拟合成",
