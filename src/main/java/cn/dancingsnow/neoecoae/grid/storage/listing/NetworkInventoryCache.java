@@ -9,6 +9,7 @@ import cn.dancingsnow.neoecoae.grid.storage.transfer.StorageBusTransferFilter;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.objects.Object2LongMaps;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
@@ -34,6 +35,8 @@ public final class NetworkInventoryCache {
     /** Periodic stock-equivalent rebuild. It also repairs callers that modified AE2's published counter. */
     static final int FULL_REBUILD_INTERVAL = 200;
     private static final int TRIM_THRESHOLD = 4096;
+    // Retained views are path-local. Beyond this depth use the original non-retaining bus traversal.
+    private static final int MAX_SUBNET_DEPTH = 4;
 
     /** Implemented by AE2's network storage. */
     public interface Mounts {
@@ -50,6 +53,39 @@ public final class NetworkInventoryCache {
         default boolean neoecoae$visitChangedMounts(Consumer<MEStorage> action) { return false; }
     }
 
+    /** The bus supplies the same read filter AE2 would apply to its direct network delegate. */
+    public interface SubnetBus {
+        Mounts neoecoae$readableSubnet();
+        boolean neoecoae$listsSubnetKey(AEKey key);
+    }
+
+    // Owned by the parent mount, not the grid: A -> B and C -> B may have different
+    // filters and recursion cutoffs. Poll B under its native mount lock on every read.
+    private static final class Subnet {
+        final Mounts source;
+        final NetworkInventoryCache cache;
+        final Object2LongOpenHashMap<AEKey> amounts = new Object2LongOpenHashMap<>();
+
+        final ObjectArrayList<AEKey> changed = new ObjectArrayList<>();
+        final ObjectOpenHashSet<AEKey> saturated = new ObjectOpenHashSet<>();
+
+        Subnet(Mounts source, int depth) {
+            this.source = source;
+            this.cache = new NetworkInventoryCache(false, false, depth);
+        }
+
+        boolean refresh() {
+            changed.clear();
+            boolean read = cache.refresh(source, amounts, (key, value) -> {
+                changed.add(key);
+                if (value == Long.MAX_VALUE) saturated.add(key);
+                else saturated.remove(key);
+            });
+            if (cache.requiresNativeProjection) cache.invalidate();
+            return read && !cache.requiresNativeProjection && (!SubnetListingPolicy.finiteProjection() || saturated.isEmpty());
+        }
+    }
+
     private static final class Mount {
         private Object2LongOpenHashMap<AEKey> content = new Object2LongOpenHashMap<>();
         private final StorageListingVersion versioned;
@@ -59,6 +95,8 @@ public final class NetworkInventoryCache {
         private int epoch;
         private KeyCounter listingScratch;
         private int listingRefreshes;
+        private Subnet subnet;
+        private boolean subnetPublished;
 
         Mount(MEStorage inventory) {
             versioned = inventory instanceof StorageListingVersion value ? value : null;
@@ -85,9 +123,11 @@ public final class NetworkInventoryCache {
     private volatile boolean valid;
     private boolean refreshed;
     private boolean refreshing;
+    private boolean requiresNativeProjection;
     private long generation;
     private int epoch;
     private int refreshes;
+    private final int subnetDepth;
     private final boolean repairPublished;
     private final boolean allowBusScopedViews;
     private boolean busScoped;
@@ -99,6 +139,11 @@ public final class NetworkInventoryCache {
 
     /** A private IO-port cache may retain a bus-filtered view, but never share it with ordinary readers. */
     public NetworkInventoryCache(boolean repairPublished, boolean allowBusScopedViews) {
+        this(repairPublished, allowBusScopedViews, 0);
+    }
+
+    private NetworkInventoryCache(boolean repairPublished, boolean allowBusScopedViews, int subnetDepth) {
+        this.subnetDepth = subnetDepth;
         this.repairPublished = repairPublished;
         this.allowBusScopedViews = allowBusScopedViews;
     }
@@ -138,10 +183,12 @@ public final class NetworkInventoryCache {
             valid = false;
             busScoped = scoped;
         }
+        requiresNativeProjection = false;
         refreshed = false;
         refreshing = true;
         try {
             boolean locked = storage.neoecoae$withMounts(inventories -> {
+            if (subnetDepth != 0 && !SubnetListingPolicy.allows(storage, inventories)) return;
             if (!storage.neoecoae$distinctMountsGuaranteed() && !distinct(inventories)) return;
             long mountGeneration = storage.neoecoae$mountGeneration();
             if (!valid || repairPublished && ++refreshes >= FULL_REBUILD_INTERVAL) {
@@ -164,6 +211,11 @@ public final class NetworkInventoryCache {
                     throw failure;
                 }
                 publish(published, amounts);
+            }
+            // An opaque listing can reconfigure another cell during this read. Recheck the
+            // actual projection before passing even a single change to the parent cache.
+            if (subnetDepth != 0 && SubnetListingPolicy.finiteProjection() && !SubnetListingPolicy.allows(storage, inventories)) {
+                requiresNativeProjection = true;
             }
             generation = mountGeneration;
             valid = true;
@@ -263,6 +315,21 @@ public final class NetworkInventoryCache {
         long version = mount.currentVersion();
         Object identity = mount.currentIdentity();
         boolean viewChanged = !added && identity != mount.identity;
+        boolean sampledSubnet = false;
+        if (!added && !remounted && !viewChanged && mount.subnet != null && mount.subnetPublished && fullListing == null
+                && inventory instanceof SubnetBus bus && bus.neoecoae$readableSubnet() == mount.subnet.source) {
+            sampledSubnet = true;
+            if (mount.subnet.refresh() && mount.currentIdentity() == identity
+                    && bus.neoecoae$readableSubnet() == mount.subnet.source) {
+                StoragePerformance.count(StoragePerformance.Counter.CACHE_SUBNET_DELTA);
+                for (AEKey key : mount.subnet.changed) {
+                    long now = bus.neoecoae$listsSubnetKey(key) ? mount.subnet.amounts.getLong(key) : 0;
+                    updateContribution(mount, key, now, amounts);
+                }
+                mount.epoch = current;
+                return;
+            }
+        }
         if (added) {
             list(inventory, mount, mount.content, fullListing);
             mounts.put(inventory, mount);
@@ -280,7 +347,8 @@ public final class NetworkInventoryCache {
                 : StoragePerformance.Counter.CACHE_EXPIRED_DELTA);
             Object2LongOpenHashMap<AEKey> fresh = flatScratch;
             fresh.clear();
-            list(inventory, mount, fresh, fullListing);
+            if (sampledSubnet) listNative(inventory, mount, fresh, fullListing);
+            else list(inventory, mount, fresh, fullListing);
             Object2LongOpenHashMap<AEKey> old = mount.content;
             for (var entry : Object2LongMaps.fastIterable(old)) {
                 long now = fresh.getLong(entry.getKey());
@@ -306,18 +374,20 @@ public final class NetworkInventoryCache {
                 || version < mount.version) {
             return false;
         }
-        Object2LongOpenHashMap<AEKey> content = mount.content;
         boolean applied = delta.neoecoae$visitListingChanges(mount.version, version, (key, now) -> {
             StoragePerformance.count(StoragePerformance.Counter.CACHE_CHANGED_KEYS);
-            long before = content.getLong(key);
-            if (now == before) return;
-            adjust(amounts, key, now - before);
-            // Contents never hold zeros, matching a full listing after removeZeros().
-            if (now == 0L) content.removeLong(key);
-            else content.put(key, now);
+            updateContribution(mount, key, now, amounts);
         });
         if (applied) StoragePerformance.count(StoragePerformance.Counter.CACHE_DELTA);
         return applied;
+    }
+
+    private void updateContribution(Mount mount, AEKey key, long now, Object2LongMap<AEKey> amounts) {
+        long before = mount.content.getLong(key);
+        if (now == before) return;
+        adjust(amounts, key, now - before);
+        if (now == 0) mount.content.removeLong(key);
+        else mount.content.put(key, now);
     }
 
     private void publish(KeyCounter published, Object2LongMap<AEKey> amounts) {
@@ -418,14 +488,36 @@ public final class NetworkInventoryCache {
 
     private void list(MEStorage inventory, Mount mount, Object2LongOpenHashMap<AEKey> out,
             BiConsumer<MEStorage, KeyCounter> fullListing) {
+        if (fullListing == null && subnetDepth < MAX_SUBNET_DEPTH && inventory instanceof SubnetBus bus) {
+            Mounts subnet = bus.neoecoae$readableSubnet();
+            if (subnet != null) {
+                if (mount.subnet == null || mount.subnet.source != subnet) mount.subnet = new Subnet(subnet, subnetDepth + 1);
+                if (mount.subnet.refresh() && bus.neoecoae$readableSubnet() == subnet) {
+                    mount.subnetPublished = true;
+                    out.clear();
+                    for (var entry : Object2LongMaps.fastIterable(mount.subnet.amounts)) {
+                        if (bus.neoecoae$listsSubnetKey(entry.getKey())) out.put(entry.getKey(), entry.getLongValue());
+                    }
+                    return;
+                }
+            } else mount.subnet = null;
+        } else mount.subnet = null;
+        listNative(inventory, mount, out, fullListing);
+    }
+
+    private void listNative(MEStorage inventory, Mount mount, Object2LongOpenHashMap<AEKey> out,
+            BiConsumer<MEStorage, KeyCounter> fullListing) {
+        // Never apply a child delta on top of a native projection. Rebase the whole mount on re-entry.
+        mount.subnetPublished = false;
         StoragePerformance.count(StoragePerformance.Counter.CACHE_FULL);
         boolean retainGroups = fullListing == null && mount.currentVersion() == StorageListingVersion.UNKNOWN;
         if (retainGroups && mount.listingScratch == null) mount.listingScratch = new KeyCounter();
         KeyCounter counter = retainGroups ? mount.listingScratch : scratch;
         out.clear();
         try {
-            if (fullListing == null) listing.appendFlat(inventory, counter, out);
-            else {
+            if (fullListing == null) {
+                if (!listing.appendFlatChecked(inventory, counter, out) && subnetDepth != 0) requiresNativeProjection = true;
+            } else {
                 fullListing.accept(inventory, counter);
                 for (var entry : counter) if (entry.getLongValue() != 0) out.put(entry.getKey(), entry.getLongValue());
             }

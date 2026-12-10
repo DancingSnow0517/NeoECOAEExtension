@@ -72,6 +72,7 @@ public class ECOStorageCell implements IECOStorageMigrationCell,
 
     private final int maxItemTypes;
     private final ECOStorageRepository.Access storageAccess;
+    private final ECOStorageListingCache listingCache;
     public ECOCellSavedData storageData() { return storageAccess.data(); }
     public ECOStorageRepository.Session storageSession() { return storageAccess.session(); }
     public boolean storageWritable() { return storageAccess.writable(); }
@@ -156,6 +157,7 @@ public class ECOStorageCell implements IECOStorageMigrationCell,
         if (cellStack.getItem() instanceof IBasicECOCellItem c) {
             keyType = c.getKeyType();
             maxItemTypes = c.getTotalTypes();
+            this.listingCache = getClass() == ECOStorageCell.class ? new ECOStorageListingCache() : null;
             this.storageAccess = persistContents ? ECOStorageRepository.open(cellStack, container)
                 : new ECOStorageRepository.Access(new ECOCellSavedData(new java.util.UUID(0, 0)), null, container, false);
             this.cellType = c;
@@ -559,7 +561,9 @@ public class ECOStorageCell implements IECOStorageMigrationCell,
     public void getAvailableStacks(KeyCounter out) {
         if (unavailableForOrdinaryAccess()) return;
         if (!storageData().canRead() || !storageAccess.claimed() && storageAccess.session() != null) return;
-        getMigrationStacks(out);
+        var server = net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+        if (listingCache == null || server == null || !server.isSameThread()) getMigrationStacks(out);
+        else listingCache.append(this, out, this::getMigrationStacks);
     }
 
     @Override

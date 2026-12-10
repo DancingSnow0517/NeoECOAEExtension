@@ -5,6 +5,12 @@ import appeng.api.storage.MEStorage;
 import appeng.me.storage.DelegatingMEInventory;
 import appeng.me.storage.DriveWatcher;
 import appeng.me.storage.MEInventoryHandler;
+import appeng.me.storage.NetworkStorage;
+import cn.dancingsnow.neoecoae.grid.storage.listing.NetworkInventoryCache;
+import cn.dancingsnow.neoecoae.grid.storage.listing.SubnetListingPolicy;
+import cn.dancingsnow.neoecoae.grid.storage.transfer.StorageBusTransferFilter;
+import cn.dancingsnow.neoecoae.grid.crafting.display.terminal.ExactAmountCollector;
+import net.minecraftforge.server.ServerLifecycleHooks;
 import appeng.util.prioritylist.DefaultPriorityList;
 import appeng.util.prioritylist.IPartitionList;
 import appeng.util.prioritylist.PrecisePriorityList;
@@ -21,7 +27,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** AE2 15.4.11 read-view bridge, with bounded observation of mutable precise filters. */
 @Mixin(value = MEInventoryHandler.class, remap = false)
-public abstract class MEInventoryHandlerListingMixin extends DelegatingMEInventory implements StorageListingDelta {
+public abstract class MEInventoryHandlerListingMixin extends DelegatingMEInventory implements StorageListingDelta, NetworkInventoryCache.SubnetBus {
     @Shadow private boolean filterAvailableContents;
     @Shadow private boolean allowExtraction;
     @Shadow private boolean gettingAvailableContent;
@@ -45,6 +51,10 @@ public abstract class MEInventoryHandlerListingMixin extends DelegatingMEInvento
         Class<?> sourceType = getDelegate().getClass();
         if (sourceType != cn.dancingsnow.neoecoae.grid.storage.cell.ECOStorageCell.class
                 && sourceType != cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorage.class) return false;
+        return neoecoae$stableFilter();
+    }
+
+    private boolean neoecoae$stableFilter() {
         if (partitionList == DefaultPriorityList.INSTANCE) return true;
         if (partitionList.getClass() != PrecisePriorityList.class
                 || !(partitionList instanceof PrecisePriorityListAccessor accessor)) return false;
@@ -71,11 +81,28 @@ public abstract class MEInventoryHandlerListingMixin extends DelegatingMEInvento
         return true;
     }
 
+    @Override public NetworkInventoryCache.Mounts neoecoae$readableSubnet() {
+        if (!(this instanceof StorageBusTransferFilter.StorageBusInventory) || gettingAvailableContent
+                || filterAvailableContents && !allowExtraction || !SubnetListingPolicy.isNativeBus(this)
+                || getDelegate().getClass() != NetworkStorage.class || StorageBusTransferFilter.isActive()
+                || ExactAmountCollector.isActive() || filterAvailableContents && !neoecoae$stableFilter()) return null;
+        var server = ServerLifecycleHooks.getCurrentServer();
+        if (server == null || !server.isSameThread()) return null;
+        return (NetworkInventoryCache.Mounts) getDelegate();
+    }
+
+    @Override public boolean neoecoae$listsSubnetKey(AEKey key) {
+        return !filterAvailableContents || canExtract(key);
+    }
+
     @Inject(method={"setAllowExtraction","setAllowInsertion","setWhitelist","setPartitionList","setExtractFiltering","setVoidOverflow"},at=@At("RETURN"))
     private void neoecoae$invalidateView(CallbackInfo ci) { neoecoae$configuration=new Object(); }
 
     @Override public Object neoecoae$listingIdentity() {
-        if (!neoecoae$knownView()) return neoecoae$configuration;
+        if (this instanceof StorageBusTransferFilter.StorageBusInventory) {
+            if (getDelegate().getClass() != NetworkStorage.class) return neoecoae$configuration;
+            if (filterAvailableContents) neoecoae$stableFilter();
+        } else if (!neoecoae$knownView()) return neoecoae$configuration;
         MEStorage source=getDelegate();
         Object identity=source instanceof StorageListingVersion versioned ? versioned.neoecoae$listingIdentity() : source;
         if(source!=neoecoae$source || identity!=neoecoae$sourceIdentity) {

@@ -63,17 +63,25 @@ public final class StorageListingAccumulator {
     }
 
     public void appendFlat(MEStorage storage, KeyCounter counter, Object2LongMap<AEKey> out) {
+        appendFlatChecked(storage, counter, out);
+    }
+
+    /** False when a negative third-party projection needed repair: a decorated subnet must then be read natively. */
+    public boolean appendFlatChecked(MEStorage storage, KeyCounter counter, Object2LongMap<AEKey> out) {
         storage.getAvailableStacks(counter);
+        boolean nonnegative = true;
         Map<AEKey, ExactAmount> exactAmounts = null;
         for (var entry : counter) {
             long amount = entry.getLongValue();
             if (amount < 0) {
+                nonnegative = false;
                 if (exactAmounts == null) exactAmounts = ExactAmountCollector.sourceAmounts(storage);
                 ExactAmount exact = exactAmounts.get(entry.getKey());
                 amount = exact == null ? 0 : exact.longValueSaturated();
             }
             if (amount != 0) out.put(entry.getKey(), amount);
         }
+        return nonnegative;
     }
 
     private static void sanitize(MEStorage storage, KeyCounter output) {
