@@ -17,17 +17,29 @@ public final class SubnetListingPolicy {
     private static final SubnetListingPolicy POLICY = detect();
     private final ForgeConfigSpec.BooleanValue infiniteBypass;
     private final MethodHandle refreshInfinite;
+    private final MethodHandle planningEnabled;
 
-    private SubnetListingPolicy(ForgeConfigSpec.BooleanValue infiniteBypass, MethodHandle refreshInfinite) {
+    private SubnetListingPolicy(ForgeConfigSpec.BooleanValue infiniteBypass, MethodHandle refreshInfinite,
+            MethodHandle planningEnabled) {
         this.infiniteBypass = infiniteBypass;
         this.refreshInfinite = refreshInfinite;
+        this.planningEnabled = planningEnabled;
     }
 
     public static boolean isNativeBus(Object bus) { return POLICY != null && bus.getClass().getName().equals(BUS); }
 
     // Applied Enhancements reserves Long.MAX_VALUE for infinite sources and caps finite stock
     // at Long.MAX_VALUE - 1. At that boundary the native wrapped listing is authoritative.
-    static boolean finiteProjection() { return POLICY != null && POLICY.infiniteBypass != null && POLICY.infiniteBypass.get(); }
+    static boolean finiteProjection() {
+        if (POLICY == null || POLICY.infiniteBypass == null) return false;
+        // 1.2.1 uses the current calculation's admitted mode, not necessarily the global config.
+        // Cache the method handle, never its result. 1.1.5 only checks the infinite-cell option.
+        try {
+            return (POLICY.planningEnabled == null || (boolean) POLICY.planningEnabled.invokeExact())
+                    && POLICY.infiniteBypass.get();
+        } catch (RuntimeException | Error failure) { throw failure; }
+        catch (Throwable failure) { throw new IllegalStateException(failure); }
+    }
 
     static boolean allows(NetworkInventoryCache.Mounts network, List<MEStorage> mounts) {
         if (POLICY == null) return false;
@@ -63,16 +75,24 @@ public final class SubnetListingPolicy {
                 if (!witnessed) return null;
             }
         } catch (ClassNotFoundException | LinkageError | SecurityException unavailable) { return null; }
-        if (!applied) return ModList.get().isLoaded("appliedenhancements") ? null : new SubnetListingPolicy(null, null);
-        if (!ModList.get().getModContainerById("appliedenhancements").map(mod ->
-                mod.getModInfo().getVersion().toString().equals("1.1.5-forge")).orElse(false)) return null;
+        if (!applied) return ModList.get().isLoaded("appliedenhancements") ? null : new SubnetListingPolicy(null, null, null);
+        String version = ModList.get().getModContainerById("appliedenhancements")
+                .map(mod -> mod.getModInfo().getVersion().toString()).orElse("");
         try {
+            MethodHandle planningEnabled;
+            switch (version) {
+                case "1.1.5-forge" -> planningEnabled = null;
+                case "1.2.1-forge" -> planningEnabled = MethodHandles.publicLookup().findStatic(
+                        Class.forName("com.appliedenhancements.config.PlannerIntegration"), "planningEnabled",
+                        MethodType.methodType(boolean.class));
+                default -> { return null; }
+            }
             var config = (ForgeConfigSpec.BooleanValue) Class.forName("com.appliedenhancements.Config")
                     .getField("ENABLE_INFINITE_STORAGE_LIMIT_BYPASS").get(null);
             var lookup = MethodHandles.privateLookupIn(NetworkStorage.class, MethodHandles.lookup());
             var classifier = lookup.findVirtual(NetworkStorage.class, "appliedenhancements$refreshInfiniteStorage",
                     MethodType.methodType(boolean.class, MEStorage.class));
-            return new SubnetListingPolicy(config, classifier);
-        } catch (ReflectiveOperationException | LinkageError unavailable) { return null; }
+            return new SubnetListingPolicy(config, classifier, planningEnabled);
+        } catch (ReflectiveOperationException | LinkageError | SecurityException unavailable) { return null; }
     }
 }

@@ -239,10 +239,15 @@ public final class StoragePerformanceAcceptance {
         var creative=appeng.api.storage.StorageCells.getCellInventory(creativeStack,null);
         var creativeDrive=new DriveWatcher(creative,()->{}); leaf.mount(0,creativeDrive);
         compare.accept("real AE2 creative cell uses native add-on projection");
-        if (net.minecraftforge.fml.ModList.get().isLoaded("appliedenhancements")) {
-            var bypass=(net.minecraftforge.common.ForgeConfigSpec.BooleanValue)Class.forName("com.appliedenhancements.Config")
+        var applied = net.minecraftforge.fml.ModList.get().getModContainerById("appliedenhancements");
+        if (applied.isPresent()) {
+            var bypass = (net.minecraftforge.common.ForgeConfigSpec.BooleanValue) Class.forName("com.appliedenhancements.Config")
                     .getField("ENABLE_INFINITE_STORAGE_LIMIT_BYPASS").get(null);
-            if (bypass.get()) check(leaf.getAvailableStacks().get(keys[2])==Long.MAX_VALUE,"actual infinite display sentinel enabled");
+            if (applied.get().getModInfo().getVersion().toString().equals("1.2.1-forge")) {
+                exerciseScopedProjection(leaf, keys[2], bypass, compare);
+            } else if (bypass.get()) {
+                check(leaf.getAvailableStacks().get(keys[2]) == Long.MAX_VALUE, "actual infinite display sentinel enabled");
+            }
         }
         leaf.unmount(creativeDrive); compare.accept("infinite mount removal invalidates projection");
         var swap=outer.getClass().getDeclaredMethod("setDelegate", MEStorage.class); swap.setAccessible(true);
@@ -254,8 +259,7 @@ public final class StoragePerformanceAcceptance {
         check(cn.dancingsnow.neoecoae.grid.storage.transfer.StorageBusTransferFilter.transfer(true, () -> {
             var hidden=new KeyCounter(); outer.getAvailableStacks(hidden); return hidden.isEmpty() ? 1 : 0;
         })==1,"bus excluded during transfer"); compare.accept("unscoped enumeration restored");
-        long hits = StoragePerformance.snapshot().getAsJsonObject("counters").getAsJsonObject("CACHE_SUBNET_DELTA").get("total").getAsLong();
-        check(hits>0, "nested delta path used, not just correct fallback");
+        check(subnetDeltaHits() > 0, "nested delta path used, not just correct fallback");
         // Timings are paired on this same real graph. Both sides read the same logical stock.
         var nativeCache=new NetworkInventoryCache(false); var nativeOut=new KeyCounter(); var nativeAmounts=new Object2LongOpenHashMap<AEKey>();
         Runnable full=()->nativeCache.refresh((NetworkInventoryCache.Mounts)root,nativeOut,nativeAmounts,(k,n)->{},MEStorage::getAvailableStacks);
@@ -266,6 +270,52 @@ public final class StoragePerformanceAcceptance {
             if ((n & 1) == 0) cell.insert(keys[0], 1, Actionable.MODULATE, SOURCE);
             else cell.extract(keys[0], 1, Actionable.MODULATE, SOURCE);
         });
+    }
+
+    private static long subnetDeltaHits() {
+        return StoragePerformance.snapshot().getAsJsonObject("counters").getAsJsonObject("CACHE_SUBNET_DELTA").get("total").getAsLong();
+    }
+
+    private static void exerciseScopedProjection(NetworkStorage leaf, AEKey creativeKey,
+            net.minecraftforge.common.ForgeConfigSpec.BooleanValue bypass, java.util.function.Consumer<String> compare) throws Exception {
+        var scope = Class.forName("com.appliedenhancements.config.PlannerIntegration$PlanningScope").getConstructor(boolean.class);
+        var finiteKey = AEItemKey.of(NEItems.ECO_ITEM_CELL_256M.get()); // distinct from the vanilla keys in the real cell
+        var finite = new MEStorage() {
+            @Override public void getAvailableStacks(KeyCounter out) { out.add(finiteKey, Long.MAX_VALUE); }
+            @Override public Component getDescription() { return Component.empty(); }
+        };
+        boolean initialBypass = bypass.get();
+        boolean global = (boolean) Class.forName("com.appliedenhancements.api.AelisPlannerControlApi").getMethod("isEnabled").invoke(null);
+        java.util.function.BiConsumer<String, Boolean> verify = (mode, projected) -> {
+            var nativeStock = leaf.getAvailableStacks();
+            check((nativeStock.get(creativeKey) == Long.MAX_VALUE) == projected
+                    && nativeStock.get(finiteKey) == (projected ? Long.MAX_VALUE - 1 : Long.MAX_VALUE),
+                    mode + ": native infinite and finite limits");
+            compare.accept(mode + ": warm subnet equals native listing");
+            if (!projected) {
+                long hits = subnetDeltaHits();
+                compare.accept(mode + ": repeat ordinary read");
+                check(subnetDeltaHits() > hits, mode + ": saturated ordinary subnet stays incremental");
+            }
+        };
+        leaf.mount(0, finite);
+        try {
+            // Same stock, mounts and parent cache. Leave a scope that disagrees with the global
+            // switch, then read again without a scope to check that the original view returns.
+            for (boolean option : new boolean[]{initialBypass, !initialBypass}) {
+                bypass.set(option);
+                for (boolean admitted : new boolean[]{global, !global}) {
+                    try (var ignored = (AutoCloseable) scope.newInstance(admitted)) {
+                        verify.accept("1.2.1 planner=" + admitted + " infinite=" + option, admitted && option);
+                    }
+                }
+                verify.accept("1.2.1 ambient planner=" + global + " infinite=" + option, global && option);
+            }
+        } finally {
+            bypass.set(initialBypass);
+            leaf.unmount(finite);
+        }
+        compare.accept("1.2.1 ambient planner mode restored");
     }
 
     /** Alternating warm batches on the same storage and mutation trace. These are not MSPT samples. */
