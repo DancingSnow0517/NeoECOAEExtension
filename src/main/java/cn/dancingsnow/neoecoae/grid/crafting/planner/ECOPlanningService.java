@@ -13,6 +13,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.PlannerInvento
 import java.util.concurrent.Future;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
@@ -46,14 +47,19 @@ public final class ECOPlanningService {
     static Request begin(ECOCraftingPlannerService.Session session, AEKey goal, long amount,
             CalculationStrategy strategy) {
         Request request = new Request(session);
-        request.attach(ECOPlanningExecutor.submit(() -> {
-            try {
-                request.finish(plan(session, goal, amount, strategy, request::checkpoint, request::retainCandidate));
-            } catch (Throwable failure) {
-                request.fail(failure);
-            }
-            return null;
-        }));
+        try {
+            request.attach(ECOPlanningExecutor.submit(() -> {
+                try {
+                    request.finish(plan(session, goal, amount, strategy, request::checkpoint, request::retainCandidate));
+                } catch (Throwable failure) {
+                    request.fail(failure, Request.FAILED);
+                }
+                return null;
+            }));
+        } catch (RejectedExecutionException busy) {
+            // Machine callers consume the failed Future; the menu distinguishes refusal from a worker failure.
+            request.fail(busy, Request.REJECTED);
+        }
         return request;
     }
 
@@ -111,7 +117,7 @@ public final class ECOPlanningService {
 
     /** Candidates remain private until the worker selects one final plan for the confirmation page. */
     public static final class Request implements Future<ICraftingPlan> {
-        public static final int SEARCHING = 1, COMPLETE = 2, LIMITED = 3, FAILED = 4, STOPPED = 5;
+        public static final int SEARCHING = 1, COMPLETE = 2, LIMITED = 3, FAILED = 4, STOPPED = 5, REJECTED = 6;
         private final ECOCraftingPlannerService.Session session;
         private final CompletableFuture<ICraftingPlan> completion = new CompletableFuture<>();
         private @Nullable ICraftingPlan candidate;
@@ -167,9 +173,9 @@ public final class ECOPlanningService {
                 && before.theoreticalBytes().equals(after.theoreticalBytes());
         }
 
-        private synchronized void fail(Throwable failure) {
+        private synchronized void fail(Throwable failure, int state) {
             if (stopped || completion.isDone()) return;
-            searchState = FAILED;
+            searchState = state;
             if (candidate != null) completion.complete(candidate);
             else completion.completeExceptionally(failure);
         }

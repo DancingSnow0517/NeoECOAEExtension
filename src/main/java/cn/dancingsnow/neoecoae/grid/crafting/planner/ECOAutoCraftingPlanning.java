@@ -7,13 +7,11 @@ import appeng.api.networking.crafting.ICraftingSimulationRequester;
 import appeng.api.stacks.AEKey;
 import cn.dancingsnow.neoecoae.api.me.network.ECOCraftingNetworkSettings;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlannerOptions;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Supplier;
 import net.minecraft.world.level.Level;
 
-/** Explicit planning boundary for crafting cards and ME Requester; other service callers keep their planner. */
+/** Routes AE2 crafting-card requests without changing the service-wide planner. */
 public final class ECOAutoCraftingPlanning {
     private ECOAutoCraftingPlanning() {}
 
@@ -30,12 +28,6 @@ public final class ECOAutoCraftingPlanning {
                 || !settings.neoecoae$hasComputationHost(source)) {
             return fallback.get();
         }
-        try {
-            return ECOPlanningService.begin(level, grid, source, what, amount, strategy,
-                    ECOPlannerOptions.from(settings));
-        } catch (RejectedExecutionException busy) {
-            // Both callers already consume failed futures on subsequent ticks; do not abort their machine tick.
-            return CompletableFuture.failedFuture(busy);
-        }
+        return ECOPlanningService.begin(level, grid, source, what, amount, strategy, ECOPlannerOptions.from(settings));
     }
 }

@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import cn.dancingsnow.neoecoae.grid.crafting.display.format.DisplayNumbers;
 import cn.dancingsnow.neoecoae.api.me.menu.ECOCraftConfirmMenuMode;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.ECOPlanningService;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -27,7 +28,8 @@ public final class ECOCraftErrorScreen extends AESubScreen<CraftConfirmMenu, ECO
     public ECOCraftErrorScreen(ECOCraftConfirmScreen parent, CraftingSubmitErrorCode errorCode, Object details) {
         super(parent, "/screens/craft_error.json");
 
-        String planRejection = menu instanceof ECOCraftConfirmMenuMode mode ? mode.neoecoae$getPlanRejection() : "";
+        var mode = menu instanceof ECOCraftConfirmMenuMode eco ? eco : null;
+        String planRejection = mode == null ? "" : mode.neoecoae$getPlanRejection();
         var errorText = switch (errorCode) {
             case INCOMPLETE_PLAN -> planRejection.isEmpty() ? GuiText.CraftErrorIncompletePlan.text()
                 : Component.translatable(planRejection);
@@ -82,11 +84,14 @@ public final class ECOCraftErrorScreen extends AESubScreen<CraftConfirmMenu, ECO
             returnToParent();
             menu.replan();
         });
-        widgets.addButton("retry", planRejection.isEmpty() ? GuiText.CraftErrorRetry.text()
-            : Component.translatable("gui.neoecoae.craft_error.review_plan"), () -> {
-            returnToParent();
-            if (planRejection.isEmpty()) parent.retrySubmission();
-        });
+        // A refused calculation has no preview to review or submit again.
+        if (mode == null || mode.neoecoae$getOptimizationState() != ECOPlanningService.Request.REJECTED) {
+            widgets.addButton("retry", planRejection.isEmpty() ? GuiText.CraftErrorRetry.text()
+                : Component.translatable("gui.neoecoae.craft_error.review_plan"), () -> {
+                returnToParent();
+                if (planRejection.isEmpty()) parent.retrySubmission();
+            });
+        }
         widgets.addButton("cancel", GuiText.Cancel.text(), () -> {
             returnToParent();
             menu.goBack();
