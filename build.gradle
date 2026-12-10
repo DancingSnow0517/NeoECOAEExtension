@@ -11,10 +11,12 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 java.withSourcesJar()
 
 def keyReuseAcceptance = providers.gradleProperty('keyReuseAcceptance').map { it.toBoolean() }.getOrElse(false)
-def acceptanceEnabled = providers.gradleProperty('acceptance').map { it.toBoolean() }.getOrElse(false) || keyReuseAcceptance
+def storagePerformanceAcceptance = providers.gradleProperty('storagePerformanceAcceptance').map { it.toBoolean() }.getOrElse(false)
+def acceptanceEnabled = providers.gradleProperty('acceptance').map { it.toBoolean() }.getOrElse(false) || keyReuseAcceptance || storagePerformanceAcceptance
 
 // In-game acceptance harnesses share one source set and never ship in the published mod JAR.
 sourceSets.create('acceptance') {
+    if (storagePerformanceAcceptance && !keyReuseAcceptance) java.include '**/StoragePerformanceAcceptance.java'
     compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
     runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
 }
@@ -177,6 +179,10 @@ legacyForge {
         server {
             server()
             programArgument '--nogui'
+            if (storagePerformanceAcceptance) {
+                systemProperty 'neoecoae.storagePerformanceAcceptance', 'true'
+                systemProperty 'neoecoae.storagePerformance', 'true'
+            }
             if (providers.gradleProperty('storageAcceptanceWorld').isPresent()) {
                 programArguments.addAll '--world', providers.gradleProperty('storageAcceptanceWorld').get(), '--port', '25596'
             }
