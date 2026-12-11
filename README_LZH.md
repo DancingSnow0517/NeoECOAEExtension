@@ -67,3 +67,9 @@ Neo Eco AE Extension 與 Eco AE Extension 之間，惟經授權之移植關係�
 項目維護與開發信息:  
 Eco AE Extension 由 **Hikari_Nova** 領銜開發  
 Neo Eco AE Extension 由 **DancingSnow0517** 領銜開發
+
+## 授權條款
+
+程式碼：GNU General Public License v3.0
+資產：All Rights Reserved
+經典資源包：All Rights Reserved
