@@ -71,6 +71,6 @@ Neo Eco AE Extension由**DancingSnow0517**領導開發
 
 ## 授權條款
 
-程式碼：GNU General Public License v3.0
-資產：All Rights Reserved
+程式碼：GNU General Public License v3.0    
+資產：All Rights Reserved    
 經典資源包：All Rights Reserved
