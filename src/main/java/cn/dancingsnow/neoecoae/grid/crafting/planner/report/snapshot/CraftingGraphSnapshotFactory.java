@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot;
 
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ToolUsage;
+import cn.dancingsnow.neoecoae.grid.crafting.pattern.CraftingToolUse;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.stacks.AEItemKey;
@@ -170,6 +172,23 @@ public final class CraftingGraphSnapshotFactory {
     public static CraftingGraphSnapshot create(ECOPlanningResult result, @Nullable ICraftingService crafting) {
         LinkedHashMap<AEKey, MutableMaterial> materials = new LinkedHashMap<>();
         AEKey rootKey = collectMaterials(result, materials);
+        if (!result.toolUsage().isEmpty()) {
+            Map<AEKey, MutableMaterial> toolRows = new LinkedHashMap<>();
+            for (var material : materials.values()) {
+                if (material.exactFromInventory.signum() > 0
+                        && material.key instanceof AEItemKey key
+                        && key.toStack(1).isDamageableItem())
+                    toolRows.putIfAbsent(CraftingToolUse.family(key), material);
+            }
+            result.toolUsage()
+                    .forEach(
+                            (key, usage) -> {
+                                var row = usage.missingUses().isZero() ? toolRows.get(key) : null;
+                                if (row == null)
+                                    row = materials.computeIfAbsent(key, MutableMaterial::new);
+                                row.toolUsage = usage;
+                            });
+        }
         Map<AEKey, Integer> nodeIds = new LinkedHashMap<>();
         List<MaterialNode> nodes = new ArrayList<>(materials.size());
         for (MutableMaterial material : materials.values()) {
@@ -541,6 +560,7 @@ public final class CraftingGraphSnapshotFactory {
     }
 
     private static final class MutableMaterial {
+        private ToolUsage toolUsage;
         private final AEKey key;
         private long requested;
         private long fromInventory;
@@ -588,9 +608,21 @@ public final class CraftingGraphSnapshotFactory {
                 : unsupported ? MaterialStatus.UNSUPPORTED
                 : missing > 0 ? MaterialStatus.MISSING
                 : toCraft > 0 ? MaterialStatus.CRAFTING : MaterialStatus.SATISFIED;
-            return new MaterialNode(id, key, requested, fromInventory, toCraft, missing, status,
-                exactRequested.toString(), exactFromInventory.toString(), exactToCraft.toString(), exactMissing.toString(),
-                exactConsumed.toString(), exactProduced.toString());
+            return new MaterialNode(
+                    id,
+                    key,
+                    requested,
+                    fromInventory,
+                    toCraft,
+                    missing,
+                    status,
+                    exactRequested.toString(),
+                    exactFromInventory.toString(),
+                    exactToCraft.toString(),
+                    exactMissing.toString(),
+                    exactConsumed.toString(),
+                    exactProduced.toString(),
+                    toolUsage);
         }
     }
 }

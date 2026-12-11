@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot;
 
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ToolUsage;
 import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 
 import appeng.api.stacks.AEItemKey;
@@ -85,7 +86,7 @@ public record CraftingGraphSnapshot(
 
     /** Reuses the graph format, with persistent NBT keys instead of connection-specific registry IDs. */
     public CompoundTag writePersistent() {
-        var raw = new PersistentBuffer(Unpooled.buffer(256, MAX_UNCOMPRESSED_BYTES), 2);
+        var raw = new PersistentBuffer(Unpooled.buffer(256, MAX_UNCOMPRESSED_BYTES), 3);
         try {
             writeRaw(raw);
             var tag = new CompoundTag();
@@ -104,8 +105,11 @@ public record CraftingGraphSnapshot(
         int version = tag.getInt("version");
         int size = tag.getInt("size");
         byte[] bytes = tag.getByteArray("data");
-        if ((version != 1 && version != 2) || size < 0 || size > MAX_UNCOMPRESSED_BYTES
-                || bytes.length > MAX_COMPRESSED_BYTES) throw new IllegalArgumentException("Invalid saved crafting graph");
+        if ((version < 1 || version > 3)
+                || size < 0
+                || size > MAX_UNCOMPRESSED_BYTES
+                || bytes.length > MAX_COMPRESSED_BYTES)
+            throw new IllegalArgumentException("Invalid saved crafting graph");
         var raw = new PersistentBuffer(Unpooled.wrappedBuffer(decompress(bytes, size)), version);
         try {
             var graph = new CraftingGraphSnapshot(readRaw(raw));
@@ -273,9 +277,52 @@ public record CraftingGraphSnapshot(
     public enum CandidateStatus { SELECTED, REJECTED, UNSUPPORTED }
     public enum EdgeKind { PATTERN_OUTPUT, PATTERN_INPUT, BYPRODUCT, CYCLE_INTERNAL }
 
-    public record MaterialNode(int nodeId, AEKey key, long requested, long fromInventory, long toCraft, long missing,
-            MaterialStatus status, String exactRequested, String exactFromInventory, String exactToCraft,
-            String exactMissing, String exactConsumed, String exactProduced) {
+    public record MaterialNode(
+            int nodeId,
+            AEKey key,
+            long requested,
+            long fromInventory,
+            long toCraft,
+            long missing,
+            MaterialStatus status,
+            String exactRequested,
+            String exactFromInventory,
+            String exactToCraft,
+            String exactMissing,
+            String exactConsumed,
+            String exactProduced,
+            ToolUsage toolUsage) {
+        public MaterialNode(
+                int nodeId,
+                AEKey key,
+                long requested,
+                long fromInventory,
+                long toCraft,
+                long missing,
+                MaterialStatus status,
+                String exactRequested,
+                String exactFromInventory,
+                String exactToCraft,
+                String exactMissing,
+                String exactConsumed,
+                String exactProduced) {
+            this(
+                    nodeId,
+                    key,
+                    requested,
+                    fromInventory,
+                    toCraft,
+                    missing,
+                    status,
+                    exactRequested,
+                    exactFromInventory,
+                    exactToCraft,
+                    exactMissing,
+                    exactConsumed,
+                    exactProduced,
+                    null);
+        }
+
         public MaterialNode(int nodeId, AEKey key, long requested, long fromInventory, long toCraft, long missing,
                 MaterialStatus status) {
             this(nodeId, key, requested, fromInventory, toCraft, missing, status, Long.toString(requested),
@@ -288,9 +335,24 @@ public record CraftingGraphSnapshot(
         public BigInteger consumedBigInteger() { return new BigInteger(exactConsumed); }
         public BigInteger producedBigInteger() { return new BigInteger(exactProduced); }
         private static MaterialNode read(FriendlyByteBuf data) {
-            return new MaterialNode(data.readVarInt(), readKey(data), data.readVarLong(), data.readVarLong(),
-                data.readVarLong(), data.readVarLong(), data.readEnum(MaterialStatus.class), data.readUtf(),
-                data.readUtf(), data.readUtf(), data.readUtf(), data.readUtf(), data.readUtf());
+            return new MaterialNode(
+                    data.readVarInt(),
+                    readKey(data),
+                    data.readVarLong(),
+                    data.readVarLong(),
+                    data.readVarLong(),
+                    data.readVarLong(),
+                    data.readEnum(MaterialStatus.class),
+                    data.readUtf(),
+                    data.readUtf(),
+                    data.readUtf(),
+                    data.readUtf(),
+                    data.readUtf(),
+                    data.readUtf(),
+                    (!(data instanceof PersistentBuffer buf) || buf.version >= 3)
+                                    && data.readBoolean()
+                            ? new ToolUsage(readAmount(data), readAmount(data), readAmount(data))
+                            : null);
         }
 
         private void write(FriendlyByteBuf data) {
@@ -307,6 +369,12 @@ public record CraftingGraphSnapshot(
             data.writeUtf(exactMissing);
             data.writeUtf(exactConsumed);
             data.writeUtf(exactProduced);
+            data.writeBoolean(toolUsage != null);
+            if (toolUsage != null) {
+                writeAmount(data, toolUsage.held());
+                writeAmount(data, toolUsage.uses());
+                writeAmount(data, toolUsage.missingUses());
+            }
         }
     }
 

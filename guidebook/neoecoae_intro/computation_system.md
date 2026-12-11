@@ -141,8 +141,10 @@ Active jobs still take up space and reduce the available bytes. Hover over the i
 
 ### Default and Deep Planning
 
-- **Default (fast planning)**: Uses one fixed pattern per material without retrying alternative recipes or substituting inputs. An individually encoded input explicitly returned unchanged only needs enough stock for all relevant slots of one craft. Consumed ingredients still count per craft, and actual byproducts can meet later demands.
+- **Default (fast planning)**: Uses one fixed pattern per material without retrying alternative recipes or substituting ordinary consumables. Returning tools are planned by physical copies and usable crafts. Wear on the same tool does not require substitutions; replacing it with another kind still requires an encoded alternative. Simultaneous tool slots each need a real tool. Consumed ingredients still count per craft, and actual byproducts can meet later demands.
 - **Deep Planning Mode**: Enable it on the controller screen. It searches alternative routes, considers substitutions and container or tool returns, and shows full diagnostics and estimates. Use it for complex recipes when a longer calculation is acceptable.
+
+Both modes distinguish **tools held** from **uses required**. Seven essence crafts can share one infusion crystal. If it has only three uses left, confirmation reports **four missing uses**, not six more crystals. Smart doubling does not change ingredients: crafts are grouped only when the products and final tool state can be verified; otherwise they run one at a time. Independent containers, such as empty bottles, are returned for each craft.
 
 ### Self-Multiplying Cycles and Seed Retention
 

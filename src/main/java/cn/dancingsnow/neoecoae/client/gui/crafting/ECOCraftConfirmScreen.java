@@ -751,7 +751,7 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
      * attached to a native fallback remain explanation-only and keep the native confirmation table.
      */
     private boolean shouldUseExactMaterialTable() {
-        if (isDiagnosticShell()) return true;
+        if (isDiagnosticShell() || materialData.hasTools) return true;
         if ((Object) menu instanceof ECOCraftConfirmMenuMode mode
                 && ECOExactMaterialTableRenderer.hasMissingMaterialSnapshot(
                     mode.neoecoae$getPlanningStatus(), mode.neoecoae$getCraftingGraphSnapshot())) return true;

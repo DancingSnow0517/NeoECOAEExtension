@@ -937,6 +937,10 @@ public class GuiLangs {
         provider.add("gui.neoecoae.crafting_report.card.exact_hint", "Hold Shift to view complete exact values");
         provider.add("gui.neoecoae.crafting_report.card.exact_shown", "Showing complete exact values");
         provider.add("gui.neoecoae.crafting_report.cycle_seed", "Cycle seed: borrowed and returned, not consumed");
+        provider.add("gui.neoecoae.crafting_report.tool_uses", "Reserve %s, use %s times");
+        provider.add("gui.neoecoae.crafting_report.tool_short", "Short %s uses");
+        provider.add("gui.neoecoae.crafting_report.tool_count", "Use %s times");
+        provider.add("gui.neoecoae.crafting_report.tool_held", "Reserve: %s");
         provider.add("gui.neoecoae.crafting_report.quantity_unknown", "Quantity unknown");
         provider.add("gui.neoecoae.crafting_report.planning_failed", "Planning incomplete (hover CPU for details)");
         provider.add("gui.neoecoae.crafting_report.solving_large_cycle", "[ECO] Solving large cycle");

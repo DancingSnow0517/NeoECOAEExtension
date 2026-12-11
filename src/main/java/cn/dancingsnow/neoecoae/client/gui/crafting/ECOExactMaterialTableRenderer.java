@@ -41,6 +41,7 @@ final class ECOExactMaterialTableRenderer extends AbstractTableRenderer<Crafting
         private Set<AEKey> estimatedSeeds = Set.of();
         private Set<Integer> componentIds = Set.of();
         private Set<ResourceLocation> fuzzyItems = Set.of();
+        boolean hasTools;
         private boolean materialDetails;
         private boolean completeByteEstimate;
         private boolean missingInputs;
@@ -82,6 +83,7 @@ final class ECOExactMaterialTableRenderer extends AbstractTableRenderer<Crafting
                 .map(CraftingGraphSnapshot.MaterialNode::key).toList();
             missingInputs = sorted.stream().anyMatch(node -> node.nodeId() != snapshot.rootNodeId()
                 && node.missingBigInteger().signum() > 0);
+            hasTools = snapshot.nodes().stream().anyMatch(n -> n.toolUsage() != null);
             materialDetails = snapshot.hasMaterialDetails();
             completeByteEstimate = snapshot.hasCompleteByteEstimate();
         }
@@ -151,10 +153,23 @@ final class ECOExactMaterialTableRenderer extends AbstractTableRenderer<Crafting
         BigInteger stored = entry.fromInventoryBigInteger();
         BigInteger missing = entry.missingBigInteger();
         BigInteger craft = entry.toCraftBigInteger();
-        if (stored.signum() > 0) {
+        if (entry.toolUsage() != null) {
+            var tool = entry.toolUsage();
+            lines.add(
+                    Component.translatable(
+                            "gui.neoecoae.crafting_report.tool_held", tool.held().toString()));
+            lines.add(
+                    Component.translatable(
+                            "gui.neoecoae.crafting_report."
+                                    + (tool.missingUses().signum() > 0
+                                            ? "tool_short"
+                                            : "tool_count"),
+                            (tool.missingUses().signum() > 0 ? tool.missingUses() : tool.uses())
+                                    .toString()));
+        } else if (stored.signum() > 0) {
             lines.add(GuiText.FromStorage.text(formatAmount(entry.key(), stored, format)));
         }
-        if (missing.signum() > 0) {
+        if (missing.signum() > 0 && entry.toolUsage() == null) {
             lines.add(missingDescription(entry.key(), missing, format));
         }
         if (craft.signum() > 0) {
@@ -177,9 +192,18 @@ final class ECOExactMaterialTableRenderer extends AbstractTableRenderer<Crafting
 
     @Override
     protected List<Component> getEntryTooltip(CraftingGraphSnapshot.MaterialNode entry) {
-        ((ECOCraftConfirmScreen) screen).queueMaterialTooltip(new ECOCraftReportTooltips.Material(entry.key(),
-            entry.fromInventoryBigInteger(), entry.missingBigInteger(), entry.toCraftBigInteger(), entry.requestedBigInteger(),
-            isMissingStartupSeed(entry.key()), isEstimatedStartupSeed(entry.key()), cycleSeed.test(entry.key())));
+        ((ECOCraftConfirmScreen) screen)
+                .queueMaterialTooltip(
+                        new ECOCraftReportTooltips.Material(
+                                entry.key(),
+                                entry.fromInventoryBigInteger(),
+                                entry.missingBigInteger(),
+                                entry.toCraftBigInteger(),
+                                entry.requestedBigInteger(),
+                                isMissingStartupSeed(entry.key()),
+                                isEstimatedStartupSeed(entry.key()),
+                                cycleSeed.test(entry.key()),
+                                entry.toolUsage()));
         // AE2 draws text tooltips inside its translated foreground. The report draws this card after that pose is restored.
         return List.of();
     }
@@ -196,17 +220,30 @@ final class ECOExactMaterialTableRenderer extends AbstractTableRenderer<Crafting
     static List<CraftingGraphSnapshot.MaterialNode> sortMaterials(List<CraftingGraphSnapshot.MaterialNode> nodes,
             Predicate<AEKey> missingStartupSeed) {
         return nodes.stream()
-            .map(node -> new MaterialOrder(node, missingStartupSeed.test(node.key()),
-                node.missingBigInteger(), node.toCraftBigInteger(), node.fromInventoryBigInteger()))
-            .filter(order -> order.missing().signum() > 0 || order.craft().signum() > 0
-                || order.stored().signum() > 0 || order.node().requestedBigInteger().signum() > 0)
-            .sorted(Comparator.comparing(MaterialOrder::startupSeed).reversed()
-                .thenComparing(MaterialOrder::missing, Comparator.reverseOrder())
-                .thenComparing(MaterialOrder::craft, Comparator.reverseOrder())
-                .thenComparing(MaterialOrder::stored, Comparator.reverseOrder())
-                .thenComparing(order -> order.node().key().toString()))
-            .map(MaterialOrder::node)
-            .toList();
+                .map(
+                        node ->
+                                new MaterialOrder(
+                                        node,
+                                        missingStartupSeed.test(node.key()),
+                                        node.missingBigInteger(),
+                                        node.toCraftBigInteger(),
+                                        node.fromInventoryBigInteger()))
+                .filter(
+                        order ->
+                                order.missing().signum() > 0
+                                        || order.craft().signum() > 0
+                                        || order.stored().signum() > 0
+                                        || order.node().requestedBigInteger().signum() > 0
+                                        || order.node().toolUsage() != null)
+                .sorted(
+                        Comparator.comparing(MaterialOrder::startupSeed)
+                                .reversed()
+                                .thenComparing(MaterialOrder::missing, Comparator.reverseOrder())
+                                .thenComparing(MaterialOrder::craft, Comparator.reverseOrder())
+                                .thenComparing(MaterialOrder::stored, Comparator.reverseOrder())
+                                .thenComparing(order -> order.node().key().toString()))
+                .map(MaterialOrder::node)
+                .toList();
     }
 
     private record MaterialOrder(CraftingGraphSnapshot.MaterialNode node, boolean startupSeed,

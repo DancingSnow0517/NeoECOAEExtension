@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.client.gui.crafting;
 
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ToolUsage;
 import appeng.api.client.AEKeyRendering;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
@@ -24,8 +25,37 @@ final class ECOCraftReportTooltips {
 
     private ECOCraftReportTooltips() {}
 
-    record Material(AEKey key, BigInteger stored, BigInteger missing, BigInteger craft,
-                    @Nullable BigInteger requested, boolean startupSeed, boolean estimatedSeed, boolean cycleSeed) {}
+    record Material(
+            AEKey key,
+            BigInteger stored,
+            BigInteger missing,
+            BigInteger craft,
+            @Nullable BigInteger requested,
+            boolean startupSeed,
+            boolean estimatedSeed,
+            boolean cycleSeed,
+            ToolUsage toolUsage) {
+        Material(
+                AEKey key,
+                BigInteger stored,
+                BigInteger missing,
+                BigInteger craft,
+                BigInteger requested,
+                boolean startupSeed,
+                boolean estimatedSeed,
+                boolean cycleSeed) {
+            this(
+                    key,
+                    stored,
+                    missing,
+                    craft,
+                    requested,
+                    startupSeed,
+                    estimatedSeed,
+                    cycleSeed,
+                    null);
+        }
+    }
 
     static CraftingListCard.Builder pending(Component status) {
         return pending(status, false);
@@ -86,6 +116,23 @@ final class ECOCraftReportTooltips {
             .iconHeader((graphics, x, y) -> AEKeyRendering.drawInGui(Minecraft.getInstance(), graphics, x, y, key),
                 name, source)
             .divider().section(text(kind));
+        if (material.toolUsage() != null) {
+            var tool = material.toolUsage();
+            card.wrapped(
+                    Glyph.INFO,
+                    Component.translatable(
+                            "gui.neoecoae.crafting_report.tool_uses",
+                            tool.held().toString(),
+                            tool.uses().toString()),
+                    CraftingTooltipCard.PRIMARY);
+            if (tool.missingUses().signum() > 0)
+                card.wrapped(
+                        Glyph.INFO,
+                        Component.translatable(
+                                "gui.neoecoae.crafting_report.tool_short",
+                                tool.missingUses().toString()),
+                        CraftingTooltipCard.WARN);
+        }
         amountRow(card, text("available"), key, material.stored(), CraftingTooltipCard.PRIMARY, exact);
         if (material.missing().signum() > 0) {
             Component missingLabel = material.estimatedSeed() ? text("missing_estimate")
