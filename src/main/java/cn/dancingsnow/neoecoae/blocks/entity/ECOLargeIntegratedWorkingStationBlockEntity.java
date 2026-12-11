@@ -8,6 +8,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.display.processing.ECOProcessingPro
 import cn.dancingsnow.neoecoae.grid.crafting.display.format.DisplayNumbers;
 
 import appeng.api.config.Actionable;
+import cn.dancingsnow.neoecoae.integration.ae2lt.WorkstationLightningInputs;
 import cn.dancingsnow.neoecoae.integration.appflux.WorkstationFluxEnergy;
 import cn.dancingsnow.neoecoae.recipe.WorkstationEnergy;
 import appeng.api.config.PowerMultiplier;
@@ -1681,9 +1682,12 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             // Compatibility inputs must be fully owned before any of this task joins progressed work.
             // A partial withdrawal stays on its original queued task and is saved/refunded there.
             if (!acquireExtraInputs(next)) break;
+            // Do not merge an HV payment using the EHV input portion computed before extraction.
+            if (!sameCounter(inputsPerCraft, divideCounter(next.inputTotal, next.craftCount))) break;
 
             long completedWork = batch.progress * batch.craftCount + batch.progressRemainder;
             batch.craftCount += taken;
+            batch.lightningSubstituted |= next.lightningSubstituted;
             batch.coolingTier = profile.coolingTier();
             batch.progress = (int) (completedWork / batch.craftCount);
             batch.progressRemainder = completedWork % batch.craftCount;
@@ -1737,7 +1741,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             addBatchOutputs(batch, batch.outputTotal);
             return;
         }
-        KeyCounter inputs = counterPortion(addCountersExact(batch.inputTotal, batch.missingExtras), count, batch.craftCount);
+        KeyCounter inputs = inputPortion(batch, count);
         KeyCounter outputs = counterPortion(batch.outputTotal, count, batch.craftCount);
         for (var entry : inputs) batch.inputTotal.remove(entry.getKey(), entry.getLongValue());
         for (var entry : outputs) batch.outputTotal.remove(entry.getKey(), entry.getLongValue());
@@ -1748,15 +1752,17 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         cachedTask = null;
     }
 
-    private static long portionAmount(long amount, long count, long totalCount) {
-        // Avoid multiplying a possibly long-sized ingredient total by the portion size.
-        return amount / totalCount * count + amount % totalCount * count / totalCount;
+    private static KeyCounter inputPortion(PendingBatch batch, long count) {
+        KeyCounter total = addCountersExact(batch.inputTotal, batch.missingExtras);
+        KeyCounter portion = counterPortion(total, count, batch.craftCount);
+        if (batch.lightningSubstituted) LargeWorkstationExtraInputs.priceLightningPortion(total, portion, count, batch.craftCount);
+        return portion;
     }
 
     private static KeyCounter counterPortion(KeyCounter total, long count, long totalCount) {
         KeyCounter result = new KeyCounter();
         for (var entry : total) {
-            long amount = portionAmount(entry.getLongValue(), count, totalCount);
+            long amount = LargeWorkstationExtraInputs.portionAmount(entry.getLongValue(), count, totalCount);
             if (amount > 0) result.add(entry.getKey(), amount);
         }
         return result;
@@ -2157,16 +2163,35 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         if (isCounterEmpty(batch.missingExtras)) return true;
         IGrid grid = getMainNode().getGrid();
         if (grid == null) return false;
+        MEStorage storage = grid.getStorageService().getInventory();
+        IActionSource source = IActionSource.ofMachine(this);
+        long count = segmented ? Math.min(LargeWorkstationOverclock.BASE_PARALLELISM, batch.craftCount) : batch.craftCount;
+        if (getInstalledModule() == LargeWorkstationModule.LIGHTNING_TECH && batch.recipeId != null) {
+            for (var entry : batch.missingExtras) {
+                var pair = WorkstationLightningInputs.forExtreme(entry.getKey());
+                if (pair == null || entry.getLongValue() <= 0) continue;
+                var adapted = LargeWorkstationRecipes.getById(level, batch.recipeId);
+                if (adapted == null || !adapted.sourceType().getNamespace().equals("ae2lt")) break;
+                boolean mixed = adapted.sourceType().getPath().equals("overload_processing");
+                if (!LargeWorkstationExtraInputs.prepareLightning(pair, mixed, batch.lightningSubstituted,
+                    batch.missingExtras, batch.inputTotal, storage, source, count, batch.craftCount, () -> {
+                        batch.lightningSubstituted = true;
+                        setChanged();
+                    })) return false;
+                break;
+            }
+        }
         if (segmented) {
             boolean complete = true;
-            MEStorage storage = grid.getStorageService().getInventory();
+            var repriced = batch.lightningSubstituted ? inputPortion(batch, count) : null;
             for (GenericStack extra : counterEntries(batch.missingExtras)) {
                 long owned = batch.inputTotal.get(extra.what());
-                long target = portionAmount(Math.addExact(owned, extra.amount()),
-                    Math.min(LargeWorkstationOverclock.BASE_PARALLELISM, batch.craftCount), batch.craftCount);
+                long target = repriced == null
+                    ? LargeWorkstationExtraInputs.portionAmount(Math.addExact(owned, extra.amount()), count, batch.craftCount)
+                    : repriced.get(extra.what());
                 long requested = Math.max(0L, target - owned);
                 if (requested == 0) continue;
-                long extracted = storage.extract(extra.what(), requested, Actionable.MODULATE, IActionSource.ofMachine(this));
+                long extracted = storage.extract(extra.what(), requested, Actionable.MODULATE, source);
                 if (extracted < 0 || extracted > requested) throw new IllegalStateException("Invalid extra input extraction");
                 if (extracted > 0) {
                     batch.inputTotal.add(extra.what(), extracted);
@@ -2177,8 +2202,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             }
             return complete;
         }
-        return LargeWorkstationExtraInputs.acquire(batch.missingExtras, batch.inputTotal,
-            grid.getStorageService().getInventory(), IActionSource.ofMachine(this), this::setChanged);
+        return LargeWorkstationExtraInputs.acquire(batch.missingExtras, batch.inputTotal, storage, source, this::setChanged);
     }
 
     private boolean recoverCounterToNetwork(KeyCounter counter) {
@@ -2621,6 +2645,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         private long thermalWorkMultiplier = 1;
         /** Temperature fallback uses 256-craft portions until this batch's overclock conditions recover. */
         private boolean segmented;
+        private boolean lightningSubstituted;
 
         private PendingBatch(
             long craftCount,
@@ -2661,6 +2686,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             tag.putInt("progress", progress);
             if (progressRemainder > 0) tag.putLong("progressRemainder", progressRemainder);
             if (segmented) tag.putBoolean("segmented", true);
+            if (lightningSubstituted) tag.putBoolean("lightningSubstituted", true);
             tag.putLong("thermalWorkMultiplier", thermalWorkMultiplier);
             tag.putLong("createdTick", createdTick);
             if (craftingJobId != null) tag.putUUID("craftingJobId", craftingJobId);
@@ -2755,6 +2781,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             batch.progress = progress;
             batch.progressRemainder = progressRemainder;
             batch.segmented = segmented;
+            batch.lightningSubstituted = tag.getBoolean("lightningSubstituted");
             batch.thermalWorkMultiplier = tag.contains("thermalWorkMultiplier", Tag.TAG_LONG)
                 ? Math.max(1, tag.getLong("thermalWorkMultiplier")) : 1;
             return batch;

@@ -19,6 +19,7 @@ import net.minecraft.network.chat.FormattedText;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
+import cn.dancingsnow.neoecoae.integration.ae2lt.WorkstationLightningInputs;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -232,6 +233,13 @@ public final class LargeWorkstationRecipeDisplay {
         lines.add(detailLine("time_label", duration(recipe)));
         if (showBatch) lines.add(detailLine("batch_label", resourceTooltip(recipe.outputs())));
         if (!recipe.extraInputs().isEmpty()) lines.add(detailLine("extra_required_label", resourceTooltip(recipe.extraInputs())));
+        for (var input : recipe.extraInputs()) {
+            var pair = WorkstationLightningInputs.forExtreme(input.what());
+            if (pair != null && input.amount() <= Long.MAX_VALUE / pair.ratio()) {
+                lines.add(Component.literal("  ").append(Component.translatable("jei.ae2lt.lightning_simulation.substitution",
+                    input.amount() * pair.ratio())));
+            }
+        }
     }
 
     private static Component detailLine(String label, Component value) {
