@@ -17,3 +17,5 @@ Neo ECO AE 为应用能源 2 添加了三套可扩展的多方块机器：存储
 大型集成工作站提供高效率的高级配方加工能力，详见[大型集成工作站](large_integrated_working_station.md)。
 
 <SubPages icons={true} />
+
+{item:minecraft:diamond}

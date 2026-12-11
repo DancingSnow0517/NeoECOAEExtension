@@ -2,7 +2,7 @@
 navigation:
   title: 大型集成工作站
   icon: neoecoae:integrated_working_station
-  position: 21
+  position: 24
   parent: neoecoae_intro/index.md
 item_ids:
   - neoecoae:large_integrated_working_station_casing

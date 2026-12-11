@@ -2,6 +2,7 @@
 navigation:
   title: ECO 合成系统
   icon: neoecoae:crafting_system_l9
+  position: 22
   parent: neoecoae_intro/index.md
 item_ids:
   - neoecoae:crafting_system_l4

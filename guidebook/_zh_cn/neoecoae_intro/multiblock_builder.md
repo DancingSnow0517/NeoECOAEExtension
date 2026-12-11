@@ -2,6 +2,7 @@
 navigation:
   title: 多方块自动搭建
   icon: neoecoae:crafting_system_l9
+  position: 30
   parent: neoecoae_intro/index.md
 ---
 

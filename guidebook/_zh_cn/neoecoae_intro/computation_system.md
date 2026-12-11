@@ -2,6 +2,7 @@
 navigation:
   title: ECO 计算系统
   icon: neoecoae:computation_system_l9
+  position: 21
   parent: neoecoae_intro/index.md
 item_ids:
   - neoecoae:computation_system_l4
@@ -29,63 +30,74 @@ item_ids:
 
 # ECO 计算系统
 
-<GameScene zoom="4" interactive={true}>
-  <ImportStructure src="../scenes/comp_min.nbt" />
-  <IsometricCamera yaw="45" pitch="30" />
-</GameScene>
+# 什么是 ECO 计算子系统
 
-ECO 计算系统是 ME 网络的高性能合成 CPU，提供**线程**、**并行（加速器）**和**合成存储**。想同时跑更多订单就加线程，想接下更大的合成单就增加存储。
+相当于多方块结构的<ItemLink id="ae2:crafting_unit" />，提供高额**并行**和**合成存储**。
 
-上图为带普通网络交换模块的最小结构（长度 1）。
+它的**长度可变**，拥有 3 种等级，用户可以选择最适合自己的建造。
 
-## 搭建结构
+具有**多线程**能力，能同时处理多项合成任务，自动分配合成存储。
+
+具有**循环规划**的能力，允许材料同时作为生产过程中的原料和产物。
+
+具有**选择允许的请求来源**的能力，可设置是否响应玩家发起的请求和自动化设备发起的请求
+
+具有**智能翻倍**的功能，按照样板单次多倍发送资源
+
+# 选择计算子系统的等级
+
+<Row>
+  <BlockImage id="neoecoae:computation_system_l4" scale="2"></BlockImage>
+  <BlockImage id="neoecoae:computation_system_l6" scale="2"></BlockImage>
+  <BlockImage id="neoecoae:computation_system_l9" scale="2"></BlockImage>
+</Row>
+
+ECO 计算子系统 分为 C4、C6 和 C9 三个等级，由**计算子系统主机**的等级决定
+
+高级别的主机可以搭配低级的部件，但低级别的主机**不可以**搭配高级的部件
+
+# 建造 ECO 计算子系统
+
+以 C9 级别为例，结构必需的方块如下：
 
 <ItemGrid>
-  <ItemIcon id="neoecoae:computation_system_l4" />
-  <ItemIcon id="neoecoae:computation_system_l6" />
   <ItemIcon id="neoecoae:computation_system_l9" />
   <ItemIcon id="neoecoae:computation_drive" />
   <ItemIcon id="neoecoae:computation_transmitter" />
-  <ItemIcon id="neoecoae:computation_threading_core_l4" />
-  <ItemIcon id="neoecoae:computation_threading_core_l6" />
   <ItemIcon id="neoecoae:computation_threading_core_l9" />
-  <ItemIcon id="neoecoae:computation_parallel_core_l4" />
-  <ItemIcon id="neoecoae:computation_parallel_core_l6" />
   <ItemIcon id="neoecoae:computation_parallel_core_l9" />
-  <ItemIcon id="neoecoae:computation_cooling_controller_l4" />
-  <ItemIcon id="neoecoae:computation_cooling_controller_l6" />
   <ItemIcon id="neoecoae:computation_cooling_controller_l9" />
   <ItemIcon id="neoecoae:computation_interface" />
   <ItemIcon id="neoecoae:computation_casing" />
 </ItemGrid>
 
-- **主机**：决定最高等级，可使用同级或更低级的线程与并行核心。
-- **传输总线与驱动器**：<ItemLink id="neoecoae:computation_transmitter" /> 连接内部模块；<ItemLink id="neoecoae:computation_drive" /> 用来安装闪存晶阵。
-- **线程核心与并行核心**：线程核心决定同时运行的任务数；上下两排并行核心提供合成加速。
-- **通讯接口与冷却控制器**：<ItemLink id="neoecoae:computation_interface" /> 接入 ME 网络；冷却控制器装在末端负责散热。
-- **外壳**：<ItemLink id="neoecoae:computation_casing" /> 构成外部框架。
+> 收集材料时，可以配合JEI选择结构，按“+”编写样板，一键计算并制造所需的所有方块
 
-搭建步骤（也可以使用[自动搭建](multiblock_builder.md)预览和放置）：
+将方块按下图搭建，即可建成 ECO 计算子系统
 
-1. 放置主机（正面朝外），搭出周围的外壳框架。
-2. 在主机左后方放置通讯接口。
-3. 从主机右侧外壳往右水平延伸，铺设传输总线。
-4. 在传输总线后方放置线程核心，总线上下各放一排驱动器。
-5. 在线程核心上下各放一排并行核心。
-6. 站在结构右侧、面朝主机，在总线末端放置冷却控制器。
-7. 用外壳补齐剩余部分。
+<Row>
+<GameScene zoom="2" interactive={true}>
+  <ImportStructure src="../scenes/comp_min.nbt" />
+  <IsometricCamera yaw="45" pitch="30" />
+  <BoxAnnotation min="0 0 3" max="2 3 4" color="#FFD700" thickness="0.04">
+    扩建时复制这块结构即可
+  </BoxAnnotation>
+</GameScene>
+<GameScene zoom="1.5" interactive={true}>
+  <ImportStructure src="../scenes/comp_max.nbt" />
+  <IsometricCamera yaw="65" pitch="30" />
+  <BoxAnnotation min="0 0 3" max="2 3 14" color="#FFD700" thickness="0.04">
+  </BoxAnnotation>
+</GameScene>
+</Row>
 
-扩建时成组追加传输总线、驱动器、线程核心和并行核心。
+可以使用**主机**里的[多方块搭建](multiblock_builder.md)功能，自动搭建结构，其甚至支持镜像建造。
 
-## 等级规格与闪存晶阵
+# 装入闪存晶阵
 
-| 等级 | 主机 | 每个并行核心的加速器 | 每个线程核心的线程数 | 单枚晶阵存储 |
-|------|------|----------------------|----------------------|--------------|
-| C4 | <ItemLink id="neoecoae:computation_system_l4" /> | 64 | 4 | 64 MiB |
-| C6 | <ItemLink id="neoecoae:computation_system_l6" /> | 192 | 16 | 256 MiB |
-| C9 | <ItemLink id="neoecoae:computation_system_l9" /> | 576 | 64 | 1 GiB |
+计算子系统必须装填 **ECO 闪存晶阵**，获得**合成存储**
 
-将 CE4、CE6 或 CE9 闪存晶阵装入驱动器，为 CPU 提供合成存储：
+高级子系统可以使用低级的闪存晶阵，但低级子系统**不可以**使用高级的闪存晶阵
 
 <ItemGrid>
   <ItemIcon id="neoecoae:eco_computation_cell_l4" />
@@ -93,81 +105,80 @@ ECO 计算系统是 ME 网络的高性能合成 CPU，提供**线程**、**并�
   <ItemIcon id="neoecoae:eco_computation_cell_l9" />
 </ItemGrid>
 
-结构成型并接入 ME 网络后即可作为合成 CPU 使用。主机界面可查看线程、存储与并行数，并切换允许的请求来源：
+# 接入 ME 网络
 
-| 选择模式 | 可接单来源 |
-|----------|------------|
-| 任意 | 玩家与自动化设备 |
-| 仅玩家 | 仅玩家手动下单 |
-| 仅机器 | 仅自动化设备下单 |
+<BlockImage id="neoecoae:computation_interface" scale="2"></BlockImage>
 
-主机必须在线且允许对应来源，才能响应合成请求。
+子系统通过<ItemLink id="neoecoae:computation_interface" />连接 ME 网络
 
-## C9 集群组网与极限模式
+<ItemLink id="neoecoae:computation_interface" />还可以设置计算时忽略哪些物品的组件差异
+
+> 兼容的 **AE2LT / Thunderbolt** 规划器也能使用这些标记，无需切换规划器；ECO 规划器也会读取 AE2LT 过载样板自带的忽略 NBT 设置
+
+# C9 计算子系统集群
 
 <Row>
   <BlockImage id="neoecoae:computation_network_switch" scale="2"></BlockImage>
   <BlockImage id="neoecoae:computation_high_energy_network_switch" scale="2"></BlockImage>
 </Row>
 
-<ItemLink id="neoecoae:computation_network_switch" /> 和 <ItemLink id="neoecoae:computation_high_energy_network_switch" /> 可把多台 **C9 主机**连成一个逻辑计算网络。
-
-- **安装位置**：面向主机正面，替换其右侧紧邻的中央外壳；镜像结构替换左侧。仅支持 C9。
+- <ItemLink id="neoecoae:computation_network_switch" /> 和 <ItemLink id="neoecoae:computation_high_energy_network_switch" /> 可令多台 **C9 主机**组成一个集群，提升各项性能。
 - **组网条件**：同一维度、同一在线 ME 网络、相同逻辑频道（1～4），每组最多 **8 台**，与合成系统分开分组。
-- **生效规则**：至少 **2 台**带模块的主机才会生效（单台维持 x1）。两种模块可混用，每台先按自身模块计算资源，再汇总到同一个逻辑 CPU。
 
-| 模块 | 线程 / 并行 / 存储倍率 | 耗电倍率 |
-|------|------------------------|----------|
-| 普通网络交换 | **x2** | **x4** |
-| 高能网络交换 | **x8** | **x16** |
+<GameScene zoom="2" interactive={true}>
+  <ImportStructure src="../scenes/comp_network.nbt" />
+  <IsometricCamera yaw="45" pitch="30" />
+  <BoxAnnotation min="0 1 0" max="1 2 1" color="#FFD700" thickness="0.04">
+    在此替换
+  </BoxAnnotation>
+</GameScene>
 
-### 解锁极限模式
+| 安装模块                                                              | 为**集群**提供线程、并行、存储的倍率 | 耗电倍率    |
+|-------------------------------------------------------------------|----------------------|---------|
+| <ItemLink id="neoecoae:computation_network_switch" />             | **x2**               | **x4**  |
+| <ItemLink id="neoecoae:computation_high_energy_network_switch" /> | **x8**               | **x16** |
 
-同时满足以下条件时，整个计算网络解锁极限容量（无需额外升级冷却控制器）：
+## 极限模式
 
-1. 同一逻辑组凑齐 **8 台 C9 主机**，每台都达到配置允许的最大长度。
-2. 8 台全部安装 <ItemLink id="neoecoae:computation_high_energy_network_switch" />。
-3. 8 台主机上下两排驱动器的**每一个槽位**都装有 <ItemLink id="neoecoae:eco_computation_cell_l9" />。空槽、无效物品或低级晶阵（CE4/CE6）都会让整组退回普通汇总。
+<GameScene zoom="0.6" interactive={true}>
+  <ImportStructure src="../scenes/comp_net_max.nbt" />
+  <IsometricCamera yaw="125" pitch="10" />
+  <BoxAnnotation min="0 1 0" max="1 2 1" color="#FFD700" thickness="0.04">
+    在此替换
+  </BoxAnnotation>
+</GameScene>
 
-| 项目 | 极限模式上限 |
-|------|--------------|
+同时满足以下条件时，整个计算网络解锁极限容量：
+
+1. 同一集群拥有 8 台**C9 计算子系统**，每台都达到配置允许的最大长度。
+2. 子系统全部安装 <ItemLink id="neoecoae:computation_high_energy_network_switch" />。
+3. 子系统上下两排驱动器都装有<ItemLink id="neoecoae:eco_computation_cell_l9" />。
+   
+### 极限模式下集群的性能
+
+| 项目     | 极限模式上限                                   |
+|--------|------------------------------------------|
 | CPU 存储 | 9,223,372,036,854,775,807 字节（有符号 64 位上限） |
-| 线程数 | 2,147,483,647（有符号 32 位上限） |
-| 并行数 | 2,147,483,647（有符号 32 位上限） |
+| 线程数    | 2,147,483,647（有符号 32 位上限）                |
+| 并行数    | 2,147,483,647（有符号 32 位上限）                |
 
-运行中的任务仍会占用并扣除可用字节数。悬停主机界面的信息图标可查看未满足的条件。
+# 规划模式与实用功能
 
-## 规划模式与实用功能
+![控制开关](../../screenshots/computation/controls.png)
 
-### 默认规划与深度规划
+## 深度规划
 
-- **默认（快速规划）**：每种材料固定走一条样板路线，不回溯其他配方或使用替代输入。样板明确原样返还的单份输入只需备足一次合成的全部相关槽位；消耗料仍按合成次数计算，实际副产物可供后续需求复用。
+- **默认（快速规划）**：每种材料固定走一条样板路线，不回溯其他配方或使用替代输入，和AE本体一致。
 - **深度规划模式**：在主机界面手动开启。可搜索替代路线、考虑替代输入及容器和工具返还，并显示完整诊断与估算提示；适合复杂配方，但可能耗时更长。
 
-### 自增殖循环与自动留种
+## 循环规划
 
-遇到晶种增殖这类配方时，打开规划器的**“循环”开关**即可求解循环并保留启动种子：
+遇到晶种自增殖类配方时，**循环规划模式**即可求解循环，并保留下一次合成需要的启动种子
 
-- **库存充足**：若库存不少于“启动种子 + 本次需求”，直接使用库存，不动种子。
-- **库存不足**：临时借用种子跑循环补齐缺口，结束后把种子还回网络。
-- **缺种子或原料**：若缺少启动种子，或燃料等材料不足以完成增殖，规划器会提示缺料，而不会耗尽种子。
-
-### 忽略 NBT 匹配
-
-手持样本，**左键**点击 <ItemLink id="neoecoae:computation_interface" />，可将该物品标记为忽略组件/NBT 差异；**右键**清空标记，不消耗样本。
-
-- 标记作用于支持的处理样板输入，实际机器也必须能接受该变体。合成配方和自定义样板仍按自身规则校验，最终成品仍严格匹配。
-- 兼容的 **AE2LT / Thunderbolt** 规划器也能使用这些标记，无需切换规划器；ECO 规划器也会读取 AE2LT 过载样板自带的忽略 NBT 设置。
-- 匹配规则在下单时锁定，之后修改接口或重载存档不会影响已有任务。
-
-### 高速连续派单
+## 快速派单
 
 与原版 AE2 的平滑派单不同，只要当前配方有足够的材料且供应器能接收，ECO CPU 就会持续优先派发该配方，减少 [ECO 合成系统](crafting_system.md) 高速工作核心的等待时间。
 
-普通单份派单每台 CPU 每 tick 最多 **64 次**，服务器可调低该上限。处理样板批量派单有单独的预算，每台 CPU 每 tick 最多 **64 次尝试**，单个配方最多 **32 次**；整批计一次尝试，不按份数计数。ECO 工作核心的快速批量路径不占用普通单份额度。仅因预算耗尽而暂停时，会在下一 tick 继续派单，不会视作供应器阻塞。
+# 合成图
 
-### 合成图与清单导出
-
-- **精确数值**：在确认页或合成图中按住 **Shift** 悬停材料或节点，可查看完整数字。缺少启动种子与缺少常规原料会分开提示。
-- **合成递归图**：点击左侧工具栏打开合成图，展开递归模块可查看每层补料、启动种子和剩余产物。大型循环会折叠重复步骤；“未知”表示该分支尚未算完。
-- **导出清单 PNG**：材料清单载入后，点击左侧图片导出按钮，可将完整清单保存到 `screenshots` 文件夹；长清单采用多栏排版，点击聊天栏文件名即可打开。
+- 在**合成CPU**界面左侧，可以点击按钮查看当前项目的**材料树**
