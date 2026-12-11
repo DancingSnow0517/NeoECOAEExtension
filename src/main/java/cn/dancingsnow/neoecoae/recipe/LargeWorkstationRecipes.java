@@ -83,6 +83,8 @@ public final class LargeWorkstationRecipes {
                     recipe = LargeWorkstationRecipeAdapters.adapt(source, type);
                 }
                 variants.add(LargeWorkstationRecipeSources.direct(recipe));
+                var borrowed = LargeWorkstationRecipeSources.borrowed(manager, recipe);
+                if (borrowed != null) variants.add(borrowed);
             } catch (RuntimeException | LinkageError failure) {
                 LOGGER.warn("Cannot adapt large workstation recipe {}", source.getId(), failure);
             }
