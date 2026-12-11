@@ -72,6 +72,6 @@ Neo Eco AE Extension is led and developed by **DancingSnow0517**.
 
 ## License
 
-Code: GNU General Public License v3.0
-Assets: All Rights Reserved
+Code: GNU General Public License v3.0  
+Assets: All Rights Reserved   
 Classic Resource Pack: All Rights Reserved
