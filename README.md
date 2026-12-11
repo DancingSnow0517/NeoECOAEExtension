@@ -69,3 +69,9 @@ Please do not submit issues, bug reports, or technical support requests related 
 Project maintenance and development information:   
 Eco AE Extension is led and developed by **Hikari_Nova**;    
 Neo Eco AE Extension is led and developed by **DancingSnow0517**.    
+
+## License
+
+Code: GNU General Public License v3.0
+Assets: All Rights Reserved
+Classic Resource Pack: All Rights Reserved
