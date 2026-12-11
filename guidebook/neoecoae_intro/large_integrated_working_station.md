@@ -133,7 +133,7 @@ The controller screen has one **Upgrade module** slot in the top-right corner. E
 | Advanced AE | Advanced AE Reaction Chamber, including fluid products |
 | Extended AE | Extended AE and EAEP crystal assembler recipes |
 | Crystal Science | Crystal growth, aggregation, circuit etching, pulverizing and entropy variation |
-| Lightning Tech | Overload Processing Factory, Lightning Assembly Chamber, Lightning Simulation Chamber |
+| Lightning Tech | Overload Processing Factory, Lightning Assembly Chamber, Lightning Simulation Chamber. With AdvancedAE installed, also accepts reactions supported by the Overload Processing Factory. |
 
 A module only exists when its mod is installed. All modules are crafted in the large workstation for 16,384,000 AE each, using the blank module as a base. The workstation's own recipes and compatible recipes without a dedicated module are always available.
 
@@ -167,7 +167,7 @@ An installed module switches the controller lights, screen and interface circuit
 Route-specific rules:
 
 - **Crystal growth** (Crystal Science): each seed produces one matching purified crystal without consuming water; partially grown seeds work too. Each seed pays for its full growth cycle, by default 6,000 AE with a 200-tick source duration shown in JEI / EMI; newly accepted batches actually process in one tick.
-- **Lightning** (Lightning Tech): recipes keep their original lightning tier and amount. The workstation pulls lightning from the ME network, so it does not belong in the pattern; missing lightning pauses the batch. High-voltage lightning cannot replace extreme-high-voltage lightning. Cancelling an unfinished crafting job returns lightning already withdrawn.
+- **Lightning** (Lightning Tech): recipes keep their original lightning tier and amount. The workstation pulls lightning from the ME network, so it does not belong in the pattern; missing lightning pauses the batch. With the Lightning Tech module installed, 4 HV can replace 1 EHV. Assembly and simulation pay each operation in one tier; overload processing can mix tiers. Cancelling unfinished work returns the voltage and quantity actually withdrawn.
 
 ## Parallelism and temperature
 
