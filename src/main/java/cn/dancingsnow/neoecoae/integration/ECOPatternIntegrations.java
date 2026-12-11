@@ -1,6 +1,10 @@
 package cn.dancingsnow.neoecoae.integration;
 
 import appeng.api.crafting.IPatternDetails;
+import cn.dancingsnow.neoecoae.api.me.pattern.ECOExecutionOptimization;
+import cn.dancingsnow.neoecoae.api.me.pattern.ECOExecutionOptimizationAdapter;
+import cn.dancingsnow.neoecoae.api.me.pattern.ECOExecutionOptimizationRegistry;
+import cn.dancingsnow.neoecoae.integration.extendedaeplus.ECOExtendedAEPlusMatrixBridge.StrictAssembler;
 import cn.dancingsnow.neoecoae.api.me.pattern.ECOPatternWrappers;
 import cn.dancingsnow.neoecoae.api.me.pattern.ECOPatternSemanticsRegistry;
 import cn.dancingsnow.neoecoae.integration.thunderbolt.ThunderPatternSemanticAdapter;
@@ -19,6 +23,16 @@ public final class ECOPatternIntegrations {
         cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOProcessingMonitor.initialize();
         cn.dancingsnow.neoecoae.integration.ae2.ECORemoteProviderLocator.initialize();
         cn.dancingsnow.neoecoae.integration.thunderbolt.ECOOverloadCpuAccountingBridge.initialize();
+        if (net.minecraftforge.fml.ModList.get().isLoaded("extendedae_plus")) {
+            // AE2 may route a matrix-published strict pattern to an F-series bus with the same definition.
+            // Inherit only the native delegate's execution capability, not its broader input matching.
+            ECOExecutionOptimizationRegistry.register(id("eaep_strict_assembler"), 100, new ECOExecutionOptimizationAdapter() {
+                @Override public boolean supports(IPatternDetails pattern) { return pattern instanceof StrictAssembler; }
+                @Override public ECOExecutionOptimization describe(IPatternDetails pattern) {
+                    return ECOExecutionOptimizationRegistry.resolve(((StrictAssembler) pattern).neoecoae$craftingDelegate());
+                }
+            });
+        }
         if (ThunderboltApi.OVERLOAD != null) {
             ECOPatternSemanticsRegistry.register(id("thunderbolt_semantics"), 200,
                 new ThunderPatternSemanticAdapter());

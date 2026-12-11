@@ -6,7 +6,12 @@
   "compatibilityLevel": "JAVA_17",
   "mixins": [
     "ExtendedAeIOPortBlockEntityMixin",
-    "ExtendedAeIOPortMenuMixin"
+    "ExtendedAeIOPortMenuMixin",
+    "plus.SuperMatrixBlockEntityMixin",
+    "plus.SuperMatrixClusterMixin",
+    "plus.StrictToolInputMixin",
+    "plus.StrictToolSlotMixin",
+    "plus.SuperMatrixToolThreadMixin"
   ],
   "client": [],
   "server": [],

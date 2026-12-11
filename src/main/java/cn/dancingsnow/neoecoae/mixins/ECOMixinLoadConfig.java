@@ -49,6 +49,12 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
             return mods != null && mods.getMods().stream().anyMatch(mod -> mod.getModId().equals("ae2")
                 && mod.getVersion().toString().equals("15.4.11"));
         }
+        if (mixin.startsWith("extendedae.plus.")) {
+            // These releases use the same private queue layout and do not persist it themselves.
+            var mods = LoadingModList.get();
+            return mods != null && mods.getMods().stream().anyMatch(mod -> mod.getModId().equals("extendedae_plus")
+                && Set.of("1.6.3", "1.6.4").contains(mod.getVersion().toString())) && hasTarget(targetClassName);
+        }
         if (mixin.startsWith(THUNDERBOLT_MIXINS)) {
             return switch (mixin.substring(THUNDERBOLT_MIXINS.length())) {
                 case "Ae2LtIOPortBlockEntityMixin", "Ae2LtIOPortMenuMixin", "Ae2LtTimeWheelCraftingCpuLogicMixin" ->

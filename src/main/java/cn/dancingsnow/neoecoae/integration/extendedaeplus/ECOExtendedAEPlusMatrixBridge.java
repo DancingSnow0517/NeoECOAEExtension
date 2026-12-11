@@ -1,6 +1,7 @@
 package cn.dancingsnow.neoecoae.integration.extendedaeplus;
 
 import appeng.api.crafting.IPatternDetails;
+import appeng.crafting.pattern.AECraftingPattern;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.KeyCounter;
 import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
@@ -24,6 +25,11 @@ public final class ECOExtendedAEPlusMatrixBridge {
     private ECOExtendedAEPlusMatrixBridge() {
     }
 
+    /** Only installed on the known unscaled EAEP wrapper. Its stricter input checks still apply. */
+    public interface StrictAssembler {
+        @Nullable AECraftingPattern neoecoae$craftingDelegate();
+    }
+
     public static boolean supportsProvider(ICraftingProvider provider) {
         // EAP represents both normal and ultimate structures with this same provider superclass.
         return API != null && (API.matrixProviderType().isInstance(provider) || API.isSuperPatternCore(provider));
@@ -33,34 +39,48 @@ public final class ECOExtendedAEPlusMatrixBridge {
     public static ECOFastPathDispatchProvider adapt(ICraftingProvider provider) {
         if (!supportsProvider(provider)) return null;
         return context -> {
-            if (!supports(provider, context.pattern()) || provider.isBusy()
-                    || !context.containerItems().isEmpty()
-                    || !ECOMolecularBatchVerification.matchesOneCopy(context)) return null;
-            return new ECOFastPathDispatchProvider.Preparation(Long.MAX_VALUE, null, false, batch -> {
-                // A pattern core can move back to an ordinary ExtendedAE matrix after preparation.
-                if (!supports(provider, context.pattern()) || provider.isBusy()) return false;
-                IPatternDetails scaled = batch.craftCount() == 1 ? context.pattern()
-                    : scale(context.pattern(), batch.craftCount());
-                KeyCounter[] inputs = multiplyInputHolder(context.inputCounters(), batch.craftCount());
-                if (scaled == null || inputs == null) return false;
-                try {
-                    return provider.pushPattern(scaled, inputs);
-                } catch (RuntimeException failure) {
-                    throw new ECOIndeterminateBatchException("EAP matrix acceptance is unknown", failure);
-                }
-            });
+            if (!supports(provider, context.pattern()) || provider.isBusy()) return null;
+            if (!context.containerItems().isEmpty()
+                    && !EAEPSuperMatrixWork.Owner.class.isAssignableFrom(API.matrixProviderType()))
+                return null;
+            var copy = ECOMolecularBatchVerification.inspect(context);
+            if (copy == null) return null;
+            if (!copy.independent()) {
+                return provider instanceof EAEPSuperMatrixWork.Owner
+                                && !context.containerItems().isEmpty()
+                        ? EAEPSuperMatrixToolBatch.prepare(provider, context, copy)
+                        : null;
+            }
+            return new ECOFastPathDispatchProvider.Preparation(
+                    Long.MAX_VALUE,
+                    null,
+                    false,
+                    batch -> {
+                        // A pattern core can move back to an ordinary ExtendedAE matrix after
+                        // preparation.
+                        if (!supports(provider, context.pattern()) || provider.isBusy())
+                            return false;
+                        IPatternDetails scaled =
+                                batch.craftCount() == 1
+                                        ? context.pattern()
+                                        : scale(context.pattern(), batch.craftCount());
+                        KeyCounter[] inputs =
+                                multiplyInputHolder(context.inputCounters(), batch.craftCount());
+                        if (scaled == null || inputs == null) return false;
+                        try {
+                            return provider.pushPattern(scaled, inputs);
+                        } catch (RuntimeException failure) {
+                            throw new ECOIndeterminateBatchException(
+                                    "EAP matrix acceptance is unknown", failure);
+                        }
+                    });
         };
     }
 
-    /** Returns whether this provider/pattern pair can use the EAP counted dispatch contract. */
+    /** Candidate for counted dispatch; the actual input grid and returned items are verified in prepare. */
     public static boolean supports(ICraftingProvider provider, IPatternDetails pattern) {
-        if (API == null || provider == null || pattern == null
-                || !supportsProvider(provider)
-                || !(pattern instanceof IMolecularAssemblerSupportedPattern)
-                || API.scaledPatternType().isInstance(pattern)) {
-            return false;
-        }
-        return hasNoReturnedInputs(pattern);
+        return pattern instanceof IMolecularAssemblerSupportedPattern && supportsProvider(provider)
+                && !API.scaledPatternType().isInstance(pattern);
     }
 
     /** Creates EAP's scaled wrapper without linking NeoECO to EAP at class-load time. */
@@ -100,29 +120,6 @@ public final class ECOExtendedAEPlusMatrixBridge {
             return result;
         } catch (ArithmeticException failure) {
             return null;
-        }
-    }
-
-    private static boolean hasNoReturnedInputs(IPatternDetails pattern) {
-        try {
-            IPatternDetails.IInput[] inputs = pattern.getInputs();
-            if (inputs == null || inputs.length == 0) {
-                return false;
-            }
-            for (IPatternDetails.IInput input : inputs) {
-                if (input == null || input.getPossibleInputs() == null) {
-                    return false;
-                }
-                for (var candidate : input.getPossibleInputs()) {
-                    if (candidate == null || candidate.what() == null
-                            || input.getRemainingKey(candidate.what()) != null) {
-                        return false;
-                    }
-                }
-            }
-            return true;
-        } catch (RuntimeException rejected) {
-            return false;
         }
     }
 
