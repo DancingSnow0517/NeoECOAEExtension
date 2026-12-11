@@ -27,6 +27,8 @@
     "ae2.crafting.CraftingCpuLogicMixin",
     "ae2.crafting.CraftingPlanMixin",
     "ae2.crafting.CraftingServiceMixin",
+    "ae2.crafting.CraftingToolInputMixin",
+    "ae2.crafting.CraftingToolSlotMixin",
     "ae2.crafting.CraftingServiceEarlyMixin",
     "ae2.crafting.CraftingTreeNodeMixin",
     "ae2.crafting.PatternsForKeyMixin",

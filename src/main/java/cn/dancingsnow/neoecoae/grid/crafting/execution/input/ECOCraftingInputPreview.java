@@ -2,7 +2,7 @@ package cn.dancingsnow.neoecoae.grid.crafting.execution.input;
 
 import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
-import appeng.api.stacks.AEItemKey;
+import cn.dancingsnow.neoecoae.grid.crafting.pattern.CraftingToolUse;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
@@ -137,14 +137,7 @@ public final class ECOCraftingInputPreview implements ICraftingInventory {
     private static boolean isReusableTemplate(IPatternDetails.IInput input, AEKey key,
             ECOCraftingRemainderCache remainderCache) {
         try {
-            AEKey remainder = remainderCache.get(input, key);
-            if (key.equals(remainder)) return true;
-            if (!(key instanceof AEItemKey item) || !(remainder instanceof AEItemKey returned)
-                    || item.getItem() != returned.getItem()) return false;
-            var before = item.toStack(1);
-            var after = returned.toStack(1);
-            return before.isDamageableItem() && after.isDamageableItem()
-                && after.getDamageValue() > before.getDamageValue();
+            return CraftingToolUse.returnsTool(input, key, remainderCache.get(input, key));
         } catch (RuntimeException unavailable) {
             return false;
         }
@@ -250,7 +243,13 @@ public final class ECOCraftingInputPreview implements ICraftingInventory {
         // every craft. Requiring the encoded key here would strand that planned stock before the next dispatch.
         // CraftingCpuHelper still calls IInput.isValid on every template before extracting it, and only stock
         // physically owned by this CPU is visible through source.
-        if (reusableTemplates.contains(key)) return source.findFuzzyTemplates(key);
+        if (reusableTemplates.contains(key)) {
+            var family = new java.util.ArrayList<AEKey>();
+            for (var candidate : source.findFuzzyTemplates(key)) {
+                if (CraftingToolUse.matchesMember(key, candidate)) family.add(candidate);
+            }
+            return family;
+        }
         // Restrict only keys that belong to this pattern's substitution slots. Other keys are left untouched so
         // a provider integration can still inspect unrelated templates while resolving the same pattern.
         if (possibleInputs.contains(key) && !primaryInputs.contains(key)) return List.of();
