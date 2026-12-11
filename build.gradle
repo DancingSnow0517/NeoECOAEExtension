@@ -146,6 +146,8 @@ dependencies {
      'mekanism', 'botania', 'cloth_config', 'bigger_ae2'].each { modCompileOnly pinned(it) }
     modCompileOnly 'porting.pinned:AE2AddonLib20-embedded:1.0.4-1.20.1'
     runtimeProfiles[portingProfile].each { modRuntimeOnly pinned(it) }
+    // Only data generation needs the Mekanism recipe builders at runtime.
+    if (dataRequested) modRuntimeOnly pinned('mekanism')
     modApi "com.tterrag.registrate:Registrate:${registrate_version}"
     jarJar "com.tterrag.registrate:Registrate:${registrate_version}"
     implementation "io.github.llamalad7:mixinextras-forge:${mixinextras_version}"
