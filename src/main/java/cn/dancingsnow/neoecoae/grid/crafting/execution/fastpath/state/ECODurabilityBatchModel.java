@@ -1,5 +1,8 @@
 package cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.state;
 
+import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOCancellation;
+import cn.dancingsnow.neoecoae.grid.crafting.pattern.CraftingToolUse;
+import appeng.api.crafting.IPatternDetails;
 import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 
 import appeng.api.stacks.AEKey;
@@ -34,8 +37,13 @@ public final class ECODurabilityBatchModel implements ECOReusableStateModel {
         long max = Long.MAX_VALUE;
         for (Transition transition : transitions) {
             if (transition.damageDelta() > 0) {
-                max = Math.min(max, maxCraftsBeforeBreak(
-                    transition.initialDamage(), transition.damageDelta(), transition.maxDamage()));
+                max =
+                        Math.min(
+                                max,
+                                interiorUses(
+                                        transition.initialDamage(),
+                                        transition.damageDelta(),
+                                        transition.maxDamage()));
             }
         }
         this.maxBatchSize = max;
@@ -102,9 +110,27 @@ public final class ECODurabilityBatchModel implements ECOReusableStateModel {
         List<GenericStack> ordinaryRemainders,
         long requestedCrafts
     ) {
+        return prepareToolPoolBatch(
+                inventory, ordinaryInputs, ordinaryRemainders, requestedCrafts, null);
+    }
+
+    @Nullable
+    ToolPoolBatch prepareToolPoolBatch(
+            ListCraftingInventory inventory,
+            List<GenericStack> ordinaryInputs,
+            List<GenericStack> ordinaryRemainders,
+            long requestedCrafts,
+            @Nullable IPatternDetails pattern) {
         if (!supportsToolPool() || requestedCrafts <= 0L) return null;
         Transition transition = transitions.get(0);
 
+        IPatternDetails.IInput slot = null;
+        var sample = ECOKeyFactory.item(transition.initialStack());
+        if (pattern != null) {
+            slot = toolSlot(pattern, sample);
+            if (slot == null) return null;
+            requestedCrafts = Math.min(MAX_VERIFIED_USES, requestedCrafts);
+        }
         KeyCounter consumedPerCraft = toCounter(ordinaryInputs);
         AEItemKey resolvedTool = ECOKeyFactory.item(transition.initialStack());
         if (resolvedTool == null || !removeOne(consumedPerCraft, resolvedTool)) return null;
@@ -145,8 +171,16 @@ public final class ECODurabilityBatchModel implements ECOReusableStateModel {
             long toolsTaken = fullTools + (partialUses > 0L ? 1L : 0L);
             totalInputs.add(tool.key(), toolsTaken);
 
-            // A fully-used tool reaches or crosses maxDamage and disappears. Only the final partially-used tool
-            // survives, carrying the exact damage state that the worker must return to the CPU.
+            // A completed interior slice still owns the tool: some recipes allow a use at
+            // MaxDamage.
+            if (fullTools > 0) {
+                var last = tool.stack().copyWithCount(1);
+                last.setDamageValue(
+                        Math.toIntExact(
+                                last.getDamageValue()
+                                        + tool.craftsPerTool() * (long) transition.damageDelta()));
+                totalRemainders.add(ECOKeyFactory.item(last), fullTools);
+            }
             if (partialUses > 0L) {
                 ItemStack remainder = (transition.observedResult().isEmpty()
                     ? tool.stack() : transition.observedResult()).copyWithCount(1);
@@ -158,6 +192,8 @@ public final class ECODurabilityBatchModel implements ECOReusableStateModel {
                 if (generic == null || generic.amount() <= 0L) return null;
                 totalRemainders.add(generic.what(), 1L);
             }
+            if (slot != null && (fullTools > 0 && !confirmedWear(slot, sample, tool.key(), tool.craftsPerTool(), transition.damageDelta())
+                    || partialUses > 0 && !confirmedWear(slot, sample, tool.key(), partialUses, transition.damageDelta()))) return null;
             unallocatedUses -= assignedUses;
         }
         if (unallocatedUses != 0L) return null;
@@ -166,6 +202,43 @@ public final class ECODurabilityBatchModel implements ECOReusableStateModel {
             ECOFastPathStacks.copyCounter(totalInputs),
             ECOFastPathStacks.copyCounter(totalRemainders)
         );
+    }
+
+    static final int MAX_VERIFIED_USES = 512;
+
+    private static @Nullable IPatternDetails.IInput toolSlot(IPatternDetails pattern, AEItemKey sample) {
+        IPatternDetails.IInput slot = null;
+        for (var input : pattern.getInputs()) {
+            if (!CraftingToolUse.member(input.getPossibleInputs(), sample)) continue;
+            if (slot != null) return null;
+            slot = input;
+        }
+        return slot;
+    }
+
+    /** Multiple slots have fixed, separately debited tools. Never infer a receipt from two sampled uses. */
+    boolean confirmsFixedTools(IPatternDetails pattern, long uses) {
+        for (var transition : transitions) {
+            if (transition.damageDelta() == 0) continue;
+            var start = ECOKeyFactory.item(transition.initialStack());
+            var slot = toolSlot(pattern, start);
+            if (slot == null || !confirmedWear(slot, start, start, uses, transition.damageDelta())) return false;
+        }
+        return true;
+    }
+
+    private static boolean confirmedWear(IPatternDetails.IInput slot, AEItemKey sample,
+            AEItemKey actual, long uses, int step) {
+        try {
+            var span = CraftingToolUse.trace(slot, sample, actual, uses, ECOCancellation.NONE);
+            int finalDamage = Math.toIntExact(actual.toStack(1).getDamageValue() + uses * step);
+            return span.uses() == uses && CraftingToolUse.atDamage(actual, finalDamage).equals(span.remainder());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (RuntimeException unverified) {
+            return false;
+        }
     }
 
     private static List<ToolStock> collectToolStock(
@@ -179,8 +252,11 @@ public final class ECODurabilityBatchModel implements ECOReusableStateModel {
             ItemStack stack = key.toStack(1);
             if (stack.isEmpty() || stack.getMaxDamage() != transition.maxDamage()
                     || !sameItemAndComponentsIgnoringDamage(transition.initialStack(), stack)) continue;
-            long craftsPerTool = maxCraftsBeforeBreak(
-                stack.getDamageValue(), transition.damageDelta(), transition.maxDamage());
+            long craftsPerTool =
+                    interiorUses(
+                            stack.getDamageValue(),
+                            transition.damageDelta(),
+                            transition.maxDamage());
             if (craftsPerTool > 0L) {
                 result.add(new ToolStock(key, stack, entry.getLongValue(), craftsPerTool));
             }
@@ -364,15 +440,8 @@ public final class ECODurabilityBatchModel implements ECOReusableStateModel {
         return null;
     }
 
-    private static boolean sameItemAndComponentsIgnoringDamage(ItemStack left, ItemStack right) {
-        if (left == null || right == null || left.isEmpty() || right.isEmpty()) return false;
-        ItemStack normalizedLeft = left.copyWithCount(1);
-        ItemStack normalizedRight = right.copyWithCount(1);
-        if (!normalizedLeft.isDamageableItem() || !normalizedRight.isDamageableItem()) return false;
-        if (normalizedLeft.getMaxDamage() != normalizedRight.getMaxDamage()) return false;
-        normalizedLeft.setDamageValue(0);
-        normalizedRight.setDamageValue(0);
-        return ItemStack.isSameItemSameTags(normalizedLeft, normalizedRight);
+    public static boolean sameItemAndComponentsIgnoringDamage(ItemStack left, ItemStack right) {
+        return CraftingToolUse.sameWearFamily(left, right);
     }
 
     private static boolean sameCounter(KeyCounter left, KeyCounter right) {
@@ -434,6 +503,10 @@ public final class ECODurabilityBatchModel implements ECOReusableStateModel {
         long finalDamage = Math.addExact(initialDamage, Math.multiplyExact((long) damageDelta, crafts));
         if (finalDamage >= maxDamage && breakBehavior == BreakBehavior.DISAPPEAR) return OptionalInt.empty();
         return OptionalInt.of(Math.toIntExact(finalDamage));
+    }
+
+    private static long interiorUses(int damage, int delta, int max) {
+        return delta <= 0 ? 0 : Math.max(0L, ((long) max - 1 - damage) / delta);
     }
 
     public static long maxCraftsBeforeBreak(int initialDamage, int damageDelta, int maxDamage) {

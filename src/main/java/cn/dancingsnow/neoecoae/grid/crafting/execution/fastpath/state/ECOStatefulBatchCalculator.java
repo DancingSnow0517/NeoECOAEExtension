@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.state;
 
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.GenericStack;
 import appeng.crafting.inv.ListCraftingInventory;
 import java.util.List;
@@ -17,8 +18,10 @@ import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.verify.ECOVerifi
  */
 public final class ECOStatefulBatchCalculator {
     private final ECOVerifiedFastPathRecipe recipe;
+    private final IPatternDetails pattern;
 
-    private ECOStatefulBatchCalculator(ECOVerifiedFastPathRecipe recipe) {
+    private ECOStatefulBatchCalculator(ECOVerifiedFastPathRecipe recipe, IPatternDetails pattern) {
+        this.pattern = pattern;
         this.recipe = recipe;
     }
 
@@ -28,23 +31,25 @@ public final class ECOStatefulBatchCalculator {
         if (recipe == null || recipe.reusableStateModel() == null || !recipe.isVerifiedFor(execution)) {
             return null;
         }
-        return new ECOStatefulBatchCalculator(recipe);
+        return new ECOStatefulBatchCalculator(recipe, execution.details());
     }
 
     public long arithmeticBatchLimit() {
-        return recipe.statefulDispatchArithmeticBatchLimit();
+        long limit = recipe.statefulDispatchArithmeticBatchLimit();
+        return fixedDurability() == null ? limit : Math.min(limit, ECODurabilityBatchModel.MAX_VERIFIED_USES);
+    }
+
+    @Nullable
+    private ECODurabilityBatchModel fixedDurability() {
+        if (recipe.reusableStateModel() instanceof ECOCombinedStateModel combined
+                && combined.durability() instanceof ECODurabilityBatchModel durability) return durability;
+        var durability = recipe.durabilityModel();
+        return durability != null && !durability.supportsToolPool() ? durability : null;
     }
 
     public long maxCraftsFromInventory(ListCraftingInventory inventory, long requested) {
-        long bounded = Math.min(Math.max(0L, requested), arithmeticBatchLimit());
-        ECODurabilityBatchModel durability = recipe.durabilityModel();
-        if (durability != null && durability.supportsToolPool()) {
-            var batch = durability.prepareToolPoolBatch(
-                inventory, recipe.inputsPerCraft(), recipe.remainingPerCraft(), bounded);
-            return batch == null ? 0L : batch.craftCount();
-        }
-        return ECOBatchCraftingHelper.maxBatchSizeFromBatchInputs(
-            inventory, bounded, (java.util.function.LongFunction<List<GenericStack>>) recipe::batchInputs);
+        var batch = prepareBatch(inventory, requested);
+        return batch == null ? 0 : batch.craftCount();
     }
 
     @Nullable
@@ -53,14 +58,20 @@ public final class ECOStatefulBatchCalculator {
         if (bounded <= 0L) return null;
         ECODurabilityBatchModel durability = recipe.durabilityModel();
         if (durability != null && durability.supportsToolPool()) {
-            var batch = durability.prepareToolPoolBatch(
-                inventory, recipe.inputsPerCraft(), recipe.remainingPerCraft(), bounded);
+            var batch =
+                    durability.prepareToolPoolBatch(
+                            inventory,
+                            recipe.inputsPerCraft(),
+                            recipe.remainingPerCraft(),
+                            bounded,
+                            pattern);
             return batch == null ? null
                 : new BatchContract(batch.craftCount(), batch.inputs(), batch.remainders());
         }
         long crafts = ECOBatchCraftingHelper.maxBatchSizeFromBatchInputs(
             inventory, bounded, (java.util.function.LongFunction<List<GenericStack>>) recipe::batchInputs);
-        return crafts <= 0L ? null
+        var fixed = fixedDurability();
+        return crafts <= 0L || fixed != null && !fixed.confirmsFixedTools(pattern, crafts) ? null
             : new BatchContract(crafts, recipe.batchInputs(crafts), recipe.batchRemainders(crafts));
     }
 

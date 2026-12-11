@@ -35,6 +35,8 @@ public final class ECOReusableStateAnalyzer {
             ItemStack result = after.get(i);
             if (initial == null || initial.isEmpty()) continue;
             if (initial.copyWithCount(1).isDamageableItem()) {
+                if (initial.isEnchanted())
+                    return new Analysis(null, "ENCHANTED_TOOL_REQUIRES_REAL_REMAINDER");
                 if (result != null && !result.isEmpty() && ItemStack.isSameItem(initial, result)) {
                     if (ItemStack.isSameItemSameTags(initial, result)) {
                         hasReusableState = true;
