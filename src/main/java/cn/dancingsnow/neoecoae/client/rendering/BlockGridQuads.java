@@ -10,14 +10,28 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Subdivides axis-aligned model faces at block boundaries without changing their texture mapping. */
-final class BlockGridQuads {
+public final class BlockGridQuads {
     private static final float EPSILON = 0.0001F;
 
     private BlockGridQuads() {}
 
-    record Part(BakedQuad quad, BlockPos origin, float[] brightness) {}
+    public record Part(BakedQuad quad, BlockPos origin, float[] brightness) {
+        public BakedQuad localQuad() {
+            if (origin.equals(BlockPos.ZERO)) return quad;
 
-    static List<Part> split(BakedQuad quad, float[] brightness) {
+            int[] vertices = quad.getVertices().clone();
+            for (int vertex = 0; vertex < 4; vertex++) {
+                int offset = vertex * IQuadTransformer.STRIDE;
+                vertices[offset] = Float.floatToRawIntBits(Float.intBitsToFloat(vertices[offset]) - origin.getX());
+                vertices[offset + 1] = Float.floatToRawIntBits(Float.intBitsToFloat(vertices[offset + 1]) - origin.getY());
+                vertices[offset + 2] = Float.floatToRawIntBits(Float.intBitsToFloat(vertices[offset + 2]) - origin.getZ());
+            }
+            return new BakedQuad(vertices, quad.getTintIndex(), quad.getDirection(), quad.getSprite(), quad.isShade(),
+                quad.hasAmbientOcclusion());
+        }
+    }
+
+    public static List<Part> split(BakedQuad quad, float[] brightness) {
         int[] vertices = quad.getVertices();
         float[] min = {Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY};
         float[] max = {Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY};

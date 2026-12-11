@@ -2,7 +2,7 @@ package cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch;
 
 import cn.dancingsnow.neoecoae.grid.crafting.execution.job.ExecutingCraftingJob;
 import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOPatternPushDiagnostics;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
+import com.y271727uy.computatio.api.math.SafeMath;
 
 import java.util.EnumMap;
 import java.util.UUID;
@@ -212,7 +212,7 @@ final class ECODispatchStallDiagnostics {
                         text.append("alternative=").append(alternative).append(" unavailable");
                         continue;
                     }
-                    long need = NEMath.saturatingMultiply(input.getMultiplier(), possible.amount());
+                    long need = SafeMath.saturatingMultiply(input.getMultiplier(), possible.amount());
                     long available = inventory.extract(possible.what(), Long.MAX_VALUE, Actionable.SIMULATE);
                     long missing = Math.max(0L, need - available);
                     satisfied |= available >= need;
@@ -277,7 +277,7 @@ final class ECODispatchStallDiagnostics {
 
         long pendingTasks = 0L;
         for (var task : job.tasks.values()) {
-            pendingTasks = NEMath.saturatingAdd(pendingTasks, Math.max(0L, task.value));
+            pendingTasks = SafeMath.saturatingAdd(pendingTasks, Math.max(0L, task.value));
         }
         int waitingTypes = 0;
         var waiting = new java.util.ArrayList<WaitingEntry>();
@@ -316,7 +316,7 @@ final class ECODispatchStallDiagnostics {
     }
 
     private void cause(Cause cause) {
-        causes.merge(cause, 1L, NEMath::saturatingAdd);
+        causes.merge(cause, 1L, SafeMath::saturatingAdd);
     }
 
     private String describeProvider(IPatternDetails pattern, ICraftingProvider provider, boolean ignoreSnapshotReasons) {
@@ -342,11 +342,11 @@ final class ECODispatchStallDiagnostics {
     private void recordPushReasons(java.util.Set<ECOPatternPushDiagnostics.Reason> observed) {
         if (observed.isEmpty()) {
             pushReasons.merge(ECOPatternPushDiagnostics.Reason.UNKNOWN, 1L,
-                NEMath::saturatingAdd);
+                SafeMath::saturatingAdd);
             return;
         }
         for (var reason : observed) {
-            pushReasons.merge(reason, 1L, NEMath::saturatingAdd);
+            pushReasons.merge(reason, 1L, SafeMath::saturatingAdd);
         }
     }
 

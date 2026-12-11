@@ -1,7 +1,7 @@
 package cn.dancingsnow.neoecoae.api.me.network;
 
 import cn.dancingsnow.neoecoae.multiblock.cluster.NECraftingNetworkCluster;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
+import com.y271727uy.computatio.api.math.SafeMath;
 import java.util.List;
 
 /**
@@ -53,9 +53,9 @@ public record CraftingCapabilitySnapshot(
         int physicalFx = Math.max(0, input.physicalFxCount());
         int normalHosts = Math.max(0, input.normalSwitchHosts());
         int highEnergyHosts = Math.max(0, input.highEnergySwitchHosts());
-        long multiplierLong = NEMath.saturatingAdd(
-            NEMath.saturatingMultiply(normalHosts, 2L),
-            NEMath.saturatingMultiply(highEnergyHosts, 8L)
+        long multiplierLong = SafeMath.saturatingAdd(
+            SafeMath.saturatingMultiply(normalHosts, 2L),
+            SafeMath.saturatingMultiply(highEnergyHosts, 8L)
         );
         int multiplier = (int) Math.min(Integer.MAX_VALUE, multiplierLong);
         boolean exchange = normalHosts + highEnergyHosts >= 2 && multiplier > 0;
@@ -68,7 +68,7 @@ public record CraftingCapabilitySnapshot(
         Capacity batchPerFx;
         Capacity totalCapacity;
         long finiteBatchPerFx = exchange
-            ? NEMath.saturatingMultiply(F9_OVERCLOCKED_BATCH_PER_FX, multiplier)
+            ? SafeMath.saturatingMultiply(F9_OVERCLOCKED_BATCH_PER_FX, multiplier)
             : input.overclocked()
                 ? Math.max(BASE_BATCH_PER_FX, input.standaloneOverclockedBatchPerFx())
                 : BASE_BATCH_PER_FX;
@@ -77,14 +77,14 @@ public record CraftingCapabilitySnapshot(
             totalCapacity = Capacity.unlimitedCapacity();
         } else {
             batchPerFx = Capacity.finite(finiteBatchPerFx);
-            totalCapacity = Capacity.finite(NEMath.saturatingMultiply(physicalFx, finiteBatchPerFx));
+            totalCapacity = Capacity.finite(SafeMath.saturatingMultiply(physicalFx, finiteBatchPerFx));
         }
 
         // The exchange multiplier scales FT parallel and the FX batch limit alike, so it never changes the ratio.
         long ftParallel = exchange
-            ? NEMath.saturatingMultiply(Math.max(0L, input.ftParallelCapacity()), multiplier)
+            ? SafeMath.saturatingMultiply(Math.max(0L, input.ftParallelCapacity()), multiplier)
             : Math.max(0L, input.ftParallelCapacity());
-        int theoretical = calculateOverclock(ftParallel, NEMath.saturatingMultiply(physicalFx, finiteBatchPerFx));
+        int theoretical = calculateOverclock(ftParallel, SafeMath.saturatingMultiply(physicalFx, finiteBatchPerFx));
         int effective = input.overclocked()
             ? (input.activeCooling()
                 ? Math.min(theoretical, Math.max(0, input.coolantState().maxSupportedOverclock()))
@@ -92,9 +92,9 @@ public record CraftingCapabilitySnapshot(
             : 0;
         long energyUsage = virtualMode
             ? NECraftingNetworkCluster.VIRTUAL_CRAFTING_POWER_PER_TICK
-            : NEMath.saturatingMultiply(totalCapacity.finiteValue(), 100L);
+            : SafeMath.saturatingMultiply(totalCapacity.finiteValue(), 100L);
         if (input.overclocked() && !input.activeCooling()) {
-            energyUsage = NEMath.saturatingMultiply(energyUsage, Math.max(1L, input.overclockPowerMultiplier()));
+            energyUsage = SafeMath.saturatingMultiply(energyUsage, Math.max(1L, input.overclockPowerMultiplier()));
         }
         return new CraftingCapabilitySnapshot(
             physicalFx,
@@ -128,8 +128,8 @@ public record CraftingCapabilitySnapshot(
         if (!virtualMode) {
             return totalBatchCapacity.finiteValue();
         }
-        return NEMath.saturatingMultiply(physicalFxCount,
-            NEMath.saturatingMultiply(F9_OVERCLOCKED_BATCH_PER_FX, networkMultiplier));
+        return SafeMath.saturatingMultiply(physicalFxCount,
+            SafeMath.saturatingMultiply(F9_OVERCLOCKED_BATCH_PER_FX, networkMultiplier));
     }
 
     /** FT parallel beyond {@link #parallelLimit()}; drives the theoretical overflow overclock. */

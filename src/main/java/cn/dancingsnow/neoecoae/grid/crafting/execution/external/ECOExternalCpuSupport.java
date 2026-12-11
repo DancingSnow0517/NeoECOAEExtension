@@ -19,8 +19,14 @@ public final class ECOExternalCpuSupport {
         return ECOExternalCrafting.accepts(cpu, plan) || isSupported(cpu) && supportsPlan(plan);
     }
     public static boolean isSupported(ICraftingCPU cpu) {
-        return cpu instanceof CraftingCPUCluster
-                || cpu != null && cpu.getClass().getName().equals("net.pedroksl.advanced_ae.common.cluster.AdvCraftingCPU");
+        if (cpu instanceof CraftingCPUCluster) return true;
+        if (cpu == null) return false;
+        return switch (cpu.getClass().getName()) {
+            case "net.pedroksl.advanced_ae.common.cluster.AdvCraftingCPU",
+                 "com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCpuPool",
+                 "com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCPU" -> true;
+            default -> false;
+        };
     }
     public static boolean supportsPlan(ICraftingPlan plan) {
         if (ECOExternalCrafting.isSubmitting(plan)) return true;

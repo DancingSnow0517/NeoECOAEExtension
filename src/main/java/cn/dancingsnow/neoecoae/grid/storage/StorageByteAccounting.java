@@ -1,7 +1,7 @@
 package cn.dancingsnow.neoecoae.grid.storage;
 
-import static cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath.saturatingAdd;
-import static cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath.saturatingMultiply;
+import static com.y271727uy.computatio.api.math.SafeMath.saturatingAdd;
+import static com.y271727uy.computatio.api.math.SafeMath.saturatingMultiply;
 
 import java.math.BigInteger;
 

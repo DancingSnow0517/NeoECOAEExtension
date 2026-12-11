@@ -1,8 +1,8 @@
 package cn.dancingsnow.neoecoae.grid.crafting.planner.solve.route;
 
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.AcyclicSolveMetrics;
-import static cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath.saturatingAdd;
-import static cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath.saturatingMultiply;
+import static com.y271727uy.computatio.api.math.SafeMath.saturatingAdd;
+import static com.y271727uy.computatio.api.math.SafeMath.saturatingMultiply;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;

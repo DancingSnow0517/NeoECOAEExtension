@@ -16,7 +16,7 @@ final class GeneratorTooltip {
         lines.add(Component.translatable("tooltip.neoecoae.dev.mount").withStyle(ChatFormatting.GRAY));
         if (!enabled) {
             lines.add(Component.translatable("tooltip.neoecoae.dev.disabled").withStyle(ChatFormatting.RED));
-            lines.add(Component.literal("neoecoae-dev-tools.toml → enabled").withStyle(ChatFormatting.DARK_GRAY));
+            lines.add(Component.literal("config/neoeco/dev-tools.toml → enabled").withStyle(ChatFormatting.DARK_GRAY));
         }
         if (fe) {
             var config = data.getCompound("fe");

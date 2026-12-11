@@ -2,6 +2,7 @@ package cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot;
 
 import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 
+import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.menu.guisync.PacketWritable;
 import com.google.common.collect.Iterators;
@@ -11,7 +12,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigInteger;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolveStatus;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ExecutionCountKnowledge;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.ExactCycleAmount;
@@ -90,11 +91,11 @@ public record CraftingGraphSnapshot(
 
     /** Reuses the graph format, with persistent NBT keys instead of connection-specific registry IDs. */
     public CompoundTag writePersistent(HolderLookup.Provider registries) {
-        var raw = new PersistentBuffer(Unpooled.buffer(256, MAX_UNCOMPRESSED_BYTES), registries);
+        var raw = new PersistentBuffer(Unpooled.buffer(256, MAX_UNCOMPRESSED_BYTES), registries, 2);
         try {
             writeRaw(raw);
             var tag = new CompoundTag();
-            tag.putInt("version", 1);
+            tag.putInt("version", raw.version);
             tag.putInt("size", raw.readableBytes());
             byte[] compressed = compress(raw);
             if (compressed.length > MAX_COMPRESSED_BYTES) throw new IllegalArgumentException("Saved crafting graph too large");
@@ -106,11 +107,12 @@ public record CraftingGraphSnapshot(
     }
 
     public static CraftingGraphSnapshot readPersistent(CompoundTag tag, HolderLookup.Provider registries) {
+        int version = tag.getInt("version");
         int size = tag.getInt("size");
         byte[] bytes = tag.getByteArray("data");
-        if (tag.getInt("version") != 1 || size < 0 || size > MAX_UNCOMPRESSED_BYTES
+        if ((version != 1 && version != 2) || size < 0 || size > MAX_UNCOMPRESSED_BYTES
                 || bytes.length > MAX_COMPRESSED_BYTES) throw new IllegalArgumentException("Invalid saved crafting graph");
-        var raw = new PersistentBuffer(Unpooled.wrappedBuffer(decompress(bytes, size)), registries);
+        var raw = new PersistentBuffer(Unpooled.wrappedBuffer(decompress(bytes, size)), registries, version);
         try {
             var graph = new CraftingGraphSnapshot(readRaw(raw));
             if (raw.isReadable()) throw new IllegalArgumentException("Trailing saved crafting graph data");
@@ -360,7 +362,14 @@ public record CraftingGraphSnapshot(
 
     public record PatternNode(int patternNodeId, String displayIdentity, List<Relationship> inputs,
             List<Relationship> outputs,
-            PlannerAmount plannerFiringCount, CandidateStatus status, @Nullable String rejectionReason, int componentId) {
+            PlannerAmount plannerFiringCount, CandidateStatus status, @Nullable String rejectionReason, int componentId,
+            @Nullable AEItemKey workstationIcon) {
+        public PatternNode(int patternNodeId, String displayIdentity, List<Relationship> inputs,
+                List<Relationship> outputs, PlannerAmount plannerFiringCount, CandidateStatus status,
+                @Nullable String rejectionReason, int componentId) {
+            this(patternNodeId, displayIdentity, inputs, outputs, plannerFiringCount, status, rejectionReason, componentId, null);
+        }
+
         public PatternNode(int patternNodeId, String displayIdentity, List<Relationship> inputs,
                 List<Relationship> outputs, long firingCount, CandidateStatus status,
                 @Nullable String rejectionReason, int componentId) {
@@ -370,9 +379,22 @@ public record CraftingGraphSnapshot(
         public long firingCount() { return plannerFiringCount.longValueSaturated(); }
 
         private static PatternNode read(RegistryFriendlyByteBuf data) {
-            return new PatternNode(data.readVarInt(), data.readUtf(), readList(data, Relationship::read),
-                readList(data, Relationship::read), readAmount(data), data.readEnum(CandidateStatus.class),
-                readNullableString(data), data.readVarInt());
+            int id = data.readVarInt();
+            String identity = data.readUtf();
+            var inputs = readList(data, Relationship::read);
+            var outputs = readList(data, Relationship::read);
+            var count = readAmount(data);
+            var status = data.readEnum(CandidateStatus.class);
+            String rejection = readNullableString(data);
+            int component = data.readVarInt();
+            AEItemKey icon = null;
+            if ((!(data instanceof PersistentBuffer persistent) || persistent.version >= 2) && data.readBoolean()) {
+                if (data instanceof PersistentBuffer persistent) {
+                    var tag = data.readNbt();
+                    if (tag != null && ECOKeyFactory.fromTagGeneric(persistent.lookups, tag) instanceof AEItemKey item) icon = item;
+                } else icon = AEItemKey.fromPacket(data);
+            }
+            return new PatternNode(id, identity, inputs, outputs, count, status, rejection, component, icon);
         }
 
         private Iterator<PacketWritable> packetFields() {
@@ -384,6 +406,11 @@ public record CraftingGraphSnapshot(
                 data.writeEnum(status);
                 writeNullableString(data, rejectionReason);
                 data.writeVarInt(componentId);
+                data.writeBoolean(workstationIcon != null);
+                if (workstationIcon != null) {
+                    if (data instanceof PersistentBuffer persistent) data.writeNbt(workstationIcon.toTagGeneric(persistent.lookups));
+                    else workstationIcon.writeToPacket(data);
+                }
             }));
         }
     }
@@ -440,6 +467,9 @@ public record CraftingGraphSnapshot(
             List<KeyAmount> totalNetOutputs, List<KeyAmount> availableAmounts,
             List<ExactKeyAmount> exactSingleNetOutputs, List<ExactKeyAmount> exactTotalNetOutputs,
             ExecutionCountKnowledge executionCountKnowledge, CycleSolveStatus solveStatus, Recursion recursion) {
+        public boolean relevantToOrder() {
+            return !status.equals("NOT_REQUIRED") || !requiredOutputs.isEmpty();
+        }
         public CycleGroup(int componentId, List<Integer> memberNodeIds, List<Edge> internalEdges, String status,
                 List<KeyAmount> requiredOutputs, List<KeyAmount> externalInputs, List<KeyAmount> requiredSeed,
                 List<PatternAmount> patternTimes, List<Integer> executionWitness, List<KeyAmount> singleNetOutputs,
@@ -553,10 +583,12 @@ public record CraftingGraphSnapshot(
 
     private static final class PersistentBuffer extends RegistryFriendlyByteBuf {
         private final HolderLookup.Provider lookups;
+        private final int version;
 
-        private PersistentBuffer(io.netty.buffer.ByteBuf buffer, HolderLookup.Provider lookups) {
+        private PersistentBuffer(io.netty.buffer.ByteBuf buffer, HolderLookup.Provider lookups, int version) {
             super(buffer, RegistryAccess.EMPTY);
             this.lookups = lookups;
+            this.version = version;
         }
     }
 

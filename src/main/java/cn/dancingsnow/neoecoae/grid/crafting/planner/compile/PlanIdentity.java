@@ -88,14 +88,14 @@ public final class PlanIdentity {
         return total;
     }
 
-    public static Map<PatternIdentity, cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount> exactTaskSignature(
-            Map<IPatternDetails, cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount> tasks) {
-        var result = new LinkedHashMap<PatternIdentity, cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount>();
+    public static Map<PatternIdentity, com.y271727uy.computatio.api.amount.PlannerAmount> exactTaskSignature(
+            Map<IPatternDetails, com.y271727uy.computatio.api.amount.PlannerAmount> tasks) {
+        var result = new LinkedHashMap<PatternIdentity, com.y271727uy.computatio.api.amount.PlannerAmount>();
         for (var entry : tasks.entrySet()) {
             if (entry.getKey() == null || entry.getValue() == null || entry.getValue().signum() < 0) return null;
             PatternIdentity identity = patternIdentity(entry.getKey());
             if (identity == null) return null;
-            result.merge(identity, entry.getValue(), cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount::add);
+            result.merge(identity, entry.getValue(), com.y271727uy.computatio.api.amount.PlannerAmount::add);
         }
         return result;
     }

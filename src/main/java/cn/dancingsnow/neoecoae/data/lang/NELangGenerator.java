@@ -85,14 +85,15 @@ public class NELangGenerator {
         provider.add("gui.neoecoae.smart_cooling.badge.active", "Active");
         provider.add("gui.neoecoae.smart_cooling.badge.alert", "Alert");
         provider.add("gui.neoecoae.smart_cooling.target_label", "Target temperature");
-        provider.add("gui.neoecoae.smart_cooling.target_range", "Range 0–99%%");
-        provider.add("gui.neoecoae.smart_cooling.range_min", "0%% · Min");
-        provider.add("gui.neoecoae.smart_cooling.range_max", "99%% · Max");
-        provider.add("gui.neoecoae.smart_cooling.target_value", "Target: %s%%");
-        provider.add("gui.neoecoae.smart_cooling.current", "Current: %s%%");
+        provider.add("gui.neoecoae.smart_cooling.target_range", "Range %s–%s");
+        provider.add("gui.neoecoae.smart_cooling.range_min", "%s · Min");
+        provider.add("gui.neoecoae.smart_cooling.range_max", "%s · Max");
+        provider.add("gui.neoecoae.smart_cooling.target_value", "Target: %s");
+        provider.add("gui.neoecoae.smart_cooling.current", "Current: %s");
         provider.add("gui.neoecoae.smart_cooling.decrease", "Lower target");
         provider.add("gui.neoecoae.smart_cooling.increase", "Raise target");
         provider.add("gui.neoecoae.smart_cooling.step_hint", "Click: ±1, Shift-click: ±10");
+        provider.add("gui.neoecoae.smart_cooling.bar_hint", "Click or drag to set the target");
         provider.add("gui.neoecoae.smart_cooling.status_title", "Status");
         provider.add("gui.neoecoae.smart_cooling.disabled", "Temperature control off");
         provider.add("gui.neoecoae.smart_cooling.unformed_hint", "Runs once the structure forms");
@@ -188,6 +189,14 @@ public class NELangGenerator {
         provider.add("config.jade.plugin_neoecoae.large_workstation_current_inputs", "Large Workstation Current Inputs");
         provider.add("jade.neoecoae.large_workstation.current_inputs", "Current inputs:");
         provider.add("jade.neoecoae.large_workstation.current_inputs.empty", "Current inputs: empty");
+        provider.add("config.jade.plugin_neoecoae.large_workstation_core", "Large Workstation Core");
+        provider.add("jade.neoecoae.large_workstation.temperature", "Temperature: %s");
+        provider.add("jade.neoecoae.large_workstation.parallel", "Parallel: %s / %s");
+        provider.add("jade.neoecoae.large_workstation.energy", "Power draw: %s");
+        provider.add("jade.neoecoae.large_workstation.recipe", "Recipe: %s");
+        provider.add("jade.neoecoae.large_workstation.recipe.none", "None");
+        provider.add("config.jade.plugin_neoecoae.smart_cooling_module", "Smart Cooling Module");
+        provider.add("jade.neoecoae.smart_cooling.target", "Target temperature: %s");
 
         provider.add("jade.neoecoae.drive_mounted", "ECO Drive Mounted");
         provider.add("jade.neoecoae.drive_unmounted", "ECO Drive Unmounted");
@@ -291,6 +300,76 @@ public class NELangGenerator {
         provider.add("tooltip.neoecoae.megacells.4g", "4 GiB storage capacity");
         provider.add("tooltip.neoecoae.megacells.empty_only", "Only an empty storage matrix can be disassembled");
         provider.add("tooltip.neoecoae.megacells.storage_type", "MEGA storage type: %s");
+
+        // Optional integration items & cell types (kept here so datagen without optional mods preserves them)
+        provider.add("item.neoecoae.integrated_working_station_module_ae2cs", "AE2 Crystal Science Integrated Working Station Upgrade Card");
+        provider.add("item.neoecoae.integrated_working_station_module_aelt", "AE2 Lightning Tech Integrated Working Station Upgrade Card");
+        provider.add("item.neoecoae.integrated_working_station_module_data_energistics", "Data Energistics Integrated Working Station Upgrade Card");
+        provider.add("item.neoecoae.integrated_working_station_module_appgen", "Applied Generators Integrated Working Station Upgrade Card");
+
+        provider.add("item.neoecoae.eco_lightning_cell_housing", "ECO Lightning Storage Matrix Housing");
+        provider.add("item.neoecoae.eco_lightning_cell_16m", "ECO - LE4 Storage Matrix (Lightning)");
+        provider.add("item.neoecoae.eco_lightning_cell_64m", "ECO - LE6 Storage Matrix (Lightning)");
+        provider.add("item.neoecoae.eco_lightning_cell_256m", "ECO - LE9 Storage Matrix (Lightning)");
+
+        provider.add("cell_type.neoecoae.air", "Air");
+        provider.add("item.neoecoae.eco_air_cell_housing", "ECO Storage Matrix Housing (Air)");
+        provider.add("item.neoecoae.eco_air_cell_16m", "ECO - LE1 Storage Matrix (Air)");
+        provider.add("item.neoecoae.eco_air_cell_64m", "ECO - LE2 Storage Matrix (Air)");
+        provider.add("item.neoecoae.eco_air_cell_256m", "ECO - LE3 Storage Matrix (Air)");
+
+        provider.add("cell_type.neoecoae.experience", "Experience");
+        provider.add("item.neoecoae.eco_experience_cell_housing", "ECO Storage Matrix Housing (Experience)");
+        provider.add("item.neoecoae.eco_experience_cell_16m", "ECO - LE1 Storage Matrix (Experience)");
+        provider.add("item.neoecoae.eco_experience_cell_64m", "ECO - LE2 Storage Matrix (Experience)");
+        provider.add("item.neoecoae.eco_experience_cell_256m", "ECO - LE3 Storage Matrix (Experience)");
+
+        provider.add("cell_type.neoecoae.soul", "Soul");
+        provider.add("item.neoecoae.eco_soul_cell_housing", "ECO Storage Matrix Housing (Soul)");
+        provider.add("item.neoecoae.eco_soul_cell_16m", "ECO - LE1 Storage Matrix (Soul)");
+        provider.add("item.neoecoae.eco_soul_cell_64m", "ECO - LE2 Storage Matrix (Soul)");
+        provider.add("item.neoecoae.eco_soul_cell_256m", "ECO - LE3 Storage Matrix (Soul)");
+
+        provider.add("cell_type.neoecoae.stress", "Stress");
+        provider.add("item.neoecoae.eco_stress_cell_housing", "ECO Storage Matrix Housing (Stress)");
+        provider.add("item.neoecoae.eco_stress_cell_16m", "ECO - LE4 Storage Matrix (Stress)");
+        provider.add("item.neoecoae.eco_stress_cell_64m", "ECO - LE6 Storage Matrix (Stress)");
+        provider.add("item.neoecoae.eco_stress_cell_256m", "ECO - LE9 Storage Matrix (Stress)");
+
+        provider.add("cell_type.neoecoae.bigger_ae2_item", "Bigger AE2 Item");
+        provider.add("cell_type.neoecoae.bigger_ae2_fluid", "Bigger AE2 Fluid");
+        provider.add("cell_type.neoecoae.bigger_ae2_chemical", "Bigger AE2 Chemical");
+        provider.add("cell_type.neoecoae.bigger_ae2_fe", "Bigger AE2 FE");
+        provider.add("cell_type.neoecoae.bigger_ae2_experience", "Bigger AE2 Experience");
+        provider.add("cell_type.neoecoae.bigger_ae2_source", "Bigger AE2 Source");
+        provider.add("item.neoecoae.eco_quantum_item_storage_cell", "ECO - L6 Quantum Storage Matrix (Item)");
+        provider.add("item.neoecoae.eco_quantum_fluid_storage_cell", "ECO - L6 Quantum Storage Matrix (Fluid)");
+        provider.add("item.neoecoae.eco_quantum_chemical_storage_cell", "ECO - L6 Quantum Storage Matrix (Chemical)");
+        provider.add("item.neoecoae.eco_quantum_fe_storage_cell", "ECO - L6 Quantum Storage Matrix (FE)");
+        provider.add("item.neoecoae.eco_quantum_experience_storage_cell", "ECO - L6 Quantum Storage Matrix (Experience)");
+        provider.add("item.neoecoae.eco_quantum_source_storage_cell", "ECO - L6 Quantum Storage Matrix (Source)");
+        provider.add("item.neoecoae.eco_digital_singularity_item_storage_cell", "ECO - L9 Digital Singularity Storage Matrix (Item)");
+        provider.add("item.neoecoae.eco_digital_singularity_fluid_storage_cell", "ECO - L9 Digital Singularity Storage Matrix (Fluid)");
+        provider.add("item.neoecoae.eco_digital_singularity_chemical_storage_cell", "ECO - L9 Digital Singularity Storage Matrix (Chemical)");
+        provider.add("item.neoecoae.eco_digital_singularity_fe_storage_cell", "ECO - L9 Digital Singularity Storage Matrix (FE)");
+        provider.add("item.neoecoae.eco_digital_singularity_experience_storage_cell", "ECO - L9 Digital Singularity Storage Matrix (Experience)");
+        provider.add("item.neoecoae.eco_digital_singularity_source_storage_cell", "ECO - L9 Digital Singularity Storage Matrix (Source)");
+
+        provider.add("cell_type.neoecoae.mega_air", "MEGA Air");
+        provider.add("cell_type.neoecoae.mega_data", "MEGA Data");
+        provider.add("cell_type.neoecoae.mega_experience", "MEGA Experience");
+        provider.add("cell_type.neoecoae.mega_soul", "MEGA Soul");
+        provider.add("cell_type.neoecoae.mega_stress", "MEGA Stress");
+        provider.add("item.neoecoae.mega_air_cell_housing", "ECO MEGA Storage Matrix Housing (Air)");
+        provider.add("item.neoecoae.mega_data_cell_housing", "ECO MEGA Storage Matrix Housing (Data)");
+        provider.add("item.neoecoae.mega_experience_cell_housing", "ECO MEGA Storage Matrix Housing (Experience)");
+        provider.add("item.neoecoae.mega_soul_cell_housing", "ECO MEGA Storage Matrix Housing (Soul)");
+        provider.add("item.neoecoae.mega_stress_cell_housing", "ECO MEGA Storage Matrix Housing (Stress)");
+        provider.add("item.neoecoae.eco_mega_air_cell_4g", "ECO - LE9 Storage Matrix (Mega Air)");
+        provider.add("item.neoecoae.eco_mega_data_cell_4g", "ECO - LE9 Storage Matrix (Mega Data)");
+        provider.add("item.neoecoae.eco_mega_experience_cell_4g", "ECO - LE9 Storage Matrix (Mega Experience)");
+        provider.add("item.neoecoae.eco_mega_soul_cell_4g", "ECO - LE9 Storage Matrix (Mega Soul)");
+        provider.add("item.neoecoae.eco_mega_stress_cell_4g", "ECO - LE9 Storage Matrix (Mega Stress)");
 
         provider.add("emi.category.neoecoae.multiblock", "ECO Multiblock Info");
         provider.add("emi.category.neoecoae.integrated_working_station", "Integrated Working Station");

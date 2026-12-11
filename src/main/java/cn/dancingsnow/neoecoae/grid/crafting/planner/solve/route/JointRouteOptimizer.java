@@ -8,7 +8,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.ExternalDemand
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.PlannerInventorySnapshot;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOCancellation;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOPlanningBudget;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledNetwork;
@@ -474,6 +474,10 @@ public final class JointRouteOptimizer {
         // Consumed-output advertised support was checked by orderedProposal. Hidden coproduct feedback
         // stays on the existing component path, whose input-slot attribution is more expressive.
         return true;
+    }
+
+    public static boolean ordinaryConsumables(CompiledPattern pattern) {
+        return safe(pattern, false);
     }
 
     private static boolean safe(CompiledPattern pattern, boolean allowOrdered) {

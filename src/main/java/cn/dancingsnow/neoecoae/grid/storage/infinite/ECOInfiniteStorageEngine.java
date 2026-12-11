@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.grid.storage.infinite;
 
+import com.y271727uy.computatio.api.amount.HugeAmount;
+
 import cn.dancingsnow.neoecoae.grid.storage.infinite.persist.ECOInfiniteStorageData;
 import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;

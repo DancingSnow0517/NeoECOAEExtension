@@ -7,7 +7,7 @@ import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingPatternDispatch
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingSystemBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingWorkerBlockEntity;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.verify.ECOCraftingFastPathCache;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
+import com.y271727uy.computatio.api.math.SafeMath;
 import appeng.hooks.ticking.TickHandler;
 import net.neoforged.neoforge.fluids.FluidStack;
 
@@ -300,7 +300,7 @@ public class NECraftingNetworkCluster {
                 continue;
             }
             physicalFxCount = saturatingIntAdd(physicalFxCount, member.getWorkers().size());
-            ftParallelCapacity = NEMath.saturatingAdd(ftParallelCapacity, controller.getLocalFtParallelCapacity());
+            ftParallelCapacity = SafeMath.saturatingAdd(ftParallelCapacity, controller.getLocalFtParallelCapacity());
             coolantAmount = saturatingIntAdd(coolantAmount, controller.getCoolant());
             coolantCapacity = saturatingIntAdd(coolantCapacity, ECOCraftingSystemBlockEntity.MAX_COOLANT);
             coolantMaxOverclock = Math.max(coolantMaxOverclock, controller.getLocalCoolingMaxOverclock());
@@ -350,7 +350,7 @@ public class NECraftingNetworkCluster {
         long total = 0;
         for (NECraftingCluster member : members) {
             var controller = member.getController();
-            if (controller != null) total = NEMath.saturatingAdd(total, controller.getCoolant());
+            if (controller != null) total = SafeMath.saturatingAdd(total, controller.getCoolant());
         }
         return (int) Math.min(Integer.MAX_VALUE, total);
     }

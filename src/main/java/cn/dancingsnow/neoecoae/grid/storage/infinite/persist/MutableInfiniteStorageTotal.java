@@ -1,6 +1,6 @@
 package cn.dancingsnow.neoecoae.grid.storage.infinite.persist;
 
-import cn.dancingsnow.neoecoae.grid.storage.infinite.HugeAmount;
+import com.y271727uy.computatio.api.amount.HugeAmount;
 import java.math.BigInteger;
 
 /**

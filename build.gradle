@@ -186,6 +186,8 @@ dependencies {
     devMods("curse.maven:another-config-manager-1719301:9018479") { transitive = false } // 1.0.0.0.0, required by Iskandert's Library
     devMods("maven.modrinth:kotlin-for-forge:uhJhCT7X") { transitive = false } // 5.12.0
     devMods("maven.modrinth:applied-create:2bWngfNH") { transitive = false } // 1.1.7
+    // Dev client frame rate only; NeoECO has no Sodium integration and does not depend on it.
+    devMods("maven.modrinth:sodium:uMOpc5uV") { transitive = false } // mc1.21.1-0.8.13-neoforge
     createDevMod("maven.modrinth:create:UjX6dr61") { transitive = false } // 6.0.10, embeds Flywheel/Ponder
     // Stable release containing the EAEP 1.6.4 API compatibility fix (upstream #417).
     devMods("github.dataenergistics:data-energistics:3.4.0@jar") { transitive = false }
@@ -196,8 +198,8 @@ dependencies {
     // jarJar is non-transitive and Minecraft already ships fastutil). Runs get it below, after the neoForge block.
     jarJar(implementation("com.y271727uy:computatio")) {
         version {
-            strictly '[0.1.3,0.2.0)'
-            prefer '0.1.3'
+            strictly '[0.1.5,0.2.0)'
+            prefer '0.1.5'
         }
     }
 
@@ -211,8 +213,9 @@ dependencies {
 
     // Optional transfer fast path. Never place this on the default runtime classpath.
 
-    // OmniSequence 21.3.0.3 registers itself through NeoECOAE's API; only the post-accounting flush is compiled here.
-    compileOnly("curse.maven:omnisequence-transfinite-1624558:9737299") { transitive = false }
+    // MMCR 0.2.1 uses hosted inputs and exposes read-only batch sizing.
+    compileOnly("curse.maven:modular-machinery-community-refoxed-1654570:9841969") { transitive = false }
+    devMods("curse.maven:modular-machinery-community-refoxed-1654570:9841969") { transitive = false }
 
     // Pattern-disk API: AE2 Pattern Disk publishes PatternDiskApi for integrations whose machines hold pattern
     // disks. The integration still does not require the mod - the guard in PatternDiskIntegration stands it down
@@ -250,6 +253,9 @@ dependencies {
     }
     compileOnly("maven.modrinth:thunderbolt-core:i3H7uX2O") { transitive = false } // 2.0.3
     devMods("maven.modrinth:thunderbolt-core:i3H7uX2O") { transitive = false }
+    // ModernFix dynamic_resources bakes models on demand; formed-model wrappers must survive it.
+    compileOnly("maven.modrinth:modernfix:bxqTIGhS") { transitive = false } // 5.28.0+mc1.21.1
+    devMods("maven.modrinth:modernfix:bxqTIGhS") { transitive = false }
     // JDT Time Accelerators is optional and requires the separate
     // Just Dire Things mod, so it is not included in the default dev runtime.
     implementation("com.lowdragmc.ldlib2:ldlib2-neoforge-${minecraft_version}:${ldlib2_version}:all") { transitive = false }
@@ -265,6 +271,10 @@ dependencies {
 
     implementation("curse.maven:advancedae-1084104:8564177")
 
+    // Optional client config screen. Cloth Config is never a runtime dependency of NeoECO.
+    compileOnly("me.shedaniel.cloth:cloth-config-neoforge:15.0.140") { transitive = false }
+    devMods("me.shedaniel.cloth:cloth-config-neoforge:15.0.140") { transitive = false }
+
     // Jade is a client-side integration. Keep its API available for compilation,
     // but only add the implementation to NeoForge's client runtime.
     compileOnly("curse.maven:jade-324717:8591319") { transitive = false }
@@ -277,7 +287,8 @@ dependencies {
         devMods("maven.modrinth:applied-botanics:leZwUP1X") { transitive = false }
     }
 
-    implementation("com.hollingsworth.ars_nouveau:ars_nouveau-1.21.1:5.9.4.1182") {
+    // MMCR 0.2.1 requires Ars Nouveau 5.11.5 or later when both mods are installed.
+    implementation("com.hollingsworth.ars_nouveau:ars_nouveau-1.21.1:5.11.5.1336") {
         // The Ars Nouveau POM pins an older JEI build; use the project-wide client version instead.
         exclude group: "mezz.jei", module: "jei-${minecraft_version}-neoforge"
         // Jade is supplied separately by the client run configuration; do not let Ars Nouveau
@@ -285,9 +296,9 @@ dependencies {
         exclude group: "curse.maven", module: "jade-324717"
         exclude group: "top.theillusivec4.curios", module: "curios-neoforge"
         // Its open-ended Nuggets range queries Maven version metadata on every cache expiry.
-        exclude group: "com.hollingsworth.nuggets", module: "nuggets-neoforge-1.21"
+        exclude group: "com.hollingsworth.nuggets", module: "nuggets-neoforge-1.21.1"
     }
-    implementation("com.hollingsworth.nuggets:nuggets-neoforge-1.21:1.0.11.42")
+    implementation("com.hollingsworth.nuggets:nuggets-neoforge-1.21.1:1.1.0.48")
     implementation("curse.maven:ars-energistique-905641:6203425")
 
     compileOnly("mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}")
@@ -356,7 +367,7 @@ neoForge {
 // MC 1.21.1 runs do not load plain Java libraries by themselves. MDG creates this configuration once the neoForge
 // block is configured, so the dependency is declared here rather than in the main dependencies block.
 dependencies {
-    additionalRuntimeClasspath("com.y271727uy:computatio:0.1.3")
+    additionalRuntimeClasspath("com.y271727uy:computatio:0.1.5")
 }
 
 sourceSets.main.java {

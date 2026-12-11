@@ -1,6 +1,6 @@
 package cn.dancingsnow.neoecoae.grid.crafting.display.terminal;
 
-import cn.dancingsnow.neoecoae.grid.crafting.amount.ExactAmount;
+import com.y271727uy.computatio.api.amount.ExactAmount;
 
 import appeng.api.stacks.AEKey;
 import java.util.function.BiConsumer;

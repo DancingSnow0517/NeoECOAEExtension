@@ -3,7 +3,7 @@ package cn.dancingsnow.neoecoae.integration.extendedaeplus;
 import appeng.api.crafting.IPatternDetails;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ReferenceSet;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import java.math.BigInteger;
 import java.util.*;
 

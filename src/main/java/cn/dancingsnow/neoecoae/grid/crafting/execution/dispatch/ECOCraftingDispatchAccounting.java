@@ -8,6 +8,7 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEKey;
 import cn.dancingsnow.neoecoae.api.me.lifecycle.ECOCraftingDispatchEvent;
 import cn.dancingsnow.neoecoae.api.me.lifecycle.ECOCraftingJobContext;
+import cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProviders;
 import cn.dancingsnow.neoecoae.config.NEConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -54,7 +55,7 @@ public final class ECOCraftingDispatchAccounting {
             job.tasks.get(request.pattern()).accept(batch.craftQuantity());
             if (job.executionRuntime != null)
                 job.executionRuntime.onAcceptedExact(request.candidate(), batch.craftQuantity(), request.inputs());
-            if (batch.craftQuantity().compareTo(cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount.ONE) > 0) {
+            if (batch.craftQuantity().compareTo(com.y271727uy.computatio.api.amount.PlannerAmount.ONE) > 0) {
                 batch.outputQuantities().forEach((key, amount) -> {
                     if (amount.signum() > 0) job.batchedOutputs.add(key);
                 });
@@ -62,7 +63,7 @@ public final class ECOCraftingDispatchAccounting {
             beforeNotifications.run();
             dispatchEvent.accept(new ECOCraftingDispatchEvent(contextFactory.apply(job), request.pattern(),
                 batch.craftCount(), provider));
-            cn.dancingsnow.neoecoae.integration.omnisequence.ECOOmniSequenceOutputFlush.afterCpuAccounting(provider);
+            ECOParallelCraftingProviders.afterCpuAccounting(provider);
             batch.outputQuantities().keySet().forEach(postChange);
             batch.remainderQuantities().keySet().forEach(postChange);
             markDirty.run();
@@ -109,7 +110,7 @@ public final class ECOCraftingDispatchAccounting {
             if (provider != null) {
                 dispatchEvent.accept(new ECOCraftingDispatchEvent(
                         contextFactory.apply(request.job()), request.pattern(), result.acceptedCrafts(), provider));
-                cn.dancingsnow.neoecoae.integration.omnisequence.ECOOmniSequenceOutputFlush.afterCpuAccounting(provider);
+                ECOParallelCraftingProviders.afterCpuAccounting(provider);
             }
             for (var output : request.pattern().getOutputs()) {
                 postChange.accept(output.what());

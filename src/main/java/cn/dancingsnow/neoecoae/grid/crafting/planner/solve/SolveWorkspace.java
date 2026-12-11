@@ -4,7 +4,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.PlannerInvento
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledInput;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledPattern;
 import java.util.Collections;

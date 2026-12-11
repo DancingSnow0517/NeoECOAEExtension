@@ -1,7 +1,7 @@
 package cn.dancingsnow.neoecoae.grid.crafting.planner.solve;
 
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.PlannerInventorySnapshot;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
@@ -24,7 +24,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolveResul
 public final class SolveState {
     public final PlannerCounter stored = new PlannerCounter();
     private final PlannerCounter crafted = new PlannerCounter();
-    public final MaterialProvenance provenance = new MaterialProvenance();
+    public final MaterialProvenance provenance;
     public final PlannerCounter used = new PlannerCounter();
     public final PlannerCounter emitted = new PlannerCounter();
     public final PlannerCounter missing = new PlannerCounter();
@@ -43,11 +43,17 @@ public final class SolveState {
     private PlannerAmount uncommittedPreviewBytes = PlannerAmount.ZERO;
 
     public SolveState(KeyCounter inventory) {
+        this(new MaterialProvenance());
         for (var entry : inventory) if (entry.getLongValue() > 0) stored.add(entry.getKey(), entry.getLongValue());
     }
 
     public SolveState(PlannerInventorySnapshot inventory) {
+        this(new MaterialProvenance());
         inventory.initialize(stored);
+    }
+
+    private SolveState(MaterialProvenance provenance) {
+        this.provenance = provenance;
     }
 
     /** AE2-facing view. Callers must only use this after execution representability was checked. */
@@ -267,7 +273,15 @@ public final class SolveState {
     }
 
     public SolveState copy() {
-        SolveState copy = new SolveState(new KeyCounter());
+        return copyWithProvenance(provenance.copy());
+    }
+
+    SolveState forkOrderedTrial() {
+        return copyWithProvenance(provenance.forkTrial());
+    }
+
+    private SolveState copyWithProvenance(MaterialProvenance provenance) {
+        SolveState copy = new SolveState(provenance);
         copy.stored.replaceFrom(stored); copy.crafted.replaceFrom(crafted);
         copy.used.replaceFrom(used); copy.emitted.replaceFrom(emitted);
         copy.missing.replaceFrom(missing);
@@ -281,7 +295,6 @@ public final class SolveState {
         parents.forEach((key, value) -> copy.parents.put(key, new LinkedHashSet<>(value)));
         copy.unsupported.addAll(unsupported); copy.bytes = bytes;
         copy.uncommittedPreviewBytes = uncommittedPreviewBytes;
-        copy.provenance.replaceWith(provenance);
         return copy;
     }
 
@@ -301,6 +314,16 @@ public final class SolveState {
     }
 
     void replaceWith(SolveState source) {
+        replacePlanningState(source);
+        provenance.replaceWith(source.provenance);
+    }
+
+    void commitOrderedTrial(SolveState trial) {
+        provenance.commitTrial(trial.provenance);
+        replacePlanningState(trial);
+    }
+
+    private void replacePlanningState(SolveState source) {
         replaceCounter(stored, source.stored); replaceCounter(crafted, source.crafted);
         replaceCounter(used, source.used); replaceCounter(emitted, source.emitted); replaceCounter(missing, source.missing);
         demand.clear(); demand.putAll(source.demand); patternTimes.clear(); patternTimes.putAll(source.patternTimes);
@@ -312,7 +335,6 @@ public final class SolveState {
         source.parents.forEach((key, value) -> parents.put(key, new LinkedHashSet<>(value)));
         unsupported.clear(); unsupported.addAll(source.unsupported); bytes = source.bytes;
         uncommittedPreviewBytes = source.uncommittedPreviewBytes;
-        provenance.replaceWith(source.provenance);
     }
 
     private void collectExecutionIssues(List<ExecutionAmountIssue> issues, PlannerCounter counter, String stage) {

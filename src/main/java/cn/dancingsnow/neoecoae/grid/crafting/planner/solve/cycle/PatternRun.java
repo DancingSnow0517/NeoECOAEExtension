@@ -2,7 +2,7 @@ package cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle;
 
 import appeng.api.crafting.IPatternDetails;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledPattern;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 
 /**
  * Compact execution metadata: fire {@code pattern} {@code count} times per lap.

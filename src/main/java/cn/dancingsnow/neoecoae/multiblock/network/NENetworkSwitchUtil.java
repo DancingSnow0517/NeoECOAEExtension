@@ -1,6 +1,7 @@
 package cn.dancingsnow.neoecoae.multiblock.network;
 
 import cn.dancingsnow.neoecoae.api.capability.ECOFeature;
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockReplacement;
 
 import appeng.api.orientation.IOrientationStrategy;
 import appeng.api.orientation.OrientationStrategies;
@@ -8,8 +9,10 @@ import appeng.api.orientation.RelativeSide;
 import cn.dancingsnow.neoecoae.api.ECOTier;
 import cn.dancingsnow.neoecoae.api.IECOTier;
 import cn.dancingsnow.neoecoae.blocks.NENetworkSwitchBlock;
+import cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
 
 public final class NENetworkSwitchUtil {
@@ -26,15 +29,23 @@ public final class NENetworkSwitchUtil {
     }
     public static boolean canUseNetworkSwitch(IECOTier tier) { return tier.supportsFeature(ECOFeature.NETWORK_SWITCH); }
     public static void setFormed(net.minecraft.server.level.ServerLevel level, BlockPos pos, boolean formed) {
+        if (ECOMultiblockReplacement.isActive(level, pos)) return;
         BlockState state = level.getBlockState(pos);
         if (state.hasProperty(NENetworkSwitchBlock.FORMED) && state.getValue(NENetworkSwitchBlock.FORMED) != formed) level.setBlock(pos, state.setValue(NENetworkSwitchBlock.FORMED, formed), net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
     }
     public static void clearFormed(net.minecraft.server.level.ServerLevel level, BlockPos controllerPos, BlockState state) {
-        setFormed(level, switchPosition(controllerPos, state, false), false);
-        setFormed(level, switchPosition(controllerPos, state, true), false);
+        updateOwnedSwitch(level, controllerPos, switchPosition(controllerPos, state, false), false);
+        updateOwnedSwitch(level, controllerPos, switchPosition(controllerPos, state, true), false);
     }
     public static void syncFormed(net.minecraft.server.level.ServerLevel level, BlockPos controllerPos, BlockState state, boolean mirrored) {
-        setFormed(level, switchPosition(controllerPos, state, false), !mirrored);
-        setFormed(level, switchPosition(controllerPos, state, true), mirrored);
+        updateOwnedSwitch(level, controllerPos, switchPosition(controllerPos, state, false), !mirrored);
+        updateOwnedSwitch(level, controllerPos, switchPosition(controllerPos, state, true), mirrored);
+    }
+
+    private static void updateOwnedSwitch(ServerLevel level, BlockPos controllerPos, BlockPos switchPos, boolean formed) {
+        if (!level.hasChunkAt(switchPos)) return;
+        if (level.getBlockEntity(switchPos) instanceof NEBlockEntity<?, ?> member && member.getCluster() != null
+                && !member.getCluster().containsBlockEntity(level.getBlockEntity(controllerPos))) return;
+        setFormed(level, switchPos, formed);
     }
 }

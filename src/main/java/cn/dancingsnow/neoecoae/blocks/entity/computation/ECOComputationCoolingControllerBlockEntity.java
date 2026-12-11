@@ -26,21 +26,22 @@ public class ECOComputationCoolingControllerBlockEntity extends cn.dancingsnow.n
 
     @Override
     public void updateState(boolean updateExposed) {
-        if (isServerStopping()) {
+        if (isServerStopping() || isMultiblockReplacementInProgress()) {
             return;
         }
         super.updateState(updateExposed);
-        if (level != null) {
-            BlockState state = level.getBlockState(worldPosition);
-            if (state.hasProperty(ECOComputationCoolingController.MIRRORED)) {
-                BlockState newState = state.setValue(ECOComputationCoolingController.MIRRORED, formed && mirrored);
-                if (newState != state) {
-                    level.setBlock(
-                        worldPosition,
-                        newState,
-                        Block.UPDATE_CLIENTS
-                    );
-                }
+        if (this.level == null || this.notLoaded() || this.isRemoved()) {
+            return;
+        }
+        BlockState state = level.getBlockState(worldPosition);
+        if (state.hasProperty(ECOComputationCoolingController.MIRRORED)) {
+            BlockState newState = state.setValue(ECOComputationCoolingController.MIRRORED, formed && mirrored);
+            if (newState != state) {
+                level.setBlock(
+                    worldPosition,
+                    newState,
+                    Block.UPDATE_CLIENTS
+                );
             }
         }
     }

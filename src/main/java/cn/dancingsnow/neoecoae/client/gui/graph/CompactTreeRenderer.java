@@ -2,7 +2,7 @@ package cn.dancingsnow.neoecoae.client.gui.graph;
 
 import appeng.api.client.AEKeyRendering;
 import appeng.api.stacks.AEItemKey;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.ClientCraftingGraph;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.tree.CompactTreeNode;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.GraphLayoutSnapshot;
@@ -23,12 +23,17 @@ import org.jetbrains.annotations.Nullable;
 final class CompactTreeRenderer {
     private CompactTreeRenderer() {}
 
-    static void drawBody(GuiGraphics graphics, GraphLayoutSnapshot.Box box) {
-        GraphDraw.fill(graphics, box.x(), box.y(), box.x() + box.width(), box.y() + box.height(),
-            GraphTheme.current().panel());
+    /** Rounded card; at one world unit per border it also casts a one-unit shadow below. */
+    static void drawBody(GuiGraphics graphics, GraphLayoutSnapshot.Box box, int border, float thickness) {
+        var theme = GraphTheme.current();
+        float right = box.x() + box.width(), bottom = box.y() + box.height();
+        if (thickness <= 1) {
+            GraphDraw.rounded(graphics, box.x(), box.y() + 1, right, bottom + 1, GraphTheme.alpha(theme.line(), 0x66), 1);
+        }
+        GraphDraw.card(graphics, box.x(), box.y(), right, bottom, border, theme.panel(), thickness);
     }
 
-    /** Material status as a bottom strip; the node frame itself stays neutral. */
+    /** Material status as a bottom strip between the rounded corners; the node frame itself stays neutral. */
     static void drawStatusStrip(GuiGraphics graphics, ClientCraftingGraph graph, ClientCraftingGraph.Node node,
             GraphLayoutSnapshot.Box box) {
         if (node.material() == null && node.kind() != ClientCraftingGraph.Kind.FOLDER) return;
@@ -94,28 +99,25 @@ final class CompactTreeRenderer {
                 if (treeNode != null && treeNode.sharedBatch()) {
                     GraphDraw.text(graphics, font, "↔", right - 8, y + 1, muted, 0.65f);
                 }
-                if (node.recursion() != null || material.consumedBigInteger().signum() > 0
+                var input = graph.compactCycleInput(node.id());
+                if (input != null) {
+                    drawAmount(graphics, font, "-" + GraphRenderer.formatMagnitude(node.key(), input.plannerAmount()),
+                        x, y + 20, right, bottom, text);
+                } else if (node.recursion() != null || material.consumedBigInteger().signum() > 0
                         || material.producedBigInteger().signum() > 0 || material.requestedBigInteger().signum() > 0) {
                     drawAmount(graphics, font, materialAmount(node), x, y + 20, right, bottom, text);
                 }
             }
             case CYCLE_GROUP -> {
                 var cycle = node.cycle();
-                GraphDraw.text(graphics, font, GraphDraw.fit(font, nodeTitle(node), box.width() - 24), x + 6, y + 5,
-                    text, 1);
-                if (cycle != null) GraphDraw.text(graphics, font,
-                    GraphDraw.fit(font, GraphRenderer.recursiveModuleSummary(cycle).getString(), box.width() - 12),
-                    x + 6, y + 19, muted, 1);
-                GraphDraw.text(graphics, font, "↻", right - 14, y + 9, accent, 1);
+                drawModuleText(graphics, font, box, nodeTitle(node), cycle == null ? ""
+                    : GraphRenderer.recursiveModuleSummary(cycle).getString(), "↻", accent);
             }
             case CYCLE_CLUSTER -> {
                 var cluster = node.cluster();
-                GraphDraw.text(graphics, font, GraphDraw.fit(font, nodeTitle(node), box.width() - 24), x + 6, y + 5,
-                    text, 1);
-                if (cluster != null) GraphDraw.text(graphics, font, GraphDraw.fit(font, Component.translatable(
-                        "gui.neoecoae.crafting_graph.details.cluster_cycles", cluster.componentIds().size()).getString(),
-                    box.width() - 12), x + 6, y + 19, muted, 1);
-                GraphDraw.text(graphics, font, "◎", right - 14, y + 9, accent, 1);
+                drawModuleText(graphics, font, box, nodeTitle(node), cluster == null ? "" : Component.translatable(
+                    "gui.neoecoae.crafting_graph.details.cluster_cycles", cluster.componentIds().size()).getString(),
+                    "◎", accent);
             }
             case PATTERN -> {
                 var pattern = node.pattern();
@@ -124,6 +126,20 @@ final class CompactTreeRenderer {
                     "×" + HostText.ae2Amount(pattern.plannerFiringCount().toBigInteger()), x, y + 16, right, bottom, text);
             }
         }
+    }
+
+    private static void drawModuleText(GuiGraphics graphics, Font font, GraphLayoutSnapshot.Box box,
+            String title, String summary, String glyph, int accent) {
+        var theme = GraphTheme.current();
+        float center = box.centerX();
+        if (box.width() <= GraphLayoutSnapshot.COMPACT_MATERIAL_WIDTH) {
+            GraphDraw.centeredText(graphics, font, glyph, center, box.y() + 4, accent, 1);
+        } else {
+            float titleScale = Math.min(1, (box.width() - 6) / Math.max(1, font.width(title)));
+            GraphDraw.centeredText(graphics, font, title, center, box.y() + 5, theme.text(), titleScale);
+        }
+        float summaryScale = Math.min(1, (box.width() - 6) / Math.max(1, font.width(summary)));
+        GraphDraw.centeredText(graphics, font, summary, center, box.y() + 18, theme.muted(), summaryScale);
     }
 
     /** Localized title for module nodes; material titles come from their key. */

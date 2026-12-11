@@ -2,6 +2,7 @@ package cn.dancingsnow.neoecoae.grid.crafting.graph.tree;
 
 import cn.dancingsnow.neoecoae.grid.crafting.graph.ClientCraftingGraph;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGraphSnapshot;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -251,17 +252,17 @@ public final class CompactTreeProjection {
                         if (hasSelected && !input.selected()) continue;
                         ClientCraftingGraph.Node child = source.nodes().get(input.toId());
                         if (child != null && child.kind() != ClientCraftingGraph.Kind.PATTERN) {
-                            children.add(new Dependency(child.id(), input.amount(), input.kind(),
+                            children.add(new Dependency(child.id(), input.plannerAmount(), input.kind(),
                                 link.selected() && input.selected(), input.materialNodeId()));
                         }
                     }
                 } else {
-                    children.add(new Dependency(target.id(), link.amount(), link.kind(), link.selected(),
+                    children.add(new Dependency(target.id(), link.plannerAmount(), link.kind(), link.selected(),
                         link.materialNodeId()));
                 }
             }
             children.sort(Comparator.comparing((Dependency value) -> label(source.nodes().get(value.childId())))
-                .thenComparingInt(Dependency::childId).thenComparingLong(Dependency::amount)
+                .thenComparingInt(Dependency::childId).thenComparing(Dependency::amount, PlannerAmount::compareTo)
                 .thenComparing(value -> value.kind().name()).thenComparingInt(Dependency::materialNodeId));
             LinkedHashSet<String> dedupe = new LinkedHashSet<>();
             children.removeIf(value -> !dedupe.add(value.childId() + ":" + value.amount() + ":" + value.kind()
@@ -279,7 +280,7 @@ public final class CompactTreeProjection {
         return parent + "/" + sourceId + ":" + ordinal;
     }
 
-    private record Dependency(int childId, long amount, CraftingGraphSnapshot.EdgeKind kind, boolean selected,
+    private record Dependency(int childId, PlannerAmount amount, CraftingGraphSnapshot.EdgeKind kind, boolean selected,
             int materialNodeId) {}
     private record PathFrame(int sourceId, String path, PathFrame parent) {}
 

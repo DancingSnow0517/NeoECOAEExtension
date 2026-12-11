@@ -11,7 +11,7 @@ import appeng.api.stacks.KeyCounter;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlannerOptions;
 import cn.dancingsnow.neoecoae.integration.ae2.AE2PatternIntrospection;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.ae2.ECOExactCraftingPlan;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOCancellation;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledPattern;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledStructureCache;
@@ -423,6 +423,10 @@ public final class CraftingPlanExport {
                 var cached = CompiledStructureCache.get(service, CompiledStructureCache.revision(service),
                     AE2PatternIntrospection.reloadGeneration(), goal.what(), cycles, fuzzy);
                 if (cached != null) {
+                    if (cached.ordinaryRoute() != null) {
+                        out.append("\n## CYCLES (planner structural SCCs reachable from the goal: 0, cached ordinary DAG)\n");
+                        return;
+                    }
                     condensation = cached.condensation();
                     source = "cached planner structure";
                 } else {

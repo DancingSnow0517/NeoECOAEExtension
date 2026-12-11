@@ -28,6 +28,7 @@ import cn.dancingsnow.neoecoae.command.NECommands;
 import cn.dancingsnow.neoecoae.config.NEConfig;
 import cn.dancingsnow.neoecoae.data.NEDataGen;
 import cn.dancingsnow.neoecoae.event.ECOStorageLifecycleEvents;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.lifecycle.ECOCraftingJobLifecycle;
 import cn.dancingsnow.neoecoae.util.DrainOnlyFluidHandler;
 import cn.dancingsnow.neoecoae.items.ECOStorageCellItem;
 import cn.dancingsnow.neoecoae.grid.storage.cell.ECOCreativeCell;
@@ -109,11 +110,13 @@ public class NeoECOAE {
         StartupNotificationManager.addModMessage("[Neo ECO AE Extension] Integrations Load Complete");
         // These values govern server-authoritative gameplay and are also read by client-side
         // previews/tooltips. SERVER configs are synchronized to joining clients by NeoForge.
-        modContainer.registerConfig(ModConfig.Type.SERVER, NEConfig.SPEC);
+        modContainer.registerConfig(ModConfig.Type.SERVER, NEConfig.SPEC, "neoeco/server.toml");
         modContainer.registerConfig(ModConfig.Type.COMMON,
-            cn.dancingsnow.neoecoae.config.KeyReuseConfig.SPEC, "neoecoae-key-reuse.toml");
+            cn.dancingsnow.neoecoae.config.KeyReuseConfig.SPEC, "neoeco/key-reuse.toml");
         modContainer.registerConfig(ModConfig.Type.COMMON,
-            cn.dancingsnow.neoecoae.config.DevToolsConfig.SPEC, "neoecoae-dev-tools.toml");
+            cn.dancingsnow.neoecoae.config.DevToolsConfig.SPEC, "neoeco/dev-tools.toml");
+        modContainer.registerConfig(ModConfig.Type.CLIENT,
+            cn.dancingsnow.neoecoae.config.NEClientConfig.SPEC, "neoeco/client.toml");
 
         modBus.addListener(NeoECOAE::registerCapabilities);
         modBus.addListener(NeoECOAE::initUpgrades);
@@ -133,6 +136,10 @@ public class NeoECOAE {
         NeoForge.EVENT_BUS.addListener(ECOStorageLifecycleEvents::onServerStopped);
         NeoForge.EVENT_BUS.addListener(ECOStorageLifecycleEvents::onServerStopping);
         NeoForge.EVENT_BUS.addListener(ECOStorageLifecycleEvents::onServerTick);
+        NeoForge.EVENT_BUS.addListener(ECOCraftingJobLifecycle::onServerAboutToStart);
+        NeoForge.EVENT_BUS.addListener(ECOCraftingJobLifecycle::onLevelSave);
+        NeoForge.EVENT_BUS.addListener(ECOCraftingJobLifecycle::onServerTick);
+        NeoForge.EVENT_BUS.addListener(ECOCraftingJobLifecycle::onServerStopped);
     }
 
     public static ResourceLocation id(String path) {
@@ -230,6 +237,7 @@ public class NeoECOAE {
             ECOStorageCells.register(ECOStorageCellItem.Handler.INSTANCE);
             ECOStorageCells.register(ECOCreativeCell.Handler.INSTANCE);
             cn.dancingsnow.neoecoae.integration.thunderbolt.ThunderboltApi.registerFastPathProviders();
+            cn.dancingsnow.neoecoae.integration.thunderbolt.ThunderboltApi.registerPlanningEngine();
         });
     }
 

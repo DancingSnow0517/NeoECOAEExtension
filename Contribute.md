@@ -5,6 +5,7 @@
 - 任何新功能均必须交予策划进行审核。
 - 项目介绍见 [README_ZH_CN.md](README_ZH_CN.md)，附属接入见 [中文 API](docs/API_ZH_CN.md) / [English API](docs/API.md)。
 - `docs/` 只维护 API；不新增开发流程、机制介绍、性能报告或历史记录。
+- 策划**必须知情**任何新玩法(参考两次预期之外的内容)
 - 玩法内容维护在 `guidebook/`，版本更新维护在 `change/CHANGELOG.md`。
 
 ## 代码
@@ -16,7 +17,7 @@
 - 第三方 Mixin 按 `mixins/<modid>/` 分包，加载管理统一在 `ECOMixinLoadConfig`。
 - 集成类按照 `integration/<modid>/` 去存放
 - 集成类涉及到共用代码需要存放到 `integration/common/`
-- 性能优化相关需要遵循循证软件工程、帕累托最优、哈佛引用体系、滚雪球文献检索法等基本原则，并且需要留下基准与数据。而非只是“claude,帮我列出10个更好的算法”
+- 性能优化相关需要[遵循循证软件工程](https://en.wikipedia.org/wiki/Empirical_software_engineering)、[帕累托最优](https://en.wikipedia.org/wiki/Pareto_efficiency)、[哈佛引用体系](https://en.wikipedia.org/wiki/Parenthetical_referencing)、[滚雪球文献检索法](https://www.wohlin.eu/ease14.pdf)等基本原则，并且需要留下基准与数据。而非只是“claude,帮我列出10个更好的算法”
 
 ## 提交与验证
 

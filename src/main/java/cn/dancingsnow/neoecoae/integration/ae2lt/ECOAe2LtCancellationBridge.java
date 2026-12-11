@@ -39,11 +39,18 @@ public final class ECOAe2LtCancellationBridge {
         var access = ACCESS.get(logic.getClass()).orElse(null);
         if (access == null) return null;
         try {
-            Object job = access.job.get(logic);
-            Object link = job == null ? null : access.link.get(job);
-            return link == null ? null : (UUID) access.craftingId.invoke(link);
+            return craftingId(logic, access);
         } catch (ReflectiveOperationException | ClassCastException unavailable) {
             return null;
+        }
+    }
+
+    public static void start(Object logic, UUID jobId) {
+        var access = ACCESS.get(logic.getClass()).orElse(null);
+        if (access == null) return;
+        try {
+            ECOCraftingJobLifecycle.startNewJob(level(logic, access), jobId);
+        } catch (ReflectiveOperationException | ClassCastException ignored) {
         }
     }
 
@@ -68,20 +75,33 @@ public final class ECOAe2LtCancellationBridge {
         }
 
         try {
-            UUID jobId = craftingId(logic);
+            UUID jobId = craftingId(logic, access);
             if (jobId == null) {
                 return;
             }
-            Object cpu = access.cpu.get(logic);
-            Level level = cpu == null ? null : (Level) access.level.invoke(cpu);
-            // The live CPU normally always supplies a server level; otherwise let termination proceed quietly.
-            if (completed) {
-                ECOCraftingJobLifecycle.finish(level, jobId, true);
-            } else {
-                ECOCraftingJobLifecycle.cancelAndRecover(level, jobId);
-            }
+            ECOCraftingJobLifecycle.finishOwner(level(logic, access), jobId, completed,
+                    () -> stillOwns(logic, access, jobId));
         } catch (ReflectiveOperationException | ClassCastException ignored) {
             // Private AE2LT details are optional and version-sensitive. A failed bridge must not cancel the CPU.
+        }
+    }
+
+    private static UUID craftingId(Object logic, Access access) throws ReflectiveOperationException {
+        Object job = access.job.get(logic);
+        Object link = job == null ? null : access.link.get(job);
+        return link == null ? null : (UUID) access.craftingId.invoke(link);
+    }
+
+    private static Level level(Object logic, Access access) throws ReflectiveOperationException {
+        Object cpu = access.cpu.get(logic);
+        return cpu == null ? null : (Level) access.level.invoke(cpu);
+    }
+
+    private static boolean stillOwns(Object logic, Access access, UUID jobId) {
+        try {
+            return jobId.equals(craftingId(logic, access));
+        } catch (ReflectiveOperationException | ClassCastException unavailable) {
+            return true;
         }
     }
 

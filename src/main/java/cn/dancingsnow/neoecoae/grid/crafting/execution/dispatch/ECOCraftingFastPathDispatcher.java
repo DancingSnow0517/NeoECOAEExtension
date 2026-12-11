@@ -1,7 +1,7 @@
 package cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch;
 
 import cn.dancingsnow.neoecoae.config.NEConfig;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 
 import cn.dancingsnow.neoecoae.api.me.ECOFastPathFacade;
 

@@ -3,7 +3,7 @@ package cn.dancingsnow.neoecoae.grid.storage.infinite.persist;
 import cn.dancingsnow.neoecoae.config.NEConfig;
 import cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageEngine;
 import cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageMember;
-import cn.dancingsnow.neoecoae.grid.storage.infinite.HugeAmount;
+import com.y271727uy.computatio.api.amount.HugeAmount;
 import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 
 import appeng.api.stacks.AEKey;
@@ -157,7 +157,7 @@ public final class ECOInfiniteStorageData extends SavedData {
                 if (amountTag.contains("big") ? !amountTag.contains("big", Tag.TAG_STRING)
                         : !amountTag.contains("long", Tag.TAG_LONG))
                     throw new IllegalArgumentException("Invalid amount");
-                HugeAmount amount = HugeAmount.read(amountTag);
+                HugeAmount amount = cn.dancingsnow.neoecoae.grid.storage.infinite.HugeAmountTags.read(amountTag);
                 AEKey key = ECOKeyFactory.fromTagGeneric(registries, entry.getCompound("key"));
                 if (key == null) throw new IllegalArgumentException("Unknown key");
                 Restore restore = null;
@@ -252,7 +252,7 @@ public final class ECOInfiniteStorageData extends SavedData {
         amounts.forEach((key, amount) -> {
             CompoundTag entry = new CompoundTag();
             entry.put("key", key.toTagGeneric(registries));
-            entry.put("amount", amount.write());
+            entry.put("amount", cn.dancingsnow.neoecoae.grid.storage.infinite.HugeAmountTags.write(amount));
             Restore restore = restores.get(key);
             if (restore != null) {
                 entry.putUUID("restore", restore.transaction());

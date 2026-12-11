@@ -4,6 +4,7 @@ import com.tterrag.registrate.providers.RegistrateLangProvider;
 
 public class GuiLangs {
     public static void accept(RegistrateLangProvider provider) {
+        provider.add("algorithm.neoecoae.planner", "ECO Planner");
         provider.add("gui.neoecoae.crafting_report.bytes_partial", "Partial bytes: %s");
         provider.add("gui.neoecoae.crafting_report.bytes_partial_hint", "Only the computed portion is included. Unresolved cycles or branches prevent a complete byte total.");
         provider.add("gui.neoecoae.crafting_report.total_patterns", "Total patterns: %s");
@@ -130,7 +131,6 @@ public class GuiLangs {
         provider.add("gui.neoecoae.crafting_graph.reference.description", "Shared dependency reference");
         provider.add("gui.neoecoae.crafting_graph.reference.source", "Source ID: %s");
         provider.add("gui.neoecoae.crafting_graph.shared_batch", "Shares a crafting batch with another branch");
-        provider.add("gui.neoecoae.craft_error.plan_stale", "The crafting network or patterns changed. Replan to continue.");
         provider.add("gui.neoecoae.craft_error.plan_changed", "This preview expired. Review the current plan before starting.");
         provider.add("gui.neoecoae.craft_error.review_plan", "Review Plan");
         provider.add("gui.neoecoae.crafting_graph.action.expand_hint", "Click: expand one level; double-click or right-click: expand all");
@@ -313,11 +313,13 @@ public class GuiLangs {
         provider.add("gui.neoecoae.workstation.temperature_slowing_hint", "Heating slows as temperature rises; rates show the last second of actual changes.");
         provider.add("gui.neoecoae.workstation.card.current_temperature", "Current temperature");
         provider.add("gui.neoecoae.workstation.card.current_parallel", "Current parallel");
+        provider.add("gui.neoecoae.workstation.card.overheat_range", "Overheat zone");
+        provider.add("gui.neoecoae.workstation.card.overheat_range_value", "%s – %s");
         provider.add("gui.neoecoae.workstation.card.band_unlock", "Band unlocks");
         provider.add("gui.neoecoae.workstation.card.tile_caption", "Tier %s · parallel");
         provider.add("gui.neoecoae.workstation.card.net_change", "Net temperature change");
-        provider.add("gui.neoecoae.workstation.card.rate", "%s pp/s");
-        provider.add("gui.neoecoae.workstation.card.rate_short", "%s /s");
+        provider.add("gui.neoecoae.workstation.card.rate", "%s %s/s");
+        provider.add("gui.neoecoae.workstation.card.rate_short", "%s %s/s");
         provider.add("gui.neoecoae.workstation.card.processing", "Processing heat");
         provider.add("gui.neoecoae.workstation.card.preheat", "Electric preheat");
         provider.add("gui.neoecoae.workstation.card.cooling", "Active cooling");
@@ -422,7 +424,13 @@ public class GuiLangs {
         provider.add("gui.neoecoae.workstation.parallel_used", "Current batch: %s");
         provider.add("gui.neoecoae.workstation.parallel_capacity", "Parallel limit: %s");
         provider.add("gui.neoecoae.workstation.parallel_hint", "Available parallelism refills the current batch from matching queued tasks; paid work is retained.");
-        provider.add("gui.neoecoae.workstation.temperature_short", "Heat %s%%");
+        provider.add("gui.neoecoae.workstation.temperature_short", "Heat %s");
+        provider.add("gui.neoecoae.workstation.temperature_unit", "Temperature Unit");
+        provider.add("gui.neoecoae.workstation.temperature_unit.kelvin", "Kelvin");
+        provider.add("gui.neoecoae.workstation.temperature_unit.celsius", "Celsius");
+        provider.add("gui.neoecoae.workstation.temperature_unit.fahrenheit", "Fahrenheit");
+        provider.add("gui.neoecoae.workstation.temperature_unit.percent", "Percent");
+        provider.add("gui.neoecoae.workstation.temperature_unit.hint", "Left-click to cycle; affects only your display");
         provider.add("gui.neoecoae.workstation.temperature_setting", "Temperature and automatic bands");
         provider.add("gui.neoecoae.workstation.temperature_band_limits", "Band %s: at least %s%% · %s parallel");
         provider.add("gui.neoecoae.workstation.temperature_overheat_hint", "At 100%, recovery needs 15 seconds of continuous cryotheum cooling.");
@@ -462,13 +470,15 @@ public class GuiLangs {
         provider.add("gui.neoecoae.workstation.status_running", "Processing");
         provider.add("gui.neoecoae.workstation.status_paused", "Paused");
         provider.add("gui.neoecoae.workstation.status_overheated", "Overheated");
+        provider.add("gui.neoecoae.workstation.status_overheat_penalty", "Core overheat");
+        provider.add("gui.neoecoae.workstation.overheat_penalty_detail", "Energy ×%s · Speed %s · Parallel %s");
         provider.add("gui.neoecoae.workstation.controls_heading", "Controls");
         provider.add("gui.neoecoae.workstation.overclock_short", "OC");
         provider.add("gui.neoecoae.workstation.preheat_short", "Heat");
         provider.add("gui.neoecoae.workstation.cooling_water", "Water cooling");
         provider.add("gui.neoecoae.workstation.cooling_sodium", "Liquid sodium");
         provider.add("gui.neoecoae.workstation.cooling_cryotheum", "Cryotheum");
-        provider.add("gui.neoecoae.workstation.cooling_rate_short", "-%s%%/s");
+        provider.add("gui.neoecoae.workstation.cooling_rate_short", "-%s %s/s");
         provider.add("gui.neoecoae.workstation.cooling_rate", "Actual cooling: %s percentage points/s");
         provider.add("gui.neoecoae.workstation.cooling_capacity", "Coolant cooling rate: %s percentage points/s");
         provider.add("gui.neoecoae.workstation.overclock_on", "Overclock: on");
@@ -991,6 +1001,8 @@ public class GuiLangs {
         provider.add("gui.neoecoae.crafting_report.bookmark_missing", "Save Missing");
         provider.add("gui.neoecoae.crafting_report.complex_tree_hint", "Check the patterns in this complex crafting tree");
         provider.add("gui.neoecoae.crafting_report.search_incomplete", "Route search incomplete; calculated materials are retained");
+        provider.add("gui.neoecoae.crafting_report.ae2_byte_bound", "All routes exceed the AE2 byte limit");
+        provider.add("gui.neoecoae.crafting_report.alternatives_unverified", "Missing materials; other routes were not all checked");
         provider.add("gui.neoecoae.crafting_report.cycle_unsupported", "A cyclic recipe cannot be handled by the current solver.");
         provider.add("gui.neoecoae.crafting_report.total_consumed", "Used: %s");
         provider.add("gui.neoecoae.crafting_report.total_produced", "Output: %s");
@@ -1040,6 +1052,8 @@ public class GuiLangs {
         provider.add("gui.neoecoae.crafting_graph.summary.from_storage", "From storage");
         provider.add("gui.neoecoae.crafting_graph.summary.outputs", "Outputs / surplus");
         provider.add("gui.neoecoae.crafting_graph.summary.amount", "%s: %s");
+        provider.add("gui.neoecoae.crafting_graph.summary.workstation", "Machine / workstation / pattern: %s");
+        provider.add("gui.neoecoae.crafting_graph.summary.workstation_unknown", "Unknown");
         provider.add("gui.neoecoae.crafting_graph.toolbar.back", "Back");
         provider.add("gui.neoecoae.crafting_graph.toolbar.main_only", "Available in the outer plan only");
         provider.add("gui.neoecoae.crafting_graph.controls", "Scroll: zoom | Shift+scroll / drag: pan | Enter: next match");
@@ -1060,15 +1074,16 @@ public class GuiLangs {
         provider.add("gui.neoecoae.crafting_graph.toolbar.expand", "Expand");
         provider.add("gui.neoecoae.crafting_graph.toolbar.collapse", "Collapse");
         provider.add("gui.neoecoae.crafting_graph.toolbar.expand_all", "All");
-        provider.add("gui.neoecoae.crafting_graph.toolbar.depth", "Depth: %s");
-        provider.add("gui.neoecoae.crafting_graph.toolbar.depth_all", "Depth: All");
-        provider.add("gui.neoecoae.crafting_graph.toolbar.depth_four", "D4");
+        provider.add("gui.neoecoae.crafting_graph.toolbar.depth", "Expanded layers: %s");
+        provider.add("gui.neoecoae.crafting_graph.toolbar.depth_all", "Expanded layers: All");
+        provider.add("gui.neoecoae.crafting_graph.toolbar.depth_input", "Scroll up or left click: +1. Scroll down or right click: -1. Middle click: enter a layer count; leave blank for all.");
         provider.add("gui.neoecoae.crafting_graph.toolbar.fold_four", "Fold4");
         provider.add("gui.neoecoae.crafting_graph.toolbar.view_tree", "View: Tree");
         provider.add("gui.neoecoae.crafting_graph.toolbar.view_graph", "View: Graph");
         provider.add("gui.neoecoae.crafting_graph.toolbar.debug_on", "Debug: ON");
         provider.add("gui.neoecoae.crafting_graph.toolbar.debug_off", "Debug: OFF");
         provider.add("gui.neoecoae.crafting_graph.breadcrumb.plan", "ECO Plan");
+        provider.add("gui.neoecoae.crafting_graph.breadcrumb.thunderbolt", "Thunderbolt Plan");
         provider.add("gui.neoecoae.crafting_graph.breadcrumb.cycle", "ECO Plan  >  Recursive Module #%s");
         provider.add("gui.neoecoae.crafting_graph.breadcrumb.cluster", "ECO Plan  >  Recursive Modules #%s");
         provider.add("gui.neoecoae.crafting_graph.details.cycle_title", "Recursive Module #%s");
