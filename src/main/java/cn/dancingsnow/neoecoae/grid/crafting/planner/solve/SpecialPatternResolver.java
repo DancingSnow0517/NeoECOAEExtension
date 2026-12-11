@@ -2,7 +2,9 @@ package cn.dancingsnow.neoecoae.grid.crafting.planner.solve;
 
 import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
 
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ToolUsage;
 import appeng.api.crafting.IPatternDetails;
+import cn.dancingsnow.neoecoae.grid.crafting.pattern.CraftingToolUse;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
@@ -21,7 +23,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import net.minecraft.world.item.ItemStack;
 
 /** Resolves working stock and the producer chain needed only to obtain that stock. */
 public final class SpecialPatternResolver {
@@ -29,7 +30,6 @@ public final class SpecialPatternResolver {
     private final SolveState state;
     private final Map<AEKey, Integer> choices;
     private final ECOCancellation cancellation;
-    private final boolean ignorePatternSubstitutions;
     private final Map<AEKey, PlannerAmount> resolving = new java.util.LinkedHashMap<>();
     private final Map<AEKey, PlannerAmount> reusableStock = new java.util.LinkedHashMap<>();
     private Set<AEKey> orderedPath;
@@ -37,13 +37,15 @@ public final class SpecialPatternResolver {
     private CompiledPattern specialOwner;
     private int specialSlot = -1;
 
-    SpecialPatternResolver(CompiledNetwork network, SolveState state, Map<AEKey, Integer> choices,
-            ECOCancellation cancellation, boolean ignorePatternSubstitutions) {
+    SpecialPatternResolver(
+            CompiledNetwork network,
+            SolveState state,
+            Map<AEKey, Integer> choices,
+            ECOCancellation cancellation) {
         this.network = network;
         this.state = state;
         this.choices = choices;
         this.cancellation = cancellation;
-        this.ignorePatternSubstitutions = ignorePatternSubstitutions;
     }
 
     /** Called only between complete material steps; recursion and owner/slot state have unwound. */
@@ -71,7 +73,9 @@ public final class SpecialPatternResolver {
     }
 
     private SpecialPatternResolver forkOrdered(Set<AEKey> path) {
-        var trial = new SpecialPatternResolver(network, state.forkOrderedTrial(), choices, cancellation, ignorePatternSubstitutions);
+        var trial =
+                new SpecialPatternResolver(
+                        network, state.forkOrderedTrial(), choices, cancellation);
         trial.orderedPath = path;
         trial.restoreReservations(reusableStock);
         return trial;
@@ -328,6 +332,8 @@ public final class SpecialPatternResolver {
 
     void resolve(CompiledPattern pattern, PlannerAmount times) throws InterruptedException {
         Map<AEKey, PlannerAmount> simultaneous = new java.util.LinkedHashMap<>();
+        var returned = new PlannerCounter();
+        var missingReturns = new PlannerCounter();
         for (var requirement : pattern.specialAnalysis().requirements()) {
             cancellation.checkpoint();
             CompiledPattern previousOwner = specialOwner;
@@ -335,23 +341,47 @@ public final class SpecialPatternResolver {
             specialOwner = pattern;
             specialSlot = pattern.inputs().indexOf(requirement.input());
             try {
-                if (consumeStoredExactReusableAlternative(pattern, requirement, simultaneous)) {
+                if (consumeStoredExactReusableAlternative(
+                        pattern, requirement, simultaneous, times)) {
                     continue;
                 }
                 if (requirement.type() == SpecialPatternAnalysis.Type.DURABILITY) {
-                    resolveDurability(pattern, requirement, times);
+                    resolveDurability(
+                            pattern,
+                            new DurabilityChoice(
+                                    requirement.input().key(),
+                                    requirement.input().amountPerPattern()),
+                            times,
+                            returned,
+                            missingReturns);
                 } else if (requirement.type() == SpecialPatternAnalysis.Type.REUSABLE) {
                     DurabilityChoice fallback = findDurabilityAlternative(requirement.input());
                     if (fallback != null) {
-                        resolveDurability(pattern, fallback, times);
+                        resolveDurability(pattern, fallback, times, returned, missingReturns);
                     } else {
                         AEKey key = requirement.input().key();
                         PlannerAmount needed = simultaneous.merge(key, requirement.input().amountPerPattern(), PlannerAmount::add);
                         PlannerAmount reserved = reusableStock.getOrDefault(key, PlannerAmount.ZERO);
-                        if (needed.compareTo(reserved) > 0) {
-                            resolveSpecialKey(pattern, key, needed.subtract(reserved), requirement.input().ignoresComponents());
+                        var extra = needed.subtract(reserved).max(PlannerAmount.ZERO);
+                        var missingBefore = state.missing.get(key);
+                        if (extra.signum() > 0) {
+                            resolveSpecialKey(
+                                    pattern, key, extra, requirement.input().ignoresComponents());
                             reusableStock.put(key, needed);
                         }
+                        var missing =
+                                state.missing
+                                        .get(key)
+                                        .subtract(missingBefore)
+                                        .max(PlannerAmount.ZERO)
+                                        .min(extra);
+                        state.missingWorkingTools.add(key, missing);
+                        recordReusableUsage(
+                                key,
+                                extra.subtract(missing),
+                                needed,
+                                requirement.input().amountPerPattern(),
+                                times);
                     }
                 } else {
                     PlannerAmount count = requirement.type() == SpecialPatternAnalysis.Type.CONTAINER
@@ -365,61 +395,138 @@ public final class SpecialPatternResolver {
                 specialSlot = previousSlot;
             }
         }
+        for (var e : returned) state.returnedTools.add(e.getKey(), e.getValue());
+        for (var e : missingReturns) state.missingToolReturns.add(e.getKey(), e.getValue());
     }
 
-    private void resolveDurability(CompiledPattern owner, SpecialPatternAnalysis.Requirement requirement,
-            PlannerAmount times) throws InterruptedException {
-        resolveDurability(owner, new DurabilityChoice(requirement.input().key(),
-            requirement.input().amountPerPattern(), requirement.damagePerUse(), requirement.maxDamage()), times);
-    }
-
-    private void resolveDurability(CompiledPattern owner, DurabilityChoice choice,
-            PlannerAmount times) throws InterruptedException {
-        PlannerAmount uses = choice.amountPerPattern().multiply(times);
-        ItemStack template = ((AEItemKey) choice.key()).toStack(1);
-        List<AEKey> available = state.stored.keysSnapshot();
-        for (AEKey storedKey : available) {
-            if (uses.isZero()) break;
-            if (!(storedKey instanceof AEItemKey itemKey)) continue;
-            ItemStack candidate = itemKey.toStack(1);
-            if (candidate.isEmpty() || !candidate.isDamageableItem()
-                    || !ItemStack.isSameItem(template, candidate)) continue;
-            int capacity = durabilityUsesBeforeBreak(
-                candidate.getDamageValue(), choice.damagePerUse(), candidate.getMaxDamage());
-            if (capacity <= 0) continue;
-            PlannerAmount tools = state.stored.available(storedKey, requiredTools(uses, capacity));
-            if (tools.signum() <= 0) continue;
-            state.stored.remove(storedKey, tools);
-            state.used.add(storedKey, tools);
-            MaterialDemand demand = inputDemand(owner, choice.key(), tools);
-            state.provenance.allocate(demand, storedKey, MaterialSource.Stock.INSTANCE, tools);
-            uses = uses.subtract(tools.multiply(capacity)).max(PlannerAmount.ZERO);
+    private void resolveDurability(
+            CompiledPattern owner,
+            DurabilityChoice choice,
+            PlannerAmount times,
+            PlannerCounter returned,
+            PlannerCounter missingReturns)
+            throws InterruptedException {
+        var slot = owner.inputs().get(specialSlot).source();
+        var template = CraftingToolUse.acquisitionKey(slot, (AEItemKey) choice.key());
+        var uses = choice.amountPerPattern().multiply(times);
+        var toolItem = template.getItem();
+        for (var pool : List.of(state.returnedTools, state.stored, state.missingToolReturns)) {
+            var keys = pool.keysSnapshot();
+            // Match the executor: finish more worn tools before starting new ones.
+            keys.removeIf(k -> !(k instanceof AEItemKey i) || i.getItem() != toolItem);
+            keys.sort(
+                    java.util.Comparator.comparingInt(
+                                    (AEKey k) -> ((AEItemKey) k).toStack(1).getDamageValue())
+                            .reversed());
+            for (var k : keys) {
+                if (uses.isZero()) break;
+                if (!(k instanceof AEItemKey key) || !CraftingToolUse.matchesMember(template, key)) continue;
+                var span =
+                        CraftingToolUse.trace(
+                                slot,
+                                template,
+                                key,
+                                times.min(uses).longValueSaturated(),
+                                cancellation);
+                long limit = span.uses();
+                if (limit <= 0) continue;
+                var count = pool.available(k, uses.ceilDiv(PlannerAmount.of(limit)));
+                var assigned = uses.min(count.multiply(limit));
+                if (assigned.isZero()) continue;
+                pool.remove(k, count);
+                if (pool == state.stored) {
+                    state.used.add(k, count);
+                    state.provenance.allocate(
+                            inputDemand(owner, template, count),
+                            k,
+                            MaterialSource.Stock.INSTANCE,
+                            count);
+                }
+                var family = CraftingToolUse.family(key);
+                state.toolUsage.merge(
+                        family,
+                        new ToolUsage(
+                                pool == state.stored ? count : PlannerAmount.ZERO,
+                                assigned,
+                                pool == state.missingToolReturns ? assigned : PlannerAmount.ZERO),
+                        ToolUsage::plus);
+                retainAfterUse(
+                        pool == state.missingToolReturns ? missingReturns : returned,
+                        slot,
+                        template,
+                        key,
+                        span,
+                        assigned);
+                uses = uses.subtract(assigned);
+            }
         }
         if (uses.isZero()) return;
-
-        int freshCapacity = durabilityUsesBeforeBreak(
-            template.getDamageValue(), choice.damagePerUse(), choice.maxDamage());
-        if (freshCapacity <= 0) {
-            state.unsupported.add(choice.key());
+        var span =
+                CraftingToolUse.trace(
+                        slot,
+                        template,
+                        template,
+                        times.min(uses).longValueSaturated(),
+                        cancellation);
+        long limit = span.uses();
+        if (limit <= 0) {
+            state.unsupported.add(template);
             return;
         }
-        resolveSpecialKey(owner, choice.key(), requiredTools(uses, freshCapacity), false);
+        var needed = uses.ceilDiv(PlannerAmount.of(limit));
+        var before = state.missing.get(template);
+        resolveSpecialKey(owner, template, needed, false);
+        var missing =
+                state.missing.get(template).subtract(before).max(PlannerAmount.ZERO).min(needed);
+        var uncovered =
+                uses.subtract(needed.subtract(missing).multiply(limit)).max(PlannerAmount.ZERO);
+        state.toolUsage.merge(
+                CraftingToolUse.family(template),
+                new ToolUsage(needed.subtract(missing), uses, uncovered),
+                ToolUsage::plus);
+        // A missing physical tool may be reported once, but never count its future uses as
+        // supplied.
+        var backed = uses.subtract(uncovered);
+        retainAfterUse(returned, slot, template, template, span, backed);
+        retainAfterUse(missingReturns, slot, template, template, span, uncovered);
+    }
+
+    private void retainAfterUse(
+            PlannerCounter pool,
+            IPatternDetails.IInput slot,
+            AEItemKey sample,
+            AEItemKey key,
+            CraftingToolUse.Span span,
+            PlannerAmount assigned)
+            throws InterruptedException {
+        var split = assigned.divideAndRemainder(PlannerAmount.of(span.uses()));
+        if (split[0].signum() > 0 && span.remainder() != null) pool.add(span.remainder(), split[0]);
+        if (split[1].signum() > 0) {
+            var partial =
+                    CraftingToolUse.trace(
+                            slot, sample, key, split[1].longValueExact(), cancellation);
+            if (partial.remainder() != null) pool.add(partial.remainder(), 1L);
+        }
     }
 
     /** Prefer any accepted ingredient that the recipe returns byte-for-byte unchanged. */
-    private boolean consumeStoredExactReusableAlternative(CompiledPattern owner, SpecialPatternAnalysis.Requirement requirement,
-            Map<AEKey, PlannerAmount> simultaneous) {
+    private boolean consumeStoredExactReusableAlternative(
+            CompiledPattern owner,
+            SpecialPatternAnalysis.Requirement requirement,
+            Map<AEKey, PlannerAmount> simultaneous,
+            PlannerAmount times) {
         CompiledInput input = requirement.input();
         IPatternDetails.IInput source = input.source();
         if (source == null) return false;
         try {
             GenericStack[] possibleInputs = source.getPossibleInputs();
-            int limit = ignorePatternSubstitutions ? Math.min(1, possibleInputs.length) : possibleInputs.length;
+            int limit = possibleInputs.length;
             for (int i = 0; i < limit; i++) {
                 var possible = possibleInputs[i];
                 if (possible == null || possible.what() == null || possible.amount() <= 0L) continue;
                 AEKey returned = source.getRemainingKey(possible.what());
                 if (returned == null || !returned.equals(possible.what())) continue;
+                if (!possible.what().equals(input.key()) && !source.isValid(possible.what(), null)) continue;
                 PlannerAmount needed = PlannerAmount.of(possible.amount()).multiply(source.getMultiplier());
                 if (needed.signum() <= 0) continue;
                 needed = needed.add(simultaneous.getOrDefault(possible.what(), PlannerAmount.ZERO));
@@ -432,6 +539,12 @@ public final class SpecialPatternResolver {
                     consumeStored(possible.what(), additional, input.ignoresComponents(), demand, source);
                 }
                 reusableStock.put(possible.what(), reserved.max(needed));
+                recordReusableUsage(
+                        possible.what(),
+                        additional,
+                        needed,
+                        PlannerAmount.of(possible.amount()).multiply(source.getMultiplier()),
+                        times);
                 simultaneous.put(possible.what(), needed);
                 return true;
             }
@@ -441,25 +554,43 @@ public final class SpecialPatternResolver {
         return false;
     }
 
+    private void recordReusableUsage(
+            AEKey key,
+            PlannerAmount extra,
+            PlannerAmount simultaneous,
+            PlannerAmount slot,
+            PlannerAmount times) {
+        var held =
+                reusableStock
+                        .getOrDefault(key, PlannerAmount.ZERO)
+                        .subtract(state.missingWorkingTools.get(key));
+        var uncovered = simultaneous.subtract(held).max(PlannerAmount.ZERO).min(slot);
+        state.toolUsage.merge(
+                CraftingToolUse.family(key),
+                new ToolUsage(extra, slot.multiply(times), uncovered.multiply(times)),
+                ToolUsage::plus);
+    }
+
     private DurabilityChoice findDurabilityAlternative(CompiledInput input) {
         IPatternDetails.IInput source = input.source();
         if (source == null) return null;
         try {
             GenericStack[] possibleInputs = source.getPossibleInputs();
-            int limit = ignorePatternSubstitutions ? Math.min(1, possibleInputs.length) : possibleInputs.length;
+            int limit = possibleInputs.length;
             for (int i = 0; i < limit; i++) {
                 var possible = possibleInputs[i];
                 if (!(possible.what() instanceof AEItemKey candidateKey) || possible.amount() <= 0L) continue;
                 AEKey returnedKey = source.getRemainingKey(candidateKey);
                 if (!(returnedKey instanceof AEItemKey returned)) continue;
-                ItemStack candidate = candidateKey.toStack(1);
-                ItemStack remainder = returned.toStack(1);
-                if (!candidate.isDamageableItem() || !remainder.isDamageableItem()
-                        || !ItemStack.isSameItem(candidate, remainder)) continue;
-                int damagePerUse = remainder.getDamageValue() - candidate.getDamageValue();
-                if (damagePerUse <= 0) continue;
-                PlannerAmount amount = PlannerAmount.of(possible.amount()).multiply(source.getMultiplier());
-                return new DurabilityChoice(candidateKey, amount, damagePerUse, candidate.getMaxDamage());
+                if (CraftingToolUse.wear(candidateKey, returned) <= 0) continue;
+                for (var pool : List.of(state.returnedTools, state.stored, state.missingToolReturns)) {
+                    for (var key : pool.keysSnapshot()) {
+                        if (key instanceof AEItemKey actual && CraftingToolUse.matchesMember(candidateKey, actual)
+                                && CraftingToolUse.acceptsWear(source, candidateKey, actual)) {
+                            return new DurabilityChoice(candidateKey, PlannerAmount.of(possible.amount()).multiply(source.getMultiplier()));
+                        }
+                    }
+                }
             }
         } catch (RuntimeException ignored) {
             return null;
@@ -467,14 +598,7 @@ public final class SpecialPatternResolver {
         return null;
     }
 
-    private record DurabilityChoice(AEKey key, PlannerAmount amountPerPattern, int damagePerUse, int maxDamage) {}
-
-    /** The final use that reaches maxDamage is still a successful craft; the tool disappears afterwards. */
-    static int durabilityUsesBeforeBreak(int damage, int damagePerUse, int maxDamage) {
-        if (damage < 0 || damagePerUse <= 0 || maxDamage <= damage) return 0;
-        long remaining = (long) maxDamage - damage;
-        return Math.toIntExact((remaining + damagePerUse - 1L) / damagePerUse);
-    }
+    private record DurabilityChoice(AEKey key, PlannerAmount amountPerPattern) {}
 
     private void resolveSpecialKey(CompiledPattern owner, AEKey key, PlannerAmount requested,
             boolean ignoreComponents)

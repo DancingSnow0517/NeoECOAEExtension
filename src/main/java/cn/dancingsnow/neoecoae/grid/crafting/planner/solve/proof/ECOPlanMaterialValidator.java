@@ -6,7 +6,10 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
+import cn.dancingsnow.neoecoae.grid.crafting.pattern.CraftingToolUse;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledInput;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledPattern;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.semantic.SpecialPatternAnalysis;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledNetwork;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -37,7 +40,9 @@ public final class ECOPlanMaterialValidator {
         Map<AEKey, PlannerAmount> demand = new LinkedHashMap<>();
         Map<AEKey, PlannerAmount> workingStock = new LinkedHashMap<>();
         List<InputDemand> componentInsensitiveDemands = new ArrayList<>();
-        Map<IPatternDetails, List<CompiledInput>> compiledInputs = compiledInputs(network);
+        Map<IPatternDetails, CompiledPattern> compiledPatterns = compiledPatterns(network);
+        PlannerAmount toolUses = PlannerAmount.ZERO;
+        AEKey firstTool = null;
         // Only usedItems are transferred into the crafting CPU when the plan is submitted. Unreserved network
         // inventory is therefore not executable supply and must not be allowed to close this material balance.
         state.usedAmounts().forEach((key, amount) -> add(supply, key, amount));
@@ -67,7 +72,8 @@ public final class ECOPlanMaterialValidator {
                 if (inputs == null) {
                     return new Issue(null, PlannerAmount.ZERO, PlannerAmount.ZERO, "NULL_PATTERN_INPUTS");
                 }
-                List<CompiledInput> compiled = compiledInputs.get(pattern);
+                CompiledPattern owner = compiledPatterns.get(pattern);
+                List<CompiledInput> compiled = owner == null ? null : owner.inputs();
                 Map<AEKey, PlannerAmount> simultaneous = null;
                 for (int slot = 0; slot < inputs.length; slot++) {
                     IPatternDetails.IInput input = inputs[slot];
@@ -81,13 +87,18 @@ public final class ECOPlanMaterialValidator {
                         return new Issue(null, PlannerAmount.ZERO, PlannerAmount.ZERO, "INVALID_PATTERN_INPUT");
                     }
                     GenericStack primary = possible[0];
-                    AEKey remaining = liteCrafting ? null : input.getRemainingKey(primary.what());
-                    if (sameItemStateTransition(primary.what(), remaining)) {
-                        // The special resolver reserves/manufactures working stock once. Charging the source and
-                        // returned damage/component keys per firing would recreate the false material cycle.
-                        continue;
-                    }
                     PlannerAmount inputAmount = PlannerAmount.of(primary.amount()).multiply(input.getMultiplier());
+                    if (owner != null) {
+                        var special = owner.specialAnalysis().requirementFor(compiled.get(slot));
+                        if (special != null && (special.type() == SpecialPatternAnalysis.Type.DURABILITY
+                                || special.type() == SpecialPatternAnalysis.Type.REUSABLE)) {
+                            if (firstTool == null) firstTool = primary.what();
+                            toolUses = toolUses.add(inputAmount.multiply(times));
+                            continue; // Charge the actual tools once, including a permitted substitute or worn tool.
+                        }
+                    }
+                    AEKey remaining = liteCrafting ? null : input.getRemainingKey(primary.what());
+                    if (sameItemStateTransition(primary.what(), remaining)) continue;
                     if (liteCrafting && compiled != null && compiled.get(slot).reusable()) {
                         if (simultaneous == null) simultaneous = new LinkedHashMap<>();
                         simultaneous.merge(primary.what(), inputAmount, PlannerAmount::add);
@@ -129,6 +140,21 @@ public final class ECOPlanMaterialValidator {
                 return new Issue(entry.key(), entry.amount(), supplied, "ID_ONLY_MATERIAL_DEFICIT");
             }
         }
+        if (toolUses.signum() > 0) {
+            // Only actual physical supply left after ordinary consumption can back working tools.
+            // Group by wear alone: a different name, enchantment or other tag remains a different family.
+            Map<AEKey, PlannerAmount> tools = new LinkedHashMap<>();
+            supply.forEach((key, amount) -> add(tools, CraftingToolUse.family(key), amount));
+            PlannerAmount accounted = PlannerAmount.ZERO;
+            for (var e : state.toolUsage.entrySet()) {
+                var usage = e.getValue();
+                var held = tools.getOrDefault(e.getKey(), PlannerAmount.ZERO);
+                if (usage.held().isZero() || held.compareTo(usage.held()) < 0)
+                    return new Issue(e.getKey(), usage.held().max(PlannerAmount.ONE), held, "TOOL_STOCK_DEFICIT");
+                accounted = accounted.add(usage.uses().subtract(usage.missingUses()));
+            }
+            if (accounted.compareTo(toolUses) < 0) return new Issue(firstTool, PlannerAmount.ONE, PlannerAmount.ZERO, "UNPROVEN_TOOL_USES");
+        }
         return null;
     }
 
@@ -141,11 +167,11 @@ public final class ECOPlanMaterialValidator {
         counter.merge(key, amount, PlannerAmount::add);
     }
 
-    private static Map<IPatternDetails, List<CompiledInput>> compiledInputs(@Nullable CompiledNetwork network) {
-        Map<IPatternDetails, List<CompiledInput>> result = new IdentityHashMap<>();
+    private static Map<IPatternDetails, CompiledPattern> compiledPatterns(@Nullable CompiledNetwork network) {
+        Map<IPatternDetails, CompiledPattern> result = new IdentityHashMap<>();
         if (network == null) return result;
         network.producers().values().forEach(patterns -> patterns.forEach(pattern ->
-            result.put(pattern.details(), pattern.inputs())));
+            result.put(pattern.details(), pattern)));
         return result;
     }
 

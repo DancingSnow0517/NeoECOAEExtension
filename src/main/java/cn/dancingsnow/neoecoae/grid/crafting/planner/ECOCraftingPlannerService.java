@@ -294,6 +294,7 @@ public final class ECOCraftingPlannerService {
             var result = ECOPlanningResult.fromExact(solved.status(), plan, solved.trace().copy(), solved.cycles(),
                 solved.components(), solved.executionComponentOrder(), elapsedSince(startedNanos), null, provenance,
                 state.plannerPatternTimes(), state.usedAmounts(), state.emittedAmounts(), state.missingAmounts());
+            result.setToolUsage(state.toolUsage);
             result.setTheoreticalBytes(state.plannerBytes());
             result.setFuzzyPlanningItemIds(fuzzyPlanningItemIds);
             long executionStarted = ECOPlanningStageLogger.start();

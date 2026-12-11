@@ -84,6 +84,7 @@ public final class AcyclicCraftingSolver {
         JointOutputDemandQueue pending = new JointOutputDemandQueue(order, selected, Set.of(), Set.of());
         Map<AEKey, Integer> expansions = new HashMap<>();
         pending.add(network.goal());
+        var tools = new SpecialPatternResolver(network, state, Map.of(), cancellation);
         while (!pending.isEmpty()) {
             cancellation.checkpoint();
             AEKey key = pending.poll(cancellation);
@@ -110,10 +111,12 @@ public final class AcyclicCraftingSolver {
             state.bytes = state.bytes.add(times);
             state.provenance.allocatePending(key, key, new MaterialSource.PatternOutput(pattern.details(), true), requested);
             creditPatternOutputs(state, pattern, key, requested, SolveWorkspace.outputAmounts(pattern, times));
+            if (pattern.specialAnalysis().special()) tools.resolve(pattern, times);
             Map<AEKey, PlannerAmount> simultaneous = null;
             for (int slot = 0; slot < pattern.inputs().size(); slot++) {
                 cancellation.checkpoint();
                 CompiledInput input = pattern.inputs().get(slot);
+                if (pattern.specialAnalysis().excludesFromCycleGraph(input)) continue;
                 if (input.reusable()) {
                     if (simultaneous == null) simultaneous = new HashMap<>();
                     if (requireWorkingStock(state, pattern, slot, input, simultaneous)) pending.add(input.key());
@@ -132,7 +135,9 @@ public final class AcyclicCraftingSolver {
             consumeLiteStock(state, key, inputsByPattern);
             consumeLiteCredit(state, key);
             PlannerAmount remaining = state.provenance.pendingAmount(key);
-            if (remaining.signum() > 0) state.missing.add(key, remaining);
+            // Special tool acquisition also registers its leaf demand. This is the final unpaid
+            // balance, not a new deficit.
+            state.missing.set(key, remaining);
         }
         addTrace(network, state, goalAmount, trace);
         if (!state.unsupported.isEmpty()) return new Outcome(PlanningStatus.PARTIAL_UNSUPPORTED, state, trace);
@@ -601,8 +606,9 @@ public final class AcyclicCraftingSolver {
             state.bytes = PlannerAmount.of(route.keys().size()).multiply(8L);
             unsettled = new LinkedHashSet<>();
         }
-        SpecialPatternResolver specialResolver = new SpecialPatternResolver(
-            network, state, workspace.candidateChoice(), cancellation, ignorePatternSubstitutions);
+        SpecialPatternResolver specialResolver =
+                new SpecialPatternResolver(
+                        network, state, workspace.candidateChoice(), cancellation);
         Map<AEKey, Integer> liteExpansions = ignorePatternSubstitutions ? new HashMap<>() : null;
         Set<AEKey> limited = new LinkedHashSet<>();
         Set<AEKey> orderedShortages = workspace.tryOrderedProducers ? new LinkedHashSet<>() : Set.of();

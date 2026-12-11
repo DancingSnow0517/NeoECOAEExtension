@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.grid.crafting.planner.compile.semantic;
 
+import cn.dancingsnow.neoecoae.grid.crafting.pattern.CraftingToolUse;
+import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEItemKey;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledInput;
@@ -29,7 +31,16 @@ public final class SpecialPatternAnalyzer {
         // returnedOutputs must not gate catalyst/durability recognition or reintroduce these inputs into cycles.
         List<SpecialPatternAnalysis.Requirement> requirements = new ArrayList<>();
         for (CompiledInput input : inputs) {
-            if (input.remainderKey() == null || input.remainderAmountPerPattern().signum() <= 0) continue;
+            if (input.remainderKey() == null) {
+                if (!input.ignoresComponents() && input.source() != null && input.key() instanceof AEItemKey item
+                        && input.amountPerPattern().equals(PlannerAmount.of(input.source().getMultiplier()))) {
+                    int wear = CraftingToolUse.terminalWear(input.source(), item);
+                    if (wear > 0) requirements.add(new SpecialPatternAnalysis.Requirement(input, null,
+                            SpecialPatternAnalysis.Type.DURABILITY, wear, item.toStack(1).getMaxDamage()));
+                }
+                continue;
+            }
+            if (input.remainderAmountPerPattern().signum() <= 0) continue;
             SpecialPatternAnalysis.Requirement requirement = inspector.apply(input);
             if (requirement != null) requirements.add(requirement);
         }
@@ -49,10 +60,11 @@ public final class SpecialPatternAnalyzer {
         int damagePerUse = 0;
         int maxDamage = 0;
         if (ItemStack.isSameItem(source, returned)) {
+            if (!input.amountPerPattern().equals(input.remainderAmountPerPattern())) return null;
             if (ItemStack.isSameItemSameTags(source, returned)) {
                 type = SpecialPatternAnalysis.Type.REUSABLE;
             } else if (source.isDamageableItem() && returned.isDamageableItem()) {
-                damagePerUse = returned.getDamageValue() - source.getDamageValue();
+                damagePerUse = CraftingToolUse.wear(sourceKey, returnedKey);
                 if (damagePerUse <= 0) return null;
                 maxDamage = source.getMaxDamage();
                 type = SpecialPatternAnalysis.Type.DURABILITY;

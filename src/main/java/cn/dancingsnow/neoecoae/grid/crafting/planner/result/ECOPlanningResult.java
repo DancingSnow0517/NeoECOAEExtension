@@ -35,6 +35,16 @@ public final class ECOPlanningResult {
     private final List<ComponentPlanningResult> components;
     private final List<Integer> executionComponentOrder;
     private long calculationNanos;
+    private Map<AEKey, ToolUsage> toolUsage = Map.of();
+
+    public Map<AEKey, ToolUsage> toolUsage() {
+        return toolUsage;
+    }
+
+    public void setToolUsage(Map<AEKey, ToolUsage> value) {
+        toolUsage = Map.copyOf(value);
+    }
+
     private boolean liteCraftingMode;
     private PlannerAmount theoreticalBytes = PlannerAmount.ZERO;
     private java.util.Map<IPatternDetails, PlannerAmount> exactPatternTimes;
