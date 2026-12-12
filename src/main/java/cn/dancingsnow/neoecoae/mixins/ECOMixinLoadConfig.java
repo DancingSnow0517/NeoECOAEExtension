@@ -40,6 +40,7 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
         "ae2.key.AEItemKeyFactoryMixin",
         "ae2.key.AEFluidKeyFactoryMixin",
         "ae2.storage.KeyCounterSnapshotMixin",
+        "ae2.storage.BasicCellListingMixin",
         "ae2.storage.DelegatingStorageListingMixin",
         "ae2.storage.MEInventoryHandlerListingMixin"
     );
@@ -47,6 +48,14 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         String mixin = mixinClassName.substring(MIXIN_PACKAGE.length());
+        if (mixin.equals("extendedae_plus.InfinityDataListingMixin") || mixin.equals("extendedae_plus.InfinityCellListingMixin")) {
+            return hasVersion("extendedae_plus", "1.6.4.2");
+        }
+        if (mixin.equals("extendedae.InfinityCellListingMixin")) return hasVersion("extendedae", "1.21-2.2.36-neoforge");
+        if (mixin.equals("thunderbolt.IndexedCellListingMixin")) return hasVersion("thunderbolt", "2.0.3", "2.0.4");
+        if (mixin.equals("ae2lt.BulkLightningListingMixin") || mixin.equals("ae2lt.FixedInfiniteListingMixin")) {
+            if (!hasVersion("ae2lt", "2.1.4-beta3", "2.1.5")) return false;
+        }
         if (mixin.equals("ae2_gvt.GravityFactoryPatternMixin") || mixin.equals("ae2lt.Ae2LtGravityFactoryMixin")) {
             var mods = LoadingModList.get();
             if (mods == null || mods.getMods().stream().noneMatch(mod -> mod.getModId().equals("ae2_gvt")
@@ -82,6 +91,12 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
             };
         }
         return true;
+    }
+
+    private static boolean hasVersion(String modId, String... versions) {
+        var mods = LoadingModList.get();
+        return mods != null && mods.getMods().stream().anyMatch(mod -> mod.getModId().equals(modId)
+            && List.of(versions).contains(mod.getVersion().toString()));
     }
 
     private static boolean isModLoaded(String modId) {
