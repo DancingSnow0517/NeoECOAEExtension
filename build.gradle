@@ -165,7 +165,8 @@ dependencies {
     // Kotlin for Forge nests kotlin-reflect, but the dev launcher does not pick it up next to LDLib2's Kotlin.
     integrationRuntime("org.jetbrains.kotlin:kotlin-reflect:2.4.21")
 
-    legacyCompileOnly("maven.modrinth:ae2-lightning-tech:wchBNoWt")
+    compileOnly files(providers.gradleProperty('ae2lt_local_jar').getOrElse(
+        '../AE2LT-26.1.2/build/libs/ae2lt-2.1.5+26.1.2.jar'))
     compileOnly files(providers.gradleProperty('thunderbolt_local_jar').getOrElse(
         '../Thunderbolt-26.1.2/build/libs/thunderbolt-2.0.3+26.1.2.jar'))
     legacyCompileOnly("curse.maven:ae2-pattern-disk-1698612:9009050")
