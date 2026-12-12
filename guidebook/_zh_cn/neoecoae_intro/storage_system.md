@@ -30,7 +30,7 @@ item_ids:
 
 # 什么是 ECO 存储子系统
 
-相当于多方块结构的<ItemLink id="ae2:drive" />，用于存储大量资源。
+相当于多方块结构的<ItemLink id="ae2:drive" />，用于存储大量资源
 
 它的**长度可变**，拥有 3 种等级，用户可以选择最适合自己的建造
 
@@ -52,14 +52,14 @@ ECO 存储子系统 分为 L4、L6 和 L9 三个等级，由**存储子系统主
 
 <ItemGrid>
   <ItemIcon id="neoecoae:storage_system_l9" />
+  <ItemIcon id="neoecoae:storage_interface" />
   <ItemIcon id="neoecoae:eco_drive" />
   <ItemIcon id="neoecoae:energy_cell_l9" />
-  <ItemIcon id="neoecoae:storage_interface" />
   <ItemIcon id="neoecoae:storage_vent" />
   <ItemIcon id="neoecoae:storage_casing" />
 </ItemGrid>
 
-> 收集材料时，可以配合JEI选择结构，按“+”编写样板，一键计算并制造所需的所有方块
+> 收集材料时，可以配合JEI选择结构，按“+”编写样板，一键下单所需的所有方块
 
 将方块按下图搭建，即可建成 ECO 存储子系统
 
@@ -79,7 +79,7 @@ ECO 存储子系统 分为 L4、L6 和 L9 三个等级，由**存储子系统主
 </GameScene>
 </Row>
 
-可以使用**主机**里的[多方块搭建](multiblock_builder.md)功能，自动搭建结构，其甚至支持镜像建造。
+可以使用**主机**里的[多方块搭建](multiblock_builder.md)功能，自动搭建结构，其甚至支持镜像建造
 
 # 装入存储矩阵
 
@@ -96,7 +96,7 @@ ECO 存储子系统 分为 L4、L6 和 L9 三个等级，由**存储子系统主
   <ItemIcon id="neoecoae:eco_fluid_storage_cell_256m" />
 </ItemGrid>
 
-安装 AE2 Omni Cells、AE2 闪电科技、AppFlux 等模组后，还可以使用[兼容存储矩阵](compat_storage_matrices.md)存放更多资源类型。
+安装 AE2 Omni Cells、AE2 闪电科技、AppFlux 等模组后，可以使用对应的存储矩阵
 
 # 接入 ME 网络
 
@@ -113,22 +113,8 @@ ECO 存储子系统 分为 L4、L6 和 L9 三个等级，由**存储子系统主
 <ItemImage id="neoecoae:eco_infinite_cell_component" scale="2" />
 
 在发展的后期阶段可以获得可无限存储的存储子系统：
-1. 搭建 L9 存储子系统，每台都达到配置允许的最大长度。
+1. 搭建 L9 存储子系统
 2. 在主机放入 64 个 <ItemLink id="neoecoae:eco_infinite_cell_component" />
 3. 放入 12 个 L9 级别的空置的常规**存储矩阵**（不包括大宗盘、数字奇点盘和无限资源盘）
 
 成型后，必须维持成形条件，否则退出无限存储模式
-
-
-# 大宗压缩存储（Bigger AE2）
-
-<ItemGrid>
-  <ItemIcon id="neoecoae:eco_digital_singularity_item_storage_cell" />
-  <ItemIcon id="neoecoae:eco_mega_upgrade_card" />
-</ItemGrid>
-
-ECO 数字奇点物品存储矩阵需要安装 Bigger AE2，默认支持 5 类资源，安装由 MEGA Cells 联动提供的 ECO 大宗扩展卡后为 25 类。
-
-在主机标记面板或元件工作台配置标记后，启用对应链的压缩与转换，使得材料同时以块、锭、粒的形态存在于网络中，且一种材料的多种压缩形态仅占用 1 个资源种类
-
-同一资源压缩链不能在其他矩阵重复标记。

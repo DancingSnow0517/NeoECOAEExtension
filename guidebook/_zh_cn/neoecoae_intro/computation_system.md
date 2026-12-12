@@ -32,13 +32,13 @@ item_ids:
 
 # 什么是 ECO 计算子系统
 
-相当于多方块结构的<ItemLink id="ae2:crafting_unit" />，提供高额**并行**和**合成存储**。
+相当于多方块结构的<ItemLink id="ae2:crafting_unit" />，提供高额**并行**和**合成存储**
 
-它的**长度可变**，拥有 3 种等级，用户可以选择最适合自己的建造。
+它的**长度可变**，拥有 3 种等级，用户可以选择最适合自己的建造
 
-具有**多线程**能力，能同时处理多项合成任务，自动分配合成存储。
+具有**多线程**能力，能同时处理多项合成任务，自动分配合成存储
 
-具有**循环规划**的能力，允许材料同时作为生产过程中的原料和产物。
+具有**循环规划**的能力，允许材料同时作为生产过程中的原料和产物
 
 具有**选择允许的请求来源**的能力，可设置是否响应玩家发起的请求和自动化设备发起的请求
 
@@ -62,16 +62,16 @@ ECO 计算子系统 分为 C4、C6 和 C9 三个等级，由**计算子系统主
 
 <ItemGrid>
   <ItemIcon id="neoecoae:computation_system_l9" />
+  <ItemIcon id="neoecoae:computation_interface" />
   <ItemIcon id="neoecoae:computation_drive" />
   <ItemIcon id="neoecoae:computation_transmitter" />
   <ItemIcon id="neoecoae:computation_threading_core_l9" />
   <ItemIcon id="neoecoae:computation_parallel_core_l9" />
   <ItemIcon id="neoecoae:computation_cooling_controller_l9" />
-  <ItemIcon id="neoecoae:computation_interface" />
   <ItemIcon id="neoecoae:computation_casing" />
 </ItemGrid>
 
-> 收集材料时，可以配合JEI选择结构，按“+”编写样板，一键计算并制造所需的所有方块
+> 收集材料时，可以配合JEI选择结构，按“+”编写样板，一键下单所需的所有方块
 
 将方块按下图搭建，即可建成 ECO 计算子系统
 
@@ -91,7 +91,7 @@ ECO 计算子系统 分为 C4、C6 和 C9 三个等级，由**计算子系统主
 </GameScene>
 </Row>
 
-可以使用**主机**里的[多方块搭建](multiblock_builder.md)功能，自动搭建结构，其甚至支持镜像建造。
+可以使用**主机**里的[多方块搭建](multiblock_builder.md)功能，自动搭建结构，其甚至支持镜像建造
 
 # 装入闪存晶阵
 
@@ -115,6 +115,8 @@ ECO 计算子系统 分为 C4、C6 和 C9 三个等级，由**计算子系统主
 
 > 兼容的 **AE2LT / Thunderbolt** 规划器也能使用这些标记，无需切换规划器；ECO 规划器也会读取 AE2LT 过载样板自带的忽略 NBT 设置
 
+---
+
 # C9 计算子系统集群
 
 <Row>
@@ -122,8 +124,8 @@ ECO 计算子系统 分为 C4、C6 和 C9 三个等级，由**计算子系统主
   <BlockImage id="neoecoae:computation_high_energy_network_switch" scale="2"></BlockImage>
 </Row>
 
-- <ItemLink id="neoecoae:computation_network_switch" /> 和 <ItemLink id="neoecoae:computation_high_energy_network_switch" /> 可令多台 **C9 主机**组成一个集群，提升各项性能。
-- **组网条件**：同一维度、同一在线 ME 网络、相同逻辑频道（1～4），每组最多 **8 台**，与合成系统分开分组。
+- <ItemLink id="neoecoae:computation_network_switch" />可令多台 **C9 主机**组成一个集群，提升各项性能。
+- **组网条件**：同一维度、同一在线 ME 网络、相同逻辑频道（1～4），每组最多 **8 台**，至少 2 台
 
 <GameScene zoom="2" interactive={true}>
   <ImportStructure src="../scenes/comp_network.nbt" />
@@ -133,10 +135,12 @@ ECO 计算子系统 分为 C4、C6 和 C9 三个等级，由**计算子系统主
   </BoxAnnotation>
 </GameScene>
 
-| 安装模块                                                              | 为**集群**提供线程、并行、存储的倍率 | 耗电倍率    |
-|-------------------------------------------------------------------|----------------------|---------|
-| <ItemLink id="neoecoae:computation_network_switch" />             | **x2**               | **x4**  |
-| <ItemLink id="neoecoae:computation_high_energy_network_switch" /> | **x8**               | **x16** |
+| 安装模块                                                              | 为**集群**提供线程、并行、存储的倍率 | 为**集群**附加耗电量 |
+|-------------------------------------------------------------------|----------------------|--------------|
+| <ItemLink id="neoecoae:computation_network_switch" />             | 自身能力**x2**           | 自身耗电**x4**   |
+| <ItemLink id="neoecoae:computation_high_energy_network_switch" /> | 自身能力**x8**           | 自身耗电**x16**  |
+
+---
 
 ## 极限模式
 
@@ -148,12 +152,12 @@ ECO 计算子系统 分为 C4、C6 和 C9 三个等级，由**计算子系统主
   </BoxAnnotation>
 </GameScene>
 
-同时满足以下条件时，整个计算网络解锁极限容量：
+同时满足以下条件时，整个计算集群获得极限容量：
 
-1. 同一集群拥有 8 台**C9 计算子系统**，每台都达到配置允许的最大长度。
-2. 子系统全部安装 <ItemLink id="neoecoae:computation_high_energy_network_switch" />。
-3. 子系统上下两排驱动器都装有<ItemLink id="neoecoae:eco_computation_cell_l9" />。
-   
+1. 同一集群拥有 8 台**C9 计算子系统**，每台都达到配置允许的最大长度
+2. 子系统全部安装<ItemLink id="neoecoae:computation_high_energy_network_switch" />
+3. 所有驱动器都装有<ItemLink id="neoecoae:eco_computation_cell_l9" />
+
 ### 极限模式下集群的性能
 
 | 项目     | 极限模式上限                                   |
@@ -162,14 +166,16 @@ ECO 计算子系统 分为 C4、C6 和 C9 三个等级，由**计算子系统主
 | 线程数    | 2,147,483,647（有符号 32 位上限）                |
 | 并行数    | 2,147,483,647（有符号 32 位上限）                |
 
+---
+
 # 规划模式与实用功能
 
-![控制开关](../../screenshots/computation/controls.png)
+![控制开关](../screenshots/computation/controls.png)
 
 ## 深度规划
 
-- **默认（快速规划）**：每种材料固定走一条样板路线，不回溯其他配方或使用替代输入，和AE本体一致。
-- **深度规划模式**：在主机界面手动开启。可搜索替代路线、考虑替代输入及容器和工具返还，并显示完整诊断与估算提示；适合复杂配方，但可能耗时更长。
+- **默认（快速规划）**：每种材料固定走一条样板路线，不回溯其他配方或使用替代输入，和AE本体一致
+- **深度规划模式**：在主机界面手动开启。可搜索替代路线、考虑替代输入及容器和工具返还，并显示完整诊断与估算提示；适合复杂配方，但可能耗时更长
 
 ## 循环规划
 
@@ -177,7 +183,7 @@ ECO 计算子系统 分为 C4、C6 和 C9 三个等级，由**计算子系统主
 
 ## 快速派单
 
-与原版 AE2 的平滑派单不同，只要当前配方有足够的材料且供应器能接收，ECO CPU 就会持续优先派发该配方，减少 [ECO 合成系统](crafting_system.md) 高速工作核心的等待时间。
+与原版 AE2 的平滑派单不同，只要当前配方有足够的材料且供应器能接收，ECO CPU 就会持续优先派发该配方，减少 [ECO 合成系统](crafting_system.md) 高速工作核心的等待时间
 
 # 合成图
 

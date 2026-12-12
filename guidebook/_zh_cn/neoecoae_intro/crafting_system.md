@@ -25,120 +25,167 @@ item_ids:
 
 # ECO 合成系统
 
-<GameScene zoom="4" interactive={true}>
-  <ImportStructure src="../scenes/craft_min.nbt" />
-  <IsometricCamera yaw="45" pitch="30" />
-</GameScene>
+# 什么是 ECO 合成子系统
 
-ECO 合成系统是一台集成了大容量样板库和高速分子装配室的多方块机器。把样板装入总线，工作核心就能并行处理网络发来的合成任务；配合超频和主动冷却，可进一步提高吞吐。
+相当于多方块结构的<ItemLink id="ae2:molecular_assembler" />和<ItemLink id="ae2:pattern_provider" />，用于存放和高速处理合成样板
 
-上图为带普通网络交换模块的最小结构（长度 1）。
+它的**长度可变**，拥有 3 种等级，用户可以选择最适合自己的建造
 
-## 搭建结构
+可以被**超频**，拥有极高甚至无限的吞吐量
+
+可以**一键迁移**网络中的合成样板
+
+# 选择合成子系统的等级
+
+<Row>
+  <BlockImage id="neoecoae:crafting_system_l4" scale="2"></BlockImage>
+  <BlockImage id="neoecoae:crafting_system_l6" scale="2"></BlockImage>
+  <BlockImage id="neoecoae:crafting_system_l9" scale="2"></BlockImage>
+</Row>
+
+ECO 合成子系统 分为 F4、F6 和 F9 三个等级，由**合成子系统主机**的等级决定
+
+高级别的主机可以搭配低级的并行核心，但低级别的主机**不可以**搭配高级的并行核心
+
+# 建造 ECO 合成子系统
+
+以 F9 级别为例，结构必需的方块如下：
 
 <ItemGrid>
-  <ItemIcon id="neoecoae:crafting_system_l4" />
-  <ItemIcon id="neoecoae:crafting_system_l6" />
   <ItemIcon id="neoecoae:crafting_system_l9" />
-  <ItemIcon id="neoecoae:crafting_worker" />
-  <ItemIcon id="neoecoae:crafting_pattern_bus" />
-  <ItemIcon id="neoecoae:crafting_parallel_core_l4" />
-  <ItemIcon id="neoecoae:crafting_parallel_core_l6" />
-  <ItemIcon id="neoecoae:crafting_parallel_core_l9" />
   <ItemIcon id="neoecoae:crafting_interface" />
   <ItemIcon id="neoecoae:input_hatch" />
   <ItemIcon id="neoecoae:output_hatch" />
+  <ItemIcon id="neoecoae:crafting_worker" />
+  <ItemIcon id="neoecoae:crafting_pattern_bus" />
+  <ItemIcon id="neoecoae:crafting_parallel_core_l9" />
   <ItemIcon id="neoecoae:crafting_vent" />
   <ItemIcon id="neoecoae:crafting_casing" />
 </ItemGrid>
 
-- **主机**：决定系统等级并管理调度。
-- **工作核心（FX）**：每个 <ItemLink id="neoecoae:crafting_worker" /> 提供一条独立执行通道。
-- **样板总线**：<ItemLink id="neoecoae:crafting_pattern_bus" /> 存放合成样板。每页 63 槽，默认 1 页，服务器可通过 `craftingPatternBusPages` 调整至 1～8 页。
-- **并行核心（FT）**：提供结构并行能力，超出工作核心批量上限的部分可转化为溢出加速。
-- **通讯接口与散热组件**：<ItemLink id="neoecoae:crafting_interface" /> 接入 ME 网络；<ItemLink id="neoecoae:crafting_vent" /> 负责被动散热，<ItemLink id="neoecoae:input_hatch" /> 和 <ItemLink id="neoecoae:output_hatch" /> 分别用于主动冷却的进液与排液。
-- **外壳**：<ItemLink id="neoecoae:crafting_casing" /> 构成外框。
+> 收集材料时，可以配合JEI选择结构，按“+”编写样板，一键下单所需的所有方块
 
-搭建步骤（也可以使用[自动搭建](multiblock_builder.md)预览和补齐）：
+将方块按下图搭建，即可建成 ECO 合成子系统
 
-1. 放置主机（正面朝外），搭出周围的外壳框架。
-2. 在主机左后方放置通讯接口，正上方放流体输入仓，正下方放流体输出仓。
-3. 从主机右侧外壳往右水平延伸，放置工作核心。
-4. 在工作核心上下各放一排并行核心，后方放散热器。
-5. 在散热器上下各放一排样板总线。
-6. 用外壳补齐剩余部分。
+<Row>
+<GameScene zoom="2" interactive={true}>
+  <ImportStructure src="../scenes/craft_min.nbt" />
+  <IsometricCamera yaw="45" pitch="30" />
+  <BoxAnnotation min="0 0 3" max="2 3 4" color="#FFD700" thickness="0.04">
+    扩建时复制这块结构即可
+  </BoxAnnotation>
+</GameScene>
+<GameScene zoom="1.5" interactive={true}>
+  <ImportStructure src="../scenes/craft_max.nbt" />
+  <IsometricCamera yaw="65" pitch="30" />
+  <BoxAnnotation min="0 0 3" max="2 3 14" color="#FFD700" thickness="0.04">
+  </BoxAnnotation>
+</GameScene>
+</Row>
 
-扩建时成组追加工作核心、并行核心、样板总线和散热器。结构成型并接入 ME 网络后，把合成样板放进总线就能参与自动合成。
+可以使用**主机**里的[多方块搭建](multiblock_builder.md)功能，自动搭建结构，其甚至支持镜像建造
 
-> **样板管理**：通过通讯接口集中搜索和整理样板。材料框与产物框命中任一框即显示，单框内以空格分隔的关键词须全部匹配。手持样板**左键**点击列表可插入空槽，**右键**点击已有样板可替换。界面按键与冷却排查见[合成控制器图文教程](crafting_controller.md)。
+- 每个<ItemLink id="neoecoae:crafting_worker" />为子系统提供一条工作通道，默认一批次处理同种合成最多 32 次
 
-在目标通讯接口点击**迁移网络样板**，可从同一 ME 网络上在线的样板供应设备和其他 ECO 合成组的总线实体槽迁入合成样板。独立主机各算一组，已组网的成员共用同一个目标范围，组内样板保留原位。
+# 接入 ME 网络
 
-## 批量、超频与溢出加速
+<BlockImage id="neoecoae:crafting_interface" scale="2"></BlockImage>
 
-两种提速方式都不增加任务槽数量：
+子系统通过<ItemLink id="neoecoae:crafting_interface" />连接 ME 网络
 
-1. **主机超频（提高批量）**：未组网时，每条 FX 通道的基础批量为 **32**。开启主机超频后，单槽批量按等级放大，耗电也随之增加。
-2. **并行溢出（缩短耗时）**：当 FT 总能力超过 FX 批量上限（通道数 × 当前单槽批量）时，超出部分按其占 FT 总能力的比例折算，每 **5 个百分点**约为 1 级加速，最高 **9 级**。启用主动冷却时，实际生效等级还受冷却液档位限制。
+<ItemLink id="neoecoae:crafting_interface" />还可以将网络其他地方的合成样板**快速转移**入子系统，并负责统一管理
 
-| 等级 | 主机 | 基础单槽批量 | 超频单槽批量 |
-|------|------|--------------|--------------|
-| F4 | <ItemLink id="neoecoae:crafting_system_l4" /> | 32 | 128（x4） |
-| F6 | <ItemLink id="neoecoae:crafting_system_l6" /> | 32 | 256（x8） |
-| F9 | <ItemLink id="neoecoae:crafting_system_l9" /> | 32 | 512（x16） |
+---
 
-## 主动冷却与自动补液
+# 超频加速
 
-在主机界面开启**主动冷却**，向 <ItemLink id="neoecoae:input_hatch" /> 输入冷却液，可免除超频附加耗电。若生效加速等级低于理论值，可更换支持更高等级的冷却液。
+![超频](../screenshots/crafting/overclock.png)
 
-- 冷却液先转换成冷却值缓冲；有限批量在接单时按合成次数扣除冷却值。
-- 废液从 <ItemLink id="neoecoae:output_hatch" /> 排出；输出仓满时无法继续补冷。
-- 悬停界面并行区域可对比“理论超频”与“生效超频”。更换冷却液前，先停供旧液、排空输入仓，让普通合成用完旧冷却缓冲，再通入新液。
+提升单次合成数量和并行量，大幅增加耗电量
 
-| 默认冷却液 | 每 100 mB 冷却值 | 最高支持超频 |
-|------------|------------------|--------------|
-| 水 / 水转蒸汽 | 1500 | 2 级 |
-| 钠 | 5000 | 6 级 |
-| 凛冰溶液 | 12000 | 9 级 |
+| 等级 | 基础单槽批量 | 超频单槽批量 |
+|----|--------|--------|
+| F4 | 32     | 128    |
+| F6 | 32     | 256    |
+| F9 | 32     | 512    |
 
-冷却液配方可在 JEI / EMI 中查看。
+- **单槽批量**：决定一条工作通道在同一批次内，最多处理同种合成多少次
+
+## 并行溢出加速
+
+![并行](../screenshots/crafting/parallel.png)
+
+**超频**时，当并行能力**超过**所有槽位的批量上限时，每溢出 **5%** 提高 1 倍速度，最高超频 **9 倍**
+
+## 冷却系统
+
+- 在主机界面开启**主动冷却**，向 <ItemLink id="neoecoae:input_hatch" /> 输入冷却液，可大幅降低超频模式下的耗电量
+- 低等级的冷却液会降低超频加速的倍数上限
+- 输出仓满时无法继续冷却
+- 每次合成消耗冷却值
+
+| 默认冷却液                                                                 | 每 100 mB 提供的冷却值 | 最高支持超频加速倍率 |
+|-----------------------------------------------------------------------|-----------------|------------|
+| <ItemImage id="minecraft:water_bucket" scale="0.6" />水                | 1500            | 2          |
+| 液态钠                                                                   | 5000            | 6          |
+| <ItemImage id="neoecoae:cryotheum_solution_bucket" scale="0.6" />凛冰溶液 | 12000           | 9          |
 
 ### 使用网络拉取卡自动补液
 
 <RecipeFor id="neoecoae:network_pull_card" />
 
-将 <ItemLink id="neoecoae:network_pull_card" /> 插入 <ItemLink id="neoecoae:input_hatch" /> 右侧槽位，输入仓会切换为类似 ME 接口的上下双槽。卸卡后恢复原布局，已有缓存保留。
+将 <ItemLink id="neoecoae:network_pull_card" /> 插入 <ItemLink id="neoecoae:input_hatch" />，可以标记并自动从网络取用液体
 
-- **上槽（标记）**：手持流体容器右键，或从 JEI/EMI 拖入目标冷却液。标记不消耗流体，空手左键清除。点击上方齿轮设置目标存量，单位是桶（B），支持小数，可超过原有的 16 桶上限。
-- **下槽（缓存）**：每 20 tick 从所连 ME 网络补足缺口。调低目标或更换液体时，多余或不再使用的液体会退回网络；网络拒收时保留并重试。
+---
 
-## F9 集群组网与虚拟合成
+# F9 合成子系统集群
 
 <Row>
   <BlockImage id="neoecoae:crafting_network_switch" scale="2"></BlockImage>
   <BlockImage id="neoecoae:crafting_high_energy_network_switch" scale="2"></BlockImage>
 </Row>
 
-<ItemLink id="neoecoae:crafting_network_switch" /> 和 <ItemLink id="neoecoae:crafting_high_energy_network_switch" /> 可把多台 **F9 主机**连成一个逻辑合成网络。
+- <ItemLink id="neoecoae:crafting_network_switch" />可令多台 **F9 主机**组成一个集群，提升各项性能。
+- **组网条件**：同一维度、同一在线 ME 网络、相同逻辑频道（1～4），每组最多 **8 台**，至少 2 台
 
-- **安装位置**：面向主机正面，替换其右侧紧邻的中央外壳；镜像结构替换左侧。仅支持 F9。
-- **组网条件**：同一维度、同一在线 ME 网络、相同逻辑频道（1～4），每组最多 **8 台**，与计算系统分开分组。至少 **2 台**带模块的主机才会生效（单台维持 x1）。
+<GameScene zoom="2" interactive={true}>
+  <ImportStructure src="../scenes/craft_network.nbt" />
+  <IsometricCamera yaw="45" pitch="30" />
+  <BoxAnnotation min="0 1 0" max="1 2 1" color="#FFD700" thickness="0.04">
+    在此替换
+  </BoxAnnotation>
+</GameScene>
 
-### 共享规则与网络倍率
+| 安装模块                                                           | 为**集群**提供并行能力、合成能力 | 为**集群**附加耗电量 |
+|----------------------------------------------------------------|--------------------|--------------|
+| <ItemLink id="neoecoae:crafting_network_switch" />             | 自身能力**x2**         | 自身耗电**x4**   |
+| <ItemLink id="neoecoae:crafting_high_energy_network_switch" /> | 自身能力**x8**         | 自身耗电**x16**  |
 
-- **统一倍率**：普通交换主机每台贡献 `2`，高能交换主机每台贡献 `8`，混用时全组倍率为 **`M = 2a + 8b`**（`a`、`b` 分别是两类主机数量）。有限组网时，各 FX 通道的单槽批量统一为 **`512 × M`**，合成耗时为 **1 tick**，通道数量不变。
-- **资源共享**：所有成员的样板合并使用，任务分配至有合适空闲通道的成员；全组共用控制界面、超频与主动冷却开关，以及冷却值池。
-- **能耗**：有限组网时，每台主机按全部可用工作核心持续消耗额定功率；供电不足时任务会暂停。
+- *单槽批量*固定为 512x子系统数量，*合成耗时*固定为 **1 tick**，耗电量相应倍增
+- 所有成员**共享**样板、合成通道、冷却池和超频设置
 
-### 解锁虚拟合成
+---
 
-同时满足下面的条件，整组进入**虚拟合成模式**：
+## 虚拟合成
 
-1. 同一逻辑组凑齐 **8 台 F9 主机**，每台都达到配置允许的最大长度。默认每台 11 条 FX 通道，全组 88 条。
-2. 8 台全部安装 <ItemLink id="neoecoae:crafting_high_energy_network_switch" />。
-3. 同时开启**超频**和**主动冷却**。
+<GameScene zoom="0.6" interactive={true}>
+  <ImportStructure src="../scenes/craft_net_max.nbt" />
+  <IsometricCamera yaw="125" pitch="10" />
+  <BoxAnnotation min="0 1 0" max="1 2 1" color="#FFD700" thickness="0.04">
+    在此替换
+  </BoxAnnotation>
+</GameScene>
 
-- **无限批量、1 tick 完成**：界面批量显示为**无限**。ECO 精确订单中，已验证且不含可复用或耐久变化输入的样板支持超过有符号 64 位上限的批次和产物数量。供电和冷却充足时，每条 FX 通道可在首个工作 tick 完成已接收的批次。
-- **能耗与冷却**：工作时全组每 tick 支付一次 **10,000,000 AE** 基础加工费（遵循 AE2 用电倍率），不按合成次数或占用槽位另计加工费。每条工作通道每 tick 从共享池消耗 **10,000 冷却值**，且必须由支持 **9 级超频**的冷却液提供。默认使用凛冰溶液，支持列表见界面右侧信息图标。冷却不足时通道等待，不会退回有限模式。
+同时满足下面的条件，整个合成集群进入**虚拟合成模式**：
 
-高速合成系统同样需要 CPU 及时喂单，派单机制见 [ECO 计算系统](neoecoae:neoecoae_intro/computation_system.md)。
+1. 凑齐 **8 台 F9 主机**，每台都达到配置允许的最大长度
+2. 子系统全部安装<ItemLink id="neoecoae:crafting_high_energy_network_switch" />
+3. 开启**超频**和**主动冷却**，冷却液需支持**9 级超频**
+
+### 虚拟合成下集群的性能
+
+- *单槽批量*固定为**无限**，合成耗时固定为 **1 tick**
+- 工作时固定消耗 10,000,000 AE/t
+- 每条工作通道工作时固定消耗 **10,000 冷却值/t**
+
+> 高速合成系统同样需要 CPU 及时喂单，派单机制见 [ECO 合成系统#快速派单](computation_system.md#快速派单)。
