@@ -6,7 +6,6 @@ import cn.dancingsnow.neoecoae.crafting.display.format.DisplayNumbers;
 import cn.dancingsnow.neoecoae.api.workstation.ECOWorkstationModules;
 
 import appeng.client.api.AEKeyRendering;
-import appeng.api.stacks.AEFluidKey;
 import cn.dancingsnow.neoecoae.blocks.entity.ECOLargeIntegratedWorkingStationBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.LargeWorkstationOverclock;
 import cn.dancingsnow.neoecoae.gui.crafting.CraftingListCard;
@@ -37,7 +36,6 @@ import java.util.function.Supplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
@@ -57,8 +55,6 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
     private static final int TASK_RUNNING = 0xFF55FF55;
     private static final int TASK_QUEUED = 0xFFFFFF55;
     private static final String PREFIX = "gui.neoecoae.workstation.";
-    /** Temperature scale colours: regular, then the 4 / 6 / 9 bands. */
-    private static final int[] BAND_COLORS = {0xFF8A7FA0, 0xFFA48AD0, 0xFFD08AC0, 0xFFF0A080};
     private final Config config;
     private final Player player;
     private final BindableValue<Integer> pageRequest = new BindableValue<>(0);
@@ -334,35 +330,20 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
     }
 
     private HoverTooltips moduleCard() {
-        return CraftingListCard.hover(moduleCardBuilder(shiftDown()).build());
+        return CraftingListCard.hover(moduleCardBuilder().build());
     }
 
-    /** Installed upgrade module card; {@code expanded} lists every supported card (held Shift). */
-    CraftingListCard.Builder moduleCardBuilder(boolean expanded) {
+    /** Installed upgrade module card. */
+    CraftingListCard.Builder moduleCardBuilder() {
         var selected = moduleDescription("moduleId", "module");
-        List<Component> cards = new ArrayList<>();
-        for (var module : LargeWorkstationModule.values()) {
-            if (module.hasUpgradeCard()) cards.add(Component.translatable("item.neoecoae." + module.upgradeCardId().getPath())
-                .withColor(module.color()));
-        }
-        for (var custom : ECOWorkstationModules.registered()) cards.add(custom.title().copy().withColor(custom.color()));
         var card = CraftingListCard.builder()
             .header(CraftingListCard.Glyph.PUZZLE, tr("module_slot"), Component.empty(), CraftingTooltipCard.MUTED)
             .row(null, CraftingTooltipCard.MUTED, card("installed_module"), selected.title(), 0xFF000000 | selected.color())
             .row(null, CraftingTooltipCard.MUTED, card("recipe_source"),
-                moduleDescription("recipeModuleId", "recipeModule").title(), CraftingTooltipCard.PRIMARY)
-            .panel(CraftingListCard.Glyph.STACK, card("card_slot"), Component.empty(), CraftingTooltipCard.MUTED, List.of(
-                new CraftingListCard.PanelLine(null, card("card_slot_hint"), CraftingTooltipCard.MUTED,
-                    Component.empty(), CraftingTooltipCard.MUTED),
-                new CraftingListCard.PanelLine(CraftingListCard.Glyph.CHECK, card("regular_always"), CraftingTooltipCard.OK,
-                    Component.empty(), CraftingTooltipCard.OK)))
-            .wrapped(CraftingListCard.Glyph.INFO, card("module_swap"), CraftingTooltipCard.MUTED);
+                moduleDescription("recipeModuleId", "recipeModule").title(), CraftingTooltipCard.PRIMARY);
         if (state.getBooleanOr("ignoreUpgradeCards", false)) {
             card.wrapped(CraftingListCard.Glyph.CHECK, tr("compat_all_unlocked"), CraftingTooltipCard.OK);
         }
-        card.divider().row(null, CraftingTooltipCard.MUTED, card("supported_cards"),
-            card(expanded ? "card_count" : "card_count_shift", cards.size()), CraftingTooltipCard.ACCENT);
-        if (expanded) cards.forEach(name -> card.note(name, CraftingTooltipCard.PRIMARY));
         return card;
     }
 
@@ -414,19 +395,6 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
             .largeValue(card("parallel_limit"), CraftingTooltipCard.group(state.getLongOr("parallelCapacity", 0L)),
                 CraftingTooltipCard.PRIMARY)
             .row(null, CraftingTooltipCard.MUTED, card("recipe_energy"), Component.literal("×1"), CraftingTooltipCard.OK);
-        if (preheat) {
-            boolean running = state.getBooleanOr("preheating", false);
-            card.panel(CraftingListCard.Glyph.THERMOMETER, card("auto_preheat"),
-                card(running ? "preheat_running" : "preheat_off"),
-                running ? CraftingTooltipCard.WARN : CraftingTooltipCard.MUTED, List.of(
-                    new CraftingListCard.PanelLine(null, card("preheat_max_energy"), CraftingTooltipCard.MUTED,
-                        card("ae_rate", CraftingTooltipCard.group((long) LargeWorkstationThermal.PREHEAT_AE_PER_TICK)),
-                        CraftingTooltipCard.WARN),
-                    new CraftingListCard.PanelLine(null, card("preheat_stop"), CraftingTooltipCard.MUTED,
-                        Component.empty(), CraftingTooltipCard.MUTED)));
-        }
-        card.wrapped(CraftingListCard.Glyph.INFO,
-            tr(temperatureEnabled() ? "overclock_thermal_hint" : "overclock_coolant_hint"), CraftingTooltipCard.MUTED);
         if (toggle) {
             card.divider().text(mouseHint("mouse_left", "toggle_overclock"),
                 preheat ? mouseHint("mouse_right", "toggle_preheat") : Component.empty(), CraftingTooltipCard.MUTED);
@@ -437,12 +405,6 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
     private static Component mouseHint(String button, String action) {
         return Component.empty().append(card(button).withStyle(ChatFormatting.BOLD).withColor(CraftingTooltipCard.PRIMARY))
             .append(" ").append(card(action).withColor(CraftingTooltipCard.MUTED));
-    }
-
-    /** Client-only: whether Shift is held, false when no window exists (tests, early init). */
-    private static boolean shiftDown() {
-        var minecraft = net.minecraft.client.Minecraft.getInstance();
-        return minecraft != null && minecraft.getWindow() != null && net.minecraft.client.Minecraft.getInstance().hasShiftDown();
     }
 
     private HoverTooltips temperatureCard() {
@@ -461,22 +423,6 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
         var profile = LargeWorkstationOverclock.forTemperature(true, temperature);
         double parallelShare = state.contains("parallelMultiplier") ? state.getDoubleOr("parallelMultiplier", 0.0) : 1;
         long limit = overheated ? 0 : Math.max(1, (long) Math.floor(profile.maxParallelism() * parallelShare));
-        int[] tiers = {2, 6, 9};
-        List<CraftingListCard.Band> bands = new ArrayList<>();
-        List<Component> ticks = new ArrayList<>();
-        List<CraftingListCard.Tile> tiles = new ArrayList<>();
-        ticks.add(Component.literal(unit().format(LargeWorkstationThermal.MIN_TEMPERATURE, 1)));
-        for (int i = 0; i < tiers.length; i++) {
-            var threshold = LargeWorkstationOverclock.forCoolingTier(tiers[i]);
-            double minimum = threshold.minimumTemperature();
-            bands.add(new CraftingListCard.Band(LargeWorkstationThermal.toPercent(minimum) / 100.0, BAND_COLORS[i]));
-            ticks.add(Component.literal(unit().format(minimum, 1)));
-            tiles.add(new CraftingListCard.Tile(Component.literal("≥" + unit().format(minimum, 1)),
-                Component.literal(CraftingTooltipCard.group(threshold.maxParallelism())),
-                card("tile_caption", displayTier(tiers[i])), !overheated && profile.coolingTier() == tiers[i]));
-        }
-        bands.add(new CraftingListCard.Band(1.0, BAND_COLORS[tiers.length]));
-        ticks.add(Component.literal(unit().format(LargeWorkstationThermal.overheatTemperature(), 1)));
 
         var card = CraftingListCard.builder()
             .header(CraftingListCard.Glyph.THERMOMETER, tr("temperature_setting"), temperatureBandName(),
@@ -484,11 +430,7 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
             .metrics(card("current_temperature"), Component.literal(unit().format(temperature, 2)),
                 overheated ? CraftingListCard.DANGER : CraftingTooltipCard.ACCENT,
                 card("current_parallel"), Component.literal(CraftingTooltipCard.group(limit)), CraftingTooltipCard.PRIMARY)
-            .scale(bands, LargeWorkstationThermal.toPercent(temperature) / 100.0, ticks)
-            .divider()
-            .section(card("band_unlock"))
-            .tiles(tiles)
-            .divider()
+            .space(2)
             .row(null, CraftingTooltipCard.MUTED, card("net_change"),
                 card("rate", unit().formatSigned(state.getDoubleOr("temperatureChangePerSecond", 0.0), 2), unit().symbol()),
                 CraftingTooltipCard.PRIMARY);
@@ -509,16 +451,13 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
                 card("overheat_range_value", unit().format(LargeWorkstationThermal.PENALTY_START_TEMPERATURE, 0),
                     unit().format(LargeWorkstationThermal.overheatTemperature(), 0)), CraftingTooltipCard.MUTED);
         }
-        int recoverySeconds = LargeWorkstationThermal.RECOVERY_TICKS / 20;
         if (overheated) {
+            int recoverySeconds = LargeWorkstationThermal.RECOVERY_TICKS / 20;
             card.banner(CraftingListCard.Glyph.WARNING, tr("status_overheated"),
                 tr("recovery_progress", decimal(state.getIntOr("recoveryTicks", 0) / 20.0), recoverySeconds),
                 CraftingListCard.DANGER, CraftingListCard.DANGER_BACKGROUND);
-        } else {
-            card.banner(CraftingListCard.Glyph.WARNING, card("overheat_warning"), card("overheat_recovery", recoverySeconds),
-                CraftingListCard.DANGER, CraftingListCard.DANGER_BACKGROUND);
         }
-        return card.text(card("temperature_footer"), Component.empty(), CraftingTooltipCard.MUTED);
+        return card;
     }
 
     private static void rateRow(CraftingListCard.Builder card, String key, String sign, double value, int color, boolean always) {
@@ -543,11 +482,10 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
             double target = state.getDoubleOr("coolingTarget", 0.0);
             card.metric(card("target_temperature"), Component.literal(unit().format(target, 2)), CraftingTooltipCard.CYAN,
                     card("smart_constant"), CraftingTooltipCard.MUTED)
-                .bar(target / 100.0, CraftingTooltipCard.CYAN);
+                .space(2);
         }
         boolean supplied = state.getIntOr("coolantTier", 0) > 0;
-        card.divider()
-            .row(null, CraftingTooltipCard.MUTED, tr("coolant"), supplied ? coolantTitle() : card("coolant_unsupplied"),
+        card.row(null, CraftingTooltipCard.MUTED, tr("coolant"), supplied ? coolantTitle() : card("coolant_unsupplied"),
                 supplied ? CraftingTooltipCard.CYAN : CraftingTooltipCard.WARN);
         if (temperatureEnabled()) {
             double circulation = smart
@@ -559,16 +497,14 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
                     LargeWorkstationThermal.coolingPerSecond(state.getIntOr("coolantTier", 0), state.getDoubleOr("temperature", 0.0)) * circulation, 2), unit().symbol()),
                     CraftingTooltipCard.PRIMARY);
         }
-        card.divider();
+        if (smart || toggle) {
+            card.space(2);
+        }
         if (smart) {
             card.row(null, CraftingTooltipCard.MUTED,
                 card("energy", CraftingTooltipCard.group(ECOLargeIntegratedWorkingStationBlockEntity.SMART_COOLING_AE_PER_TICK))
                     .withColor(CraftingTooltipCard.MUTED),
                 card("coolant_usage", CraftingTooltipCard.group(state.getIntOr("coolantPerTick", 0))), CraftingTooltipCard.MUTED);
-        } else {
-            card.text(tr(temperatureEnabled() ? "cooling_thermal_hint" : "cooling_coolant_hint"), Component.empty(),
-                    CraftingTooltipCard.MUTED)
-                .text(tr("cooling_preheat_hint"), Component.empty(), CraftingTooltipCard.MUTED);
         }
         MutableComponent hint = Component.empty();
         if (toggle) hint.append(card("toggle_hint"));
@@ -797,9 +733,6 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
     private static MutableComponent card(String key, Object... args) { return tr("card." + key, args); }
     private static Component title(String key) { return tr(key).withStyle(ChatFormatting.YELLOW); }
     private static Component hint(String key) { return tr(key).withStyle(ChatFormatting.GRAY); }
-    private static Component settingState(boolean enabled) {
-        return tr(enabled ? "enabled" : "disabled").withStyle(enabled ? ChatFormatting.GREEN : ChatFormatting.GRAY);
-    }
     private static String decimal(double value) { return DisplayNumbers.decimal(value, 1); }
     private static WorkstationTemperatureUnit unit() { return NEClientConfig.temperatureUnit(); }
     private static String number(long value) {
