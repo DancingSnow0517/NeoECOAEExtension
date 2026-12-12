@@ -42,7 +42,7 @@
       },
       "position": {
         "left": 28,
-        "top": 6
+        "top": 7
       }
     },
     "player_inventory_title": {
@@ -69,8 +69,8 @@
       "height": 124
     },
     "lockReason": {
-      "left": 25,
-      "top": 15
+      "left": 28,
+      "top": 2
     },
     "verticalToolbar": {
       "left": 22,
