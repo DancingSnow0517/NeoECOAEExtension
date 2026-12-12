@@ -62,6 +62,7 @@ public class ECOStorageCell implements IECOStorageMigrationCell, StorageListingD
     private long storedItemCount;
     private Object2LongMap<AEKey> storedAmounts;
     private long contentRevision;
+    private long keySetRevision;
     private StorageChangeLog changes;
     private Object listingIdentity = new Object();
     private final ECOStorageListingCache listing = new ECOStorageListingCache();
@@ -536,6 +537,7 @@ public class ECOStorageCell implements IECOStorageMigrationCell, StorageListingD
             getCellItems().put(what, newAmount);
             if (currentAmount <= 0) {
                 storedItems++;
+                keySetRevision++;
             }
             storedItemCount = NEMath.saturatingAdd(storedItemCount, amount);
             this.saveKeyChange(what);
@@ -554,6 +556,7 @@ public class ECOStorageCell implements IECOStorageMigrationCell, StorageListingD
                 if (mode == Actionable.MODULATE) {
                     getCellItems().remove(what, currentAmount);
                     storedItems = Math.max(0, storedItems - 1);
+                    keySetRevision++;
                     storedItemCount = Math.max(0, storedItemCount - currentAmount);
                     this.saveKeyChange(what);
                 }
@@ -580,7 +583,12 @@ public class ECOStorageCell implements IECOStorageMigrationCell, StorageListingD
 
     @Override
     public void getAvailableStacks(KeyCounter out) {
-        listing.append(this, out, this::getMigrationStacks);
+        if (getClass() == ECOStorageCell.class && listing.directOrUnclassified(keySetRevision) && out.isEmpty()) {
+            listing.appendOrdinary(this, keySetRevision, out, this::getMigrationStacks);
+        } else {
+            // Nonempty destinations need saturating addition; specialised cells own their projection.
+            listing.append(this, out, this::getMigrationStacks);
+        }
     }
 
     @Override
@@ -639,6 +647,7 @@ public class ECOStorageCell implements IECOStorageMigrationCell, StorageListingD
 
     public void clearAllStoredStacks() {
         getCellItems().clear();
+        keySetRevision++;
         storedItems = 0;
         storedItemCount = 0;
         saveChanges();

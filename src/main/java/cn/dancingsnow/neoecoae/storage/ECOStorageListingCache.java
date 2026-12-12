@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.storage;
 
+import cn.dancingsnow.neoecoae.crafting.display.terminal.KeyCounterSnapshotAccess;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import java.util.function.Consumer;
@@ -11,6 +12,29 @@ public final class ECOStorageListingCache {
     private Object identity;
     private boolean inUse;
     private boolean removed;
+
+    // A hint, not a content cache. An out-of-date hint still takes a correct native listing.
+    private boolean direct = true;
+    private long classifiedRevision = -1;
+
+    boolean directOrUnclassified(long keySetRevision) {
+        return direct || classifiedRevision != keySetRevision;
+    }
+
+    /** For the exact ordinary cell and an empty destination only. Dense steady-state calls use append unchanged. */
+    synchronized void appendOrdinary(ECOStorageCell cell, long keySetRevision, KeyCounter out, Consumer<KeyCounter> listing) {
+        if (direct) listing.accept(out);
+        else append(cell, out, listing);
+        if (classifiedRevision != keySetRevision) {
+            // Empty caller counters can retain groups from an unrelated previous inventory.
+            out.removeEmptySubmaps();
+            int keys = cell.getCellItems().size();
+            direct = (Object) out instanceof KeyCounterSnapshotAccess groups
+                    && (keys == 0 || 2L * groups.neoecoae$primaryMaps().size() > keys);
+            classifiedRevision = keySetRevision;
+            if (direct) invalidate();
+        }
+    }
 
     /** Callers receive native AE2 copies; mutating a terminal's counter cannot change this cache. */
     public synchronized void append(StorageListingVersion source, KeyCounter output, Consumer<KeyCounter> listing) {
