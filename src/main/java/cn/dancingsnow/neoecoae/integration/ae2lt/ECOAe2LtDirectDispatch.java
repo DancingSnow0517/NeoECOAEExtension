@@ -5,6 +5,7 @@ import appeng.api.networking.IManagedGridNode;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.KeyCounter;
 import appeng.helpers.patternprovider.PatternProviderLogic;
+import cn.dancingsnow.neoecoae.integration.ae2.ECOUnboundedInputCapacity;
 import cn.dancingsnow.neoecoae.crafting.execution.batch.ECOBatchAdmission;
 import cn.dancingsnow.neoecoae.crafting.execution.batch.ECOBatchAdmission.StopReason;
 import cn.dancingsnow.neoecoae.integration.common.processing.ProcessingReflection;
@@ -88,7 +89,36 @@ public final class ECOAe2LtDirectDispatch {
             return directional(pattern) ? 1L : Integer.MAX_VALUE;
         }
 
-        public ECOBatchAdmission submit(IPatternDetails pattern, KeyCounter[] prototype, long copies) {
+        public boolean hasUnboundedInputCapacity(IPatternDetails pattern, KeyCounter[] inputs) {
+            if (directional(pattern) || !allowsBatch()) return false;
+            try {
+                Object host = a.host.get(logic);
+                if (!(a.level.invoke(host) instanceof ServerLevel level)) return false;
+                if (a.mode.invoke(host).toString().equals("WIRELESS")) {
+                    for (Object address : (List<?>) a.connections.invoke(logic, level, level.getGameTime())) {
+                        Target target = wirelessTarget(level, address, pattern);
+                        if (target != null && unbounded(target, pattern, inputs)) return true;
+                    }
+                } else {
+                    for (Object direction : (List<?>) a.directions.invoke(logic)) {
+                        Target target = normalTarget(level, direction, pattern);
+                        if (target != null && unbounded(target, pattern, inputs)) return true;
+                    }
+                }
+            } catch (ReflectiveOperationException | RuntimeException unavailable) { /* Keep ordinary learning. */ }
+            return false;
+        }
+
+        private boolean unbounded(Target target, IPatternDetails pattern, KeyCounter[] inputs)
+                throws ReflectiveOperationException {
+            if (!(boolean) a.supportsBatch.invoke(target.address, target.level, pattern)) return false;
+            return ECOUnboundedInputCapacity.forTarget(target.level,
+                    (net.minecraft.core.BlockPos) a.pos.invoke(target.address),
+                    (Direction) a.face.invoke(target.address), inputs);
+        }
+
+        public ECOBatchAdmission submit(IPatternDetails pattern, KeyCounter[] prototype, long copies,
+                long finiteTargetLimit) {
             if (copies <= 0) return ECOBatchAdmission.rejected(StopReason.TRANSPORT_LIMIT);
             if (!allowsBatch()) return ECOBatchAdmission.rejected(StopReason.TARGET_UNAVAILABLE);
             try {
@@ -140,10 +170,10 @@ public final class ECOAe2LtDirectDispatch {
                 if (!wireless) {
                     var resolved = new ArrayList<Target>();
                     for (Object direction : (List<?>) a.normalOrder.invoke(a.normalDispatch.get(logic), targets)) {
-                        Object context = a.normalTarget.invoke(logic, level, direction, pattern);
-                        if (context != null) resolved.add(new Target(level, a.contextTarget.invoke(context), context));
+                        Target target = normalTarget(level, direction, pattern);
+                        if (target != null) resolved.add(target);
                     }
-                    return submitDistributed(pattern, canonical, prototype, copies, cost, level, resolved, null);
+                    return submitDistributed(pattern, canonical, prototype, copies, finiteTargetLimit, cost, level, resolved, null);
                 }
                 Object scheduler = a.wirelessDispatch.get(logic);
                 boolean fast = a.speed.invoke(host).toString().equals("FAST");
@@ -153,14 +183,14 @@ public final class ECOAe2LtDirectDispatch {
                         : new Object[]{targets, level.getGameTime(), fast, mode};
                 a.prepare.invoke(scheduler, preparation);
                 if (mode.toString().equals("SINGLE_TARGET")) {
-                    return submitSingleTarget(pattern, canonical, prototype, copies, cost, level,
+                    return submitSingleTarget(pattern, canonical, prototype, copies, finiteTargetLimit, cost, level,
                             scheduler, mode, fast, targets.size());
                 }
                 // Reuse provider-owned, pattern-scoped fairness across CPU visits. ECO still owns
                 // batch growth; only physical target selection and accepted-copy counts are shared.
                 Object pass = a.fairPass.invoke(scheduler, canonical, level.getGameTime());
                 try {
-                    return submitDistributed(pattern, canonical, prototype, copies, cost, level, List.of(), pass);
+                    return submitDistributed(pattern, canonical, prototype, copies, finiteTargetLimit, cost, level, List.of(), pass);
                 } finally {
                     a.closePass.invoke(pass);
                 }
@@ -171,7 +201,7 @@ public final class ECOAe2LtDirectDispatch {
         }
 
         private ECOBatchAdmission submitDistributed(IPatternDetails pattern, Object canonical, KeyCounter[] prototype,
-                long copies, double cost, ServerLevel level, List<Target> targets, @Nullable Object pass)
+                long copies, long finiteTargetLimit, double cost, ServerLevel level, List<Target> targets, @Nullable Object pass)
                 throws ReflectiveOperationException {
             int targetCount = pass == null ? targets.size() : ((Number) a.fairSize.invoke(pass)).intValue();
             if (targetCount == 0) return ECOBatchAdmission.rejected(
@@ -201,7 +231,7 @@ public final class ECOAe2LtDirectDispatch {
                             ((Number) a.fairAllowance.invoke(pass, connection)).longValue()));
                     a.fairRaise.invoke(pass, connection, share);
                 }
-                Chunk chunk = pushChunk(target, pattern, canonical, prototype, share, cost, pass != null);
+                Chunk chunk = pushChunk(target, pattern, canonical, prototype, share, finiteTargetLimit, cost, pass != null);
                 if (!chunk.valid()) return ECOBatchAdmission.indeterminate();
                 accepted += chunk.accepted;
                 if (chunk.inserted) inserted += chunk.accepted;
@@ -224,6 +254,8 @@ public final class ECOAe2LtDirectDispatch {
                 if (chunk.reason == StopReason.TARGET_UNAVAILABLE) reason = StopReason.TARGET_UNAVAILABLE;
                 else if (chunk.reason == StopReason.CAPACITY && reason != StopReason.TARGET_UNAVAILABLE) {
                     reason = StopReason.CAPACITY;
+                } else if (chunk.reason == StopReason.SINGLE_COPY_TRANSPORT && reason == StopReason.NONE) {
+                    reason = targetCount == 1 ? StopReason.SINGLE_COPY_TRANSPORT : StopReason.TRANSPORT_LIMIT;
                 } else if (chunk.reason == StopReason.TRANSPORT_LIMIT && reason == StopReason.NONE) {
                     reason = StopReason.TRANSPORT_LIMIT;
                 }
@@ -232,11 +264,12 @@ public final class ECOAe2LtDirectDispatch {
             // Old buffers can still pause this visit without erasing that proof.
             if (accepted == copies && inserted == copies && reason != StopReason.BUFFERED
                     && reason != StopReason.RESOURCES) reason = drained() ? StopReason.NONE : StopReason.BUFFERED;
+            if (reason == StopReason.SINGLE_COPY_TRANSPORT && !drained()) reason = StopReason.BUFFERED;
             return receipt(accepted, inserted, reason);
         }
 
         private ECOBatchAdmission submitSingleTarget(IPatternDetails pattern, Object canonical, KeyCounter[] prototype,
-                long copies, double cost, ServerLevel level, Object scheduler, Object mode, boolean fast, int targets)
+                long copies, long finiteTargetLimit, double cost, ServerLevel level, Object scheduler, Object mode, boolean fast, int targets)
                 throws ReflectiveOperationException {
             var receipt = new Chunk[1];
             Class<?> callback = a.single.getParameterTypes()[5];
@@ -247,7 +280,7 @@ public final class ECOAe2LtDirectDispatch {
                             receipt[0] = new Chunk(0, 0, false, StopReason.TARGET_UNAVAILABLE);
                             return a.hardFail;
                         }
-                        Chunk chunk = pushChunk(target, pattern, canonical, prototype, copies, cost, true);
+                        Chunk chunk = pushChunk(target, pattern, canonical, prototype, copies, finiteTargetLimit, cost, true);
                         receipt[0] = chunk;
                         if (!chunk.valid()) return a.globalAbort;
                         return chunk.accepted > 0 ? a.success
@@ -273,6 +306,12 @@ public final class ECOAe2LtDirectDispatch {
             return receipt(chunk.accepted, chunk.inserted ? chunk.accepted : 0L, reason);
         }
 
+        @Nullable private Target normalTarget(ServerLevel level, Object direction, IPatternDetails pattern)
+                throws ReflectiveOperationException {
+            Object context = a.normalTarget.invoke(logic, level, direction, pattern);
+            return context == null ? null : new Target(level, a.contextTarget.invoke(context), context);
+        }
+
         @Nullable private Target wirelessTarget(ServerLevel level, Object connection, IPatternDetails pattern)
                 throws ReflectiveOperationException {
             if ((boolean) a.contains.invoke(a.overflow.get(logic), connection)) return null;
@@ -284,14 +323,16 @@ public final class ECOAe2LtDirectDispatch {
         }
 
         private Chunk pushChunk(Target target, IPatternDetails pattern, Object canonical, KeyCounter[] prototype,
-                long copies, double cost, boolean wireless) throws ReflectiveOperationException {
+                long copies, long finiteTargetLimit, double cost, boolean wireless) throws ReflectiveOperationException {
             int count = (int) Math.min(Integer.MAX_VALUE, copies);
             if (!allowsBatch() || (boolean) a.blocked.invoke(logic, target.context, canonical)) {
                 return new Chunk(count, 0, false, StopReason.TARGET_UNAVAILABLE);
             }
             a.before.invoke(a.autoReturn.get(logic), target.level, target.address);
             // A machine lacking a counted transport can only own one physical transaction.
-            if (!(boolean) a.supportsBatch.invoke(target.address, target.level, pattern)) count = 1;
+            boolean singleOnly = !(boolean) a.supportsBatch.invoke(target.address, target.level, pattern);
+            if (singleOnly) count = 1;
+            else if (!unbounded(target, pattern, prototype)) count = (int) Math.min(count, finiteTargetLimit);
             a.setBypass.invoke(null, true);
             try {
                 Object receipt = a.chunk.invoke(logic, target.context, pattern, canonical,
@@ -301,7 +342,8 @@ public final class ECOAe2LtDirectDispatch {
                 StopReason reason = (boolean) a.abort.invoke(receipt) ? StopReason.RESOURCES
                         : accepted < count ? StopReason.CAPACITY
                         : !inserted ? StopReason.BUFFERED
-                        : count < copies ? StopReason.TRANSPORT_LIMIT : StopReason.NONE;
+                        : count == copies ? StopReason.NONE
+                        : singleOnly ? StopReason.SINGLE_COPY_TRANSPORT : StopReason.TRANSPORT_LIMIT;
                 var chunk = new Chunk(count, accepted, inserted, reason);
                 if (chunk.valid() && accepted > 0) {
                     if (!wireless) {

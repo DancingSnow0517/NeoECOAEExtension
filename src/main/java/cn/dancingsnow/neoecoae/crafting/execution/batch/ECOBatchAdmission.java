@@ -13,7 +13,13 @@ public record ECOBatchAdmission(Status status, long acceptedCrafts, boolean canC
         TARGET_UNAVAILABLE,
         FAIRNESS,
         TRANSPORT_LIMIT,
+        SINGLE_COPY_TRANSPORT,
         UNKNOWN
+    }
+
+    /** Exactly one completed physical call; this particular target has no multi-copy contract. */
+    public boolean canRepeatSingle() {
+        return stopReason == StopReason.SINGLE_COPY_TRANSPORT && acceptedCrafts == 1 && fullyInsertedCrafts == 1;
     }
 
     /** Legacy queue receipts do not prove physical machine capacity, even when they can continue. */

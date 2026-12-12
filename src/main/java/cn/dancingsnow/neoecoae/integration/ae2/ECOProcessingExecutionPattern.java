@@ -11,6 +11,7 @@ import net.minecraft.world.level.Level;
 public final class ECOProcessingExecutionPattern implements IPatternDetails, ECOPatternWrappers.Wrapper {
     private final IPatternDetails original;
     private final long copies;
+    private List<GenericStack> outputs;
 
     public ECOProcessingExecutionPattern(IPatternDetails original, long copies) {
         if (copies < 1) throw new IllegalArgumentException("Non-positive batch");
@@ -28,7 +29,8 @@ public final class ECOProcessingExecutionPattern implements IPatternDetails, ECO
         return result;
     }
     @Override public List<GenericStack> getOutputs() {
-        return ECOBatchCraftingHelper.multiply(original.getOutputs(), copies);
+        if (outputs == null) outputs = List.copyOf(ECOBatchCraftingHelper.multiply(original.getOutputs(), copies));
+        return outputs;
     }
     @Override public boolean supportsPushInputsToExternalInventory() { return true; }
     @Override public void pushInputsToExternalInventory(KeyCounter[] totals, PatternInputSink sink) {

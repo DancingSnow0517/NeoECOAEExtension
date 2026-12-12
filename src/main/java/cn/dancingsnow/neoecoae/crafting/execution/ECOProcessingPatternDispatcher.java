@@ -14,6 +14,7 @@ import cn.dancingsnow.neoecoae.mixins.ae2.accessor.PatternProviderLogicAccessor;
 import cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOBatchCraftingHelper;
 import cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOFastPathStacks;
 import cn.dancingsnow.neoecoae.integration.thunderbolt.ECOOverloadCpuAccountingBridge;
+import cn.dancingsnow.neoecoae.integration.ae2.ECOUnboundedInputCapacity;
 import cn.dancingsnow.neoecoae.integration.ae2.ECOProviderPatternIntrospection;
 import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtDirectDispatch;
 import cn.dancingsnow.neoecoae.integration.mmcr.ECOMmcrPatternDispatch;
@@ -38,7 +39,6 @@ import org.jetbrains.annotations.Nullable;
  */
 final class ECOProcessingPatternDispatcher {
     private static final long ELIGIBILITY_CACHE_TICKS = 10L;
-    private static final long SCALE_PROBE_INTERVAL_TICKS = 5L;
     static final int MAX_ATTEMPTS_PER_TICK = 64;
     /** One continuously accepting pattern may use half of a tick; other ready tasks keep the rest. */
     static final int MAX_ATTEMPTS_PER_PATTERN_PER_TICK = MAX_ATTEMPTS_PER_TICK / 2;
@@ -206,7 +206,7 @@ final class ECOProcessingPatternDispatcher {
         ProbeState state = states.computeIfAbsent(provider, x -> new Reference2ObjectOpenHashMap<>())
                 .computeIfAbsent(request.pattern(), x -> new ProbeState());
         long limit = request.allowedCrafts();
-        var ramp = state.beginRun(tick, SCALE_PROBE_INTERVAL_TICKS);
+        var ramp = state.new Run();
         var planning = ECOBatchDispatchPlanning.prepare(request, provider);
         var outputsPerCraft = ECOFastPathStacks.copyCounter(request.outputs());
         var remaindersPerCraft = ECOFastPathStacks.copyCounter(request.remainders());
@@ -219,8 +219,11 @@ final class ECOProcessingPatternDispatcher {
             claimAttempt(request.pattern());
             visitAttempts++;
             long remaining = limit - ramp.owned;
-            boolean declaredCapacity = mmcr != null;
-            long finiteTargetOffer = ramp.offer(remaining);
+            var route = ECOUnboundedInputCapacity.route(logic, request.inputs());
+            boolean declaredCapacity = mmcr != null || (direct != null
+                    ? direct.hasUnboundedInputCapacity(request.pattern(), request.inputs())
+                    : route == ECOUnboundedInputCapacity.Route.UNBOUNDED);
+            long finiteTargetOffer = ramp.offer(remaining, route == ECOUnboundedInputCapacity.Route.DIRECT, tick);
             long capacity = Math.min(declaredCapacity ? remaining : finiteTargetOffer, transportLimit);
             var fundedPlan = planning.plan(capacity, remaining, onePower, service, ECOBatchMode.LINEAR);
             if (fundedPlan == null) {
@@ -250,7 +253,8 @@ final class ECOProcessingPatternDispatcher {
                         () -> energy.reserve(service, onePower, plan.craftCount()), batch -> {
                             mark.accept(provider);
                             if (mmcr != null) return mmcr.submit(batch.inputCounters(), batch.craftCount());
-                            if (direct != null) return direct.submit(request.pattern(), request.inputs(), batch.craftCount());
+                            if (direct != null) return direct.submit(request.pattern(), request.inputs(),
+                                    batch.craftCount(), finiteTargetOffer);
                             // Only this external API boundary needs an AE2 pattern-shaped execution view.
                             // The task, plan and accounting retain the original pattern identity.
                             if (executionPattern == null) return ECOBatchAdmission.rejected(StopReason.TARGET_UNAVAILABLE);
@@ -273,7 +277,7 @@ final class ECOProcessingPatternDispatcher {
                 throw failure;
             }
             if (admission.status() != ECOBatchAdmission.Status.ACCEPTED) {
-                if (ramp.record(offer, admission, tick)) continue;
+                if (declaredCapacity ? ramp.recordDeclared(offer, admission, tick) : ramp.record(offer, admission, tick)) continue;
                 break;
             }
             try {
@@ -284,7 +288,7 @@ final class ECOProcessingPatternDispatcher {
                 request.job().failPermanently("POST_ACCEPT_PROCESSING_ACCOUNTING_FAILURE");
                 throw failure;
             }
-            if (!ramp.record(offer, admission, tick)) break;
+            if (!(declaredCapacity ? ramp.recordDeclared(offer, admission, tick) : ramp.record(offer, admission, tick))) break;
         }
         // Every accepted chunk is already settled. The caller only consumes the accepted count;
         // rebuilding aggregate long stacks here would overflow perfectly valid exact orders.
@@ -398,115 +402,115 @@ final class ECOProcessingPatternDispatcher {
         private AmbiguousDispatchException(Throwable cause) { super(cause); }
     }
     private record Eligibility(long tick, boolean supported) { }
-    /** History survives visits; growth/recovery flags belong only to the current visit. */
     static final class ProbeState {
-        private static final int MAX_RECOVERY_RETRIES = 3;
-        long remembered = 1;
-        long nextProbeTick = Long.MIN_VALUE;
+        private static final int MIN_INTERVAL = 20;
+        private static final int MAX_INTERVAL = 320;
+        long remembered;
+        long upper;
+        long nextProbeTick;
+        private int steadySuccesses;
         long nextDispatchTick = Long.MIN_VALUE;
         long nextFallbackTick = Long.MIN_VALUE;
-        boolean probed;
+        private long lastSuccess = Long.MIN_VALUE;
+        private int interval = MIN_INTERVAL;
+        private int misses;
+        private boolean adaptive;
 
-        Run beginRun(long currentTick, long probeInterval) {
-            boolean probe = currentTick >= nextProbeTick;
-            long target = probe
-                    ? (probed ? doubled(remembered) : remembered)
-                    : remembered;
-            // A new provider/pattern starts with the same one-copy proof but may grow immediately.
-            return new Run(target, probe && (probed || remembered == 1), probeInterval);
+        private long candidate(long tick) {
+            if (remembered == 0) return 1;
+            long growth = remembered >= Integer.MAX_VALUE / 4L ? Integer.MAX_VALUE : remembered * 4;
+            if (upper == 0 || upper > growth) return growth;
+            if (upper - remembered > 1) return remembered + (upper - remembered) / 2;
+            return steadySuccesses >= 4 && tick >= nextProbeTick && lastSuccess != tick ? upper : remembered;
         }
 
-        /** Probing views stop growing at Integer.MAX_VALUE; larger proven batches are never shrunk by it. */
-        private static long doubled(long count) {
-            return count >= Integer.MAX_VALUE ? count : Math.min(Integer.MAX_VALUE, count * 2L);
+        private void narrow(long rejected, long tick) {
+            if (upper == 0 || rejected < upper) upper = rejected;
+            if (upper - remembered == 1) {
+                steadySuccesses = 0;
+                nextProbeTick = tick + interval;
+                interval = Math.min(MAX_INTERVAL, interval * 2);
+            }
         }
 
         final class Run {
-            long next = remembered;
             long owned;
-            final boolean growing;
-            final long probeInterval;
-            boolean backingOff;
-            int recoveryRetries;
+            private boolean recovery;
+            private boolean single;
+            private boolean full;
 
-            private Run(long target, boolean growing, long probeInterval) {
-                this.next = target;
-                this.growing = growing;
-                this.probeInterval = probeInterval;
+            long offer(long remaining, boolean direct, long tick) {
+                full = direct && !adaptive && !single;
+                if (full) return remaining;
+                long target = single ? 1 : recovery ? Math.max(1, remembered) : candidate(tick);
+                return Math.min(remaining, target);
             }
 
-            long offer(long remaining) { return Math.min(next, remaining); }
-
-            /** Pausing transport cannot consume or postpone an outstanding growth probe. */
-            void pause(long currentTick) {
-                nextDispatchTick = currentTick + 1;
-                nextFallbackTick = currentTick + 1;
+            void pause(long tick) {
+                nextDispatchTick = nextFallbackTick = tick + 1;
             }
 
-            /** Settled ownership, physical proof and the reason for stopping are independent. */
-            boolean record(long offered, ECOBatchAdmission admission, long currentTick) {
-                long accepted = admission.acceptedCrafts();
+            boolean recordDeclared(long offered, ECOBatchAdmission admission, long currentTick) {
+                owned += admission.acceptedCrafts();
+                if (admission.canRepeatSingle()) return true;
+                if (admission.fullyInsertedCrafts() != offered || !admission.canContinue()) {
+                    pause(currentTick);
+                    return false;
+                }
+                return true;
+            }
+
+            boolean record(long offered, ECOBatchAdmission admission, long tick) {
+                boolean filled = owned > 0 || lastSuccess == tick;
+                owned += admission.acceptedCrafts();
+                if (admission.canRepeatSingle()) {
+                    single = true;
+                    return true;
+                }
                 long inserted = admission.fullyInsertedCrafts();
-                long previous = remembered;
-                boolean hadSuccess = owned > 0;
-                boolean growthAttempt = growing && !backingOff && offered > previous;
-                boolean initialProof = growing && !backingOff && !probed && offered == next;
-                boolean capacityFailure = admission.stopReason() == StopReason.CAPACITY
-                        || (admission.stopReason() == StopReason.BUFFERED && inserted < accepted);
-
-                owned += accepted;
-                if (inserted > 0) {
-                    probed = true;
-                    // Never sum separate submissions into a fabricated large-batch proof.
-                    remembered = Math.max(remembered, inserted);
+                if (inserted > 0 && !full && !single && inserted >= remembered) {
+                    adaptive = true;
+                    misses = 0;
+                    if (inserted > remembered) {
+                        remembered = inserted;
+                        interval = MIN_INTERVAL;
+                        if (remembered >= upper) upper = 0;
+                        else if (upper - remembered == 1) narrow(upper, tick);
+                    } else if (inserted == offered && steadySuccesses < 4) {
+                        steadySuccesses++;
+                    }
                 }
-                if (growthAttempt && capacityFailure && inserted != offered) {
-                    nextProbeTick = currentTick + probeInterval;
-                }
-
-                if (accepted <= 0) {
-                    if (!capacityFailure) {
-                        pause(currentTick);
+                if (inserted == offered) {
+                    lastSuccess = tick;
+                    if (!admission.canContinue() || recovery) {
+                        pause(tick);
                         return false;
                     }
-                    // A target filled by earlier chunks cannot prove that those chunks were too large.
-                    if (hadSuccess || offered < next) {
-                        nextDispatchTick = currentTick + 1;
-                        if (hadSuccess) nextFallbackTick = currentTick + 1;
-                        return false;
-                    }
-                    // A failed expansion has not disproved the previous refill size.
-                    next = growthAttempt ? previous : Math.max(1, offered / 2);
-                    if (!growthAttempt) remembered = next;
-                    backingOff = true;
-                    if (offered > 1 && recoveryRetries++ < MAX_RECOVERY_RETRIES) return true;
-                    nextDispatchTick = currentTick + probeInterval;
+                    return true;
+                }
+                boolean rejected = admission.status() == ECOBatchAdmission.Status.REJECTED
+                        && admission.stopReason() == StopReason.CAPACITY;
+                boolean limited = admission.acceptedCrafts() > 0 && (admission.stopReason() == StopReason.BUFFERED
+                        || admission.stopReason() == StopReason.CAPACITY);
+                if (filled || single || recovery || (!rejected && !limited)) {
+                    pause(tick);
                     return false;
                 }
-                if (inserted != offered) {
-                    if (capacityFailure && !hadSuccess && !growthAttempt && offered == next) {
-                        remembered = Math.max(inserted,
-                                Math.min(previous, Math.max(1, Math.min(accepted, offered / 2))));
-                    }
-                    pause(currentTick);
+                if (offered > remembered && offered > 1) {
+                    adaptive = true;
+                    narrow(offered, tick);
+                } else if (offered == remembered && offered > 1 && ++misses >= 3) {
+                    upper = offered;
+                    remembered = 0;
+                    misses = 0;
+                    interval = MIN_INTERVAL;
+                }
+                if (!rejected || offered <= 1) {
+                    pause(tick);
                     return false;
                 }
-                if (backingOff) {
-                    remembered = offered;
-                    if (!admission.canContinue()) pause(currentTick);
-                    return false;
-                }
-                if (growthAttempt || initialProof) {
-                    nextProbeTick = currentTick + 1;
-                    next = doubled(offered);
-                } else if (!growing) {
-                    next = remembered;
-                }
-                // A clipped refill leaves the larger candidate due, including within this visit.
-                if (!admission.canContinue()) {
-                    pause(currentTick);
-                    return false;
-                }
+                recovery = remembered > 0;
+                single = offered <= remembered;
                 return true;
             }
         }
