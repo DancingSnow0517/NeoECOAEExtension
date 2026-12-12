@@ -4,6 +4,10 @@
   "package": "cn.dancingsnow.neoecoae.mixins",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
+    "compat.thunderbolt.Ae2LtIOPortBlockEntityMixin",
+    "compat.thunderbolt.Ae2LtIOPortMenuMixin",
+    "compat.thunderbolt.Ae2LtTimeWheelCraftingCpuLogicMixin",
+    "compat.thunderbolt.ECOThunderboltWorkstationProviderMixin",
     "compat.mmcr.MachineControllerAccessor",
     "compat.mmcr.MachineControllerRuntimeAccessor",
     "ae2.accessor.AEBaseMenuAccessor",

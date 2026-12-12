@@ -166,7 +166,8 @@ dependencies {
     integrationRuntime("org.jetbrains.kotlin:kotlin-reflect:2.4.21")
 
     legacyCompileOnly("maven.modrinth:ae2-lightning-tech:wchBNoWt")
-    legacyCompileOnly("maven.modrinth:thunderbolt-core:i3H7uX2O")
+    compileOnly files(providers.gradleProperty('thunderbolt_local_jar').getOrElse(
+        '../Thunderbolt-26.1.2/build/libs/thunderbolt-2.0.3+26.1.2.jar'))
     legacyCompileOnly("curse.maven:ae2-pattern-disk-1698612:9009050")
     legacyCompileOnly("curse.maven:mekanism-268560:7904058")
     legacyCompileOnly("curse.maven:flux-networks-248020:6089446")
@@ -305,7 +306,7 @@ sourceSets.main.java {
     exclude 'cn/dancingsnow/neoecoae/integration/repae2bridge/**'
     exclude 'cn/dancingsnow/neoecoae/mixins/compat/appbot/**'
     exclude 'cn/dancingsnow/neoecoae/mixins/compat/fluxnetworks/**'
-    exclude 'cn/dancingsnow/neoecoae/mixins/compat/thunderbolt/**'
+    exclude 'cn/dancingsnow/neoecoae/mixins/compat/thunderbolt/ECOThunderboltProviderMixin.java'
 }
 
 configurations {
