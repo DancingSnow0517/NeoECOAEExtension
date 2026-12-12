@@ -2,7 +2,7 @@
 navigation:
   title: Integrated Working Station
   icon: neoecoae:integrated_working_station
-  position: 20
+  position: 2
   parent: neoecoae_intro/index.md
 item_ids:
   - neoecoae:integrated_working_station
@@ -15,76 +15,38 @@ item_ids:
 
 <BlockImage id="neoecoae:integrated_working_station" scale="2"></BlockImage>
 
-The <ItemLink id="neoecoae:integrated_working_station" /> is an advanced crafting machine that combines multiple AE2 device functions into a single, powerful workstation. It is essential for crafting most of the advanced components in this mod.
+With [Energized Crystal](energized_crystal.md) in hand, the next step is crafting the <ItemLink id="neoecoae:integrated_working_station" />. Most advanced ECO components are processed by this machine, including the controllers of the three multiblock systems.
 
-## Features
+# Preparing Materials
 
-- **9 Input Slots** - Supports up to 9 different input items
-- **Fluid Input/Output** - Supports fluid ingredients and outputs (64,000 mB capacity each)
-- **Energy Powered** - Consumes AE for crafting
-- **ME Network Integration** - Connects to your AE2 network for power supply
-- **Auto Export** - Can automatically export finished products
-- **Upgrade Support** - Supports AE2 speed upgrades to accelerate crafting
+<ItemGrid>
+<ItemIcon id="neoecoae:aluminum_alloy_dust" />
+<ItemIcon id="neoecoae:aluminum_alloy_ingot" />
+<ItemIcon id="neoecoae:crystal_ingot" />
+<ItemIcon id="neoecoae:crystal_matrix" />
+<ItemIcon id="neoecoae:energized_superconductive_ingot" />
+<ItemIcon id="neoecoae:superconducting_processor_print" />
+<ItemIcon id="neoecoae:superconducting_processor" />
+</ItemGrid>
 
-## Crafting
+First craft a small batch of materials by hand to make the station.
 
-The Integrated Working Station is crafted using components from various AE2 machines:
+# Crafting the Station
 
 <RecipeFor id="neoecoae:integrated_working_station" />
 
-## Large Workstation Modules
+# Using the Station
 
-The large workstation retains four variants: Regular, AdvancedAE, ExtendedAE and AE2LT. AE2LT's overload processing, lightning assembly and lightning simulation recipes share one AE2LT workstation. Other ExtendedAE Plus integrations remain; it adds no separate large-workstation recipe family.
+Once placed, connect the station to an ME network or supply it with external power.
 
-For structure assembly, refer to the multiblock preview in the recipe viewer.
+The station has 9 item input slots and one 64,000 mB fluid input slot.
 
-## Usage
+Insert the ingredients a recipe calls for; finished products can be exported automatically. Installing <ItemLink id="ae2:speed_card" /> shortens processing time.
 
-1. **Place the station** and connect it to your ME Network
-2. **Input materials** - Place items in the 9 input slots and/or fill the fluid input tank
-3. **Provide power** - Ensure sufficient AE is available (from ME Network or external sources)
-4. **Wait for processing** - The station will automatically process when requirements are met
-5. **Collect output** - Retrieve finished items from the output slot or enable auto-export
+# What to Build Next
 
-## Key Recipes
-
-The Integrated Working Station is used to craft many important items:
-
-### Crystal Ingot
-
-<ItemGrid>
-  <ItemIcon id="neoecoae:crystal_ingot" />
-</ItemGrid>
-
-<RecipeFor id="neoecoae:crystal_ingot" />
-
-<ItemLink id="neoecoae:crystal_ingot" /> requires Certus Quartz Dust, Fluix Dust, Energized Crystal Dust, and Lava fluid.
-
-### Energized Superconductive Ingot
-
-<ItemGrid>
-  <ItemIcon id="neoecoae:energized_superconductive_ingot" />
-</ItemGrid>
-
-<RecipeFor id="neoecoae:energized_superconductive_ingot" />
-
-<ItemLink id="neoecoae:energized_superconductive_ingot" /> is a high-tier material used in advanced components.
-
-### ECO Cell Components
-
-All ECO storage cell components (16MB, 64MB, 256MB) are crafted using the Integrated Working Station.
-
-### ECO Computation Cells
-
-Computation cells for the ECO Computation System are also crafted here.
-
-### Multiblock Controllers
-
-The controllers for all three ECO multiblock systems (Storage, Computation, Crafting) are crafted using this station.
-
-## Tips
-
-- Use Speed Upgrades to significantly reduce processing time
-- Connect to a Dense Energy Cell or high-capacity power source for uninterrupted crafting
-- Enable Auto Export when batch processing to automatically push outputs to adjacent inventories
-- The station can accept fluids from pipes or fluid cells
+Next, choose, craft and assemble one of the following multiblock machines:
+- <ItemImage id="neoecoae:storage_system_l4" scale="0.6" />[ECO Storage System](storage_system.md), for storing large amounts of resources
+- <ItemImage id="neoecoae:computation_system_l4" scale="0.6" />[ECO Computation System](computation_system.md), multithreaded, highly parallel and supports **cycle planning**
+- <ItemImage id="neoecoae:crafting_system_l4" scale="0.6" />[ECO Crafting System](crafting_system.md), stores many crafting patterns and executes them quickly
+- <ItemImage id="neoecoae:integrated_working_station" scale="0.6" />[Large Integrated Working Station](large_integrated_working_station.md), provides high-efficiency recipe processing for many mods

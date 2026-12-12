@@ -2,6 +2,7 @@
 navigation:
   title: ECO 存储系统
   icon: neoecoae:storage_system_l9
+  position: 20
   parent: neoecoae_intro/index.md
 item_ids:
   - neoecoae:storage_system_l4
@@ -22,59 +23,69 @@ item_ids:
   - neoecoae:eco_fluid_storage_cell_256m
   - neoecoae:eco_mega_long_bulk_cell
   - neoecoae:eco_mega_upgrade_card
+  - neoecoae:eco_infinite_cell_component
 ---
 
-# ECO 存储系统
+# ECO 存储子系统
 
-<GameScene zoom="4" interactive={true}>
-  <ImportStructure src="../scenes/store_min.nbt" />
-  <IsometricCamera yaw="45" pitch="30" />
-</GameScene>
+# 什么是 ECO 存储子系统
 
-ECO 存储系统为 ME 网络提供大容量存储。上方是最小结构，可以旋转查看各个部件的位置；需要更多容量时，再沿长度方向扩展驱动器和能量元件。
+相当于多方块结构的<ItemLink id="ae2:drive" />，用于存储大量资源
 
-## 先把结构搭起来
+它的**长度可变**，拥有 3 种等级，用户可以选择最适合自己的建造
+
+# 选择存储子系统的等级
+
+<Row>
+  <BlockImage id="neoecoae:storage_system_l4" scale="2"></BlockImage>
+  <BlockImage id="neoecoae:storage_system_l6" scale="2"></BlockImage>
+  <BlockImage id="neoecoae:storage_system_l9" scale="2"></BlockImage>
+</Row>
+
+ECO 存储子系统 分为 L4、L6 和 L9 三个等级，由**存储子系统主机**的等级决定
+
+高级别的主机可以搭配低级的能量元件，但低级别的主机**不可以**搭配高级的能量元件
+
+# 建造 ECO 存储子系统
+
+以 L9 级别为例，结构必需的方块如下：
 
 <ItemGrid>
-  <ItemIcon id="neoecoae:storage_system_l4" />
-  <ItemIcon id="neoecoae:storage_system_l6" />
   <ItemIcon id="neoecoae:storage_system_l9" />
-  <ItemIcon id="neoecoae:eco_drive" />
-  <ItemIcon id="neoecoae:energy_cell_l4" />
-  <ItemIcon id="neoecoae:energy_cell_l6" />
-  <ItemIcon id="neoecoae:energy_cell_l9" />
   <ItemIcon id="neoecoae:storage_interface" />
+  <ItemIcon id="neoecoae:eco_drive" />
+  <ItemIcon id="neoecoae:energy_cell_l9" />
   <ItemIcon id="neoecoae:storage_vent" />
   <ItemIcon id="neoecoae:storage_casing" />
 </ItemGrid>
 
-主机决定整套结构的等级，<ItemLink id="neoecoae:eco_drive" /> 用于放置 ECO 存储矩阵。高密度能量元件（<ItemLink id="neoecoae:energy_cell_l4" />、<ItemLink id="neoecoae:energy_cell_l6" />、<ItemLink id="neoecoae:energy_cell_l9" />）提供能量存储，等级必须与主机匹配。
+> 收集材料时，可以配合JEI选择结构，按“+”编写样板，一键下单所需的所有方块
 
-<ItemLink id="neoecoae:storage_interface" /> 负责接入 ME 网络，<ItemLink id="neoecoae:storage_vent" /> 用于热量管理，<ItemLink id="neoecoae:storage_casing" /> 补齐结构框架。
+将方块按下图搭建，即可建成 ECO 存储子系统
 
-搭建时先让主机朝外，再按场景确定各部件位置：
+<Row>
+<GameScene zoom="2" interactive={true}>
+  <ImportStructure src="../scenes/store_min.nbt" />
+  <IsometricCamera yaw="45" pitch="30" />
+  <BoxAnnotation min="0 0 3" max="2 3 4" color="#FFD700" thickness="0.04">
+    扩建时复制这块结构即可
+  </BoxAnnotation>
+</GameScene>
+<GameScene zoom="1.5" interactive={true}>
+  <ImportStructure src="../scenes/store_max.nbt" />
+  <IsometricCamera yaw="65" pitch="30" />
+  <BoxAnnotation min="0 0 3" max="2 3 14" color="#FFD700" thickness="0.04">
+  </BoxAnnotation>
+</GameScene>
+</Row>
 
-1. 用结构外壳搭出主机周围的框架，留出右方和右后方。
-2. 在主机左后方放置通讯接口。
-3. 在主机右侧水平排列驱动器。
-4. 每一纵列驱动器背面，上下各放一个能量元件，中间放散热器。
-5. 用外壳补齐剩余结构。
+可以使用**主机**里的[多方块搭建](multiblock_builder.md)功能，自动搭建结构，其甚至支持镜像建造
 
-扩建时继续添加驱动器和能量元件。使用主机 UI 内的搭建按钮设置长度和镜像，然后开始搭建以补齐缺失方块。
+# 装入存储矩阵
 
-## 主机等级
+存储子系统**无法使用**常规的存储元件，必须使用 **ECO 存储矩阵**
 
-| 等级 | 控制器 | 基础矩阵容量 | 每个能量元件容量 |
-|------|--------|----------|----------|
-| L4 | <ItemLink id="neoecoae:storage_system_l4" /> | 每单元16 MiB | 10,000,000 AE |
-| L6 | <ItemLink id="neoecoae:storage_system_l6" /> | 每单元64 MiB | 100,000,000 AE |
-| L9 | <ItemLink id="neoecoae:storage_system_l9" /> | 每单元256 MiB | 1,000,000,000 AE |
-
-三个等级分别对应入门的 L4、中级的 L6 和顶级的 L9，稀有度依次为罕见、稀有、史诗。准备材料时，把主机、能量元件和要使用的存储矩阵一起考虑。
-
-## 装入存储矩阵
-
-物品和流体矩阵都放入驱动器。两类矩阵各有 16 MiB、64 MiB、256 MiB 三档：
+高级子系统可以使用低级的存储矩阵，但低级子系统**不可以**使用高级的存储矩阵
 
 <ItemGrid>
   <ItemIcon id="neoecoae:eco_item_storage_cell_16m" />
@@ -85,42 +96,25 @@ ECO 存储系统为 ME 网络提供大容量存储。上方是最小结构，可
   <ItemIcon id="neoecoae:eco_fluid_storage_cell_256m" />
 </ItemGrid>
 
-| 容量 | 物品矩阵 | 流体矩阵 |
-|------|----------|----------|
-| 16 MiB | <ItemLink id="neoecoae:eco_item_storage_cell_16m" /> | <ItemLink id="neoecoae:eco_fluid_storage_cell_16m" /> |
-| 64 MiB | <ItemLink id="neoecoae:eco_item_storage_cell_64m" /> | <ItemLink id="neoecoae:eco_fluid_storage_cell_64m" /> |
-| 256 MiB | <ItemLink id="neoecoae:eco_item_storage_cell_256m" /> | <ItemLink id="neoecoae:eco_fluid_storage_cell_256m" /> |
+安装 AE2 Omni Cells、AE2 闪电科技、AppFlux 等模组后，可以使用对应的存储矩阵
 
-安装 AE2 Omni Cells、AE2 闪电科技、AppFlux 等模组后，还可以使用[兼容存储矩阵](compat_storage_matrices.md)存放更多资源类型。
+# 接入 ME 网络
 
-## 大宗压缩存储（Bigger AE2）
+<BlockImage id="neoecoae:storage_interface" scale="2"></BlockImage>
 
-<ItemGrid>
-  <ItemIcon id="neoecoae:eco_digital_singularity_item_storage_cell" />
-  <ItemIcon id="neoecoae:eco_mega_upgrade_card" />
-</ItemGrid>
+子系统通过<ItemLink id="neoecoae:storage_interface" />连接 ME 网络
 
-ECO 数字奇点物品存储矩阵需要 Bigger AE2，使用 ECO 内置压缩能力，无需压缩卡或解压模块。未配置资源标记时可直接放入等级兼容的驱动器存入物品，按原物品保存和取出，不压缩、不转换，每种物品各占一类资源。默认支持 5 类资源，安装由 MEGA Cells 联动提供的 ECO 大宗扩展卡后为 25 类；类型占满后仍可继续存入已有类型。在主机标记面板或元件工作台配置标记后，才启用对应链的压缩与转换，并只接收所标记的压缩链；已有同链库存也按精确数量合并为一类，余数保留为较低层级。数量没有固定上限，终端悬停可查看精确数量。旧 ECO 大宗存储矩阵保留兼容功能，但仍需先标记资源，已弃用且不再提供任何组装或拆解配方。
+<ItemLink id="neoecoae:storage_interface" />还可以将网络其他地方的资源**快速转移**入子系统
 
-同一 ME 网络内的矩阵共享已标记条目：同一资源压缩链不能在其他矩阵重复标记。自动标记与迁移同样检查全网标记，迁移不会从其他大宗矩阵抽取库存。
+**快速转移**可以标记过滤，手持物品点击即可标记，按住Shift可以标记手持容器内的物品
 
-可逆工作台配方会形成压缩链，例如铁粒、铁锭、铁块。同链形态可以互相存取，只占一个资源标记。Shift + 左键上调、Shift + 右键下调展示层级；显示铁锭时，少于一锭的余数仍显示为铁粒，不会消失。
+# 无限存储模式
 
-主机形成、接入网络并保持普通存储模式后，自动提供压缩和解压虚拟样板。待回填产物随盘保存，网络满时保留并重试；有库存、待回填产物或隔离数据的盘不能拆解。配方变化时，旧库存仅以原始最小形态取回，避免用新比例改写数量。大宗盘不计入无限模式的合格空盘条件。
+<ItemImage id="neoecoae:eco_infinite_cell_component" scale="2" />
 
-## 接入 ME 网络
+在发展的后期阶段可以获得可无限存储的存储子系统：
+1. 搭建 L9 存储子系统
+2. 在主机放入 64 个 <ItemLink id="neoecoae:eco_infinite_cell_component" />
+3. 放入 12 个 L9 级别的空置的常规**存储矩阵**（不包括大宗盘、数字奇点盘和无限资源盘）
 
-结构形成后，通过通讯接口连接 ME 网络，就能从网络中的终端访问已存入的物品和流体。主机界面会显示当前能量存储水平和能量容量百分比。
-
-<SubPages icons={true} />
-
-
-通讯 IO 端口默认使用存储模式，向 ME 网络开放本机矩阵。输入模式将网络库存转入本机，输出模式将本机库存转入其他网络存储。27 格过滤列表为空时允许全部，设置后仅转移完整资源键匹配的资源；手持样本左键设置、右键清空，样本不消耗。液体容器默认选择流体，按住 Shift 选择容器物品。
-
-“忽略创造盘吸入”默认开启，仅影响输入；“排除存储总线容器”默认开启，对输入和输出均生效。接收侧需有足够的兼容存储容量。容量使用率与资源分布分别表示空间占用和库存组成，悬停可查看完整数量。
-
-已成型的 L9 主机需要至少 12 块合格的普通 L9 矩阵和 64 个无限存储组件。有库存的矩阵也计入门槛：系统会锁定源盘并自动转移库存，首次迁移完成后才对网络开放无限域。运行期间新增的矩阵单独迁移，现有无限库存继续服务。大宗盘、数字奇点及其他独立存储不计入门槛，也不参与迁移。
-
-普通取出不能让成员盘低于 12 块，也不能在域内有库存或存在未完成迁移时取出无限组件。多余且已就绪的矩阵可以空盘取出。先导出域内库存，再取出组件即可退出，不会自动回填。断电或结构失效会暂停访问，恢复后继续使用同一个域。Jade 会显示资格、进度和阻塞原因。
-
-拆下启用过无限存储的控制器，掉落物会携带域号和认领凭证。把它放到新位置，装回 64 个无限组件和至少 12 张合格矩阵，即可接回同一份库存；条件不足时域保持冻结。成功认领后旧控制器副本失效。若控制器丢失，管理员可执行 `/neoecoae storage_recover <uuid>`，再右键已成型的 L9 主机；目标不得已有非空域，其他已加载主机不得认领该域。旧事务证据不足时保持冻结，不估算或复制余额。
+成型后，必须维持成形条件，否则退出无限存储模式
