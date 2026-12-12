@@ -30,7 +30,10 @@ public final class ECOThunderboltPlanningEngine implements CraftingPlanningEngin
 
     public void apply() {
         NeoECOAE.MOD_BUS.addListener((FMLCommonSetupEvent event) ->
-            event.enqueueWork(() -> CraftingPlanningEngines.register(this, 800, false)));
+            event.enqueueWork(() -> {
+                CraftingPlanningEngines.register(this, 800, false);
+                ECOThunderboltRegisteredProvider.register();
+            }));
     }
 
     @Override

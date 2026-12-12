@@ -11,6 +11,7 @@ import appeng.client.gui.widgets.IconButton;
 import appeng.client.gui.widgets.Scrollbar;
 import appeng.core.localization.GuiText;
 import appeng.menu.me.crafting.CraftConfirmMenu;
+import cn.dancingsnow.neoecoae.api.client.ECOCraftingGraphClient;
 import appeng.menu.me.crafting.CraftingPlanSummary;
 import appeng.menu.me.crafting.CraftingPlanSummaryEntry;
 import cn.dancingsnow.neoecoae.NeoECOAE;
@@ -121,7 +122,7 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
         bookmarkMissing = widgets.addButton("bookmarkMissing",
             Component.translatable("gui.neoecoae.crafting_report.bookmark_missing"), this::bookmarkMissing);
         bookmarkMissing.active = false;
-        graph = addToLeftToolbar(new CraftingGraphButton(this::openGraph));
+        graph = addToLeftToolbar(createGraphButton(this::openGraph));
         exportImage = addToLeftToolbar(new ExportImageButton(this::exportImage));
         exportImage.active = false;
     }
@@ -634,11 +635,16 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
             return;
         }
         ClientPacketDistributor.sendToServer(new ECOForceCraftStartFlagC2SPacket(menu.containerId, forceStart,
-            (Object) menu instanceof ECOCraftConfirmMenuMode mode ? mode.neoecoae$getDisplayedPlanRevision() : -1L));
+            (Object) menu instanceof ECOCraftConfirmMenuMode mode && !mode.neoecoae$isThunderboltGraph()
+                ? mode.neoecoae$getDisplayedPlanRevision() : -1L));
     }
 
     private void openGraph() {
         if (!((Object) menu instanceof ECOCraftConfirmMenuMode mode)) return;
+        if (mode.neoecoae$isThunderboltGraph()) {
+            ECOCraftingGraphClient.openThunderboltGraph(this, menu);
+            return;
+        }
         if (!mode.neoecoae$diagnosticsReady() || !mode.neoecoae$graphReady()) return;
         CraftingGraphSnapshot snapshot = mode.neoecoae$getCraftingGraphSnapshot();
         if (snapshot.rootNodeId() < 0 && snapshot.cycleGroups().isEmpty()) return;
@@ -798,6 +804,7 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
             && materialData.isFuzzyItem(BuiltInRegistries.ITEM.getKey(itemKey.getItem()));
     }
 
+    public static IconButton createGraphButton(Runnable onPress) { return new CraftingGraphButton(onPress); }
     private static final class CraftingGraphButton extends IconButton {
         private CraftingGraphButton(Runnable onPress) {
             super(ignored -> onPress.run());

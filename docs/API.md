@@ -222,6 +222,8 @@ External CPUs call `ECOFastPathFacade.prepare(...)` and single-use `PreparedBatc
 
 [`ECOCraftingGraphPlan`](../src/main/java/cn/dancingsnow/neoecoae/api/me/planning/ECOCraftingGraphPlan.java) accepts exact `BigInteger` goal, stock, shortages and firing counts. Step inputs and outputs are per firing; `snapshot()` only builds display data. On the client call `ECOCraftingGraphClient.open(parent, snapshot, plannerLabel)`; it returns `false` for an empty graph. Thunderbolt is not required.
 
+`ECOCraftConfirmMenuMode.neoecoae$isThunderboltGraph()` identifies a Thunderbolt display graph, not an ECO-owned order. On the client, check `ECOCraftingGraphClient.hasThunderboltGraph(menu)` for a current plan and a complete graph, then call `openThunderboltGraph(parent, menu)`. It returns `false` without changing screens if the graph is unavailable.
+
 ## Outputs, progress and machine diagnostics
 
 [ECOCraftingOutputClaimSink.claimCraftingOutput](../src/main/java/cn/dancingsnow/neoecoae/api/me/output/ECOCraftingOutputClaimSink.java) accepts `ECOCraftingOutputClaimRequest(jobId, expected, actual, amount, mode)`, combining job identity, expected demand, actual output routing and accounting. Expected and actual keys may differ.

@@ -8,6 +8,8 @@
     "compat.thunderbolt.Ae2LtIOPortMenuMixin",
     "compat.thunderbolt.Ae2LtTimeWheelCraftingCpuLogicMixin",
     "compat.thunderbolt.ECOThunderboltWorkstationProviderMixin",
+    "compat.thunderbolt.ThunderboltPlanningEngineMixin",
+    "compat.thunderbolt.ECOProcessingPatternFuzzyMixin",
     "compat.mmcr.MachineControllerAccessor",
     "compat.mmcr.MachineControllerRuntimeAccessor",
     "ae2.accessor.AEBaseMenuAccessor",

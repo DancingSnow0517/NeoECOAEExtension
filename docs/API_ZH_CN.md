@@ -222,6 +222,8 @@ FastPath true 表示整批接收；false 或普通异常保证未接收，可由
 
 [`ECOCraftingGraphPlan`](../src/main/java/cn/dancingsnow/neoecoae/api/me/planning/ECOCraftingGraphPlan.java) 接收精确 `BigInteger` 目标、库存、缺料和执行次数。每个 `Step` 的输入输出是单次执行量；`snapshot()` 仅生成显示数据。客户端可用 `ECOCraftingGraphClient.open(parent, snapshot, plannerLabel)` 打开合成树；没有可展示内容时返回 `false`。不依赖雷霆核心。
 
+`ECOCraftConfirmMenuMode.neoecoae$isThunderboltGraph()` 标记闪电规划器生成的展示图，不表示 ECO 拥有该订单。客户端用 `ECOCraftingGraphClient.hasThunderboltGraph(menu)` 检查当前计划和完整图是否就绪，再用 `openThunderboltGraph(parent, menu)` 打开；不可用时返回 `false`，保留原确认界面。
+
 ## 产物、进度与机器诊断
 
 [ECOCraftingOutputClaimSink.claimCraftingOutput](../src/main/java/cn/dancingsnow/neoecoae/api/me/output/ECOCraftingOutputClaimSink.java) 接收 `ECOCraftingOutputClaimRequest(jobId, expected, actual, amount, mode)`，统一完成任务身份、预期需求、实际产物路由与记账。预期 Key 和实际 Key 可以不同。

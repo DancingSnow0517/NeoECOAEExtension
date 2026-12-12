@@ -65,6 +65,11 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
                     hasClassResource("com/moakiee/ae2lt/menu/OverloadedIOPortMenu.class");
                 case "Ae2LtTimeWheelCraftingCpuLogicMixin" ->
                     hasClassResource("com/moakiee/ae2lt/crafting/timewheel/Ae2LtTimeWheelCraftingCpuLogic.class");
+                case "ThunderboltPlanningEngineMixin" -> isModLoaded("thunderbolt")
+                    && hasClassResource("com/moakiee/thunderbolt/api/crafting/PlanningRequest.class")
+                    && hasClassResource(targetClassName.replace('.', '/') + ".class");
+                case "ECOProcessingPatternFuzzyMixin" -> isModLoaded("thunderbolt")
+                    && hasClassResource("com/moakiee/thunderbolt/core/crafting/pattern/FuzzyPatternInputs.class");
                 case "ECOThunderboltWorkstationProviderMixin" ->
                     hasClassResource(THUNDERBOLT_BATCH_API + "IBatchCraftingProvider.class")
                         && hasClassResource(THUNDERBOLT_BATCH_API + "BatchJobView.class");

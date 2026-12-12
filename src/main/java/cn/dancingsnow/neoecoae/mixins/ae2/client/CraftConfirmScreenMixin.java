@@ -3,6 +3,11 @@ package cn.dancingsnow.neoecoae.mixins.ae2.client;
 import appeng.client.gui.AEBaseScreen;
 import appeng.client.gui.me.crafting.CraftConfirmScreen;
 import appeng.client.gui.style.ScreenStyle;
+import appeng.client.gui.widgets.IconButton;
+import cn.dancingsnow.neoecoae.api.client.ECOCraftingGraphClient;
+import cn.dancingsnow.neoecoae.client.gui.crafting.ECOCraftConfirmScreen;
+import net.neoforged.fml.ModList;
+import org.spongepowered.asm.mixin.Unique;
 import appeng.core.localization.GuiText;
 import appeng.menu.me.crafting.CraftConfirmMenu;
 import cn.dancingsnow.neoecoae.crafting.display.format.NEByteFormatter;
@@ -27,9 +32,20 @@ import cn.dancingsnow.neoecoae.network.ECOForceCraftStartFlagC2SPacket;
 public abstract class CraftConfirmScreenMixin extends AEBaseScreen<CraftConfirmMenu> {
     @Shadow private Button start;
     @Shadow private Button selectCPU;
+    @Unique private IconButton neoecoae$graph;
+
+    @Inject(method = "<init>", at = @At("RETURN"))
+    private void neoecoae$addGraphButton(CraftConfirmMenu menu, Inventory inventory, Component title,
+            ScreenStyle style, CallbackInfo ci) {
+        if (!ModList.get().isLoaded("thunderbolt")) return;
+        neoecoae$graph = addToLeftToolbar(ECOCraftConfirmScreen.createGraphButton(
+            () -> ECOCraftingGraphClient.openThunderboltGraph(this, menu)));
+        neoecoae$graph.visible = false;
+    }
 
     @Inject(method = "updateBeforeRender", at = @At("TAIL"))
     private void neoecoae$enableForceStart(CallbackInfo ci) {
+        if (neoecoae$graph != null) neoecoae$graph.visible = ECOCraftingGraphClient.hasThunderboltGraph(getMenu());
         var plan = getMenu().getPlan();
         if (plan != null && plan.isSimulation() && net.minecraft.client.Minecraft.getInstance().hasShiftDown()) {
             start.active = !getMenu().hasNoCPU();
