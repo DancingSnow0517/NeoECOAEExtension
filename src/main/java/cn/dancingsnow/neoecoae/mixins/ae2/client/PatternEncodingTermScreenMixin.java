@@ -28,12 +28,13 @@ public class PatternEncodingTermScreenMixin<C extends PatternEncodingTermMenu> e
     public void init() {
         super.init();
         var bounds = new Rect2i(leftPos, topPos, imageWidth, imageHeight);
-        var lastModeTabStyle = getStyle().getWidget("modeTabButton3");
-        var lastModeTab = lastModeTabStyle.resolve(bounds);
+        var previousModeTab = getStyle().getWidget("modeTabButton2").resolve(bounds);
+        var lastModeTab = getStyle().getWidget("modeTabButton3").resolve(bounds);
+        int tabSpacing = lastModeTab.getY() - previousModeTab.getY();
         // Place the upload button fifth, directly below the four encoding tabs.
         neoecoae$uploadButton = addRenderableWidget(new UploadButton(
             lastModeTab.getX(),
-            lastModeTab.getY() + lastModeTabStyle.getHeight(),
+            lastModeTab.getY() + tabSpacing,
             b -> ((PatternEncodingTermMenuExtension)this.getMenu()).neoecoae$uploadPattern()
         ));
     }
