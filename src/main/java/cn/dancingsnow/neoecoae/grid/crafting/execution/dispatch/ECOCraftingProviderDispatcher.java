@@ -119,6 +119,7 @@ public final class ECOCraftingProviderDispatcher {
                         return Result.accepted(scaledProcessingResult.acceptedCrafts(), true);
                     }
                     if (request.job().suspended) return Result.none();
+                    if (processing.isScaledFallbackDeferred(request, provider)) continue;
                 }
                 // A scaled adapter is an optimization boundary.  Its eligibility can be
                 // valid while the live target rejects the current offer (stale target,

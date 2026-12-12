@@ -19,24 +19,35 @@ import org.jetbrains.annotations.Nullable;
 public final class ECOUnboundedInputCapacity {
     private ECOUnboundedInputCapacity() {}
 
+    public enum Route { BUFFERABLE, DIRECT, UNBOUNDED }
+
     public static boolean forProvider(Object logic, KeyCounter[] inputs) {
-        if (!(logic instanceof PatternProviderLogicAccessor accessor)) return false;
+        return route(logic, inputs) == Route.UNBOUNDED;
+    }
+
+    public static Route route(Object logic, KeyCounter[] inputs) {
+        if (!(logic instanceof PatternProviderLogicAccessor accessor)) return Route.BUFFERABLE;
         var host = accessor.neoecoae$getHost().getBlockEntity();
-        if (!(host.getLevel() instanceof ServerLevel level)) return false;
+        if (!(host.getLevel() instanceof ServerLevel level)) return Route.BUFFERABLE;
         boolean found = false;
-        // AE2 owns round-robin selection. Every selectable target must declare unlimited inputs.
+        boolean direct = false;
+        // AE2 owns round-robin selection. Every selectable target must be safe for an initial full offer.
         for (var direction : accessor.neoecoae$getActiveSides()) {
             var pos = host.getBlockPos().relative(direction);
             var face = direction.getOpposite();
             if (!level.isLoaded(pos)) continue;
             var be = level.getBlockEntity(pos);
             var machine = ICraftingMachine.of(level, pos, face, be);
-            if (machine != null && machine.acceptsPlans()) return false;
+            if (machine != null && machine.acceptsPlans()) {
+                direct = true;
+                continue;
+            }
             if (PatternProviderTarget.get(level, pos, be, face, IActionSource.empty()) == null) continue;
-            if (!forTarget(level, pos, face, inputs)) return false;
+            if (!forTarget(level, pos, face, inputs)) return Route.BUFFERABLE;
             found = true;
         }
-        return found;
+        if (direct) return Route.DIRECT;
+        return found ? Route.UNBOUNDED : Route.BUFFERABLE;
     }
 
     public static boolean forTarget(ServerLevel level, BlockPos pos, Direction face, KeyCounter[] inputs) {
