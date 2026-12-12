@@ -69,16 +69,24 @@ public final class StorageListingAccumulator {
      * with the repairs {@link #append} applies. Leaves the counter's submaps in place for the next listing.
      */
     public void appendFlat(MEStorage storage, KeyCounter counter, Object2LongMap<AEKey> out) {
+        appendFlatChecked(storage, counter, out);
+    }
+
+    /** A negative third-party projection cannot be reconstructed by folding the subnet. */
+    public boolean appendFlatChecked(MEStorage storage, KeyCounter counter, Object2LongMap<AEKey> out) {
         storage.getAvailableStacks(counter);
+        boolean nonnegative = true;
         Map<AEKey, ExactAmount> exactAmounts = null;
         for (var entry : counter) {
             long amount = entry.getLongValue();
             if (amount < 0) {
+                nonnegative = false;
                 if (exactAmounts == null) exactAmounts = ExactAmountCollector.sourceAmounts(storage);
                 amount = repaired(exactAmounts.get(entry.getKey()));
             }
             if (amount != 0) out.put(entry.getKey(), amount);
         }
+        return nonnegative;
     }
 
     private static long repaired(ExactAmount exact) {
