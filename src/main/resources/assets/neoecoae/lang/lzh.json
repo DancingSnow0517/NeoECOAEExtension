@@ -1251,7 +1251,7 @@
   "gui.neoecoae.workstation.enabled": "已啓用",
   "gui.neoecoae.workstation.energy": "能耗",
   "gui.neoecoae.workstation.energy_hint": "顯示最近一秒的平均實際耗能，包含加工和預熱。",
-  "gui.neoecoae.workstation.energy_short": "耗能",
+  "gui.neoecoae.workstation.energy_short": "儲能",
   "gui.neoecoae.workstation.energy_stored": "儲能：%s / %s AE",
   "gui.neoecoae.workstation.energy_value": "實時耗能：%s AE/t",
   "gui.neoecoae.workstation.fe_requirement": "網中 FE 供能須有 Applied Flux；FE 不足或未裝時，可用等價 AE 代償。",

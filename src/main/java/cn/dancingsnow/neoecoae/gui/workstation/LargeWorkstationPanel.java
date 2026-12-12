@@ -356,29 +356,19 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
         return CraftingListCard.hover(energyCardBuilder().build());
     }
 
-    /** Energy card: last-second AE-equivalent usage, physical FE consumption and the internal buffer. */
+    /** Energy card: internal storage, AE-equivalent usage and physical FE consumption. */
     CraftingListCard.Builder energyCardBuilder() {
         long stored = (long) state.getDoubleOr("energyStored", 0.0), capacity = (long) state.getDoubleOr("energyCapacity", 0.0);
-        double fraction = capacity > 0 ? (double) stored / capacity : 0;
         return CraftingListCard.builder()
-            .header(CraftingListCard.Glyph.BATTERY, card("energy_monitor"), card("last_second"), CraftingTooltipCard.MUTED)
-            .wrapped(CraftingListCard.Glyph.INFO, Component.translatable(state.getBooleanOr("fePreferred", false)
-                ? "gui.neoecoae.workstation.power_priority.fe" : "gui.neoecoae.workstation.power_priority.ae"), CraftingTooltipCard.PRIMARY)
-            .metricUnit(card("actual_energy"), Component.literal(DisplayNumbers.compact(state.getDoubleOr("energyUsage", 0.0))),
-                CraftingTooltipCard.PRIMARY, Component.literal("AE/t"), CraftingTooltipCard.WARN)
-            .panel(null, Component.empty(), Component.empty(), CraftingTooltipCard.MUTED, List.of(
-                new CraftingListCard.PanelLine(null, card("fe_usage"), CraftingTooltipCard.PRIMARY,
-                    card("fe_rate", DisplayNumbers.compact(state.getDoubleOr("feUsage", 0.0))), CraftingTooltipCard.PRIMARY),
-                new CraftingListCard.PanelLine(null, card("fe_pending"), CraftingTooltipCard.PRIMARY,
-                    card("fe_amount", DisplayNumbers.compact(state.getLongOr("feBuffer", 0L))), CraftingTooltipCard.PRIMARY)))
+            .header(CraftingListCard.Glyph.BATTERY, card("energy_monitor"), Component.empty(), CraftingTooltipCard.MUTED)
             .row(null, CraftingTooltipCard.MUTED, card("internal_storage"),
-                card("ae_stored", HostText.ae2Amount(stored), HostText.ae2Amount(capacity)), CraftingTooltipCard.PRIMARY)
-            .bar(fraction, CraftingTooltipCard.WARN)
-            .row(null, CraftingTooltipCard.MUTED, Component.literal(HostText.percent(fraction))
-                    .withColor(CraftingTooltipCard.MUTED),
-                card("ae_amount", CraftingTooltipCard.group(capacity)), CraftingTooltipCard.MUTED)
-            .divider()
-            .wrapped(CraftingListCard.Glyph.INFO, card("energy_footer"), CraftingTooltipCard.MUTED);
+                card("ae_stored", HostText.ae2Amount(stored), HostText.ae2Amount(capacity)), CraftingTooltipCard.ACCENT)
+            .row(null, CraftingTooltipCard.MUTED, card("actual_energy"),
+                card("ae_rate", DisplayNumbers.compact(state.getDoubleOr("energyUsage", 0.0))), CraftingTooltipCard.WARN)
+            .row(null, CraftingTooltipCard.MUTED, card("fe_usage"),
+                card("fe_rate", DisplayNumbers.compact(state.getDoubleOr("feUsage", 0.0))), CraftingTooltipCard.PRIMARY)
+            .row(null, CraftingTooltipCard.MUTED, card("fe_pending"),
+                card("fe_amount", DisplayNumbers.compact(state.getLongOr("feBuffer", 0L))), CraftingTooltipCard.PRIMARY);
     }
 
     private HoverTooltips overclockCard(boolean toggle) {
@@ -614,7 +604,7 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
         int heatHeight = 7 + (int) Math.round(39 * ratio(temperatureEnabled()
             ? state.getDoubleOr("temperature", 0.0) - LargeWorkstationThermal.MIN_TEMPERATURE : 0, LargeWorkstationThermal.temperatureSpan()));
         sprite(context, WorkstationTextures.widget(8, 207 - heatHeight, 10, heatHeight), 175, 124 - heatHeight, 10, heatHeight);
-        int energyHeight = (int) Math.round(46 * ratio(state.getDoubleOr("energyUsage", 0.0), state.getDoubleOr("energyScale", 0.0)));
+        int energyHeight = (int) Math.round(46 * ratio(state.getDoubleOr("energyStored", 0.0), state.getDoubleOr("energyScale", 0.0)));
         if (energyHeight > 0) sprite(context, WorkstationTextures.widget(0, 207 - energyHeight, 8, energyHeight),
             192, 124 - energyHeight, 8, energyHeight);
         sprite(context, WorkstationTextures.temperatureIcon(temperatureEnabled() ? state.getDoubleOr("temperature", 0.0)
