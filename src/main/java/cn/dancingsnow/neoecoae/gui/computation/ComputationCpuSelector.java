@@ -174,7 +174,10 @@ final class ComputationCpuSelector extends BindableValue<CompoundTag> {
         context.drawTexture(chosen ? selected : normal, x, y, ROW_WIDTH, ROW_HEIGHT);
         int color = 0x413F54;
         text(context, font, name(entry).getString(), x + 3, y + 2, 50, 0.666F, color);
-        if (entry.overlay() != null) context.graphics.blit(entry.overlay(), Math.round(x + 55), Math.round(y), 0, 0, 10, 10, 10, 10);
+        if (entry.overlay() != null) {
+            context.graphics.blit(RenderPipelines.GUI_TEXTURED, entry.overlay(), Math.round(x + 55), Math.round(y),
+                0, 0, 10, 10, 10, 10);
+        }
         if (entry.output() != null && !entry.status().equals("idle")) {
             icon(context, ECOIcon.S_CRAFT, x + 2, y + 10);
             fittedText(context, font, entry.amount(entry.requested(), false), x + 14, y + 13, 39, 0.666F, color);

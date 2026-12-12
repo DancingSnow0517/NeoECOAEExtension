@@ -7,6 +7,7 @@ import appeng.api.config.CpuSelectionMode;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.AEKey;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
+import cn.dancingsnow.neoecoae.api.ECOTier;
 import cn.dancingsnow.neoecoae.crafting.execution.ECOCraftingCPU;
 import cn.dancingsnow.neoecoae.crafting.display.format.BigNumberFormatter;
 import cn.dancingsnow.neoecoae.crafting.display.format.DisplayNumbers;
@@ -82,7 +83,10 @@ record ComputationCpuEntry(int serial, String name, @Nullable AEKey output,
             : logic.isJobSuspended() ? "suspended"
             : logic.isCantStoreItems() || (!logic.hasJob() && cpu.hasRemainingItems()) ? "returning"
             : logic.hasJob() ? "running" : "idle";
-        return new ComputationCpuEntry(serial, cpu.getName() == null ? "" : cpu.getName().getString(),
+        var customName = cpu.getName();
+        String name = customName != null ? customName.getString()
+            : cpu.getTier() instanceof ECOTier tier ? "ECO " + tier.name().replace('L', 'C') + " #" + serial : "";
+        return new ComputationCpuEntry(serial, name,
             output == null ? null : output.what(), requested.max(BigInteger.ZERO), remaining.max(BigInteger.ZERO),
             Float.isFinite(progress) ? Math.clamp(progress, 0, 1) : 0, Math.max(0, view.elapsedTimeNanos()),
             cpu.getAvailableStorage(), cpu.getCoProcessors(), cpu.getSelectionMode(), cpu.getTier().getCPUOverlayTexture(), status);
