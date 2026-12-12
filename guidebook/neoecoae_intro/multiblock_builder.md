@@ -2,78 +2,45 @@
 navigation:
   title: Multiblock Auto Builder
   icon: neoecoae:crafting_system_l9
+  position: 30
   parent: neoecoae_intro/index.md
 ---
 
 # Multiblock Auto Builder
 
-Neo ECO AE provides an automatic building feature for its main multiblock systems, making large structures much easier to assemble.
+Controllers provide structure preview and automatic building.
 
-## Supported Systems
+It supports the [storage](storage_system.md), [computation](computation_system.md) and [crafting](crafting_system.md) systems.
 
-The auto builder currently supports the following multiblock systems:
+## Building
 
-- [ECO Storage System](storage_system.md)
-- [ECO Computation System](computation_system.md)
-- [ECO Crafting System](crafting_system.md)
+Open the building panel with the button on the side of the controller and choose the structure length.
 
-## Opening the Builder Panel
+Check the structure preview and materials in the panel, enable mirroring if needed, then click **Build** to start construction.
 
-When you open a multiblock controller GUI, a structure builder button appears on the side of the interface. Clicking it opens a separate floating panel.
+Changing the controller's facing or the structure length requires a new preview.
 
-The panel can be dragged, allowing you to inspect system information and builder controls at the same time.
+## Structure Preview
 
-## Panel Features
+| Preview Entry | Meaning |
+|-------|-----------|
+| Missing blocks | Structure blocks waiting to be placed |
+| Conflicting blocks | Existing blocks that must be cleared |
+| Reusable blocks | Structure blocks that can be kept |
+| Required items | Amount of materials needed to build |
 
-The auto builder panel provides the following features:
+Valid structure blocks can be reused; conflicting blocks must be cleared first.
 
-- Length adjustment: selects the current multiblock length to build
-- Preview: checks missing blocks, conflicting blocks, reusable blocks, and required item counts
-- Build: starts automatic placement after confirming the required materials
-- Status display: shows preview results, build progress, and interruption states
+## Material Consumption
 
-## Preview Behavior
+Materials come from the player's inventory and from supported containers such as shulker boxes and backpacks.
 
-When you click Preview, the system generates a structure plan based on the controller orientation and selected length, then reports:
+## Interrupted Builds
 
-- Missing blocks
-- Conflicting blocks
-- Reusable blocks
-- Required item count
+If materials run out or a target position is blocked, the build stops. Resolve the problem, preview again and click **Build** to continue.
 
-If the world already contains blocks that should not be replaced, they are marked as conflicts and the auto builder will not overwrite them automatically.
+## JEI / EMI Structure Preview
 
-## Auto Build Behavior
+The preview supports switching layers, length and formed appearance.
 
-### Creative Mode
-
-In creative mode, if the structure has no conflicts, all missing blocks are placed instantly.
-
-### Survival Mode
-
-In Survival, blocks are placed gradually as materials are consumed.
-
-## Material Consumption Rules
-
-Materials come from the player inventory and supported container items, including shulker boxes and backpacks. Materials are consumed when their blocks are placed.
-
-## Conflicts and Interruptions
-
-The auto builder may fail to start or may stop midway in cases such as:
-
-- Conflicting blocks in the planned structure
-- Missing materials
-- The player leaving or becoming unavailable for the build session
-- Target positions becoming blocked during the build process
-
-The panel will show the corresponding state so you can preview again and adjust the structure.
-
-## Tips
-
-- Place the controller first and confirm its facing before using the auto builder
-- For large structures, preview first to confirm the selected length and available space
-- Watch the preview counts before changing structure scale
-- In survival mode, keep enough materials available in your inventory or supported container items
-
-
-JEI / EMI structure previews offer layers, length and formed appearance. Left-click cycle controls for the next choice, or right-click for the previous choice.
+Cycle controls: left-click for the next option, right-click for the previous one.

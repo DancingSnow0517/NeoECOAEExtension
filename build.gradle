@@ -356,7 +356,7 @@ tasks.withType(JavaCompile).configureEach {
     options.compilerArgs += ['-Xmaxerrs', '100000']
 }
 
-tasks.register('copyGuidebook', Copy) {
+tasks.register('copyGuidebook', Sync) {
     group = 'build'
 
     from 'guidebook/'

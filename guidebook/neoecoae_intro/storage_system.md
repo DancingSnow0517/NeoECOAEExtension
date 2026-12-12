@@ -2,6 +2,7 @@
 navigation:
   title: ECO Storage System
   icon: neoecoae:storage_system_l9
+  position: 20
   parent: neoecoae_intro/index.md
 item_ids:
   - neoecoae:storage_system_l4
@@ -20,29 +21,20 @@ item_ids:
   - neoecoae:eco_fluid_storage_cell_16m
   - neoecoae:eco_fluid_storage_cell_64m
   - neoecoae:eco_fluid_storage_cell_256m
+  - neoecoae:eco_mega_long_bulk_cell
+  - neoecoae:eco_mega_upgrade_card
+  - neoecoae:eco_infinite_cell_component
 ---
 
-# ECO Storage System
+# ECO Storage Subsystem
 
-The ECO Storage System is an extensible multiblock storage solution that provides massive storage capacity integrated with your ME Network.
+# What Is the ECO Storage Subsystem
 
-## Overview
+It is the multiblock equivalent of the <ItemLink id="ae2:drive" />, used to store large amounts of resources.
 
-The storage subsystem acts as a high-capacity storage extension for your AE2 network. It consists of a controller, drives for storage cells, energy cells for power storage, and various structural components.
+Its **length is variable** and it comes in 3 tiers, so you can choose the build that suits you best.
 
-## Tiers
-
-There are three tiers of storage systems available:
-
-| Tier | Controller | Base Cell Capacity | Energy per Energy Cell |
-|------|------------|------------------|---------------|
-| L4 | <ItemLink id="neoecoae:storage_system_l4" /> | 16 MiB per cell | 10,000,000 AE |
-| L6 | <ItemLink id="neoecoae:storage_system_l6" /> | 64 MiB per cell | 100,000,000 AE |
-| L9 | <ItemLink id="neoecoae:storage_system_l9" /> | 256 MiB per cell | 1,000,000,000 AE |
-
-## Structure Components
-
-### Controller
+# Choosing the Storage Subsystem Tier
 
 <Row>
   <BlockImage id="neoecoae:storage_system_l4" scale="2"></BlockImage>
@@ -50,119 +42,79 @@ There are three tiers of storage systems available:
   <BlockImage id="neoecoae:storage_system_l9" scale="2"></BlockImage>
 </Row>
 
-The controller (<ItemLink id="neoecoae:storage_system_l4" />, <ItemLink id="neoecoae:storage_system_l6" />, or <ItemLink id="neoecoae:storage_system_l9" />) is the core of the storage system. It must be placed at a valid position in the multiblock structure and determines the tier of the entire system.
+The ECO Storage Subsystem comes in three tiers, L4, L6 and L9, set by the tier of its **storage subsystem controller**.
 
-### Storage Drive
+A higher-tier controller can accept lower-tier energy components, but a lower-tier controller **cannot** accept higher-tier energy components.
 
-<BlockImage id="neoecoae:eco_drive" scale="2"></BlockImage>
+# Building the ECO Storage Subsystem
 
-The <ItemLink id="neoecoae:eco_drive" /> holds ECO storage cells. Multiple drives can be added to expand storage capacity. Drives are placed in a row extending from the controller.
+Taking L9 as the example, the structure requires the following blocks:
 
-### Energy Cells
+<ItemGrid>
+  <ItemIcon id="neoecoae:storage_system_l9" />
+  <ItemIcon id="neoecoae:storage_interface" />
+  <ItemIcon id="neoecoae:eco_drive" />
+  <ItemIcon id="neoecoae:energy_cell_l9" />
+  <ItemIcon id="neoecoae:storage_vent" />
+  <ItemIcon id="neoecoae:storage_casing" />
+</ItemGrid>
+
+> When gathering materials, you can select the structure in JEI, press "+" to encode a pattern and order every required block in one go.
+
+Build the blocks as shown below to complete the ECO Storage Subsystem.
 
 <Row>
-  <BlockImage id="neoecoae:energy_cell_l4" scale="2"></BlockImage>
-  <BlockImage id="neoecoae:energy_cell_l6" scale="2"></BlockImage>
-  <BlockImage id="neoecoae:energy_cell_l9" scale="2"></BlockImage>
-</Row>
-
-High-density energy cells (<ItemLink id="neoecoae:energy_cell_l4" />, <ItemLink id="neoecoae:energy_cell_l6" />, or <ItemLink id="neoecoae:energy_cell_l9" />) provide power storage for the system. The energy cell tier must match the controller tier.
-
-### Interface
-
-<BlockImage id="neoecoae:storage_interface" scale="2"></BlockImage>
-
-The <ItemLink id="neoecoae:storage_interface" /> connects the storage system to your ME Network.
-
-### Heat Sink
-
-<BlockImage id="neoecoae:storage_vent" scale="2"></BlockImage>
-
-The <ItemLink id="neoecoae:storage_vent" /> is required for thermal management of the storage system.
-
-### Casing
-
-<BlockImage id="neoecoae:storage_casing" scale="2"></BlockImage>
-
-The <ItemLink id="neoecoae:storage_casing" /> blocks form the frame of the multiblock structure.
-
-## Building the Structure
-
-1. Place the **Controller** facing outward
-2. Build the structural frame using **Storage Casing** blocks around the controller (excluding the right side and back-right side)
-3. Place the **Interface** at the designated position (back-left of controller)
-4. Add **Drives** in a horizontal row extending from the right side of the controller
-5. For each vertical column of drives on the right side, place one Energy Cell above, one Heat Sink in the middle, and one Energy Cell below on the back of the drives
-6. Complete the structure with remaining casing blocks
-
-The structure is extensible - you can add more drives and energy cells to increase capacity.
-
-If you want to assemble the structure more quickly, see [Multiblock Auto Builder](multiblock_builder.md) for automatic preview and building tools.
-
-<GameScene zoom="4" interactive={true}>
+<GameScene zoom="2" interactive={true}>
   <ImportStructure src="../scenes/store_min.nbt" />
   <IsometricCamera yaw="45" pitch="30" />
+  <BoxAnnotation min="0 0 3" max="2 3 4" color="#FFD700" thickness="0.04">
+    Copy this section to extend the structure
+  </BoxAnnotation>
 </GameScene>
+<GameScene zoom="1.5" interactive={true}>
+  <ImportStructure src="../scenes/store_max.nbt" />
+  <IsometricCamera yaw="65" pitch="30" />
+  <BoxAnnotation min="0 0 3" max="2 3 14" color="#FFD700" thickness="0.04">
+  </BoxAnnotation>
+</GameScene>
+</Row>
 
-## Storage Cells
+You can use the [Multiblock Auto Builder](multiblock_builder.md) in the **controller** to build the structure automatically; it even supports mirrored builds.
 
-The following ECO storage cells can be used in the drives:
+# Installing Storage Matrices
 
-### Item Storage
+The storage subsystem **cannot use** ordinary storage cells; it requires **ECO storage matrices**.
+
+A higher-tier subsystem can use lower-tier storage matrices, but a lower-tier subsystem **cannot** use higher-tier storage matrices.
 
 <ItemGrid>
   <ItemIcon id="neoecoae:eco_item_storage_cell_16m" />
   <ItemIcon id="neoecoae:eco_item_storage_cell_64m" />
   <ItemIcon id="neoecoae:eco_item_storage_cell_256m" />
-</ItemGrid>
-
-- <ItemLink id="neoecoae:eco_item_storage_cell_16m" /> - 16 MiB capacity
-- <ItemLink id="neoecoae:eco_item_storage_cell_64m" /> - 64 MiB capacity
-- <ItemLink id="neoecoae:eco_item_storage_cell_256m" /> - 256 MiB capacity
-
-### Fluid Storage
-
-<ItemGrid>
   <ItemIcon id="neoecoae:eco_fluid_storage_cell_16m" />
   <ItemIcon id="neoecoae:eco_fluid_storage_cell_64m" />
   <ItemIcon id="neoecoae:eco_fluid_storage_cell_256m" />
 </ItemGrid>
 
-- <ItemLink id="neoecoae:eco_fluid_storage_cell_16m" /> - 16 MiB capacity
-- <ItemLink id="neoecoae:eco_fluid_storage_cell_64m" /> - 64 MiB capacity
-- <ItemLink id="neoecoae:eco_fluid_storage_cell_256m" /> - 256 MiB capacity
+With AE2 Omni Cells, AE2 Lightning Tech, AppFlux and similar mods installed, the matching storage matrices become available.
 
-Storage matrices for AE2 Omni Cells and AE2 Lightning Tech are documented in [Compatibility Storage Matrices](compat_storage_matrices.md).
+# Connecting to the ME Network
 
-## Bulk Compression Storage (Bigger AE2)
+<BlockImage id="neoecoae:storage_interface" scale="2"></BlockImage>
 
-<ItemGrid>
-  <ItemIcon id="neoecoae:eco_digital_singularity_item_storage_cell" />
-</ItemGrid>
+The subsystem connects to the ME network through the <ItemLink id="neoecoae:storage_interface" />.
 
-The ECO Digital Singularity Item Storage Matrix requires Bigger AE2 and provides ECO's built-in compression without compression cards or decompression modules. Without resource markers, insert it into a compatible ECO drive and store items directly. Items retain their original form without compression or conversion, and each distinct item occupies one resource type. It supports 5 resource types, or 25 with an ECO Bulk Expansion Card supplied by the MEGA Cells integration. Existing types still accept items when all type slots are occupied. Configuring markers in the host panel or cell workbench enables compression and conversion only for the marked chains and restricts inserts to those chains. Existing stock in each marked chain merges into one resource type using exact quantities, with remainders in lower forms. Stored quantities have no fixed upper bound; terminal tooltips show exact totals. The old ECO Bulk Storage Matrix remains compatible and still requires resource markers, but is deprecated and has no assembly or disassembly recipes.
+The <ItemLink id="neoecoae:storage_interface" /> can also **rapidly transfer** resources from elsewhere in the network into the subsystem.
 
-Matrices in the same ME network share occupied markers: a compression chain already marked on one matrix cannot be marked on another. Automatic marking and migration check all network markers, and migration never extracts stock from other bulk matrices.
+**Rapid transfer** can be filtered by marking. Click while holding an item to mark it, or hold Shift to mark the items inside the container you are holding.
 
-Reversible crafting recipes form chains such as iron nugget, ingot and block. Any form in a chain can be inserted or extracted, and the whole chain occupies one marker. Shift + left-click raises the display denomination; Shift + right-click lowers it. Remainders stay visible in lower forms.
+# Infinite Storage Mode
 
-A formed and powered ECO storage host in normal storage mode automatically publishes virtual compression and decompression patterns. Pending outputs stay on the accepting disk and retry when network storage is available. Disks containing stock, pending outputs or quarantined data cannot be disassembled. Changed recipe tables preserve historical quantities for recovery in their original base form. Bulk disks do not count toward the empty-disk requirement.
+<ItemImage id="neoecoae:eco_infinite_cell_component" scale="2" />
 
-## Usage
+In the later stages of progression you can obtain a storage subsystem with infinite capacity:
+1. Build an L9 storage subsystem
+2. Insert 64 <ItemLink id="neoecoae:eco_infinite_cell_component" /> into the controller
+3. Insert 12 empty, ordinary L9 **storage matrices** (bulk, digital singularity and infinite resource matrices do not count)
 
-Once formed, the storage system will automatically connect to the ME Network through the interface. All stored items and fluids will be accessible from any connected terminal.
-
-The GUI displays:
-- Current energy storage level
-- Energy capacity percentage
-
-
-The communication IO port defaults to Storage mode, exposing local matrices to the ME network. Input moves network stock into this host; Output moves host stock into other network storage. Its 27 filters allow everything when empty and otherwise match complete resource keys. Hold a sample and left-click to set, or right-click to clear; samples are not consumed. Fluid containers select their fluid unless Shift is held to select the container item.
-
-Ignore Creative Storage Input defaults to on and affects Input only. Exclude Storage Bus Containers defaults to on and affects both directions. Check these switches, filters and destination capacity if nothing moves. Capacity utilization and resource distribution describe space usage and inventory composition separately; hover for exact amounts.
-
-A formed L9 host enters infinite mode when it has at least 12 eligible empty matrices in its loaded drives and at least 64 Infinite Storage Components in its component slot. Unreadable and nonempty disks do not count. Nonempty disks stay separate and their contents are not moved. Qualifying slots are reserved for the domain rather than mounted as ordinary storage; the host screen marks those slots, and their disks can always be removed. Bulk disks, Bigger AE2 Digital Singularity cells, and infinite-supply disks do not qualify.
-
-Removing the twelfth disk or taking even one component out of a stack of 64 immediately freezes the domain: the network, interfaces and automation cannot list, insert or extract its stock. Any eligible empty replacement or the missing components restore access to the same exact balance. The domain can itself store nonempty storage cells as items without opening them. Ordinary storage still applies its own cell nesting restrictions.
-
-The save owns the domain data, while the domain binding follows the storage controller item. Breaking a controller that held an infinite domain writes its domain ID onto the dropped item; rebuilding at a new location and meeting the 64-component and 12-eligible-empty-disk requirements reconnects the original domain (remaining frozen until those requirements are met). If a controller item is lost, an administrator can run `/neoecoae storage_recover <uuid>` and then right-click a formed compatible host without a nonempty domain. No other loaded host may hold the domain. For old saves, unresolved transfer evidence freezes the affected domain and reports its UUID instead of estimating a balance.
+Once formed, the forming conditions must be maintained, otherwise infinite storage mode is lost.
