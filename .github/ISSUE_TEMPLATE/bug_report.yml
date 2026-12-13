@@ -2,58 +2,54 @@ name: Bug Report / 错误报告
 description: Report a reproducible problem. / 反馈一个可复现的问题。
 labels: ["bug"]
 body:
-  - type: markdown
+  - type: input
+    id: eco_version
     attributes:
-      value: |
-        Thanks for reporting an issue. Please select the affected version from the list before submitting.
+      label: ECO 版本 / ECO version
+      placeholder: "20.5.11-GTO"
+    validations:
+      required: true
 
-        感谢反馈问题。提交前请先从列表中选择受影响版本。
-
-  - type: dropdown
-    id: affected_version
+  - type: input
+    id: gto_version
     attributes:
-      label: Affected Version / 受影响版本
-      description: Please select the version where this issue occurs. / 请选择出现该问题的版本。
-      options:
-        - "1.21.1"
-        - "1.20.1"
+      label: GTO 版本 / GTO version
+      description: 未使用 GTO 时请填「不适用」。 / Enter N/A if you don't use GTO.
+      placeholder: "0.6.33"
     validations:
       required: true
 
   - type: dropdown
     id: play_environment
     attributes:
-      label: Play Environment / 游戏环境
-      description: Select where you encountered this issue. / 请选择遇到此问题的游戏环境。
+      label: 游戏环境 / Play environment
       options:
-        - "Single Player / 单人游戏"
-        - "Dedicated Server / 专用服务器"
-        - "LAN Server / 局域网"
-        - "Other / 其他"
+        - 单人游戏 / Single player
+        - 服务器 / Server
     validations:
       required: true
 
   - type: textarea
-    id: expected_behavior
+    id: reproduction
     attributes:
-      label: Expected Behavior / 预期行为
-      description: Describe what you expected to happen. / 请描述你原本预期会发生什么。
+      label: 问题描述及复现步骤 / Problem and steps to reproduce
+      description: 请说明遇到的问题，并按顺序列出触发问题的操作。 / Describe the problem and list the steps that trigger it.
     validations:
       required: true
 
   - type: textarea
-    id: logs
+    id: behavior
     attributes:
-      label: Crash Report or latest.log / 崩溃报告或 latest.log
-      description: Drag and drop log files here, or paste the relevant part. / 请把日志文件拖到这里，或粘贴相关片段。
-      render: text
+      label: 实际行为与预期行为 / Actual and expected behavior
+      placeholder: |
+        实际行为 / Actual:
+
+        预期行为 / Expected:
     validations:
-      required: false
+      required: true
 
   - type: textarea
-    id: mod_list
+    id: attachments
     attributes:
-      label: Mod List / 模组列表
-      description: Include the modpack name/version, or paste the related mod list. / 请填写整合包名称和版本，或粘贴相关模组列表。
-    validations:
-      required: false
+      label: 崩溃报告、日志及截图 / Crash reports, logs and screenshots
+      description: 可拖入崩溃报告、latest.log 或截图。启动闪退时请附上启动器日志。 / Attach crash reports, latest.log or screenshots. For startup crashes, include the launcher log.

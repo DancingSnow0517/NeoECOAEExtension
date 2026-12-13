@@ -2,21 +2,20 @@ name: Feature Request / 功能建议
 description: Suggest an improvement or new behavior. / 提出改进或新功能建议。
 labels: ["enhancement"]
 body:
-  - type: markdown
+  - type: input
+    id: eco_version
     attributes:
-      value: |
-        Thanks for your suggestion. Please select the target version from the list before submitting.
+      label: ECO 版本 / ECO version
+      placeholder: "20.5.11-GTO"
+    validations:
+      required: true
 
-        感谢你的建议。提交前请先从列表中选择目标版本。
-
-  - type: dropdown
-    id: target_version
+  - type: input
+    id: gto_version
     attributes:
-      label: Target Version / 目标版本
-      description: Please select the version this request is for. / 请选择这个建议面向的版本。
-      options:
-        - "1.21.1"
-        - "1.20.1"
+      label: GTO 版本 / GTO version
+      description: 未使用 GTO 时请填「不适用」。 / Enter N/A if you don't use GTO.
+      placeholder: "0.6.33"
     validations:
       required: true
 
