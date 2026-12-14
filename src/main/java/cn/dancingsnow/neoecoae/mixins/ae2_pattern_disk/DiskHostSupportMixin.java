@@ -1,11 +1,8 @@
 package cn.dancingsnow.neoecoae.mixins.ae2_pattern_disk;
 
-import appeng.util.inv.AppEngInternalInventory;
 import cn.dancingsnow.neoecoae.integration.ae2pattern.ECOPatternDiskMatrixItem;
 import io.github.lounode.ae2pattern.common.logic.DiskHostSupport;
-import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -20,15 +17,22 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *
  * <p>This replaces the filter outright, which is only safe because AE2 Pattern Disk sets none on this inventory.
  * If it starts to, this has to wrap that filter instead.</p>
+ *
+ * <p>The inventory is reached through {@code getDiskInventory()} rather than a {@code @Shadow} field. A shadow
+ * matches the field by name and descriptor, so it breaks the moment that mod changes the field's declared type,
+ * and it breaks as a mixin apply error - the game dies on the first provider ever placed, not at load time.
+ * AE2 Pattern Disk 0.9.16 did exactly that: the field went from {@code AppEngInternalInventory} to a private
+ * subclass, which no shadow outside that mod can name. The accessor returns {@code AppEngInternalInventory} and
+ * is part of the surface that mod keeps stable.</p>
  */
 @Mixin(value = DiskHostSupport.class, remap = false)
 public abstract class DiskHostSupportMixin {
-    @Shadow
-    @Final
-    private AppEngInternalInventory diskInventory;
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void neoecoae$rejectEcoMatrix(CallbackInfo ci) {
-        diskInventory.setFilter(ECOPatternDiskMatrixItem.AEPD_HOST_FILTER);
+        // Cast through Object: this class is not a DiskHostSupport at compile time, but the instance it is
+        // merged into is one at runtime, which is all a call to a public accessor needs.
+        ((DiskHostSupport) (Object) this).getDiskInventory()
+                .setFilter(ECOPatternDiskMatrixItem.AEPD_HOST_FILTER);
     }
 }
