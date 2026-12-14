@@ -26,6 +26,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledPattern;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.graph.component.AcyclicComponent;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.graph.component.CycleComponent;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolveRequest;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolveDiagnostic;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolveResult;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolveStatus;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolver;
@@ -826,7 +827,7 @@ public final class ComponentPlanner {
 
     private static boolean completeMaterialDeficit(CycleSolveResult result) {
         return result != null && result.diagnostics().stream().anyMatch(d -> d.code()
-            == cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolveDiagnostic.Code.FULL_ORDER_MATERIAL_DEFICIT);
+            == CycleSolveDiagnostic.Code.FULL_ORDER_MATERIAL_DEFICIT);
     }
 
     /** Retry producer routes, including cyclic alternatives, when the preferred route cannot be supplied. */
@@ -862,10 +863,10 @@ public final class ComponentPlanner {
                         PlannerInventorySnapshot snapshot, long amount, boolean cyclePlanningEnabled,
                         boolean ignorePatternSubstitutions, ECOCancellation cancellation,
                         @Nullable CandidateListener listener, boolean improvePublishedRoute, RouteTarget target) throws InterruptedException {
-        if (!(cancellation instanceof ECOPlanningBudget)) cancellation = new ECOPlanningBudget(cancellation);
+        var budget = cancellation instanceof ECOPlanningBudget existing ? existing : new ECOPlanningBudget(cancellation);
         // Seeds of self-growing cycles are structural: route choice must not decide whether they survive. Every
         // route and joint model below plans with the stock without them; planned cycles borrow them back.
-        SeedFloors seeds = seedFloors(network, universe.cycles(), snapshot, cyclePlanningEnabled, cancellation);
+        SeedFloors seeds = seedFloors(network, universe.cycles(), snapshot, cyclePlanningEnabled, budget);
         CandidateListener reporting = listener == null ? null : candidate -> {
             Outcome report = new Outcome(candidate.status(), candidate.state(), candidate.trace().copy(),
                 candidate.cycles(), candidate.components(), candidate.executionComponentOrder());
@@ -875,7 +876,7 @@ public final class ComponentPlanner {
         var availableStock = seeds.reduce(snapshot);
         Outcome outcome = planWithRouteFallback(network, universe, activeSelection, availableStock,
                 availableStock, snapshot, amount, cyclePlanningEnabled, ignorePatternSubstitutions,
-                cancellation, seeds, reporting, improvePublishedRoute, target);
+                budget, seeds, reporting, improvePublishedRoute, target);
         seeds.report(outcome.trace());
         return outcome;
     }
@@ -888,14 +889,21 @@ public final class ComponentPlanner {
     private Outcome planWithRouteFallback(CompiledNetwork network, CondensationGraph universe,
                         ActiveRouteSelector.Selection activeSelection, PlannerInventorySnapshot inventory,
                         PlannerInventorySnapshot snapshot, PlannerInventorySnapshot owned, long amount,
-                        boolean cyclePlanningEnabled, boolean ignorePatternSubstitutions, ECOCancellation cancellation,
+                        boolean cyclePlanningEnabled, boolean ignorePatternSubstitutions, ECOPlanningBudget cancellation,
                         SeedFloors seeds, @Nullable CandidateListener listener, boolean improvePublishedRoute, RouteTarget target)
             throws InterruptedException {
-        RouteQuantityProof.Prepared supply = null;
-        // A quantity bound can prune alternatives, but cannot identify a startup seed or the missing leaves.
-        // Always expand the preferred route at the requested amount before returning any supply proof.
+        // Compare the potential tableau size with the cost of walking the entire supply graph.
+        // Only a proof over ALL producers and the original stock can make cycle work diagnostic-only.
+        long proofCost = (long) network.edgeCount() + network.reachablePatternCount() + owned.amounts().size();
+        var assessment = cyclePlanningEnabled && activeSelection.cyclicComponents().stream()
+                .anyMatch(cycle -> denseCycle(cycle, proofCost))
+            ? RouteQuantityProof.beforeCycles(network, owned, amount, cancellation) : null;
+        RouteQuantityProof.Prepared supply = assessment == null ? null : assessment.supply();
+        PlannerAmount earlyBound = assessment == null ? null : assessment.insufficientOutput();
+        // Still expand the preferred route at the requested amount for startup seeds and missing leaves.
         // The ordinary route follows AE's producer order. Optional optimization begins only after it can publish.
-        CycleFailureCache failures = new CycleFailureCache(cycleSolver);
+        CycleFailureCache failures = new CycleFailureCache(earlyBound == null ? cycleSolver
+            : (request, check) -> solveForShortageReport(request, check, proofCost));
         ExternalDemandPlanner externalDemandPlanner = new ExternalDemandPlanner(acyclicSolver);
         Outcome preferred = plan(network, activeSelection, inventory, snapshot, amount, cyclePlanningEnabled,
             ignorePatternSubstitutions, cancellation, failures, externalDemandPlanner, seeds, false);
@@ -952,6 +960,9 @@ public final class ComponentPlanner {
             }
         }
         boolean executable = offerCandidate(preferred, listener);
+        if (!executable && earlyBound != null) {
+            reportQuantityBound(preferred, supply, earlyBound, amount);
+        }
         // The full preferred walk owns the material table even when it cannot execute. Speculative route
         // probes below may stop at their first failure and must never be offered as complete shortage reports.
         if (!preferred.completeCandidate() && improvePublishedRoute && listener != null
@@ -960,7 +971,7 @@ public final class ComponentPlanner {
                     || preferred.status() == PlanningStatus.PLANNED_BUT_AMOUNT_UNREPRESENTABLE)) {
             listener.accept(preferred);
         }
-        if (preferred.state().orderedProducerShortage) return preferred;
+        if ((!executable && earlyBound != null) || preferred.state().orderedProducerShortage) return preferred;
         if (executable && (preferred.cycles().isEmpty() || !improvePublishedRoute || !network.multiplePaths())) {
             return preferred;
         }
@@ -976,14 +987,11 @@ public final class ComponentPlanner {
                     "No producer route can start from the current stock, even with quantities and consumption ignored"));
                 return preferred;
             }
-            if (!executable) {
-                if (supply == null) supply = RouteQuantityProof.prepareBounded(network, owned, cancellation);
+            if (!executable && supply == null) {
+                supply = RouteQuantityProof.prepareBounded(network, owned, cancellation);
                 var bound = supply == null ? null : supply.insufficientOutput(amount, Map.of(), Set.of(), cancellation);
                 if (bound != null) {
-                    preferred.trace().addDiagnostic(new PlannerDiagnostic(PlannerDiagnostic.Code.ROUTE_QUANTITY_BOUND,
-                        "Even optimistic supply across all producers yields at most " + bound
-                            + " of the goal, below requested " + amount
-                            + "; " + supply.explanation() + "; retaining the completed route's material report"));
+                    reportQuantityBound(preferred, supply, bound, amount);
                     return preferred;
                 }
             }
@@ -1225,6 +1233,33 @@ public final class ComponentPlanner {
                 }
             }
         }
+    }
+
+    private static boolean denseCycle(CycleComponent cycle, long proofCost) {
+        return (long) cycle.members().size() * cycle.patterns().size() > proofCost;
+    }
+
+    private CycleSolveResult solveForShortageReport(CycleSolveRequest request, ECOCancellation check, long proofCost)
+            throws InterruptedException {
+        if (!denseCycle(request.component(), proofCost) || !(check instanceof ECOPlanningBudget budget)) {
+            return cycleSolver.solve(request, check);
+        }
+        // Keep cheap witnesses, but do not spend the order's entire budget explaining an impossible route.
+        try {
+            return cycleSolver.solve(request, budget.slice(200_000L, 50_000_000L));
+        } catch (ECOPlanningBudget.Exhausted exhausted) {
+            budget.checkpoint();
+            return CycleSolveResult.failure(CycleSolveStatus.UNKNOWN_BUDGET,
+                CycleSolveDiagnostic.Code.STATE_BUDGET_EXHAUSTED, "Cycle detail budget exhausted after proven order shortage");
+        }
+    }
+
+    private static void reportQuantityBound(Outcome preferred, RouteQuantityProof.Prepared supply,
+            PlannerAmount bound, long amount) {
+        preferred.trace().addDiagnostic(new PlannerDiagnostic(PlannerDiagnostic.Code.ROUTE_QUANTITY_BOUND,
+            "Even optimistic supply across all producers yields at most " + bound
+                + " of the goal, below requested " + amount
+                + "; " + supply.explanation() + "; retaining the completed route's material report"));
     }
 
     public static CycleSolveRequest.PlannerOptions cycleSolveOptions(CycleComponent cycle) {
