@@ -837,8 +837,6 @@
   "gui.neoecoae.large_integrated_working_station.pause.module_mismatch": "Paused: Missing or incorrect upgrade card",
   "gui.neoecoae.large_integrated_working_station.pause.none": "Status: OK",
   "gui.neoecoae.large_integrated_working_station.pause.output_blocked": "Paused: Output blocked",
-  "gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.cpu_insert": " (return to owning CPU failed: CPU accepted only part of the output)",
-  "gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.cpu_route": " (return to owning CPU failed: CPU route unavailable)",
   "gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.input_return": " (return owned inputs failed: ME storage accepted only part of the inputs)",
   "gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.network_insert": " (write to ME storage failed: storage accepted only part of the output)",
   "gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.network_unavailable": " (write to ME network failed: network unavailable)",

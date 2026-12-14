@@ -837,8 +837,6 @@
   "gui.neoecoae.large_integrated_working_station.pause.module_mismatch": "pɹɐɔ ǝpɐɹbdn ʇɔǝɹɹoɔuı ɹo buıssıW :pǝsnɐԀ",
   "gui.neoecoae.large_integrated_working_station.pause.none": "ʞO :snʇɐʇS",
   "gui.neoecoae.large_integrated_working_station.pause.output_blocked": "pǝʞɔoןq ʇndʇnO :pǝsnɐԀ",
-  "gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.cpu_insert": "(ʇndʇno ǝɥʇ ɟo ʇɹɐd ʎןuo pǝʇdǝɔɔɐ ∩ԀƆ :pǝןıɐɟ ∩ԀƆ buıuʍo oʇ uɹnʇǝɹ) ",
-  "gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.cpu_route": "(ǝןqɐןıɐʌɐun ǝʇnoɹ ∩ԀƆ :pǝןıɐɟ ∩ԀƆ buıuʍo oʇ uɹnʇǝɹ) ",
   "gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.input_return": "(sʇnduı ǝɥʇ ɟo ʇɹɐd ʎןuo pǝʇdǝɔɔɐ ǝbɐɹoʇs ƎW :pǝןıɐɟ sʇnduı pǝuʍo uɹnʇǝɹ) ",
   "gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.network_insert": "(ʇndʇno ǝɥʇ ɟo ʇɹɐd ʎןuo pǝʇdǝɔɔɐ ǝbɐɹoʇs :pǝןıɐɟ ǝbɐɹoʇs ƎW oʇ ǝʇıɹʍ) ",
   "gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.network_unavailable": "(ǝןqɐןıɐʌɐun ʞɹoʍʇǝu :pǝןıɐɟ ʞɹoʍʇǝu ƎW oʇ ǝʇıɹʍ) ",

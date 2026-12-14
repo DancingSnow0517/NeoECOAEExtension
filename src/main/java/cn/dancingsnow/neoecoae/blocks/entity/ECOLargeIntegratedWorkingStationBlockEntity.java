@@ -37,7 +37,6 @@ import cn.dancingsnow.neoecoae.all.NEMultiBlocks;
 import cn.dancingsnow.neoecoae.all.NERecipeTypes;
 import cn.dancingsnow.neoecoae.achievement.ECOAdvancementService;
 import cn.dancingsnow.neoecoae.config.NEConfig;
-import cn.dancingsnow.neoecoae.api.me.output.ECOCraftingOutputRouter;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.ECOBatchCraftingHelper;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.verify.ECOFastPathStacks;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.lifecycle.ECOCraftingJobLifecycle;
@@ -2143,31 +2142,11 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             return false;
         }
 
+        // Like any AE2 machine, return outputs through network storage; AE2's crafting interceptor
+        // hands waiting CPUs what they still need.
         MEStorage storage = grid.getStorageService().getInventory();
-        Object craftingService = grid.getCraftingService();
         for (GenericStack stack : counterEntries(batch.pendingOutput)) {
             long requested = stack.amount();
-            if (batch.craftingJobId != null && !ECOCraftingJobLifecycle.isTerminated(level, batch.craftingJobId)) {
-                if (!(craftingService instanceof ECOCraftingOutputRouter ownerRouter)) {
-                    setOutputBlockedReason(OutputBlockedReason.CPU_ROUTE);
-                    return false;
-                }
-                long inserted = ownerRouter.neoecoae$insertIntoCpuForJob(
-                    batch.craftingJobId, stack.what(), requested, Actionable.MODULATE);
-                if (inserted < 0L || inserted > requested) {
-                    throw new IllegalStateException(
-                        "Invalid large workstation output insertion amount: " + inserted + " for " + requested);
-                }
-                if (inserted > 0L) removeBatchOutput(batch, stack.what(), inserted);
-                requested -= inserted;
-                if (requested == 0L) continue;
-                // An external CPU can finish while accepting the final output. Its remaining
-                // byproducts and surplus now belong in storage, including the rest of this stack.
-                if (!ECOCraftingJobLifecycle.isTerminated(level, batch.craftingJobId)) {
-                    setOutputBlockedReason(OutputBlockedReason.CPU_INSERT);
-                    return false;
-                }
-            }
             long inserted = storage.insert(stack.what(), requested, Actionable.MODULATE, IActionSource.ofMachine(this));
             if (inserted < 0L || inserted > requested) {
                 throw new IllegalStateException(
@@ -2643,8 +2622,6 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     private enum OutputBlockedReason {
         NONE(null),
         UNKNOWN("gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.unknown"),
-        CPU_ROUTE("gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.cpu_route"),
-        CPU_INSERT("gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.cpu_insert"),
         NETWORK_UNAVAILABLE("gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.network_unavailable"),
         NETWORK_INSERT("gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.network_insert"),
         INPUT_RETURN("gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.input_return");

@@ -10,7 +10,6 @@ import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.lifecycle.ECOCraft
 import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.lifecycle.ECOCraftingStackCodec;
 import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 
-import cn.dancingsnow.neoecoae.api.me.output.ECOCraftingOutputRouter;
 
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
@@ -24,7 +23,6 @@ import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import cn.dancingsnow.neoecoae.api.storage.ECOBigIntegerStorage;
 import appeng.hooks.ticking.TickHandler;
-import appeng.me.service.CraftingService;
 import appeng.menu.AutoCraftingMenu;
 import cn.dancingsnow.neoecoae.api.NEFakePlayer;
 import cn.dancingsnow.neoecoae.integration.ae2.AE2PatternIntrospection;
@@ -69,12 +67,9 @@ public class ECOCraftingThread implements INBTSerializable<CompoundTag> {
     private static final int MAX_PERSISTED_ITEM_STACK_ENTRIES = 256;
     private static final long BLOCKED_PROGRESS_LOG_INTERVAL_TICKS = 100L;
     private static final long VIRTUAL_BLOCKED_NOTICE_DURATION_TICKS = 100L;
-    private static final long OWNING_CPU_RECOVERY_TIMEOUT_TICKS = 2_400L;
 
     private enum RecoveryState {
         ACTIVE,
-        // A completed output remains owned by this worker until its job CPU returns.
-        WAITING_FOR_OWNER,
         RECOVERING_INPUTS,
         RECOVERING_OUTPUTS,
         RECOVERED_TO_NETWORK,
@@ -101,7 +96,6 @@ public class ECOCraftingThread implements INBTSerializable<CompoundTag> {
 
     @Nullable
     private UUID craftingJobId = null;
-    private boolean completedJobOutputsReleased;
 
     @Nullable
     private String fastPathReason = null;
@@ -122,7 +116,6 @@ public class ECOCraftingThread implements INBTSerializable<CompoundTag> {
     private VirtualLaneStartResult lastVirtualLaneStartResult = VirtualLaneStartResult.STARTED;
     private long lastVirtualLaneStartTick = Long.MIN_VALUE;
     private @Nullable Object lastVirtualLaneStartScope;
-    private long owningCpuMissingSinceGameTime = Long.MIN_VALUE;
     private final ECOCraftingThreadOutputDiagnostics outputDiagnostics =
         new ECOCraftingThreadOutputDiagnostics();
 
@@ -238,19 +231,6 @@ public class ECOCraftingThread implements INBTSerializable<CompoundTag> {
     /** Recovery must also run while the worker has no formed crafting controller. */
     public @Nullable TickRateModulation tickRecovery() {
         reconcileJobTermination();
-        if (recoveryState == RecoveryState.WAITING_FOR_OWNER && hasOwningCpuRecoveryTimedOut()) {
-            UUID orphanedJobId = craftingJobId;
-            ECOCraftingJobLifecycle.finish(worker.getLevel(), orphanedJobId, false);
-            markRecoveryPending(true);
-            if (NEConfig.ecoCraftingOutputDeliveryDebug) LOGGER.warn(
-                "ECO crafting worker stopped waiting for an unavailable owning CPU after {} ticks; "
-                    + "the orphaned job was cancelled and its outputs will be recovered to network storage: "
-                    + "worker={} job={}",
-                OWNING_CPU_RECOVERY_TIMEOUT_TICKS,
-                worker.getBlockPos(),
-                orphanedJobId
-            );
-        }
         if (!isBusy || !isRecoveringToNetwork()) return null;
         return retryRecoveryToNetwork() ? TickRateModulation.URGENT : TickRateModulation.SLOWER;
     }
@@ -523,7 +503,6 @@ public class ECOCraftingThread implements INBTSerializable<CompoundTag> {
         batchRemainingItems.addAll(work.genericRemaining());
         craftingEventOutput = work.craftingEventOutput().copy();
         craftingJobId = work.craftingJobId();
-        completedJobOutputsReleased = false;
         finiteBatchCraftCount = Math.max(1, work.finiteBatchCraftCount());
         exactVirtual = ledger;
         craftCount = ledger == null ? Math.max(1L, work.craftCount()) : ledger.craftQuantity().longValueSaturated();
@@ -663,42 +642,24 @@ public class ECOCraftingThread implements INBTSerializable<CompoundTag> {
             return false;
         }
 
-        CraftingService craftingService = (CraftingService) grid.getCraftingService();
         MEStorage storage = grid.getStorageService().getInventory();
         ItemStack eventOutput = NEConfig.postCraftingEvent
             ? (craftingEventOutput.isEmpty() ? firstOutputItem().copy() : craftingEventOutput.copy())
             : ItemStack.EMPTY;
         if (exactVirtual != null) {
-            boolean finished = exactVirtual.drainExact(true, (key, amount) -> {
-                if (!completedJobOutputsReleased && craftingJobId != null) {
-                    if (!(craftingService instanceof ECOCraftingOutputRouter router)) return java.math.BigInteger.ZERO;
-                    var inserted = router.neoecoae$insertExactIntoCpuForJob(
-                            craftingJobId, key, amount, Actionable.MODULATE);
-                    if (inserted.signum() == 0 && !completedJobOutputsReleased)
-                        recoveryState = RecoveryState.WAITING_FOR_OWNER;
-                    if (inserted.signum() > 0) {
-                        recoveryState = RecoveryState.ACTIVE;
-                        owningCpuMissingSinceGameTime = Long.MIN_VALUE;
-                    }
-                    return inserted;
-                }
-                return ECOBigIntegerStorage.insert(storage, key, amount, Actionable.MODULATE, actionSource);
-            }, this::setChanged);
+            boolean finished = exactVirtual.drainExact(true,
+                (key, amount) -> ECOBigIntegerStorage.insert(storage, key, amount, Actionable.MODULATE, actionSource),
+                this::setChanged);
             if (!finished) return false;
             clearWork();
             return true;
         }
         KeyCounter outputs = collectOutputItems();
 
-        KeyCounter remainder = ejectAllAndCollectRemainder(craftingService, storage, outputs);
+        KeyCounter remainder = ejectAllAndCollectRemainder(storage, outputs);
         if (!ECOCraftingStackCodec.isEmpty(remainder)) {
-            RecoveryState retryState = recoveryState == RecoveryState.WAITING_FOR_OWNER
-                ? RecoveryState.WAITING_FOR_OWNER
-                : RecoveryState.ACTIVE;
-            retainRemainderForRetry(remainder, retryState);
-            if (retryState != RecoveryState.WAITING_FOR_OWNER) {
-                logBlockedOutput("network-capacity", remainder);
-            }
+            retainRemainderForRetry(remainder, RecoveryState.ACTIVE);
+            logBlockedOutput("network-capacity", remainder);
             return false;
         }
 
@@ -803,7 +764,7 @@ public class ECOCraftingThread implements INBTSerializable<CompoundTag> {
         }
     }
 
-    private KeyCounter ejectAllAndCollectRemainder(CraftingService craftingService, MEStorage storage, KeyCounter stacks) {
+    private KeyCounter ejectAllAndCollectRemainder(MEStorage storage, KeyCounter stacks) {
         List<GenericStack> pendingEntries = ECOCraftingStackCodec.toGenericStacks(stacks, false);
         if (pendingEntries.isEmpty() && !ECOCraftingStackCodec.isEmpty(stacks)) {
             throw new IllegalStateException("Cannot retain non-item crafting outputs for retry");
@@ -811,54 +772,16 @@ public class ECOCraftingThread implements INBTSerializable<CompoundTag> {
 
         // Persist a shrinking pending ledger so completed external inserts are never retried.
         stacks.removeZeros();
-        retainRemainderForRetry(stacks, recoveryState == RecoveryState.WAITING_FOR_OWNER
-            ? RecoveryState.WAITING_FOR_OWNER : RecoveryState.ACTIVE);
+        retainRemainderForRetry(stacks, RecoveryState.ACTIVE);
         for (GenericStack entry : pendingEntries) {
-            AEKey key = entry.what();
-            long remaining = entry.amount();
-            long insertedIntoCpus;
-            boolean routedToOwningJob = craftingJobId != null
-                && craftingService instanceof ECOCraftingOutputRouter;
-            if (completedJobOutputsReleased) {
-                insertedIntoCpus = 0L;
-            } else if (routedToOwningJob) {
-                insertedIntoCpus = validateInsertionAmount(
-                    ((ECOCraftingOutputRouter) craftingService).neoecoae$insertIntoCpuForJob(
-                        craftingJobId, key, remaining, Actionable.MODULATE),
-                    remaining,
-                    "owning crafting CPU"
-                );
-            } else {
-                insertedIntoCpus = validateInsertionAmount(
-                    craftingService.insertIntoCpus(key, remaining, Actionable.MODULATE),
-                    remaining,
-                    "crafting CPUs"
-                );
-            }
-            if (insertedIntoCpus > 0L) {
-                remaining -= insertedIntoCpus;
-                removePendingOutput(stacks, key, insertedIntoCpus);
-            }
-
-            // An ECO worker knows which CPU owns its output. Never fall through to another CPU or network storage
-            // when that owner has not accepted it yet; doing so loses the job's dependency edge permanently.
-            if (routedToOwningJob && !completedJobOutputsReleased && remaining > 0L) {
-                // A missing owner is transient until the job is explicitly cancelled. Keep the output owned
-                // by this worker and retry job-directed delivery; never leak it into generic ME storage.
-                retainRemainderForRetry(stacks, RecoveryState.WAITING_FOR_OWNER);
-                logBlockedOutput("waiting-for-owning-cpu", stacks);
-                continue;
-            }
-
-            if (remaining > 0L) {
-                long insertedIntoStorage = validateInsertionAmount(
-                    storage.insert(key, remaining, Actionable.MODULATE, actionSource),
-                    remaining,
-                    "network storage"
-                );
-                if (insertedIntoStorage > 0L) {
-                    removePendingOutput(stacks, key, insertedIntoStorage);
-                }
+            // Network storage mounts AE2's crafting interceptor first, so waiting CPUs take what they need.
+            long inserted = validateInsertionAmount(
+                storage.insert(entry.what(), entry.amount(), Actionable.MODULATE, actionSource),
+                entry.amount(),
+                "network storage"
+            );
+            if (inserted > 0L) {
+                removePendingOutput(stacks, entry.what(), inserted);
             }
         }
         return stacks;
@@ -915,14 +838,6 @@ public class ECOCraftingThread implements INBTSerializable<CompoundTag> {
 
     public boolean belongsToJob(UUID jobId) {
         return this.isBusy && Objects.equals(jobId, this.craftingJobId);
-    }
-
-    public void releaseCompletedJobOutputs(UUID jobId) {
-        if (belongsToJob(jobId)) {
-            // Do not eject here: completion can be reported inside the current output insertion.
-            completedJobOutputsReleased = true;
-            setChanged();
-        }
     }
 
     public boolean recoverInputsToNetwork(MEStorage storage) {
@@ -995,24 +910,12 @@ public class ECOCraftingThread implements INBTSerializable<CompoundTag> {
     private boolean isRecoverableState() {
         return isBusy
             && (recoveryState == RecoveryState.ACTIVE
-                || recoveryState == RecoveryState.WAITING_FOR_OWNER
                 || recoveryState == RecoveryState.RECOVERING_INPUTS
                 || recoveryState == RecoveryState.RECOVERING_OUTPUTS);
     }
 
     private boolean shouldRecoverOutputs() {
         return outputsReady || recoveryState == RecoveryState.RECOVERING_OUTPUTS;
-    }
-
-    private boolean hasOwningCpuRecoveryTimedOut() {
-        long gameTime = worker.getLevel() == null ? TickHandler.instance().getCurrentTick()
-            : worker.getLevel().getGameTime();
-        if (owningCpuMissingSinceGameTime == Long.MIN_VALUE || gameTime < owningCpuMissingSinceGameTime) {
-            owningCpuMissingSinceGameTime = gameTime;
-            setChanged();
-            return false;
-        }
-        return gameTime - owningCpuMissingSinceGameTime >= OWNING_CPU_RECOVERY_TIMEOUT_TICKS;
     }
 
     private void markRecoveryPending(boolean recoverOutputs) {
@@ -1072,7 +975,6 @@ public class ECOCraftingThread implements INBTSerializable<CompoundTag> {
         craftingInv.clearContent();
         craftingEventOutput = ItemStack.EMPTY;
         craftingJobId = null;
-        completedJobOutputsReleased = false;
         fastPathReason = null;
         isBusy = false;
         reboot = true;
@@ -1083,7 +985,6 @@ public class ECOCraftingThread implements INBTSerializable<CompoundTag> {
         virtualBatch = false;
         outputsReady = false;
         recoveryState = RecoveryState.CLEARED;
-        owningCpuMissingSinceGameTime = Long.MIN_VALUE;
         lastBlockedProgressLogTick = Long.MIN_VALUE;
         processingPauseReason = "";
         outputDiagnostics.reset();
@@ -1113,13 +1014,6 @@ public class ECOCraftingThread implements INBTSerializable<CompoundTag> {
         batchInputItems.clear();
         isBusy = true;
         outputsReady = true;
-        if (nextState == RecoveryState.WAITING_FOR_OWNER
-                && recoveryState != RecoveryState.WAITING_FOR_OWNER) {
-            owningCpuMissingSinceGameTime = worker.getLevel() == null
-                ? TickHandler.instance().getCurrentTick() : worker.getLevel().getGameTime();
-        } else if (nextState != RecoveryState.WAITING_FOR_OWNER) {
-            owningCpuMissingSinceGameTime = Long.MIN_VALUE;
-        }
         recoveryState = nextState;
         setChanged();
     }
@@ -1231,11 +1125,7 @@ public class ECOCraftingThread implements INBTSerializable<CompoundTag> {
         tag.putBoolean("virtualBatch", virtualBatch);
         if (exactVirtual != null) tag.put("exactVirtual", exactVirtual.write(provider));
         tag.putBoolean("outputsReady", outputsReady);
-        tag.putBoolean("completedJobOutputsReleased", completedJobOutputsReleased);
         tag.putString("recoveryState", recoveryState.name());
-        if (owningCpuMissingSinceGameTime != Long.MIN_VALUE) {
-            tag.putLong("owningCpuMissingSinceGameTime", owningCpuMissingSinceGameTime);
-        }
         if (craftingJobId != null) {
             tag.putUUID("craftingJobId", craftingJobId);
         }
@@ -1327,21 +1217,18 @@ public class ECOCraftingThread implements INBTSerializable<CompoundTag> {
         this.virtualBatch = nbt.getBoolean("virtualBatch");
         this.outputsReady = nbt.getBoolean("outputsReady");
         this.craftingJobId = nbt.hasUUID("craftingJobId") ? nbt.getUUID("craftingJobId") : null;
-        this.completedJobOutputsReleased = nbt.getBoolean("completedJobOutputsReleased");
         this.fastPathReason = nbt.contains("fastPathReason", Tag.TAG_STRING)
             ? nbt.getString("fastPathReason") : null;
         this.recoveryState = this.isBusy ? RecoveryState.ACTIVE : RecoveryState.CLEARED;
         if (nbt.contains("recoveryState", Tag.TAG_STRING)) {
+            String savedState = nbt.getString("recoveryState");
             try {
-                this.recoveryState = RecoveryState.valueOf(nbt.getString("recoveryState"));
+                // Legacy saves: outputs once held for an owning CPU are now delivered like any active output.
+                this.recoveryState = "WAITING_FOR_OWNER".equals(savedState)
+                    ? RecoveryState.ACTIVE : RecoveryState.valueOf(savedState);
             } catch (IllegalArgumentException e) {
                 invalidPersistedState = true;
             }
-        }
-        this.owningCpuMissingSinceGameTime = nbt.contains("owningCpuMissingSinceGameTime")
-            ? nbt.getLong("owningCpuMissingSinceGameTime") : Long.MIN_VALUE;
-        if (recoveryState != RecoveryState.WAITING_FOR_OWNER) {
-            owningCpuMissingSinceGameTime = Long.MIN_VALUE;
         }
         boolean batchGenericWork = nbt.getBoolean("batchGenericWork");
 
@@ -1466,9 +1353,6 @@ public class ECOCraftingThread implements INBTSerializable<CompoundTag> {
                 ? batchInputItems.isEmpty()
                 : batchOutputItems.isEmpty());
         if (isBusy && (!isRecoverableState() || missingBatchRecoveryStacks)) {
-            invalidPersistedState = true;
-        }
-        if (recoveryState == RecoveryState.WAITING_FOR_OWNER && craftingJobId == null) {
             invalidPersistedState = true;
         }
         if (exactVirtual == null && !batchGenericWork && isBusy) {

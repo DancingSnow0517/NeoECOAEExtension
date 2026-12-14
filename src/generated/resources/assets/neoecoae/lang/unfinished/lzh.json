@@ -837,8 +837,6 @@
   "gui.neoecoae.large_integrated_working_station.pause.module_mismatch": "暫止：未置升級卡，或所置非其類",
   "gui.neoecoae.large_integrated_working_station.pause.none": "UNLOCALIZED: Status: OK",
   "gui.neoecoae.large_integrated_working_station.pause.output_blocked": "UNLOCALIZED: Paused: Output blocked",
-  "gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.cpu_insert": "UNLOCALIZED:  (return to owning CPU failed: CPU accepted only part of the output)",
-  "gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.cpu_route": "UNLOCALIZED:  (return to owning CPU failed: CPU route unavailable)",
   "gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.input_return": "UNLOCALIZED:  (return owned inputs failed: ME storage accepted only part of the inputs)",
   "gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.network_insert": "UNLOCALIZED:  (write to ME storage failed: storage accepted only part of the output)",
   "gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.network_unavailable": "UNLOCALIZED:  (write to ME network failed: network unavailable)",

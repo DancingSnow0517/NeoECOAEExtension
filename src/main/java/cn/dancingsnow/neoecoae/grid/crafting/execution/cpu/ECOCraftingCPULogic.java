@@ -353,15 +353,6 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
      * <p>工作单元的产物携带任务标识，但 AE2 的旧版 {@code insertIntoCpus} 接口不携带该信息。
      * 在 CPU 边界保留此检查，可防止产物被分配给恰好也在等待相同资源键的其他 CPU。</p>
      */
-    public long insertForJob(UUID craftingJobId, AEKey what, long amount, Actionable type) {
-        return outputDelivery.insertForJob(craftingJobId, what, amount, type);
-    }
-
-    public java.math.BigInteger insertExactForJob(UUID jobId, AEKey key,
-            java.math.BigInteger amount, Actionable mode) {
-        return outputDelivery.insertExactForJob(jobId, key, amount, mode);
-    }
-
     /**
      * Claims an output when the machine's actual key is not necessarily the key reserved by the plan.
      * The waiting ledger is consumed only after the request has been validated; all un-delivered output is retained

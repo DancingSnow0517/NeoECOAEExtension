@@ -223,7 +223,7 @@ An addon can validate its reusable-input model through `ECOFastPathFacade.prepar
 
 A provider whose output is ready before an ECO CPU records it can call `ECOParallelCraftingProviders.registerPostAccounting(providerClass, flush)` during common setup. An ECO CPU invokes the callback after it settles an accepted dispatch. The callback only delivers output the provider already owns and never runs a recipe again; anything the network rejects stays in the provider for its normal retry. Callback failures are isolated and do not undo the accounting.
 
-Register external CPU support through `ECOExternalCrafting.register` during common setup for plan admission, explicitly selected Big Orders, directed outputs, and cancellation and restore callbacks. For directed outputs, `null` leaves ownership unclaimed and zero means the owning CPU declined the output. `ECOExecutionRuntime.forExternalCpu` and `restoreExternalCpu` bind scheduler progress by task ID. The calling CPU owns its remaining-count ledger.
+Register external CPU support through `ECOExternalCrafting.register` during common setup for plan admission, explicitly selected Big Orders, and cancellation and restore callbacks. Outputs return through network storage like any AE2 machine. `ECOExecutionRuntime.forExternalCpu` and `restoreExternalCpu` bind scheduler progress by task ID. The calling CPU owns its remaining-count ledger.
 
 [EcoFastpathHost](../src/main/java/cn/dancingsnow/neoecoae/api/fastpath/EcoFastpathHost.java) is a separate inspect/submit protocol obtained from an actual host integration, without global capability discovery or replacement of CPU transactions.
 
@@ -239,8 +239,6 @@ Output claims also retain same-key cycle feedback and deliver at most the remain
 
 | Entry point | Responsibility |
 | --- | --- |
-| [ECOCraftingOutputRouter](../src/main/java/cn/dancingsnow/neoecoae/api/me/output/ECOCraftingOutputRouter.java) | Route output to a CPU by job ID |
-| [ECOJobOutputReceiver](../src/main/java/cn/dancingsnow/neoecoae/api/me/output/ECOJobOutputReceiver.java) | Accept Worker outputs and surplus |
 | [ECOVirtualCraftingCompletionSink](../src/main/java/cn/dancingsnow/neoecoae/api/me/completion/ECOVirtualCraftingCompletionSink.java) | Accept virtual completion counts, not necessarily finish the whole job |
 | [ECOCraftingProgressSink](../src/main/java/cn/dancingsnow/neoecoae/api/me/progress/ECOCraftingProgressSink.java) | Report completed work without delivering resources |
 | [ECOCraftingProgressView](../src/main/java/cn/dancingsnow/neoecoae/api/me/progress/ECOCraftingProgressView.java) | Read progress, elapsed time, key-type work and optional parent progress |

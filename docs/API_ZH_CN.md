@@ -223,7 +223,7 @@ FastPath true 表示整批接收；false 或普通异常保证未接收，可由
 
 产物在 ECO CPU 记账前就已就绪的供应器，可在通用初始化阶段调用 `ECOParallelCraftingProviders.registerPostAccounting(providerClass, flush)`。ECO CPU 完成一次已接收发配的记账后调用该回调；回调只交付供应器已持有的产物，不再次执行配方，网络拒收的部分留在供应器内按原有路径重试。回调异常会被隔离，不回滚已记的账。
 
-外部 CPU 在通用初始化阶段通过 `ECOExternalCrafting.register` 注册计划准入、显式大订单目标、定向产物及取消和恢复回调。定向产物返回 `null` 表示没有认领订单，返回零表示已认领但未接收。`ECOExecutionRuntime.forExternalCpu` 和 `restoreExternalCpu` 按任务 ID 读取外部账本的剩余份数，账本仍由调用方维护。
+外部 CPU 在通用初始化阶段通过 `ECOExternalCrafting.register` 注册计划准入、显式大订单目标及取消和恢复回调。产物与普通 AE2 机器一样经网络存储返回。`ECOExecutionRuntime.forExternalCpu` 和 `restoreExternalCpu` 按任务 ID 读取外部账本的剩余份数，账本仍由调用方维护。
 
 [EcoFastpathHost](../src/main/java/cn/dancingsnow/neoecoae/api/fastpath/EcoFastpathHost.java) 是另外的 inspect/submit 协议，需要通过实际接入获取实现，不提供全局能力查询，也不替代 CPU 事务。
 
@@ -239,8 +239,6 @@ FastPath true 表示整批接收；false 或普通异常保证未接收，可由
 
 | 入口 | 责任 |
 | --- | --- |
-| [ECOCraftingOutputRouter](../src/main/java/cn/dancingsnow/neoecoae/api/me/output/ECOCraftingOutputRouter.java) | 按任务 ID 向 CPU 路由产物 |
-| [ECOJobOutputReceiver](../src/main/java/cn/dancingsnow/neoecoae/api/me/output/ECOJobOutputReceiver.java) | 接收 Worker 产物与多余产物 |
 | [ECOVirtualCraftingCompletionSink](../src/main/java/cn/dancingsnow/neoecoae/api/me/completion/ECOVirtualCraftingCompletionSink.java) | 接受虚拟完成次数，不等于整个任务结束 |
 | [ECOCraftingProgressSink](../src/main/java/cn/dancingsnow/neoecoae/api/me/progress/ECOCraftingProgressSink.java) | 报告已完成工作，不交付资源 |
 | [ECOCraftingProgressView](../src/main/java/cn/dancingsnow/neoecoae/api/me/progress/ECOCraftingProgressView.java) | 读取进度、耗时、各 Key 类型工作量及可选父订单进度 |

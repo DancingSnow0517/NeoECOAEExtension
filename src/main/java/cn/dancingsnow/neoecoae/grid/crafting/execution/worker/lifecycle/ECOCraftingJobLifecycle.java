@@ -165,13 +165,11 @@ public final class ECOCraftingJobLifecycle {
         } else if (!data.decisions.finish(jobId, completed)) {
             return;
         }
-        if (!completed) ECOExternalCrafting.jobCanceled(level, jobId);
+        if (completed) return;
+        ECOExternalCrafting.jobCanceled(level, jobId);
         var workers = data.loadedWorkersByJob.get(jobId);
         if (workers == null) return;
-        for (var worker : List.copyOf(workers)) {
-            if (completed) worker.releaseCompletedJobOutputs(jobId);
-            else worker.recoverTerminatedJob(jobId);
-        }
+        for (var worker : List.copyOf(workers)) worker.recoverTerminatedJob(jobId);
     }
 
     /**

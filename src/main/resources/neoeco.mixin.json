@@ -73,7 +73,6 @@
     "advanced_ae.accessor.AdvancedAeElapsedTimeTrackerInvoker",
     "advanced_ae.accessor.AdvancedAeTaskProgressAccessor",
     "advanced_ae.crafting.AdvancedAeCraftingCpuLogicMixin",
-    "advanced_ae.crafting.AdvancedAeCraftingServiceMixin",
     "extendedae.ExtendedAeIOPortBlockEntityMixin",
     "extendedae.ExtendedAeIOPortMenuMixin",
     "extendedae.InfinityCellListingMixin",
