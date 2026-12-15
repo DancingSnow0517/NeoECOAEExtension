@@ -33,6 +33,7 @@ public abstract class CraftConfirmScreenMixin extends AEBaseScreen<CraftConfirmM
     @Shadow private Button start;
     @Shadow private Button selectCPU;
     @Unique private IconButton neoecoae$graph;
+    @Unique private net.minecraft.client.gui.components.Tooltip neoecoae$cpuTooltip;
 
     @Inject(method = "<init>", at = @At("RETURN"))
     private void neoecoae$addGraphButton(CraftConfirmMenu menu, Inventory inventory, Component title,
@@ -53,6 +54,14 @@ public abstract class CraftConfirmScreenMixin extends AEBaseScreen<CraftConfirmM
             selectCPU.active = true;
         } else {
             start.setMessage(GuiText.Start.text());
+        }
+        if ((Object) getMenu() instanceof ECOCraftConfirmMenuMode mode && !mode.neoecoae$cpuRejection().isEmpty()) {
+            start.active = false;
+            neoecoae$cpuTooltip = net.minecraft.client.gui.components.Tooltip.create(Component.translatable(mode.neoecoae$cpuRejection()));
+            start.setTooltip(neoecoae$cpuTooltip);
+        } else if (neoecoae$cpuTooltip != null && start.getTooltip() == neoecoae$cpuTooltip) {
+            start.setTooltip(null);
+            neoecoae$cpuTooltip = null;
         }
     }
 

@@ -131,6 +131,8 @@ public class GuiLangs {
         provider.add("gui.neoecoae.crafting_graph.reference.description", "Shared dependency reference");
         provider.add("gui.neoecoae.crafting_graph.reference.source", "Source ID: %s");
         provider.add("gui.neoecoae.crafting_graph.shared_batch", "Shares a crafting batch with another branch");
+        provider.add("gui.neoecoae.craft_error.cycle_cpu", "Cycles require an ECO CPU for dispatch");
+        provider.add("gui.neoecoae.craft_error.incompatible_cpu", "The selected CPU cannot execute this plan");
         provider.add("gui.neoecoae.craft_error.plan_changed", "This preview expired. Review the current plan before starting.");
         provider.add("gui.neoecoae.craft_error.review_plan", "Review Plan");
         provider.add("gui.neoecoae.crafting_graph.action.expand_hint", "Click: expand one level; double-click or right-click: expand all");

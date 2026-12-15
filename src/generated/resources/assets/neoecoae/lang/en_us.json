@@ -278,6 +278,8 @@
   "gui.neoecoae.cpu.status.returning": "Returning items",
   "gui.neoecoae.cpu.status.running": "Running",
   "gui.neoecoae.cpu.status.suspended": "Suspended",
+  "gui.neoecoae.craft_error.cycle_cpu": "Cycles require an ECO CPU for dispatch",
+  "gui.neoecoae.craft_error.incompatible_cpu": "The selected CPU cannot execute this plan",
   "gui.neoecoae.craft_error.extraction_blocked": "- Extraction denied: permissions, output filters, locked storage, or a third-party storage rule.",
   "gui.neoecoae.craft_error.meaning": "The actual extraction fell short. This is the unextracted remainder, not total network stock.",
   "gui.neoecoae.craft_error.plan_changed": "This preview expired. Review the current plan before starting.",

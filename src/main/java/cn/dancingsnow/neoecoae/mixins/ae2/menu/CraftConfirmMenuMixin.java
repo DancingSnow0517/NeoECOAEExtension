@@ -28,6 +28,7 @@ import cn.dancingsnow.neoecoae.api.me.planning.ECOPlannerOptions;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationSystemBlockEntity;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.external.ECOExternalCpuSupport;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecutionRequirement;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.ECOPlanningService;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOPlanningStageLogger;
 import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOCraftingServiceDiagnostics;
@@ -140,6 +141,9 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
     @Unique @GuiSync(12021) private boolean neoecoae$allRoutesExceedAe2Bytes;
 
     @Override public boolean neoecoae$isThunderboltGraph() { return neoecoae$thunderboltGraph; }
+    @Unique @GuiSync(12022) private String neoecoae$cpuRejection = "";
+    @Override public String neoecoae$cpuRejection() { return neoecoae$cpuRejection; }
+
     @Unique private @Nullable ICraftingPlan neoecoae$cpuCheckedPlan;
     @Unique private boolean neoecoae$cpuCheckOwned;
     @Unique private boolean neoecoae$cpuCheckSupportsExternal;
@@ -160,7 +164,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
         if (revision < 0 && !neoecoae$ownsPlan(result)) return true;
         ICraftingPlan displayed = neoecoae$displayedPlans.get(revision);
         if (displayed == null || result == null) {
-            neoecoae$rejectPreview("plan_changed");
+            neoecoae$rejectPreview("gui.neoecoae.craft_error.plan_changed");
             return false;
         }
         if (displayed != result) {
@@ -185,7 +189,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
     @Unique private void neoecoae$rejectPreview(String reason) {
         var menu = (CraftConfirmMenu) (Object) this;
         menu.setAutoStart(false);
-        neoecoae$planRejection = "gui.neoecoae.craft_error." + reason;
+        neoecoae$planRejection = reason;
         menu.submitError = new CraftConfirmMenu.SyncableSubmitResult(
             appeng.crafting.execution.CraftingSubmitResult.INCOMPLETE_PLAN);
         if (menu.getPlayer() instanceof ServerPlayer player) {
@@ -337,6 +341,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
         neoecoae$bigOrderCpu = external == null ? neoecoae$resolveBigOrderCpu() != null
             : external.bigOrderAvailable(getGrid(), selectedCpu);
         neoecoae$selectedCpuTier = neoecoae$reportCpuTier();
+        neoecoae$cpuRejection = neoecoae$cpuRejectionFor(selectedCpu, result);
     }
 
     @Unique
@@ -356,6 +361,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
         if (selectedCpu instanceof ECOCraftingCPU eco) {
             return !eco.isBusy() && eco.isActive() && grid.getCraftingService().getCpus().contains(eco) ? eco : null;
         }
+        if (selectedCpu != null) return null;
         return grid.getCraftingService().getCpus().stream()
                 .filter(cpu -> cpu instanceof ECOCraftingCPU)
                 .map(cpu -> (ECOCraftingCPU) cpu)
@@ -379,7 +385,15 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
                 return;
             }
         }
-        if (neoecoae$incompatibleCpu(cpu, result)) cir.setReturnValue(false);
+    }
+
+    @Unique private String neoecoae$cpuRejectionFor(@Nullable ICraftingCPU cpu, @Nullable ICraftingPlan plan) {
+        if (!neoecoae$incompatibleCpu(cpu, plan)) return "";
+        var planning = ECOPlanningResultRegistry.find(plan);
+        if (planning == null) planning = neoecoae$confirmedPlanningResult;
+        return planning != null && planning.executionRequirement() != null
+                && planning.executionRequirement() != ECOExecutionRequirement.NONE
+            ? "gui.neoecoae.craft_error.cycle_cpu" : "gui.neoecoae.craft_error.incompatible_cpu";
     }
 
     @Unique private boolean neoecoae$incompatibleCpu(@Nullable ICraftingCPU cpu, @Nullable ICraftingPlan plan) {
@@ -1095,15 +1109,19 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
         ICraftingPlan compatibilityPlan = boundResult != null && boundResult.plan() != null
                 && cn.dancingsnow.neoecoae.integration.extendedaeplus.EAEPForcedCrafting.isForced(submittedPlan)
             ? boundResult.plan() : submittedPlan;
-        ICraftingCPU effectiveTarget = neoecoae$incompatibleCpu(target, compatibilityPlan) ? null : target;
+        String rejection = neoecoae$cpuRejectionFor(target, compatibilityPlan);
+        if (!rejection.isEmpty()) {
+            neoecoae$rejectPreview(rejection);
+            return appeng.crafting.execution.CraftingSubmitResult.INCOMPLETE_PLAN;
+        }
         ICraftingSubmitResult submitResult = ECOPlanningResultRegistry.withSubmissionAlias(submittedPlan, boundResult,
-            () -> original.call(service, submittedPlan, requestingMachine, effectiveTarget, prioritizePower, source));
+            () -> original.call(service, submittedPlan, requestingMachine, target, prioritizePower, source));
         if (NEConfig.ecoCraftSubmissionDebug) {
             NEOECOAE_LOGGER.info(
                 "[ECO-CRAFT-SUBMIT] stage=service-submit-return elapsedMs={} successful={} error={} detail={} output={} amount={} target={}",
                 Math.max(0L, System.nanoTime() - startedNanos) / 1_000_000.0D,
                 submitResult.successful(), submitResult.errorCode(), submitResult.errorDetail(),
-                submittedPlan.finalOutput().what(), submittedPlan.finalOutput().amount(), neoecoae$describeCpu(effectiveTarget));
+                submittedPlan.finalOutput().what(), submittedPlan.finalOutput().amount(), neoecoae$describeCpu(target));
         }
         if (!submitResult.successful() && NEConfig.ecoCraftSubmissionDebug) {
             String cpuDetails = service instanceof ECOCraftingServiceDiagnostics diagnostics
@@ -1112,7 +1130,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
             NEOECOAE_LOGGER.warn(
                 "[ECO-CRAFT-SUBMIT] Submission failed: output={}, amount={}, bytes={}, target={}, error={}, detail={}\n{}",
                 submittedPlan.finalOutput().what(), submittedPlan.finalOutput().amount(), submittedPlan.bytes(),
-                neoecoae$describeCpu(effectiveTarget), submitResult.errorCode(), submitResult.errorDetail(), cpuDetails);
+                neoecoae$describeCpu(target), submitResult.errorCode(), submitResult.errorDetail(), cpuDetails);
         }
         return submitResult;
     }
