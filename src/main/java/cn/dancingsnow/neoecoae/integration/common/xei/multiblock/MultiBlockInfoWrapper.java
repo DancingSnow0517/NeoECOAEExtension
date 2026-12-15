@@ -33,8 +33,6 @@ import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.event.UIEvents;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.rendering.GUIContext;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.style.StylesheetManager;
 import com.lowdragmc.lowdraglib.jei.IngredientIO;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.sounds.SoundEvents;
 import com.lowdragmc.lowdraglib.utils.TrackedDummyWorld;
 import cn.dancingsnow.neoecoae.recipe.LargeWorkstationModule;
 import com.lowdragmc.lowdraglib.client.scene.ISceneBlockRenderHook;
@@ -233,10 +231,8 @@ public class MultiBlockInfoWrapper {
 
     /** Left click steps forward, right click steps back; both wrap around. */
     private Button cycleButton(IntConsumer step, int icon) {
-        Button button = new MiniButton(icon).setAcceptedButtons(0, 1).setOnClick(event -> {
-            Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
-            step.accept(event.button == 1 ? -1 : 1);
-        });
+        Button button = new MiniButton(icon).setAcceptedButtons(0, 1)
+            .setOnClick(event -> step.accept(event.button == 1 ? -1 : 1));
         button.layout(layout -> layout.width(CONTROL_SIZE).height(CONTROL_SIZE).paddingAll(0));
         return button;
     }

@@ -51,7 +51,14 @@ public class Button extends UIElement{
     public Button addPreIcon(IGuiTexture texture){var icon=new UIElement().style(s->s.backgroundTexture(texture)).layout(l->l.width(16).height(16));addChild(0,icon);return this;}
     public Button addPostIcon(IGuiTexture texture){addChild(new UIElement().style(s->s.backgroundTexture(texture)).layout(l->l.width(16).height(16)));return this;}
     public Button textStyle(Consumer<TextElement.TextStyle> config){text.textStyle(config);return this;}
-    @Override protected void onMouseDown(UIEvent event){if(acceptedButtons.contains(event.button)){pressed=true;pressedButton=event.button;event.hasHandler=true;event.stopPropagation();}}
+    @Override protected void onMouseDown(UIEvent event) {
+        if (!acceptedButtons.contains(event.button)) return;
+        pressed = true;
+        pressedButton = event.button;
+        event.hasHandler = true;
+        event.stopPropagation();
+        playButtonClickSound();
+    }
     @Override protected void onMouseUp(UIEvent event){if(pressed&&event.button==pressedButton){pressed=false;pressedButton=-1;event.hasHandler=true;
         if(!isMouseOverElement(event.x,event.y))return;if(click!=null)click.accept(event);if(serverClick!=null)writeClientAction(710,b->b.writeVarInt(event.button));}}
     @Override public void handleClientAction(int id,FriendlyByteBuf buffer){
