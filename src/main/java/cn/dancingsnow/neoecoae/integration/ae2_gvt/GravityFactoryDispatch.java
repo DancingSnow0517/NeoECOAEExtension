@@ -10,12 +10,14 @@ import net.minecraft.core.Direction;
 
 /** Newer gravity factories accept whole orders, unlike the older inventory-only factory. */
 public final class GravityFactoryDispatch {
-    private static final String FACTORY = "com.lumina.ae2_gvt.blockentities.GravityFactoryBlockEntity";
     private GravityFactoryDispatch() {}
+
+    /** Implemented by the version-gated factory mixin only when whole orders are supported. */
+    public interface WholeOrderMachine {}
 
     public static boolean supports(ICraftingMachine machine, IPatternDetails pattern) {
         // Other machine callbacks can mean one execution rather than one complete material batch.
-        return machine != null && machine.getClass().getName().equals(FACTORY)
+        return machine instanceof WholeOrderMachine
                 && pattern != null && pattern.getClass() == AEProcessingPattern.class;
     }
 
