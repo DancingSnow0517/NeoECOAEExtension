@@ -1,8 +1,10 @@
 package cn.dancingsnow.neoecoae.multiblock.placement;
 
+import cn.dancingsnow.neoecoae.all.NEMultiBlocks;
 import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockReplacement;
 import cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity;
 import cn.dancingsnow.neoecoae.multiblock.definition.MultiBlockDefinition;
+import cn.dancingsnow.neoecoae.multiblock.network.NENetworkSwitchUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -23,6 +25,9 @@ public final class MultiBlockBuildController {
     private final Host host;
     private MultiBlockBuildSession buildSession;
     private UUID buildPlayerId;
+    private SwitchMode selectedSwitch = SwitchMode.NORMAL;
+
+    public enum SwitchMode { UNSUPPORTED, CASING, NORMAL, HIGH_ENERGY }
 
     public MultiBlockBuildController(Host host) {
         this.host = host;
@@ -73,6 +78,44 @@ public final class MultiBlockBuildController {
         host.buildStateChanged();
     }
 
+    public SwitchMode switchMode() {
+        return switchMode(host.getBuildDefinition());
+    }
+
+    private SwitchMode switchMode(@Nullable MultiBlockDefinition base) {
+        if ((base != NEMultiBlocks.CRAFTING_SYSTEM_L9 && base != NEMultiBlocks.COMPUTATION_SYSTEM_L9)
+            || !(host instanceof NEBlockEntity<?, ?> entity) || entity.getTier() == null
+            || !NENetworkSwitchUtil.canUseNetworkSwitch(entity.getTier())) {
+            return SwitchMode.UNSUPPORTED;
+        }
+        if (!host.isFormed()) return selectedSwitch;
+        if (host.hasHighEnergyNetworkSwitch()) return SwitchMode.HIGH_ENERGY;
+        return host.hasNormalNetworkSwitch() ? SwitchMode.NORMAL : SwitchMode.CASING;
+    }
+
+    public void selectSwitch(Player player, SwitchMode mode) {
+        if (!host.canPlayerInteract(player) || isBusy() || host.isFormed()
+            || switchMode() == SwitchMode.UNSUPPORTED || mode == SwitchMode.UNSUPPORTED) return;
+        // Clicking the selected module again keeps the original casing-only build available.
+        selectedSwitch = selectedSwitch == mode ? SwitchMode.CASING : mode;
+    }
+
+    private @Nullable MultiBlockDefinition selectedDefinition() {
+        MultiBlockDefinition base = host.getBuildDefinition();
+        return withSwitch(base, switchMode(base));
+    }
+
+    public static @Nullable MultiBlockDefinition withSwitch(@Nullable MultiBlockDefinition base, SwitchMode mode) {
+        if (base == NEMultiBlocks.CRAFTING_SYSTEM_L9) {
+            if (mode == SwitchMode.NORMAL) return NEMultiBlocks.CRAFTING_L9_NORMAL;
+            if (mode == SwitchMode.HIGH_ENERGY) return NEMultiBlocks.CRAFTING_L9_HIGH_ENERGY;
+        } else if (base == NEMultiBlocks.COMPUTATION_SYSTEM_L9) {
+            if (mode == SwitchMode.NORMAL) return NEMultiBlocks.COMPUTATION_L9_NORMAL;
+            if (mode == SwitchMode.HIGH_ENERGY) return NEMultiBlocks.COMPUTATION_L9_HIGH_ENERGY;
+        }
+        return base;
+    }
+
     public void autoBuild(Player player) {
         if (!host.canPlayerInteract(player)
             || !(host.getBuildLevel() instanceof ServerLevel serverLevel)
@@ -81,7 +124,7 @@ public final class MultiBlockBuildController {
             return;
         }
 
-        MultiBlockDefinition definition = host.getBuildDefinition();
+        MultiBlockDefinition definition = selectedDefinition();
         if (definition == null) {
             return;
         }
@@ -135,7 +178,7 @@ public final class MultiBlockBuildController {
 
     public @Nullable MultiBlockPlacementPlan createLocalPreviewPlan() {
         Level level = host.getBuildLevel();
-        MultiBlockDefinition definition = host.getBuildDefinition();
+        MultiBlockDefinition definition = selectedDefinition();
         if (level == null || definition == null) {
             return null;
         }
@@ -210,6 +253,10 @@ public final class MultiBlockBuildController {
         void setBuildInProgress(boolean buildInProgress);
 
         boolean isFormed();
+
+        default boolean hasNormalNetworkSwitch() { return false; }
+
+        default boolean hasHighEnergyNetworkSwitch() { return false; }
 
         boolean canPlayerInteract(Player player);
 

@@ -12,7 +12,7 @@
     },
     "children": [
       {
-        "type": "container",
+        "type": "custom",
         "name": "multiblock_artwork",
         "id": "multiblock-artwork",
         "layout": {
@@ -31,7 +31,7 @@
               "position": "absolute",
               "left": 2,
               "top": 2,
-              "width": 172,
+              "width": 71,
               "height": 11
             },
             "children": [
@@ -45,24 +45,22 @@
                   "position": "absolute",
                   "left": 3,
                   "top": 0,
-                  "width": 148,
-                  "height": 11
-                }
-              },
-              {
-                "type": "button",
-                "name": "multiblock_close",
-                "id": "multiblock-close",
-                "text": "X",
-                "layout": {
-                  "position": "absolute",
-                  "left": 161,
-                  "top": 0,
-                  "width": 11,
+                  "width": 68,
                   "height": 11
                 }
               }
             ]
+          },
+          {
+            "type": "custom",
+            "name": "multiblock_network",
+            "layout": {
+              "position": "absolute",
+              "left": 74,
+              "top": 1,
+              "width": 76,
+              "height": 12
+            }
           },
           {
             "type": "custom",
@@ -99,6 +97,18 @@
               "width": 90,
               "height": 36
             }
+          },
+          {
+            "type": "custom",
+            "name": "multiblock_close",
+            "id": "multiblock-close",
+            "layout": {
+              "position": "absolute",
+              "left": 152,
+              "top": -8,
+              "width": 20,
+              "height": 20
+            }
           }
         ]
       },
@@ -108,10 +118,10 @@
         "id": "multiblock-footer",
         "layout": {
           "position": "absolute",
-          "left": 8,
-          "top": 145,
-          "width": 118,
-          "height": 23
+          "left": 0,
+          "top": 150,
+          "width": 176,
+          "height": 18
         }
       }
     ]

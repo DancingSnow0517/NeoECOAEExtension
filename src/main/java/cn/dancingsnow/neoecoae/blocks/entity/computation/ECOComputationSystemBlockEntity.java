@@ -553,7 +553,7 @@ public class ECOComputationSystemBlockEntity extends NEBlockEntity<NEComputation
                 () -> buildInProgress,
                 buildController::createLocalPreviewPlan,
                 this::getBuildDefinition
-        ));
+        ), buildController);
     }
 
     @Override

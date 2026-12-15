@@ -1252,7 +1252,7 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
             () -> buildInProgress,
             buildController::createLocalPreviewPlan,
             this::getBuildDefinition
-        ));
+        ), buildController);
     }
 
     @Override

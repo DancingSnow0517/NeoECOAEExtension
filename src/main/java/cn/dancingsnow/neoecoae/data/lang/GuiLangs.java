@@ -585,6 +585,7 @@ public class GuiLangs {
         provider.add("gui.neoecoae.multiblock.status.no_definition", "No structure definition");
         provider.add("gui.neoecoae.multiblock.status.structure_ready", "Structure ready");
         provider.add("gui.neoecoae.multiblock.status.ready_to_build", "Ready to build");
+        provider.add("gui.neoecoae.multiblock.status.ready_to_extend", "Ready to extend");
         provider.add("gui.neoecoae.multiblock.status.not_enough_items", "Not enough items");
         provider.add("gui.neoecoae.multiblock.status.conflicts_detected", "Conflicts detected");
         provider.add("gui.neoecoae.multiblock.status.build_in_progress", "Build in progress");

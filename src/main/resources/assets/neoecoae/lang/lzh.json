@@ -230,6 +230,7 @@
   "gui.neoecoae.multiblock.status.no_definition": "闕構義",
   "gui.neoecoae.multiblock.status.not_enough_items": "材不足",
   "gui.neoecoae.multiblock.status.ready_to_build": "可啟營構",
+  "gui.neoecoae.multiblock.status.ready_to_extend": "可擴建",
   "gui.neoecoae.multiblock.status.structure_ready": "構已就緒",
   "gui.neoecoae.relative_side.back": "後",
   "gui.neoecoae.relative_side.bottom": "下",
