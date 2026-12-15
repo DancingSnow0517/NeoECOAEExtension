@@ -11,6 +11,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
 import cn.dancingsnow.neoecoae.grid.crafting.pattern.ECOProcessingComponentMatching;
+import cn.dancingsnow.neoecoae.integration.thunderbolt.ThunderboltApi;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOCancellation;
 import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.classify.ECORecipeClassifier;
@@ -253,7 +254,8 @@ public final class CraftingNetworkCompiler {
      */
     private static Iterable<IPatternDetails> craftingFor(ICraftingService service, AEKey key,
             boolean componentInsensitiveOutput) {
-        LinkedHashSet<IPatternDetails> result = new LinkedHashSet<>(service.getCraftingFor(key));
+        LinkedHashSet<IPatternDetails> result = new LinkedHashSet<>();
+        addEcoPatterns(service, key, result);
         if (!componentInsensitiveOutput || !(key instanceof AEItemKey wanted)) {
             return result;
         }
@@ -261,8 +263,15 @@ public final class CraftingNetworkCompiler {
         service.getCraftables(candidate -> candidate instanceof AEItemKey itemKey
                 && itemKey.getItem() == wanted.getItem()).stream()
             .sorted(Comparator.comparing(AEKey::toString))
-            .forEach(candidate -> result.addAll(service.getCraftingFor(candidate)));
+            .forEach(candidate -> addEcoPatterns(service, candidate, result));
         return result;
+    }
+
+    private static void addEcoPatterns(ICraftingService service, AEKey key, Set<IPatternDetails> result) {
+        // Keep the physical recipes for ECO cycle detection without changing the shared AE2 catalog.
+        for (var pattern : service.getCraftingFor(key)) {
+            if (!ThunderboltApi.isTianshuLoop(pattern)) result.add(pattern);
+        }
     }
 
     /** Encoded definitions include quantities, components and matching settings; IO alone is not an identity. */

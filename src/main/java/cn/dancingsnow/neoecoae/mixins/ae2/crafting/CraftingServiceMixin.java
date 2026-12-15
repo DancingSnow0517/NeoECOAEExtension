@@ -61,6 +61,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import cn.dancingsnow.neoecoae.integration.ae2.ECOGridMachineFinder;
+import cn.dancingsnow.neoecoae.integration.thunderbolt.ThunderboltApi;
 
 @Mixin(CraftingService.class)
 public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings,
@@ -751,6 +752,7 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
         }
 
         // Run before AE2's null-candidate return, even when the network contains only ECO CPUs.
+        if (ThunderboltApi.containsTianshuLoop(job.patternTimes().keySet())) return;
         var cluster = neoecoae$findSuitableAdvCraftingCPU(job, src, unsuitableCpusResult);
         if (cluster != null) {
             updateList = true;
