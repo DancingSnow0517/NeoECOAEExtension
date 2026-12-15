@@ -88,7 +88,9 @@ item_ids:
 
 > 装上模块后，控制器灯光、运行屏幕和界面电路会换成该模组的主题色
 >
-> 从左到右依次是应用发电、水晶科技、高级 AE和常规外观
+> 扩展 AE 模块可解锁电路切片机配方，包括需要流体的配方。
+>
+> 从左到右依次是扩展 AE、晶体科学、高级 AE 和常规外观
 
 <GameScene interactive={true} fullWidth={true} zoom="2">
   <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="0" y="0" z="0"></Block>
@@ -101,12 +103,12 @@ item_ids:
   <Block id="neoecoae:integrated_working_station" p:formed="true" p:working="true" p:module="ae2cs" x="9" y="1" z="0"></Block>
   <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="10" y="1" z="1"></Block>
   <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="12" y="0" z="0"></Block>
-  <Block id="neoecoae:integrated_working_station" p:formed="true" p:working="true" p:module="appgen" x="13" y="1" z="0"></Block>
+  <Block id="neoecoae:integrated_working_station" p:formed="true" p:working="true" p:module="extendedae" x="13" y="1" z="0"></Block>
   <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="14" y="1" z="1"></Block>
   <BlockAnnotation x="1" y="1" z="0" color="#878fa5">常规（未装模块或空白模块）</BlockAnnotation>
   <BlockAnnotation x="5" y="1" z="0" color="#b668d0">高级 AE</BlockAnnotation>
   <BlockAnnotation x="9" y="1" z="0" color="#7dcbe8">水晶科技</BlockAnnotation>
-  <BlockAnnotation x="13" y="1" z="0" color="#f5a23c">应用发电</BlockAnnotation>
+  <BlockAnnotation x="13" y="1" z="0" color="#45d9a0">扩展 AE</BlockAnnotation>
   <IsometricCamera yaw="185" pitch="20" />
 </GameScene>
 

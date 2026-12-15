@@ -53,7 +53,8 @@ public record LargeWorkstationRecipe(ResourceLocation id, IntegratedWorkingStati
         if (type.equals(NATIVE_TYPE)) return display.processingTicks();
         if (type.getNamespace().equals("ae2cs")) return (int) Math.max(1, Math.min(Integer.MAX_VALUE, energy / 200 + (energy % 200 == 0 ? 0 : 1)));
         return switch (type.toString()) {
-            case "expatternprovider:crystal_assembler", "advanced_ae:reaction", "extendedae:crystal_assembler" -> 100;
+            // The unupgraded EAE cutter advances 2 of 200 progress units per tick.
+            case "expatternprovider:circuit_cutter", "advanced_ae:reaction" -> 100;
             case "ae2lt:overload_processing", "ae2lt:lightning_assembly", "ae2lt:lightning_simulation" -> 4;
             default -> 200;
         };

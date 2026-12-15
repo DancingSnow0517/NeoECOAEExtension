@@ -15,8 +15,7 @@ public class NeoECOAEKubeJSPlugin extends KubeJSPlugin {
         event.namespace(NeoECOAE.MOD_ID)
                 .register("cooling", NecoCoolingSchema.SCHEMA)
                 .register("integrated_working_station", NecoIntegratedWorkingStationSchema.SCHEMA)
-                .register("large_integrated_working_station", NecoIntegratedWorkingStationSchema.SCHEMA)
-                .register("extended_crystal_assembler", NecoIntegratedWorkingStationSchema.SCHEMA);
+                .register("large_integrated_working_station", NecoIntegratedWorkingStationSchema.SCHEMA);
     }
 
     @Override

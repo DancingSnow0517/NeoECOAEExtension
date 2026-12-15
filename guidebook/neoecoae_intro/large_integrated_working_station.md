@@ -86,9 +86,11 @@ The controller screen has one **upgrade module** slot at the upper right, and a 
 
 A module only appears once its mod is installed.
 
+The Extended AE module unlocks circuit cutter recipes, including those that require fluid.
+
 > With a module installed, the controller lights, running screen and interface circuits switch to that mod's theme color
 >
-> From left to right: Applied Generators, Crystal Science, Advanced AE and the regular appearance
+> From left to right: Extended AE, Crystal Science, Advanced AE and the regular appearance
 
 <GameScene interactive={true} fullWidth={true} zoom="2">
   <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="0" y="0" z="0"></Block>
@@ -101,12 +103,12 @@ A module only appears once its mod is installed.
   <Block id="neoecoae:integrated_working_station" p:formed="true" p:working="true" p:module="ae2cs" x="9" y="1" z="0"></Block>
   <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="10" y="1" z="1"></Block>
   <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="12" y="0" z="0"></Block>
-  <Block id="neoecoae:integrated_working_station" p:formed="true" p:working="true" p:module="appgen" x="13" y="1" z="0"></Block>
+  <Block id="neoecoae:integrated_working_station" p:formed="true" p:working="true" p:module="extendedae" x="13" y="1" z="0"></Block>
   <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="14" y="1" z="1"></Block>
   <BlockAnnotation x="1" y="1" z="0" color="#878fa5">Regular (no module or the blank module)</BlockAnnotation>
   <BlockAnnotation x="5" y="1" z="0" color="#b668d0">Advanced AE</BlockAnnotation>
   <BlockAnnotation x="9" y="1" z="0" color="#7dcbe8">Crystal Science</BlockAnnotation>
-  <BlockAnnotation x="13" y="1" z="0" color="#f5a23c">Applied Generators</BlockAnnotation>
+  <BlockAnnotation x="13" y="1" z="0" color="#45d9a0">Extended AE</BlockAnnotation>
   <IsometricCamera yaw="185" pitch="20" />
 </GameScene>
 

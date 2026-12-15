@@ -28,16 +28,8 @@
       "count": 16
     },
     {
-      "item": "expatternprovider:ex_molecular_assembler",
+      "item": "expatternprovider:circuit_cutter",
       "count": 8
-    },
-    {
-      "item": "neoecoae:energized_superconductive_ingot",
-      "count": 256
-    },
-    {
-      "item": "neoecoae:superconducting_processor",
-      "count": 128
     }
   ],
   "itemOutput": {

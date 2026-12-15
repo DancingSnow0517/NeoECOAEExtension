@@ -8,6 +8,7 @@ import cn.dancingsnow.neoecoae.platform.recipe.SizedFluidIngredient;
 import cn.dancingsnow.neoecoae.platform.recipe.SizedIngredient;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraftforge.fluids.FluidStack;
 import java.util.List;
@@ -19,6 +20,7 @@ public final class LargeWorkstationRecipeAdapters {
     public static LargeWorkstationRecipe adapt(Recipe<?> source, String type) {
         return switch (type) {
             case "ae2cs:circuit_etcher_recipe", "ae2cs:crystal_aggregator_recipe", "ae2cs:crystal_pulverizer_recipe" -> CrystalScienceWorkstationRecipes.adapt(source, type);
+            case "expatternprovider:circuit_cutter" -> Extended.adapt(source);
             case "advanced_ae:reaction" -> Advanced.adapt(source);
             case "ae2lt:overload_processing", "ae2lt:lightning_assembly", "ae2lt:lightning_simulation" -> Lightning.adapt(source, type);
             default -> throw new IllegalArgumentException("Unsupported recipe type: " + type);
@@ -26,6 +28,23 @@ public final class LargeWorkstationRecipeAdapters {
     }
 
     private static SizedFluidIngredient noFluid() { return new SizedFluidIngredient(FluidIngredient.empty(), 1); }
+
+    private static final class Extended {
+        static LargeWorkstationRecipe adapt(Recipe<?> source) {
+            if (!(source instanceof com.glodblock.github.extendedae.recipe.CircuitCutterRecipe recipe)) {
+                throw new IllegalArgumentException("Unexpected ExtendedAE recipe implementation");
+            }
+            var input = recipe.getInput();
+            var item = new SizedIngredient((Ingredient) input.getIngredient(), input.getAmount());
+            var fluid = recipe.getFluid();
+            // EAE uses the same nested ingredient/amount format for fluid IDs and tags.
+            var coolant = fluid.isEmpty() ? noFluid() : SizedFluidIngredient.fromJson(fluid.toJson());
+            // TileCircuitCutter uses 200 progress units at 10 AE per unit (RecipeExecutor).
+            int progress = com.glodblock.github.extendedae.common.tileentities.TileCircuitCutter.MAX_PROGRESS;
+            return wrap(source, "expatternprovider:circuit_cutter", List.of(item), coolant,
+                recipe.output.copy(), FluidStack.EMPTY, 10L * progress, List.of());
+        }
+    }
 
     private static final class Advanced {
         static LargeWorkstationRecipe adapt(Recipe<?> source) {

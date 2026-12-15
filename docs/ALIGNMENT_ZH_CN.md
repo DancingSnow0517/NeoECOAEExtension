@@ -107,7 +107,7 @@
 | --- | --- | --- |
 | 结构终端物品与建造预览服务 | `items/StructureTerminalItem.java`、`multiblock/StructureTerminal*`、`multiblock/preview/` | 主线用 `MultiblockBuilderUI`，需要定哪个为准 |
 | 合成状态暂停、强制开始、CPU 控制 | `api/ECOCraftingStatusSuspension.java`、`api/me/menu/ECOCraftingCpuControl.java`、`CraftingStatusSuspensionMixin`、`CraftConfirmForceStartMixin` | 只按文件名确认 |
-| 存储盘拆解、扩展水晶装配配方类型 | `recipe/StorageCellDisassemblyRecipe.java`、`recipe/ExtendedCrystalAssemblerRecipe.java` | |
+| 存储盘拆解、ExtendedAE 电路切片机配方适配 | `recipe/StorageCellDisassemblyRecipe.java`、`recipe/LargeWorkstationRecipeAdapters.java` | |
 | 删除旧版 LE4/6/9 大宗物品矩阵 | `c0ddb0b1` | 主线仍有 `ECO_BULK_ITEM_CELL_16M/64M/256M` |
 | Mekanism 牛奶灌注联动、隐藏彩蛋配方 | `integration/mekanism/MilkInfusion*`、`integration/xei/HiddenEasterEggRecipes.java` | |
 | 网络增量传输与提交反馈 | `network/{StateDelta,BoundedData,CraftSubmissionPacketFeedback}.java` | 只按文件名确认 |

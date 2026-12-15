@@ -45,7 +45,7 @@ public final class LargeWorkstationRecipes {
     private static final Logger LOGGER = LoggerFactory.getLogger(LargeWorkstationRecipes.class);
     private static final Set<String> COMPAT_TYPES = Set.of(
         "ae2lt:overload_processing", "ae2lt:lightning_assembly", "ae2lt:lightning_simulation",
-        "advanced_ae:reaction", "ae2cs:circuit_etcher_recipe", "ae2cs:crystal_aggregator_recipe", "ae2cs:crystal_pulverizer_recipe");
+        "expatternprovider:circuit_cutter", "advanced_ae:reaction", "ae2cs:circuit_etcher_recipe", "ae2cs:crystal_aggregator_recipe", "ae2cs:crystal_pulverizer_recipe");
     private static BooleanSupplier ignoreUpgradeCards = () -> false;
     private static final Map<RecipeManager, Cache> CACHE = new WeakHashMap<>();
     private static final Comparator<LargeWorkstationRecipe> COST_ORDER = (a, b) -> {
@@ -67,10 +67,7 @@ public final class LargeWorkstationRecipes {
         for (var source : sources) {
             try {
                 LargeWorkstationRecipe recipe;
-                if (source instanceof ExtendedCrystalAssemblerRecipe extended) {
-                    recipe = new LargeWorkstationRecipe(source.getId(), extended.display(), extended.display().energy(), List.of(), ExtendedCrystalAssemblerRecipe.SOURCE_TYPE)
-                        .processing(extended.display().processingTicks(), 0, false);
-                } else if (source instanceof LargeIntegratedWorkingStationRecipe large) {
+                if (source instanceof LargeIntegratedWorkingStationRecipe large) {
                     recipe = new LargeWorkstationRecipe(source.getId(), large.display(), large.display().energy(), List.of());
                 } else if (source instanceof IntegratedWorkingStationRecipe nativeRecipe) {
                     recipe = new LargeWorkstationRecipe(source.getId(), nativeRecipe, nativeRecipe.energy(), List.of());
