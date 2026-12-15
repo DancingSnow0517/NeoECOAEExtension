@@ -8,8 +8,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * @param replaces when extending a formed structure, the slot of the current structure that this block
- *                 overwrites (its old end cap); null for slots that must be empty before placement.
+ * @param replaces the expected old end cap or switch slot for a replacement, otherwise null.
  */
 public record WorldPlannedBlock(
     BlockPos worldPos,
@@ -25,6 +24,10 @@ public record WorldPlannedBlock(
 
     public WorldPlannedBlock(BlockPos worldPos, BlockState targetState, ItemStack requiredItem) {
         this(worldPos, targetState, requiredItem, ECOMultiblockRequirement.of(targetState));
+    }
+
+    WorldPlannedBlock replacingExisting(BlockState existing) {
+        return replacing(new WorldPlannedBlock(worldPos, existing, existing.getBlock().asItem().getDefaultInstance()));
     }
 
     public WorldPlannedBlock replacing(WorldPlannedBlock replaced) {

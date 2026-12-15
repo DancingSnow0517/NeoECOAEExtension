@@ -26,8 +26,20 @@ public final class MultiBlockBuildController {
     private MultiBlockBuildSession buildSession;
     private UUID buildPlayerId;
     private SwitchMode selectedSwitch = SwitchMode.NORMAL;
+    private SwitchMode extensionSwitch = SwitchMode.CASING;
 
-    public enum SwitchMode { UNSUPPORTED, CASING, NORMAL, HIGH_ENERGY }
+    public enum SwitchMode {
+        UNSUPPORTED, CASING, NORMAL, HIGH_ENERGY;
+
+        SwitchMode next(SwitchMode installed) {
+            return switch (this) {
+                case CASING -> NORMAL;
+                case NORMAL -> HIGH_ENERGY;
+                case HIGH_ENERGY -> installed;
+                case UNSUPPORTED -> UNSUPPORTED;
+            };
+        }
+    }
 
     public MultiBlockBuildController(Host host) {
         this.host = host;
@@ -89,18 +101,28 @@ public final class MultiBlockBuildController {
             return SwitchMode.UNSUPPORTED;
         }
         if (!host.isFormed()) return selectedSwitch;
+        SwitchMode installed = installedSwitch();
+        return switch (installed) {
+            case HIGH_ENERGY -> installed;
+            case NORMAL -> extensionSwitch == SwitchMode.HIGH_ENERGY ? extensionSwitch : installed;
+            default -> extensionSwitch;
+        };
+    }
+
+    private SwitchMode installedSwitch() {
         if (host.hasHighEnergyNetworkSwitch()) return SwitchMode.HIGH_ENERGY;
         return host.hasNormalNetworkSwitch() ? SwitchMode.NORMAL : SwitchMode.CASING;
     }
 
     public void cycleSwitch(Player player) {
-        if (!host.canPlayerInteract(player) || isBusy() || host.isFormed()) return;
-        selectedSwitch = switch (switchMode()) {
-            case NORMAL -> SwitchMode.HIGH_ENERGY;
-            case HIGH_ENERGY -> SwitchMode.CASING;
-            case CASING -> SwitchMode.NORMAL;
-            case UNSUPPORTED -> selectedSwitch;
-        };
+        if (!host.canPlayerInteract(player) || isBusy()) return;
+        SwitchMode current = switchMode();
+        if (current == SwitchMode.UNSUPPORTED) return;
+        if (host.isFormed()) {
+            extensionSwitch = current.next(installedSwitch());
+        } else {
+            selectedSwitch = current.next(SwitchMode.CASING);
+        }
     }
 
     private @Nullable MultiBlockDefinition selectedDefinition() {
@@ -138,13 +160,7 @@ public final class MultiBlockBuildController {
         );
         host.setSelectedBuildLength(buildLength);
         MultiBlockPlacementPlan plan = createPlan(serverLevel, definition, buildLength);
-        if (plan == null || !plan.getConflictPositions().isEmpty()) {
-            return;
-        }
-        if (!serverPlayer.isCreative()
-            && !MultiBlockPlacementService.hasRequiredItems(serverPlayer, plan.getRequiredItems())) {
-            return;
-        }
+        if (plan == null) return;
 
         if (plan.getMissingBlocks().isEmpty()) {
             if (host.isFormed()) {
@@ -193,18 +209,24 @@ public final class MultiBlockBuildController {
         return createPlan(level, definition, buildLength);
     }
 
-    /** A fresh build when unformed; when formed, extension of the current structure, or null if not longer. */
+    /** A formed system may upgrade its switch without adding another column. */
     private @Nullable MultiBlockPlacementPlan createPlan(Level level, MultiBlockDefinition definition, int buildLength) {
         if (!host.isFormed()) {
             return MultiBlockPlacementService.preview(level, host.getBuildPosition(), host.getBuildState(),
                 definition, buildLength, host.isMirrorBuild());
         }
         int formedLength = getFormedBuildLength();
-        if (formedLength < definition.getExpandMin() || buildLength <= formedLength) {
+        if (formedLength < definition.getExpandMin() || buildLength < formedLength
+            || (buildLength == formedLength && !hasPendingUpgrade())) {
             return null;
         }
         return MultiBlockPlacementService.previewExtension(level, host.getBuildPosition(), host.getBuildState(),
             definition, formedLength, buildLength, host.isMirrored());
+    }
+
+    private boolean hasPendingUpgrade() {
+        SwitchMode mode = switchMode();
+        return mode != SwitchMode.UNSUPPORTED && mode != installedSwitch();
     }
 
     /** Repeat count of the formed structure: its footprint spans the repeats plus four fixed columns. */

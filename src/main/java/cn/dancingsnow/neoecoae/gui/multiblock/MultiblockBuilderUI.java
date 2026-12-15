@@ -6,8 +6,6 @@ import cn.dancingsnow.neoecoae.gui.common.HostElements;
 import cn.dancingsnow.neoecoae.gui.common.HostSideButtonBar;
 import cn.dancingsnow.neoecoae.gui.json.NeoUiJsonContext;
 import cn.dancingsnow.neoecoae.gui.json.NeoUiJsonLoader;
-import cn.dancingsnow.neoecoae.gui.theme.AETextures;
-import cn.dancingsnow.neoecoae.gui.theme.ECOIcon;
 import cn.dancingsnow.neoecoae.gui.theme.NETextures;
 import cn.dancingsnow.neoecoae.multiblock.definition.MultiBlockDefinition;
 import cn.dancingsnow.neoecoae.multiblock.placement.MultiBlockBuildController;
@@ -171,25 +169,23 @@ public final class MultiblockBuilderUI {
         return button;
     }
 
-    private static final class NetworkSelector extends Button {
+    private static final class NetworkSelector extends UIElement {
         private final Label status = HostElements.absolute(new Label(), 11, 1, 94, 16);
         private SwitchMode selected = SwitchMode.UNSUPPORTED;
         private ItemStack material = ItemStack.EMPTY;
 
         private NetworkSelector(Config config, @Nullable MultiBlockBuildController controller) {
-            noText();
             if (controller == null) {
                 setDisplay(false);
                 return;
             }
-            buttonStyle(style -> style
-                .baseTexture(AETextures.icon(ECOIcon.TOOLBAR_BUTTON_BACKGROUND))
-                .hoverTexture(AETextures.icon(ECOIcon.TOOLBAR_BUTTON_BACKGROUND_HOVER))
-                .pressedTexture(AETextures.icon(ECOIcon.TOOLBAR_BUTTON_BACKGROUND_FOCUS)));
-            UIElement icon = HostElements.absolute(new UIElement(), 2, 2, 12, 12);
-            addChild(icon);
-            setOnServerClick(event -> controller.cycleSwitch(config.player()));
-            addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
+            Button button = HostSideButtonBar.createButton().noText();
+            UIElement icon = new UIElement().style(style -> style.backgroundTexture(IGuiTexture.EMPTY));
+            button.addChild(icon);
+            HostSideButtonBar.placeButton(button, 0, 0);
+            button.setOnServerClick(event -> controller.cycleSwitch(config.player()));
+            addChild(button);
+            button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
                 if (!material.isEmpty()) {
                     event.hoverTooltips = HoverTooltips.empty().append(material.getHoverName());
                 }
@@ -198,7 +194,7 @@ public final class MultiblockBuilderUI {
                 selected = SwitchMode.values()[value];
                 boolean supported = selected != SwitchMode.UNSUPPORTED;
                 setDisplay(supported);
-                status.layout(layout -> layout.width(supported ? 62 : 94));
+                status.layout(layout -> layout.width(supported ? 76 : 94));
                 if (!supported || !config.player().level().isClientSide()) return;
                 MultiBlockDefinition definition = MultiBlockBuildController.withSwitch(config.definition().get(), selected);
                 // Read the same local slot used by the preview, before rotation or mirroring.
@@ -211,12 +207,11 @@ public final class MultiblockBuilderUI {
             update.accept(initial);
             addChild(new SyncReceiver<>(initial, update)
                 .bind(DataBindingBuilder.intValS2C(() -> controller.switchMode().ordinal()).build()));
-            bindEditable(this, config);
+            bindEditable(button, () -> !config.buildInProgress().getAsBoolean());
         }
     }
 
-    private static void bindEditable(UIElement element, Config config) {
-        BooleanSupplier editable = () -> !config.formed().getAsBoolean() && !config.buildInProgress().getAsBoolean();
+    private static void bindEditable(UIElement element, BooleanSupplier editable) {
         element.setActive(editable.getAsBoolean());
         element.addChild(new SyncReceiver<>(editable.getAsBoolean(), value -> element.setActive(Boolean.TRUE.equals(value)))
             .bind(DataBindingBuilder.boolS2C(editable::getAsBoolean).build()));
@@ -256,7 +251,7 @@ public final class MultiblockBuilderUI {
             new ToggleSwitch(config.mirrored(), config.setMirrored(),
                 "gui.neoecoae.multiblock.mirror.off.tooltip", "gui.neoecoae.multiblock.mirror.on.tooltip")
         );
-        bindEditable(mirror, config);
+        bindEditable(mirror, () -> !config.formed().getAsBoolean() && !config.buildInProgress().getAsBoolean());
         return panel.addChildren(length, mirror);
     }
 
@@ -346,7 +341,7 @@ public final class MultiblockBuilderUI {
             .bind(DataBindingBuilder.intValS2C(() -> buildStatus(config).ordinal()).build()));
         build.addEventListener(UIEvents.HOVER_TOOLTIPS, event ->
             event.hoverTooltips = tooltipLines(tooltip[0]));
-        footer.addChildren(status, HostElements.absolute(network, 75, 1, 16, 16),
+        footer.addChildren(status, HostElements.absolute(network, 91, -1, 16, 20),
             HostElements.absolute(build, 111, 0, 58, 18));
         return footer;
     }
@@ -368,8 +363,8 @@ public final class MultiblockBuilderUI {
         BUSY("build_in_progress", false, 0x236f80),
         EXTEND_HINT("extend_hint", false, 0x3f3d52),
         UNAVAILABLE("no_definition", false, 0x913331),
-        CONFLICT("conflicts_detected", false, 0x913331),
-        MISSING("not_enough_items", false, 0x913331),
+        CONFLICT("conflicts_detected", true, 0x913331),
+        MISSING("not_enough_items", true, 0x913331),
         COMPLETE("structure_ready", true, 0x205c35),
         READY("ready_to_build", true, 0x205c35),
         EXTEND("ready_to_extend", true, 0x205c35);
