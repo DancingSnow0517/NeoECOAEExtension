@@ -26,27 +26,27 @@ public final class ECOFastPathStacks {
         // AE2 fluid-substitution batches persist raw fluid keys as consumed inputs.
         PERSISTED_INPUT(true, true, true),
         /**
-         * A deterministic crafting result may carry a component patch. The exact component-bearing AEItemKey is
+         * A deterministic crafting result may carry custom NBT. The exact AEItemKey is
          * part of both the execution snapshot and the verified cache result, so batching preserves the complete
-          * output identity, including fixed damage. Reusable input mutations are modeled separately.
+         * output identity, including fixed damage. Reusable input mutations are modeled separately.
          */
-         FAST_PATH(true, true, false),
+        FAST_PATH(true, true, false),
         FAST_PATH_INPUT(true, true, true),
-        /** A slow-path-verified result may carry component patches and non-zero durability. */
+        /** A slow-path-verified result may carry custom NBT and non-zero durability. */
         FAST_PATH_MUTATION(true, true, false);
 
-        private final boolean componentPatchAllowed;
+        private final boolean customNbtAllowed;
         private final boolean damagedAllowed;
         private final boolean fluidKeyAllowed;
 
-        ItemStackValidation(boolean componentPatchAllowed, boolean damagedAllowed, boolean fluidKeyAllowed) {
-            this.componentPatchAllowed = componentPatchAllowed;
+        ItemStackValidation(boolean customNbtAllowed, boolean damagedAllowed, boolean fluidKeyAllowed) {
+            this.customNbtAllowed = customNbtAllowed;
             this.damagedAllowed = damagedAllowed;
             this.fluidKeyAllowed = fluidKeyAllowed;
         }
 
-        public boolean isComponentPatchAllowed() {
-            return componentPatchAllowed;
+        public boolean isCustomNbtAllowed() {
+            return customNbtAllowed;
         }
 
         public boolean isDamagedAllowed() {
@@ -68,7 +68,7 @@ public final class ECOFastPathStacks {
         NON_ITEM_KEY,
         EMPTY_ITEM_STACK,
         DAMAGED_ITEM,
-        COMPONENT_PATCH
+        CUSTOM_NBT
     }
 
     private ECOFastPathStacks() {
@@ -188,9 +188,9 @@ public final class ECOFastPathStacks {
         if (itemKey.isDamaged() && !validation.isDamagedAllowed()) {
             return ItemStackValidationFailure.DAMAGED_ITEM;
         }
-        if (!validation.isComponentPatchAllowed()
+        if (!validation.isCustomNbtAllowed()
                 && !ItemStack.isSameItemSameTags(itemStack, new ItemStack(itemStack.getItem()))) {
-            return ItemStackValidationFailure.COMPONENT_PATCH;
+            return ItemStackValidationFailure.CUSTOM_NBT;
         }
         // Stateful inputs are admitted only after the slow-path verifier attaches a concrete model.
         return ItemStackValidationFailure.NONE;

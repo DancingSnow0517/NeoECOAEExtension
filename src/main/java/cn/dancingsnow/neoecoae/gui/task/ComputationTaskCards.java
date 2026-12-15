@@ -170,7 +170,7 @@ public final class ComputationTaskCards {
             case "NON_ITEM_KEY" -> "non_item_key";
             case "EMPTY_ITEM_STACK" -> "empty_item_stack";
             case "DAMAGED_ITEM" -> "damaged_item";
-            case "COMPONENT_PATCH" -> "component_patch";
+            case "CUSTOM_NBT" -> "custom_nbt";
             default -> "unknown_validation";
         };
     }

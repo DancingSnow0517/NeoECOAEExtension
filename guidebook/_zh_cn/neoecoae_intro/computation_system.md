@@ -111,7 +111,7 @@ ECO 计算子系统 分为 C4、C6 和 C9 三个等级，由**计算子系统主
 
 子系统通过<ItemLink id="neoecoae:computation_interface" />连接 ME 网络
 
-<ItemLink id="neoecoae:computation_interface" />还可以设置计算时忽略哪些物品的组件差异
+<ItemLink id="neoecoae:computation_interface" />还可以设置计算时忽略哪些物品的 NBT 差异
 
 > 兼容的 **AE2LT / Thunderbolt** 规划器也能使用这些标记，无需切换规划器；ECO 规划器也会读取 AE2LT 过载样板自带的忽略 NBT 设置
 

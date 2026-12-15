@@ -766,7 +766,7 @@ public class GuiLangs {
         provider.add("gui.neoecoae.crafting.fast_path_reason.validation.non_item_key", "key is not an item");
         provider.add("gui.neoecoae.crafting.fast_path_reason.validation.empty_item_stack", "item stack is empty");
         provider.add("gui.neoecoae.crafting.fast_path_reason.validation.damaged_item", "item is damaged");
-        provider.add("gui.neoecoae.crafting.fast_path_reason.validation.component_patch", "component patch is unsupported");
+        provider.add("gui.neoecoae.crafting.fast_path_reason.validation.custom_nbt", "Custom item NBT is unsupported");
         provider.add("gui.neoecoae.crafting.fast_path_reason.validation.unknown_validation", "unknown validation failure");
         provider.add("gui.neoecoae.crafting.fast_path_reason.classifier_failed", "Pattern classifier failed: %s");
         provider.add("gui.neoecoae.crafting.overclock.on", "Disable Overclock");
@@ -860,7 +860,7 @@ public class GuiLangs {
         provider.add("gui.neoecoae.crafting_report.loading_details", "Loading crafting details…");
         provider.add("gui.neoecoae.crafting_report.material_sync_failed", "Could not load the material report; see the game log");
         provider.add("gui.neoecoae.crafting_report.graph_sync_failed", "Could not load the recipe graph; the material report remains available");
-        provider.add("gui.neoecoae.computation_interface.hint", "Mark items to ignore component differences when planning");
+        provider.add("gui.neoecoae.computation_interface.hint", "Mark items to ignore NBT differences when planning");
         provider.add("gui.neoecoae.crafting_report.single_net_output", "Single change: %s");
         provider.add("gui.neoecoae.crafting_report.total_net_output", "Total change: %s");
         provider.add("gui.neoecoae.crafting_report.total_net_output_unknown", "Total change: unknown");

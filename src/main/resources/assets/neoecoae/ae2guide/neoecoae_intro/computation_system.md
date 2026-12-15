@@ -111,7 +111,7 @@ A higher-tier subsystem can use lower-tier flash arrays, but a lower-tier subsys
 
 The subsystem connects to the ME network through the <ItemLink id="neoecoae:computation_interface" />.
 
-The <ItemLink id="neoecoae:computation_interface" /> can also set which item component differences to ignore while planning.
+The <ItemLink id="neoecoae:computation_interface" /> can also set which item NBT differences to ignore while planning.
 
 > Compatible **AE2LT / Thunderbolt** planners can use these marks without switching planners; the ECO planner also reads the ignore-NBT settings built into AE2LT overload patterns.
 
