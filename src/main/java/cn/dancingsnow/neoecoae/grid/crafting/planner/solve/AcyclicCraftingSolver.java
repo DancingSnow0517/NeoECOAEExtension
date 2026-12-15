@@ -370,7 +370,10 @@ public final class AcyclicCraftingSolver {
                 trace.addDiagnostic(new PlannerDiagnostic(PlannerDiagnostic.Code.FAST_DAG, "Acyclic aggregated solve"));
                 return new Outcome(PlanningStatus.SUCCESS, state, trace);
             }
-            if (state.orderedProducerShortage || !candidates.advanceAfterFailure(network, state, choices)) {
+            // The material trial must rebuild its reachable components and seed reservations on a
+            // producer change. Return the failed ledger to ComponentPlanner for that retry.
+            if (state.orderedProducerShortage || (network.materialRoute() && additionalGoal)
+                    || !candidates.advanceAfterFailure(network, state, choices)) {
                 // A later unsupported alternative must not erase a completely calculated material list.
                 if (!state.unsupported.isEmpty() && missingRoute != null) state = missingRoute;
                 addTrace(network, state, amount, trace);
@@ -939,15 +942,16 @@ public final class AcyclicCraftingSolver {
 
     private static boolean addExecutionRepresentabilityDiagnostics(SolveState state, ECOPlanTrace trace) {
         List<SolveState.ExecutionAmountIssue> issues = state.executionAmountIssues();
-        for (var issue : issues) {
-            String key = issue.key() == null ? "<pattern/plan>" : issue.key().toString();
-            String producer = issue.producer() == null ? "<counter>" : issue.producer().toString();
-            trace.addDiagnostic(new PlannerDiagnostic(PlannerDiagnostic.Code.EXECUTION_AMOUNT_UNREPRESENTABLE,
-                "Execution amount exceeds AE2 long range: key=" + key + " producer=" + producer
-                    + " pattern=" + producer + " amount=" + issue.amount() + " max=" + Long.MAX_VALUE
-                    + " stage=" + issue.stage()));
-        }
-        return !issues.isEmpty();
+        if (issues.isEmpty()) return false;
+        var counts = new LinkedHashMap<String, Integer>();
+        for (var issue : issues) counts.merge(issue.stage(), 1, Integer::sum);
+        var first = issues.get(0);
+        trace.addDiagnostic(new PlannerDiagnostic(PlannerDiagnostic.Code.EXECUTION_AMOUNT_UNREPRESENTABLE,
+            "AE2 long range exceeded in " + issues.size() + " fields " + counts
+                + "; first " + first.stage() + " amount=" + first.amount()
+                + (first.key() == null ? "" : " key=" + first.key())
+                + (first.producer() == null ? "" : " producer=" + first.producer())));
+        return true;
     }
 
     private static long traceLong(PlannerAmount amount) {

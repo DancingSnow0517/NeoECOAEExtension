@@ -15,7 +15,7 @@ public record CompiledNetwork(
     Map<AEKey, List<CompiledPattern>> fastProducers,
     boolean multiplePaths,
     boolean materialRoute,
-    Map<AEKey, CompiledPattern> primaryAlternatives
+    Map<AEKey, List<CompiledPattern>> materialAlternatives
 ) {
     public CompiledNetwork(AEKey goal, Map<AEKey, List<CompiledPattern>> producers,
             Set<AEKey> emittable, int reachablePatternCount, int edgeCount) {
@@ -44,7 +44,13 @@ public record CompiledNetwork(
             fastProducers = new Frozen<>(fast);
         }
         emittable = Set.copyOf(emittable);
-        primaryAlternatives = Map.copyOf(primaryAlternatives);
+        if (materialAlternatives.isEmpty()) {
+            materialAlternatives = Map.of();
+        } else if (!(materialAlternatives instanceof Frozen)) {
+            var optional = new Object2ObjectLinkedOpenHashMap<AEKey, List<CompiledPattern>>(materialAlternatives.size());
+            materialAlternatives.forEach((key, views) -> optional.put(key, List.copyOf(views)));
+            materialAlternatives = new Frozen<>(optional);
+        }
     }
 
     /**
@@ -54,7 +60,7 @@ public record CompiledNetwork(
     public CompiledNetwork withGoal(AEKey newGoal) {
         if (newGoal.equals(goal)) return this;
         return new CompiledNetwork(newGoal, producers, emittable, reachablePatternCount, edgeCount,
-            fastProducers, multiplePaths, materialRoute, primaryAlternatives);
+            fastProducers, multiplePaths, materialRoute, materialAlternatives);
     }
 
     public Set<AEKey> keys() { return producers.keySet(); }

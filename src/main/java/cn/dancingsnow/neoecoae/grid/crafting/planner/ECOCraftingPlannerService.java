@@ -128,6 +128,7 @@ public final class ECOCraftingPlannerService {
             cancellation = searchCancellation;
             long startedNanos = System.nanoTime();
             ECOPlanningResult[] accepted = {null};
+            ECOPlanningResult[] widePreview = {null};
             boolean[] reportedMissing = {false};
             String budgetStage = "structural_initialization";
             try (var ignored = ECOPlanningStageLogger.open(
@@ -143,10 +144,15 @@ public final class ECOCraftingPlannerService {
                         } else if (liteCraftingMode) {
                             solved = componentPlanner.planLite(compiled, condensation, inventorySnapshot, amount,
                                     cyclePlanningEnabled, cancellation, candidate -> {
-                                        if (target == RouteTarget.AE2_LONG && candidate.status() != PlanningStatus.SUCCESS)
-                                            return false;
                                         var ready = buildResult(candidate, amount, simulation, startedNanos, callerCancellation);
-                                        if (!ready.executable()) return false;
+                                        if (!ready.executable() && !(simulation && ready.status() == PlanningStatus.SUCCESS))
+                                            return false;
+                                        if (target == RouteTarget.AE2_LONG && ready.status() != PlanningStatus.SUCCESS) {
+                                            // Keep looking for an AE2 route. A verified wide result can still tell
+                                            // the segment planner to reduce the batch if the fixed route is blocked.
+                                            widePreview[0] = ready;
+                                            return false;
+                                        }
                                         accepted[0] = ready;
                                         return true;
                                     });
@@ -204,8 +210,11 @@ public final class ECOCraftingPlannerService {
                     ECOPlanningStageLogger.finish("component_planning", componentStarted,
                             solved.status() == PlanningStatus.SUCCESS,
                             ECOPlanningStageLogger.resultReason(solved.status(), solved.trace()));
-                    var result = accepted[0] != null ? accepted[0]
-                        : buildResult(solved, amount, simulation, startedNanos, callerCancellation);
+                    var result = accepted[0];
+                    if (result == null) {
+                        result = widePreview[0] != null && !solved.completeCandidate() ? widePreview[0]
+                            : buildResult(solved, amount, simulation, startedNanos, callerCancellation);
+                    }
                     if (accepted[0] != null) {
                         // Reuse the validated execution plan; rebuilding it after the window would add another
                         // potentially expensive validation pass. Only finish the search diagnostics and timing.
@@ -288,9 +297,9 @@ public final class ECOCraftingPlannerService {
             boolean multiplePaths = compiled.multiplePaths();
             long bridgeStarted = ECOPlanningStageLogger.start();
             var plan = switch (solved.status()) {
-                case SUCCESS, MISSING_ITEMS -> bridge.success(goal, amount,
-                    simulation || solved.status() != PlanningStatus.SUCCESS, multiplePaths, solved.state());
-                case PARTIAL, CYCLE_UNRESOLVED -> bridge.partial(goal, amount, multiplePaths, solved.state());
+                case SUCCESS -> bridge.success(goal, amount, simulation, multiplePaths, solved.state());
+                case MISSING_ITEMS, PARTIAL, CYCLE_UNRESOLVED ->
+                    bridge.partial(goal, amount, multiplePaths, solved.state());
                 default -> bridge.unsupported(goal, amount);
             };
             ECOPlanningStageLogger.finish("ae2_plan_bridge", bridgeStarted, plan != null, solved.status().name());
