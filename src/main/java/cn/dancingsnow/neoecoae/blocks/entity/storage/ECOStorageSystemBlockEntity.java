@@ -832,7 +832,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
     }
 
     boolean queuesInfiniteMigration(IECOStorageCell inventory) {
-        return isInfiniteMode() && inventory instanceof cn.dancingsnow.neoecoae.grid.storage.cell.ECOStorageCell
+        return isInfiniteMode()
             && cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageTransfer.isEligible(inventory);
     }
 

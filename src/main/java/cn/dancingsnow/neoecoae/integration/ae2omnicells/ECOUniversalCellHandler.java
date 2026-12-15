@@ -48,7 +48,7 @@ public final class ECOUniversalCellHandler implements IECOCellHandler {
         if (delegate != null && host != null && claimUniqueStorage(stack, host)) {
             delegate = AEUniversalCellHandler.INSTANCE.getCellInventory(stack, host);
         }
-        return delegate == null ? null : new ECOUniversalStorageCell(delegate, stack, item);
+        return delegate == null ? null : new ECOUniversalStorageCell(delegate, stack, item, host);
     }
 
     @Override

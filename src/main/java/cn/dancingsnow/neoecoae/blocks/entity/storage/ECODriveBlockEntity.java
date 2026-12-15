@@ -10,6 +10,8 @@ import cn.dancingsnow.neoecoae.api.storage.ECOStorageCells;
 import cn.dancingsnow.neoecoae.api.storage.IECOStorageCell;
 import cn.dancingsnow.neoecoae.blocks.storage.ECODriveBlock;
 import cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageMember;
+import cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageTransfer;
+import cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageTransfer.ExternalCell;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NEStorageCluster;
 import cn.dancingsnow.neoecoae.grid.storage.cell.ECOCreativeCell;
 import cn.dancingsnow.neoecoae.grid.storage.supply.ECOCreativeSupply;
@@ -138,7 +140,9 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
     }
 
     static boolean isEmptyInfiniteCandidate(@Nullable IECOStorageCell inventory) {
-        if (!cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageTransfer.isEligible(inventory)) return false;
+        if (!ECOInfiniteStorageTransfer.isEligible(inventory)) return false;
+        if (inventory instanceof ExternalCell external)
+            return !external.transferLocked() && external.migrationInventoryEmpty();
         if (inventory.getClass() == cn.dancingsnow.neoecoae.grid.storage.cell.ECOStorageCell.class) {
             var data = ((cn.dancingsnow.neoecoae.grid.storage.cell.ECOStorageCell) inventory).storageData();
             return data.canTransferContents() && data.writeFailure() == null && data.amounts().isEmpty();
@@ -161,7 +165,8 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
         if (cachedCellInventory instanceof cn.dancingsnow.neoecoae.grid.storage.cell.ECOStorageCell ordinary
             && (!ordinary.storageData().canMutate() || ordinary.storageData().writeFailure() != null))
             return CellExtractionBlockReason.PERSISTENCE_FAILED;
-        if (ECOInfiniteStorageMember.isSealed(cellStack) && !ECOInfiniteStorageMember.isMember(cellStack) || hasLegacyRestoreReceipts()) {
+        if (cachedCellInventory instanceof ExternalCell external && external.transferLocked()
+                || ECOInfiniteStorageMember.isSealed(cellStack) && !ECOInfiniteStorageMember.isMember(cellStack) || hasLegacyRestoreReceipts()) {
             return CellExtractionBlockReason.INFINITE_MIGRATION;
         }
         if (ECOInfiniteStorageMember.isMember(cellStack)) return CellExtractionBlockReason.INFINITE_MEMBER;
@@ -259,9 +264,15 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
             clearSettledInfiniteMarkers();
             inventory = getCellInventory();
         }
+        if (inventory instanceof ExternalCell external) {
+            var journal = external.transferJournal(false);
+            return !ECOInfiniteStorageMember.isSealed(cellStack) && ECOInfiniteStorageTransfer.isEligible(external)
+                && (!external.transferLocked() || journal.readable() && journal.domain() != null
+                    && journal.domain().equals(host.infiniteDomainId()));
+        }
         return !hasLegacyRestoreReceipts() && inventory instanceof ECOStorageCell ordinary
             && !ordinary.hasConflictingOwner() && (!ECOInfiniteStorageMember.isSealed(cellStack)
-                ? cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageTransfer.isEligible(inventory)
+                ? ECOInfiniteStorageTransfer.isEligible(inventory)
                 : isInstalledTransfer(host.infiniteDomainId()));
     }
 
@@ -274,6 +285,16 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
     }
 
     boolean migrateInstalledCell(UUID domain, cn.dancingsnow.neoecoae.grid.storage.infinite.persist.SavedDataInfiniteStorageEngine engine) {
+        if (getCellInventory() instanceof ExternalCell external) {
+            if (!(level instanceof ServerLevel server) || ECOInfiniteStorageMember.isSealed(cellStack)) return false;
+            try {
+                return ECOInfiniteStorageTransfer.migrateExternal(server, external, domain, engine);
+            } finally {
+                updateCellState();
+                setChanged();
+                markForUpdate();
+            }
+        }
         if (!(getCellInventory() instanceof ECOStorageCell ordinary) || !ordinary.storageWritable()
                 || ordinary.storageSession() == null) return false;
         var transaction = ECOInfiniteStorageMember.getMigrationId(cellStack);
@@ -455,6 +476,7 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
             if (cellInventory != null
                 && mainTier.compareTo(cellInventory.getTier()) >= 0
                 && !cluster.getController().isStorageInterfaceTransferMode()
+                && !(cellInventory instanceof ExternalCell external && external.transferLocked())
                 && !infiniteOccupied
                 && !cluster.getController().queuesInfiniteMigration(cellInventory)
                 && !ECOInfiniteStorageMember.isSealed(cellStack)) {
@@ -559,7 +581,8 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
     }
 
     private DriveIndicator getMatrixIndicator(@Nullable IECOStorageCell inventory) {
-        if (hasLegacyRestoreReceipts() || ECOInfiniteStorageMember.isSealed(cellStack)) return DriveIndicator.MIGRATION;
+        if (hasLegacyRestoreReceipts() || ECOInfiniteStorageMember.isSealed(cellStack)
+                || inventory instanceof ExternalCell external && external.transferLocked()) return DriveIndicator.MIGRATION;
         if (!unresolvedCellStack.isEmpty()) return DriveIndicator.UNAVAILABLE;
         if (inventory instanceof ECOStorageCell ordinary) {
             if (ordinary.hasConflictingOwner()) return DriveIndicator.CONFLICTING_OWNER;

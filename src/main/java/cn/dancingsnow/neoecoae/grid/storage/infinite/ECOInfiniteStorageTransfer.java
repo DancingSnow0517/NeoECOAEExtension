@@ -9,6 +9,9 @@ import cn.dancingsnow.neoecoae.api.storage.IECOStorageCell;
 import cn.dancingsnow.neoecoae.api.storage.IECOStorageMigrationCell;
 import cn.dancingsnow.neoecoae.config.NEConfig;
 
+import cn.dancingsnow.neoecoae.grid.storage.persistence.ECOCellSavedData;
+import cn.dancingsnow.neoecoae.grid.storage.persistence.StorageTransferData;
+import net.minecraft.server.level.ServerLevel;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -90,9 +93,61 @@ public final class ECOInfiniteStorageTransfer {
         public int used() { return used; }
     }
 
+    /** External inventories retain their own storage and use a journal independent of chunk saves. */
+    public interface ExternalCell extends IECOStorageMigrationCell {
+        StorageTransferData transferJournal(boolean create);
+        boolean migrationInventoryEmpty();
+
+        default boolean transferLocked() {
+            var journal = transferJournal(false);
+            return journal != null && (!journal.readable() || journal.transaction() != null
+                && (!journal.completed() || journal.isDirty() || journal.writeFailure() != null));
+        }
+    }
+
+    public static boolean migrateExternal(ServerLevel level, ExternalCell cell, UUID domain,
+                                          SavedDataInfiniteStorageEngine target) {
+        if (!isEligible(cell) || !target.isHealthy()) return false;
+        cell.persistMigrationContents(level);
+        var journal = cell.transferJournal(true);
+        if (journal == null || !journal.readable()) return false;
+        if (journal.completed() && cell.transferLocked()) return journal.flush();
+
+        var current = new ECOCellSavedData(journal.source());
+        var entries = cell.migrationEntries();
+        while (entries.hasNext()) {
+            var entry = entries.next();
+            if (entry.getLongValue() <= 0) return false;
+            current.amounts().setLong(entry.getKey(), entry.getLongValue());
+        }
+        if (journal.transaction() == null || journal.completed()) {
+            if (!target.canImport(current.amounts())) return false;
+            journal.prepare(UUID.randomUUID(), domain, current);
+        }
+        if (!domain.equals(journal.domain()) || !journal.flush()) return false;
+        var baseline = ECOCellSavedData.load(journal.sourceSnapshot(), journal.source());
+        if (!baseline.canTransferContents()) return false;
+        UUID transaction = journal.transaction();
+        if (!target.hasMigrationReceipt(transaction)) {
+            if (!current.amounts().sameContents(baseline.amounts())
+                || !target.importOnce(transaction, baseline.amounts())) return false;
+        } else {
+            // A restart may have interrupted cleanup after a subset of keys was removed.
+            for (var entry : current.amounts().visibleAmounts().object2LongEntrySet()) {
+                if (baseline.amounts().visible(entry.getKey()) != entry.getLongValue()) return false;
+            }
+        }
+        if (!target.flush()) return false;
+        cell.clearMigrationStacks();
+        cell.persistMigrationContents(level);
+        if (!cell.migrationInventoryEmpty()) return false;
+        journal.complete();
+        return journal.flush();
+    }
+
     public static boolean isEligible(IECOStorageCell cell) {
-        return cell instanceof IECOStorageMigrationCell && cell.isInfiniteStorageEligible()
-                && cell.getTier() == ECOTier.L9;
+        return cell instanceof IECOStorageMigrationCell && cell.getTier() == ECOTier.L9
+                && cell.isInfiniteStorageEligible();
     }
 
     /** {@code key.toTagGeneric()} in the exact text both receipt formulas have always hashed. */

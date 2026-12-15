@@ -119,6 +119,8 @@ public final class OmniCellCompatibilityProbe {
                 && clientDrive.getCellStack().getItem() == drive.getCellStack().getItem(), "Initial client sync omitted the restored disk");
             drive.setChanged();
         }
+        host.tick(level, HOST, host.getBlockState());
+        check(host.getQualifiedInfiniteDisks() == 12, "Installed LE9 Omni matrices did not qualify for infinite mode");
         verifyLongCapacity();
         verifyUnknownDisk(level);
         level.getDataStorage().save();

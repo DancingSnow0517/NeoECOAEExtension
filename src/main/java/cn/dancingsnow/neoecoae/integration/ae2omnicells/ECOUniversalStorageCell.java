@@ -8,29 +8,84 @@ import appeng.api.storage.cells.CellState;
 import appeng.api.storage.cells.StorageCell;
 import cn.dancingsnow.neoecoae.api.IECOTier;
 import cn.dancingsnow.neoecoae.api.storage.ECOCellType;
-import cn.dancingsnow.neoecoae.api.storage.IECOStorageMigrationCell;
+import cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageTransfer;
+import cn.dancingsnow.neoecoae.grid.storage.persistence.ECOStorageRepository;
+import cn.dancingsnow.neoecoae.grid.storage.persistence.StorageTransferCoordinator;
+import cn.dancingsnow.neoecoae.grid.storage.persistence.StorageTransferData;
+import java.util.UUID;
+import net.minecraftforge.server.ServerLifecycleHooks;
 import cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageMember;
 import cn.dancingsnow.neoecoae.grid.storage.StorageByteAccounting;
 import cn.dancingsnow.neoecoae.integration.ae2omnicells.item.ECOUniversalStorageCellItem;
 import com.wintercogs.ae2omnicells.common.me.IAEUniversalCell;
+import com.wintercogs.ae2omnicells.common.me.AEUniversalCellData;
+import cn.dancingsnow.neoecoae.blocks.entity.storage.ECODriveBlockEntity;
+import appeng.api.storage.cells.ISaveProvider;
 import it.unimi.dsi.fastutil.longs.Long2LongMap;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
-public final class ECOUniversalStorageCell implements IECOStorageMigrationCell {
+public final class ECOUniversalStorageCell implements ECOInfiniteStorageTransfer.ExternalCell {
     private final StorageCell delegate;
     private final ItemStack stack;
     private final ECOUniversalStorageCellItem item;
     private final boolean sealed;
+    private StorageTransferData journal;
+    private final ECODriveBlockEntity drive;
+    private final AEUniversalCellData data;
+    private Boolean readable;
 
     public ECOUniversalStorageCell(StorageCell delegate, ItemStack stack, ECOUniversalStorageCellItem item) {
+        this(delegate, stack, item, null);
+    }
+
+    ECOUniversalStorageCell(StorageCell delegate, ItemStack stack, ECOUniversalStorageCellItem item, ISaveProvider host) {
+        this.drive = host instanceof ECODriveBlockEntity owner ? owner : null;
+        var id = ECOUniversalCellHandler.getStorageId(stack);
+        this.data = id == null ? null : AEUniversalCellData.getCellDataByUUID(id);
         this.delegate = delegate;
         this.stack = stack;
         this.item = item;
         // Sealed state changes replace CUSTOM_DATA and trigger a storage-provider refresh.
         // Cache it for the lifetime of this mounted cell so hot ME operations do not parse NBT.
         this.sealed = ECOInfiniteStorageMember.isSealed(stack);
+        journal = lookupJournal(false);
+    }
+
+    private boolean blocked() {
+        return sealed || transferLocked() || drive != null && drive.isLockedByInfiniteMode();
+    }
+
+    @Override
+    public boolean isInfiniteStorageEligible() {
+        if (data == null) return false;
+        // Omni keeps unresolved entries outside the live inventory until the next load.
+        if (readable == null) {
+            var inventory = data.save(new net.minecraft.nbt.CompoundTag()).getCompound("inventory");
+            readable = inventory.getList("error_entries", net.minecraft.nbt.Tag.TAG_COMPOUND).isEmpty()
+                && inventory.getList("entries", net.minecraft.nbt.Tag.TAG_COMPOUND).size() == data.getOriginalStorage().size();
+        }
+        return readable;
+    }
+
+    @Override
+    public boolean migrationInventoryEmpty() {
+        return data != null && data.getOriginalStorage().isEmpty();
+    }
+
+    private StorageTransferData lookupJournal(boolean create) {
+        var server = ServerLifecycleHooks.getCurrentServer();
+        var id = ECOUniversalCellHandler.getStorageId(stack);
+        if (server == null || id == null || !server.isSameThread()) return null;
+        UUID source = UUID.nameUUIDFromBytes(("ae2omnicells:" + id).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return StorageTransferCoordinator.journal(ECOStorageRepository.session(server), source, create);
+    }
+
+    @Override
+    public StorageTransferData transferJournal(boolean create) {
+        if (journal == null && create) journal = lookupJournal(true);
+        return journal;
     }
 
     @Override
@@ -80,7 +135,7 @@ public final class ECOUniversalStorageCell implements IECOStorageMigrationCell {
 
     @Override
     public boolean canFitInsideCell() {
-        return !sealed && delegate.getAvailableStacks().isEmpty() && delegate.canFitInsideCell();
+        return !blocked() && delegate.getAvailableStacks().isEmpty() && delegate.canFitInsideCell();
     }
 
     @Override
@@ -95,7 +150,7 @@ public final class ECOUniversalStorageCell implements IECOStorageMigrationCell {
 
     @Override
     public long insert(AEKey what, long amount, Actionable mode, IActionSource source) {
-        if (sealed) return 0L;
+        if (blocked()) return 0L;
         return delegate.insert(what, amount, mode, source);
     }
 
@@ -211,13 +266,13 @@ public final class ECOUniversalStorageCell implements IECOStorageMigrationCell {
 
     @Override
     public long extract(AEKey what, long amount, Actionable mode, IActionSource source) {
-        if (sealed) return 0L;
+        if (blocked()) return 0L;
         return delegate.extract(what, amount, mode, source);
     }
 
     @Override
     public void getAvailableStacks(KeyCounter out) {
-        if (sealed) return;
+        if (blocked()) return;
         delegate.getAvailableStacks(out);
     }
 
@@ -234,8 +289,7 @@ public final class ECOUniversalStorageCell implements IECOStorageMigrationCell {
         delegate.persist();
         var id = ECOUniversalCellHandler.getStorageId(stack);
         if (id == null) throw new IllegalStateException("Universal source has no storage UUID");
-        var data = com.wintercogs.ae2omnicells.common.me.AEUniversalCellData.getCellDataByUUID(id);
-        if (data == null) throw new IllegalStateException("Universal source data is unavailable");
+        if (data == null || data != AEUniversalCellData.getCellDataByUUID(id)) throw new IllegalStateException("Universal source data is unavailable");
         var target = level.getServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
             .resolve("data/ae_universal_cell_data").resolve(id + ".dat");
         if (!data.isDirty() && java.nio.file.Files.isRegularFile(target)) return;
