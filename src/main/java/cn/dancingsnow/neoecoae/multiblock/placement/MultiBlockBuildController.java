@@ -93,11 +93,14 @@ public final class MultiBlockBuildController {
         return host.hasNormalNetworkSwitch() ? SwitchMode.NORMAL : SwitchMode.CASING;
     }
 
-    public void selectSwitch(Player player, SwitchMode mode) {
-        if (!host.canPlayerInteract(player) || isBusy() || host.isFormed()
-            || switchMode() == SwitchMode.UNSUPPORTED || mode == SwitchMode.UNSUPPORTED) return;
-        // Clicking the selected module again keeps the original casing-only build available.
-        selectedSwitch = selectedSwitch == mode ? SwitchMode.CASING : mode;
+    public void cycleSwitch(Player player) {
+        if (!host.canPlayerInteract(player) || isBusy() || host.isFormed()) return;
+        selectedSwitch = switch (switchMode()) {
+            case NORMAL -> SwitchMode.HIGH_ENERGY;
+            case HIGH_ENERGY -> SwitchMode.CASING;
+            case CASING -> SwitchMode.NORMAL;
+            case UNSUPPORTED -> selectedSwitch;
+        };
     }
 
     private @Nullable MultiBlockDefinition selectedDefinition() {

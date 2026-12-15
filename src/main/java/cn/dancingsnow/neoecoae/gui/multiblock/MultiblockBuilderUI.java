@@ -6,6 +6,8 @@ import cn.dancingsnow.neoecoae.gui.common.HostElements;
 import cn.dancingsnow.neoecoae.gui.common.HostSideButtonBar;
 import cn.dancingsnow.neoecoae.gui.json.NeoUiJsonContext;
 import cn.dancingsnow.neoecoae.gui.json.NeoUiJsonLoader;
+import cn.dancingsnow.neoecoae.gui.theme.AETextures;
+import cn.dancingsnow.neoecoae.gui.theme.ECOIcon;
 import cn.dancingsnow.neoecoae.gui.theme.NETextures;
 import cn.dancingsnow.neoecoae.multiblock.definition.MultiBlockDefinition;
 import cn.dancingsnow.neoecoae.multiblock.placement.MultiBlockBuildController;
@@ -13,10 +15,12 @@ import cn.dancingsnow.neoecoae.multiblock.placement.MultiBlockBuildController.Sw
 import cn.dancingsnow.neoecoae.multiblock.placement.MultiBlockPlacementPlan;
 import cn.dancingsnow.neoecoae.multiblock.placement.MultiBlockPlacementService;
 import cn.dancingsnow.neoecoae.multiblock.placement.RequiredItem;
+import cn.dancingsnow.neoecoae.multiblock.placement.MultiBlockRotation;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.IBindable;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.IDataSource;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.ItemStackTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
@@ -113,11 +117,10 @@ public final class MultiblockBuilderUI {
                         case "multiblock_window" -> new UIElement();
                         case "multiblock_close" -> new AE2BackButton();
                         case "multiblock_artwork" -> new Artwork();
-                        case "multiblock_network" -> network;
                         case "multiblock_preview" -> createPreview(config, network);
                         case "multiblock_controls" -> createControlPanel(config);
                         case "multiblock_materials" -> new MaterialPanel(config);
-                        case "multiblock_footer" -> createFooter(config);
+                        case "multiblock_footer" -> createFooter(config, network);
                         default -> null;
                     };
                 }
@@ -168,42 +171,47 @@ public final class MultiblockBuilderUI {
         return button;
     }
 
-    private static final class NetworkSelector extends UIElement {
+    private static final class NetworkSelector extends Button {
+        private final Label status = HostElements.absolute(new Label(), 11, 1, 94, 16);
         private SwitchMode selected = SwitchMode.UNSUPPORTED;
+        private ItemStack material = ItemStack.EMPTY;
 
         private NetworkSelector(Config config, @Nullable MultiBlockBuildController controller) {
+            noText();
             if (controller == null) {
                 setDisplay(false);
                 return;
             }
-            Button normal = modeButton("normal", () -> controller.selectSwitch(config.player(), SwitchMode.NORMAL));
-            Button high = modeButton("high_energy", () -> controller.selectSwitch(config.player(), SwitchMode.HIGH_ENERGY));
-            addChildren(HostElements.absolute(normal, 0, 0, 32, 12), HostElements.absolute(high, 33, 0, 43, 12));
+            buttonStyle(style -> style
+                .baseTexture(AETextures.icon(ECOIcon.TOOLBAR_BUTTON_BACKGROUND))
+                .hoverTexture(AETextures.icon(ECOIcon.TOOLBAR_BUTTON_BACKGROUND_HOVER))
+                .pressedTexture(AETextures.icon(ECOIcon.TOOLBAR_BUTTON_BACKGROUND_FOCUS)));
+            UIElement icon = HostElements.absolute(new UIElement(), 2, 2, 12, 12);
+            addChild(icon);
+            setOnServerClick(event -> controller.cycleSwitch(config.player()));
+            addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
+                if (!material.isEmpty()) {
+                    event.hoverTooltips = HoverTooltips.empty().append(material.getHoverName());
+                }
+            });
             Consumer<Integer> update = value -> {
                 selected = SwitchMode.values()[value];
-                setDisplay(selected != SwitchMode.UNSUPPORTED);
-                highlight(normal, selected == SwitchMode.NORMAL);
-                highlight(high, selected == SwitchMode.HIGH_ENERGY);
+                boolean supported = selected != SwitchMode.UNSUPPORTED;
+                setDisplay(supported);
+                status.layout(layout -> layout.width(supported ? 62 : 94));
+                if (!supported || !config.player().level().isClientSide()) return;
+                MultiBlockDefinition definition = MultiBlockBuildController.withSwitch(config.definition().get(), selected);
+                // Read the same local slot used by the preview, before rotation or mirroring.
+                material = definition == null ? ItemStack.EMPTY : definition.requirements(definition.getExpandMin()).stream()
+                    .filter(block -> block.relativePos().equals(MultiBlockRotation.CONTROLLER_ANCHOR.east()))
+                    .map(block -> block.requiredItem()).findFirst().orElse(ItemStack.EMPTY);
+                icon.style(style -> style.backgroundTexture(new ItemStackTexture(material)));
             };
             int initial = controller.switchMode().ordinal();
             update.accept(initial);
             addChild(new SyncReceiver<>(initial, update)
                 .bind(DataBindingBuilder.intValS2C(() -> controller.switchMode().ordinal()).build()));
             bindEditable(this, config);
-        }
-
-        private static Button modeButton(String key, Runnable select) {
-            Button button = new Button().setText("gui.neoecoae.host.crafting.host_type." + key, true)
-                .setOnServerClick(event -> select.run());
-            button.layout(layout -> layout.paddingAll(0));
-            centerButtonText(button);
-            button.textStyle(MultiblockBuilderUI::compactCenteredTextStyle);
-            return button;
-        }
-
-        private static void highlight(Button button, boolean selected) {
-            button.buttonStyle(style -> style.baseTexture(selected ? NETextures.BUTTON_HIGHLIGHTED : NETextures.BUTTON)
-                .hoverTexture(NETextures.BUTTON_HOVER).pressedTexture(NETextures.BUTTON_HIGHLIGHTED));
         }
     }
 
@@ -310,13 +318,13 @@ public final class MultiblockBuilderUI {
         }
     }
 
-    private static UIElement createFooter(Config config) {
+    private static UIElement createFooter(Config config, NetworkSelector network) {
         UIElement footer = new UIElement().style(style -> style.backgroundTexture(IGuiTexture.EMPTY));
         Component[] tooltip = {buildResultTooltip(config)};
         footer.addChild(new SyncReceiver<>(tooltip[0], value ->
             tooltip[0] = value == null ? Component.empty() : value)
             .bind(DataBindingBuilder.componentS2C(() -> buildResultTooltip(config)).build()));
-        Label status = new Label();
+        Label status = network.status;
         status.textStyle(MultiblockBuilderUI::compactTextStyle);
         status.addEventListener(UIEvents.HOVER_TOOLTIPS, event ->
             event.hoverTooltips = tooltipLines(tooltip[0]));
@@ -338,7 +346,7 @@ public final class MultiblockBuilderUI {
             .bind(DataBindingBuilder.intValS2C(() -> buildStatus(config).ordinal()).build()));
         build.addEventListener(UIEvents.HOVER_TOOLTIPS, event ->
             event.hoverTooltips = tooltipLines(tooltip[0]));
-        footer.addChildren(HostElements.absolute(status, 11, 1, 94, 16),
+        footer.addChildren(status, HostElements.absolute(network, 75, 1, 16, 16),
             HostElements.absolute(build, 111, 0, 58, 18));
         return footer;
     }

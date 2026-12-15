@@ -31,7 +31,7 @@
               "position": "absolute",
               "left": 2,
               "top": 2,
-              "width": 71,
+              "width": 148,
               "height": 11
             },
             "children": [
@@ -45,22 +45,11 @@
                   "position": "absolute",
                   "left": 3,
                   "top": 0,
-                  "width": 68,
+                  "width": 145,
                   "height": 11
                 }
               }
             ]
-          },
-          {
-            "type": "custom",
-            "name": "multiblock_network",
-            "layout": {
-              "position": "absolute",
-              "left": 74,
-              "top": 1,
-              "width": 76,
-              "height": 12
-            }
           },
           {
             "type": "custom",
