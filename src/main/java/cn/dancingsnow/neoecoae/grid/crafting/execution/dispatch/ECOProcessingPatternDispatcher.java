@@ -24,11 +24,13 @@ import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.verify.ECOFastPa
 import cn.dancingsnow.neoecoae.integration.thunderbolt.ECOOverloadCpuAccountingBridge;
 import cn.dancingsnow.neoecoae.integration.ae2.ECOProviderPatternIntrospection;
 import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtDirectDispatch;
+import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtCallbacks;
 import cn.dancingsnow.neoecoae.integration.mmcr.ECOMmcrPatternDispatch;
 import cn.dancingsnow.neoecoae.integration.ae2.ECOProcessingExecutionPattern;
 import cn.dancingsnow.neoecoae.integration.ae2.ECOUnboundedInputCapacity;
 import cn.dancingsnow.neoecoae.integration.mekenergistics.ECOMekEnergisticsBatchCapability;
 import cn.dancingsnow.neoecoae.integration.ae2.ECOExternalProviderBlocking;
+import cn.dancingsnow.neoecoae.integration.common.ECOProcessingBatch;
 import cn.dancingsnow.neoecoae.integration.common.processing.ProcessingReflection;
 import cn.dancingsnow.neoecoae.integration.advanced_ae.ECOAdvancedAEPatternScaling;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProvider;
@@ -89,7 +91,7 @@ final class ECOProcessingPatternDispatcher {
                 || fastPath.supportsBatch(provider)
                 || ECOParallelCraftingProviders.find(provider) != null
                 || ECOAe2LtDirectDispatch.open(provider) != null
-                || Contract.forProvider(provider) != null
+                || processingBatch(provider) != null
                 || mayAttemptScaledDispatch(provider, pattern);
     }
 
@@ -251,15 +253,15 @@ final class ECOProcessingPatternDispatcher {
         return supported;
     }
     private boolean supports(ICraftingProvider provider, IPatternDetails pattern) {
-        return Contract.forProvider(provider) != null
+        return processingBatch(provider) != null
                 && isProcessingPattern(ECOProviderPatternIntrospection.unwrap(pattern));
     }
 
     @Nullable private ECOCraftingDispatchResult tryDispatch(ECOCraftingDispatchRequest request, ICraftingProvider provider,
             double onePower, IEnergyService service, Consumer<ICraftingProvider> mark) {
         if (ECOExternalProviderBlocking.isEnabled(provider)) return null;
-        Contract c = Contract.forProvider(provider);
-        if (c == null) return null;
+        var batchProvider = processingBatch(provider);
+        if (batchProvider == null) return null;
         IPatternDetails base = ECOProviderPatternIntrospection.unwrap(request.pattern());
         if (!isProcessingPattern(base)) return null;
         var overload = ECOOverloadCpuAccountingBridge.prepare(owner, request.pattern(),
@@ -267,7 +269,7 @@ final class ECOProcessingPatternDispatcher {
                 request.job().finalOutput == null ? null : request.job().finalOutput.what(), request.job().waitingFor.list);
         if (!overload.canDispatch() || isScaledAttemptBudgetExhausted(request.pattern())) return null;
         // The counted queue takes one-copy inputs plus a count: its own capacity, not a craft budget, bounds it.
-        long cap = c.inspect(request.pattern(), request.inputs(), request.allowedCrafts());
+        long cap = batchProvider.inspect(request.pattern(), request.inputs(), request.allowedCrafts());
         var plan = ECOBatchDispatchPlanning.plan(request, provider, cap, Long.MAX_VALUE, onePower, service,
                 ECOBatchMode.LINEAR);
         if (plan == null) return null;
@@ -284,7 +286,7 @@ final class ECOProcessingPatternDispatcher {
                             prototype[i] = new KeyCounter();
                             prototype[i].addAll(request.inputs()[i]);
                         }
-                        long leftover = c.push(batch.identity().originalPattern(), prototype, batch.craftCount());
+                        long leftover = batchProvider.submit(batch.identity().originalPattern(), prototype, batch.craftCount());
                         if (leftover < 0 || leftover > batch.craftCount()) return ECOBatchAdmission.indeterminate();
                         long accepted = batch.craftCount() - leftover;
                         return accepted == 0 ? ECOBatchAdmission.rejected()
@@ -464,7 +466,7 @@ final class ECOProcessingPatternDispatcher {
         var direct = ECOAe2LtDirectDispatch.open(provider);
         if (blocksScaledDispatch(provider, direct)) return false;
         if (provider instanceof ECOParallelCraftingProvider) return false;
-        if (Contract.forProvider(provider) != null) return false;
+        if (processingBatch(provider) != null) return false;
         // A successful push can still own overflow. Require a live observation of AE2's send buffer.
         if (direct != null) {
             return isProcessingPattern(ECOProviderPatternIntrospection.unwrap(request.pattern()))
@@ -502,39 +504,12 @@ final class ECOProcessingPatternDispatcher {
                 && (direct == null || !direct.canBatchWhileBlocking());
     }
 
-    private static final class Contract {
-        private final ECOMekEnergisticsBatchCapability.Session mek;
-
-        private Contract(ECOMekEnergisticsBatchCapability.Session mek) {
-            this.mek = mek;
-        }
-
-        static Contract forProvider(ICraftingProvider value) {
-            // Prefer Mek-E's persistent smart queue over its physical-capacity Thunderbolt bridge.
-            var mek = ECOMekEnergisticsBatchCapability.open(value);
-            if (mek != null) return new Contract(mek);
-            // Thunderbolt and AE2LT native batch contracts are deliberately not
-            // selected here. Their adaptive ramps must never become the ECO CPU's
-            // multiplier policy; eligible providers use the ECO-owned path below.
-            return null;
-        }
-
-        long inspect(IPatternDetails details, KeyCounter[] inputs, long requested) {
-            return mek.inspect(details, inputs, requested);
-        }
-
-        long push(IPatternDetails details, KeyCounter[] inputs, long copies) {
-            try {
-                return mek.submit(details, inputs, copies);
-            } catch (RuntimeException failure) {
-                throw new AmbiguousDispatchException(failure);
-            }
-        }
-
+    private static @Nullable ECOProcessingBatch processingBatch(ICraftingProvider provider) {
+        // Prefer Mek-E's smart queue. AE2LT opts in only providers without adaptive ramps.
+        var mek = ECOMekEnergisticsBatchCapability.open(provider);
+        return mek != null ? mek : ECOAe2LtCallbacks.processingProvider(provider);
     }
-    private static final class AmbiguousDispatchException extends RuntimeException {
-        private AmbiguousDispatchException(Throwable cause) { super(cause); }
-    }
+
     private record Eligibility(long tick, boolean supported) { }
     static final class ProbeState {
         private static final int MIN_INTERVAL = 20;

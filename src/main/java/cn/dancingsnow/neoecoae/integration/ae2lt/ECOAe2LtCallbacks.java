@@ -15,9 +15,11 @@ import cn.dancingsnow.neoecoae.grid.crafting.execution.external.ECOExternalCpuSu
 import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.lifecycle.ECOCraftingJobLifecycle;
 import cn.dancingsnow.neoecoae.grid.storage.listing.StorageListingVersion;
 import cn.dancingsnow.neoecoae.integration.ae2_gvt.GravityFactoryDispatch;
+import cn.dancingsnow.neoecoae.integration.common.ECOProcessingBatch;
 import com.mojang.datafixers.util.Function4;
 import com.mojang.datafixers.util.Function5;
 import com.mojang.logging.LogUtils;
+import com.moakiee.thunderbolt.api.crafting.batch.IBatchCraftingProvider;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
@@ -29,6 +31,7 @@ import java.util.function.ToLongFunction;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 
 /** Resolve the optional public registration API once. Older Lightning releases lack these entry points. */
 public final class ECOAe2LtCallbacks {
@@ -36,6 +39,11 @@ public final class ECOAe2LtCallbacks {
 
     private static ToLongFunction<MEStorage> revisions = storage -> StorageListingVersion.UNKNOWN;
     private static boolean registered;
+    private static Function<ICraftingProvider, ECOProcessingBatch> processingProviders = provider -> null;
+
+    public static @Nullable ECOProcessingBatch processingProvider(ICraftingProvider provider) {
+        return processingProviders.apply(provider);
+    }
 
     public static boolean registered() {
         return registered;
@@ -73,11 +81,39 @@ public final class ECOAe2LtCallbacks {
                     (BiPredicate<ICraftingMachine, IPatternDetails>) GravityFactoryDispatch::supports,
                     (Function5<ICraftingMachine, IPatternDetails, KeyCounter[], Integer, Direction, Boolean>)
                             GravityFactoryDispatch::push);
+            // Earlier 2.1.6 builds already support the other callbacks.
+            try {
+                processingProviders = HatchBatch.adapt(api.getMethod("processingBatchProviders").invoke(null));
+            } catch (NoSuchMethodException olderBuild) {
+                // Keep ordinary one-copy dispatch for these builds.
+            }
             registered = true;
         } catch (ClassNotFoundException | NoSuchMethodException unavailable) {
             LogUtils.getLogger().warn("AE2LT lacks the ECO callback API. Update AE2LT to enable ECO integration.");
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("Cannot register AE2LT callbacks", failure);
+        }
+    }
+
+    // Keep Thunderbolt types out of the always-loaded dispatch path.
+    private record HatchBatch(IBatchCraftingProvider hatch) implements ECOProcessingBatch {
+        @SuppressWarnings("unchecked")
+        static Function<ICraftingProvider, ECOProcessingBatch> adapt(Object resolver) {
+            var lookup = (Function<ICraftingProvider, IBatchCraftingProvider>) resolver;
+            return provider -> {
+                var hatch = lookup.apply(provider);
+                return hatch == null ? null : new HatchBatch(hatch);
+            };
+        }
+
+        @Override
+        public long inspect(IPatternDetails pattern, KeyCounter[] inputs, long requested) {
+            return Math.min(requested, hatch.getBatchCapacity(pattern));
+        }
+
+        @Override
+        public long submit(IPatternDetails pattern, KeyCounter[] inputs, long copies) {
+            return hatch.pushBatch(pattern, inputs, copies);
         }
     }
 }

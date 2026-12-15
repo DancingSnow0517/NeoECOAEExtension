@@ -12,6 +12,7 @@ import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
+import cn.dancingsnow.neoecoae.integration.thunderbolt.ThunderboltApi;
 import appeng.api.storage.ISubMenuHost;
 import appeng.core.network.clientbound.CraftConfirmPlanPacket;
 import appeng.core.network.clientbound.GuiDataSyncPacket;
@@ -217,9 +218,15 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
         neoecoae$displayedPlans.clear();
     }
 
-    @Inject(method = "startJob", at = @At("HEAD"), order = 900)
+    @Inject(method = "startJob", at = @At("HEAD"), order = 900, cancellable = true)
     private void neoecoae$freezeSubmittedPreview(CallbackInfo ci) {
         if (((CraftConfirmMenu) (Object) this).isClientSide()) return;
+        // A start packet can arrive in the same tick as the CPU selection.
+        if ((result == null && job != null && job == neoecoae$planningRequest)
+                || neoecoae$replanThunderboltLoop()) {
+            ci.cancel();
+            return;
+        }
         neoecoae$stopOptimization();
     }
 
@@ -337,6 +344,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
         target = "Lappeng/menu/AEBaseMenu;broadcastChanges()V"))
     private void neoecoae$syncBigOrderCpu(CallbackInfo ci) {
         if (((CraftConfirmMenu) (Object) this).isClientSide()) return;
+        neoecoae$replanThunderboltLoop();
         var external = cn.dancingsnow.neoecoae.api.me.ECOExternalCrafting.bigOrderAdapter(selectedCpu);
         neoecoae$bigOrderCpu = external == null ? neoecoae$resolveBigOrderCpu() != null
             : external.bigOrderAvailable(getGrid(), selectedCpu);
@@ -587,6 +595,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
 
     @Unique
     private void neoecoae$resetPlannerDiagnostics() {
+        neoecoae$externalStrategy = null;
         neoecoae$thunderboltGraph = false;
         neoecoae$stopOptimization();
         neoecoae$planningRequest = null;
@@ -663,14 +672,48 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
             neoecoae$logEcoScreenRouting(settings, fastPlannerEnabled, hasComputationHost, useEco, what, amount);
         }
         if (useEco) {
-            neoecoae$originalOptions = ECOPlannerOptions.from(settings);
-            neoecoae$liteCraftingMode = neoecoae$originalOptions.ignorePatternSubstitutions();
-            var planning = ECOPlanningService.begin(level, getGrid(), requester.getActionSource(), what,
-                amount, strategy, neoecoae$originalOptions);
-            neoecoae$planningRequest = planning instanceof ECOPlanningService.Request request ? request : null;
-            return planning;
+            return neoecoae$beginEcoPlan(level, getGrid(), requester.getActionSource(), what, amount, strategy, settings);
         }
+        neoecoae$externalStrategy = strategy;
+        neoecoae$externalAmount = amount;
         return original.call(service, level, requester, what, amount, strategy);
+    }
+
+    @Unique private CalculationStrategy neoecoae$externalStrategy;
+    @Unique private long neoecoae$externalAmount;
+
+    @Unique
+    private boolean neoecoae$replanThunderboltLoop() {
+        if (!(selectedCpu instanceof ECOCraftingCPU) || neoecoae$externalStrategy == null
+                || !ThunderboltApi.isLoopPlan(result)) return false;
+        var grid = getGrid();
+        if (grid == null) return false;
+        // Loop macros and private seed allocations belong to the original CPU. Rebuild from
+        // the requested output and current grid stock, then show the new plan for confirmation.
+        var menu = (CraftConfirmMenu) (Object) this;
+        var what = result.finalOutput().what();
+        var strategy = neoecoae$externalStrategy;
+        menu.setAutoStart(false);
+        menu.clearError();
+        neoecoae$resetPlannerDiagnostics();
+        result = null;
+        plan = null;
+        neoecoae$ecoPlannerAvailable = true;
+        ECOPlanningStageLogger.logRoute(NEConfig.ecoPlanningStageDebug,
+            "ECO_FAST", "EXPLICIT_ECO_CPU_THUNDERBOLT_LOOP", what, neoecoae$externalAmount);
+        job = neoecoae$beginEcoPlan(menu.getLevel(), grid, getActionSrc(), what, neoecoae$externalAmount,
+            strategy, ECOCraftingNetworkSettings.of(grid));
+        return true;
+    }
+
+    @Unique
+    private Future<ICraftingPlan> neoecoae$beginEcoPlan(Level level, IGrid grid, IActionSource source,
+            AEKey what, long amount, CalculationStrategy strategy, ECOCraftingNetworkSettings settings) {
+        neoecoae$originalOptions = ECOPlannerOptions.from(settings);
+        neoecoae$liteCraftingMode = neoecoae$originalOptions.ignorePatternSubstitutions();
+        var planning = ECOPlanningService.begin(level, grid, source, what, amount, strategy, neoecoae$originalOptions);
+        neoecoae$planningRequest = planning instanceof ECOPlanningService.Request request ? request : null;
+        return planning;
     }
 
     @Inject(
