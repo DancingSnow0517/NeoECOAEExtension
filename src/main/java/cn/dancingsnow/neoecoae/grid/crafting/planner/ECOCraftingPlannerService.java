@@ -142,7 +142,14 @@ public final class ECOCraftingPlannerService {
                             solved = componentPlanner.planOrdinary(compiled, ordinaryRoute, inventorySnapshot, amount, cancellation);
                         } else if (liteCraftingMode) {
                             solved = componentPlanner.planLite(compiled, condensation, inventorySnapshot, amount,
-                                    cyclePlanningEnabled, cancellation);
+                                    cyclePlanningEnabled, cancellation, candidate -> {
+                                        if (target == RouteTarget.AE2_LONG && candidate.status() != PlanningStatus.SUCCESS)
+                                            return false;
+                                        var ready = buildResult(candidate, amount, simulation, startedNanos, callerCancellation);
+                                        if (!ready.executable()) return false;
+                                        accepted[0] = ready;
+                                        return true;
+                                    });
                         } else {
                             if (activeSelection == null) synchronized (initializationLock) {
                                 if (activeSelection == null) {

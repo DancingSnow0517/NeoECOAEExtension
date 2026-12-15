@@ -170,6 +170,49 @@ public final class ActiveRouteSelector {
     }
 
     /**
+     * Speculative route only. A chosen secondary producer still consumes its real inputs.
+     * Incidental co-products remain available to JointOutputDemandQueue, but are not
+     * prerequisites. The caller must validate the firing order or retry the full graph.
+     */
+    public Selection selectMaterialRoute(CraftingDependencyGraph universe, ECOCancellation cancellation)
+            throws InterruptedException {
+        Map<AEKey, List<CompiledPattern>> candidates = new Object2ObjectLinkedOpenHashMap<>();
+        var choices = new Object2IntLinkedOpenHashMap<AEKey>();
+        for (var key : universe.nodes().keySet()) {
+            candidates.put(key, fastCandidates(universe, key));
+            choices.put(key, 0);
+        }
+        Selection primary = materialRoute(universe, choices, candidates, cancellation);
+        if (primary.acyclic()) return primary;
+        // A primary loop may have an independent source (e.g. electrolysis). Switch only
+        // the affected views. Do not undo a successful switch because another SCC remains.
+        var alternatives = new Object2IntLinkedOpenHashMap<AEKey>(choices);
+        for (var cycle : primary.cyclicComponents()) {
+            var members = Set.copyOf(cycle.members());
+            for (var key : cycle.members()) {
+                cancellation.checkpoint();
+                var offered = candidates.getOrDefault(key, List.of());
+                for (int i = 1; i < offered.size(); i++) {
+                    if (offered.get(i).inputs().stream().noneMatch(input -> members.contains(input.key()))) {
+                        alternatives.put(key, i);
+                        break;
+                    }
+                }
+            }
+        }
+        return alternatives.equals(choices) ? primary : materialRoute(universe, alternatives, candidates, cancellation);
+    }
+
+    private Selection materialRoute(CraftingDependencyGraph universe, Map<AEKey, Integer> choices,
+            Map<AEKey, List<CompiledPattern>> candidates, ECOCancellation cancellation) throws InterruptedException {
+        var active = activeGraph(universe, choices, candidates, cancellation);
+        var edges = active.edges().stream().filter(edge -> CycleStructure.kind(edge) != CycleStructure.EdgeKind.ORDERING)
+            .toList();
+        var graph = new CraftingDependencyGraph(active.goal(), active.nodes(), edges);
+        return finish(choices, tarjan.analyze(graph, cancellation), graph, List.of(), false, cancellation);
+    }
+
+    /**
      * Tarjan over the active route, without byproduct-ordering edges that close no material loop.
      *
      * <p>{@link cn.dancingsnow.neoecoae.grid.crafting.planner.graph.PatternDependencyEdges} links every byproduct to its

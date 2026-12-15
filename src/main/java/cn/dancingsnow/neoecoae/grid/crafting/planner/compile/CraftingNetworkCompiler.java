@@ -81,6 +81,7 @@ public final class CraftingNetworkCompiler {
         Set<ResourceLocation> ignoredItemIds = fuzzyPlanningItemIds == null ? Set.of()
             : fuzzyPlanningItemIds;
         Map<AEKey, List<CompiledPattern>> producers = new LinkedHashMap<>();
+        Map<AEKey, CompiledPattern> primaryAlternatives = new LinkedHashMap<>();
         Set<AEKey> emittable = new HashSet<>();
         Set<AEKey> queued = new HashSet<>();
         ArrayDeque<AEKey> work = new ArrayDeque<>();
@@ -99,16 +100,24 @@ public final class CraftingNetworkCompiler {
                 List<CompiledPattern> compiled = new ArrayList<>();
                 if (liteCrafting) {
                     // Keep one producer in AE2 priority order, widening only explicitly marked item IDs.
-                    // No alternative-route search, semantic callbacks, or byproduct-only discovery.
+                    // A service can rank incidental outputs before a direct producer. Remember
+                    // the first direct producer for the optional cycle trial, without changing
+                    // the fixed route or expanding a second closure in lite mode.
                     boolean componentInsensitiveOutput = !key.equals(goal) && ignoresComponents(key, ignoredItemIds);
                     for (IPatternDetails details : craftingFor(service, key, componentInsensitiveOutput)) {
                         cancellation.checkpoint();
+                        if (!compiled.isEmpty() && !producesAsPrimary(details, key, componentInsensitiveOutput)) continue;
                         if (!yields(details, key, componentInsensitiveOutput)) continue;
                         CompiledPattern pattern = compileLitePattern(nextPatternId++, details, key,
                             componentInsensitiveOutput, ignoredItemIds);
-                        compiled.add(pattern);
-                        edgeCount += enqueue(pattern, queued, work, false);
-                        break;
+                        if (compiled.isEmpty()) {
+                            compiled.add(pattern);
+                            edgeCount += enqueue(pattern, queued, work, false);
+                            if (!cyclePlanningEnabled || producesAsPrimary(details, key, componentInsensitiveOutput)) break;
+                        } else if (pattern.fastSupported()) {
+                            primaryAlternatives.put(key, pattern);
+                            break;
+                        }
                     }
                     producers.put(key, compiled);
                     continue;
@@ -202,7 +211,8 @@ public final class CraftingNetworkCompiler {
             if (liteCrafting) break;
             if (work.isEmpty() || nextPatternId == before) break;
         }
-        return new CompiledNetwork(goal, producers, emittable, nextPatternId, edgeCount);
+        return new CompiledNetwork(goal, producers, emittable, nextPatternId, edgeCount,
+            Map.of(), false, false, primaryAlternatives);
     }
 
     /** Queues every key the pattern can depend on and returns the number of dependency edges it adds. */

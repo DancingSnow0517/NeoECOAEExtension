@@ -48,6 +48,22 @@ public final class RouteQuantityProof {
         }
     }
 
+    public record Assessment(Prepared supply, @Nullable PlannerAmount insufficientOutput) {}
+
+    /** Share one allowance across compilation and propagation before a dense cycle solve. */
+    public static @Nullable Assessment beforeCycles(CompiledNetwork network, PlannerInventorySnapshot owned,
+            long requested, ECOPlanningBudget parent, boolean captureProof) throws InterruptedException {
+        var budget = parent.slice(400_000L, 500_000_000L);
+        try {
+            Prepared prepared = prepare(network, owned, budget);
+            return prepared == null ? null : new Assessment(prepared,
+                prepared.propagate(requested, Map.of(), Set.of(), budget, captureProof));
+        } catch (ECOPlanningBudget.Exhausted unknown) {
+            parent.checkpoint();
+            return null;
+        }
+    }
+
     private static ECOPlanningBudget allowance(ECOCancellation parent, long work, long nanos) {
         return parent instanceof ECOPlanningBudget budget ? budget.slice(work, nanos)
             : new ECOPlanningBudget(parent, work, nanos, System::nanoTime);

@@ -550,7 +550,7 @@ public final class AcyclicCraftingSolver {
         // original input-order traversal, postpone a joint-output demand while another requested
         // primary branch can supply it. No additional producer views or speculative firings exist.
         JointOutputDemandQueue pending = new JointOutputDemandQueue(route.keys(), selected,
-            deferredPatterns, stockLeaves);
+            deferredPatterns, stockLeaves, network.materialRoute());
         goals.keySet().forEach(pending::add);
         SolveWorkspace.RetryCheckpoint saved = workspace.checkpoint;
         boolean restored = false;
@@ -613,7 +613,7 @@ public final class AcyclicCraftingSolver {
         Set<AEKey> limited = new LinkedHashSet<>();
         Set<AEKey> orderedShortages = workspace.tryOrderedProducers ? new LinkedHashSet<>() : Set.of();
         if (restored) specialResolver.restoreReservations(saved.reusableStock);
-        List<AEKey> prefix = checkpointBefore != null && stockLeaves.isEmpty() && retryPossible
+        List<AEKey> prefix = !network.materialRoute() && checkpointBefore != null && stockLeaves.isEmpty() && retryPossible
                 && route.keys().size() > SolveWorkspace.MIN_CHECKPOINT_EXPANSIONS ? new ArrayList<>() : null;
         if (metrics != null && checkpointBefore != null) {
             metrics.checkpointDecision = !stockLeaves.isEmpty() ? "STOCK_LEAVES" : !retryPossible ? "NO_RETRY"
@@ -778,6 +778,10 @@ public final class AcyclicCraftingSolver {
             SolveWorkspace.Expansion expansion = workspace.cachedExpansion(pattern, times, metrics);
             Map<AEKey, PlannerAmount> produced = expansion == null
                 ? SolveWorkspace.outputAmounts(pattern, times) : expansion.outputs();
+            if (network.materialRoute() && produced.size() > 1) {
+                produced = new LinkedHashMap<>(produced);
+                produced.keySet().removeIf(output -> !pending.canCredit(pattern, output, selected));
+            }
             creditPatternOutputs(state, pattern, key, requested, produced);
             specialResolver.resolve(pattern, times);
             Map<AEKey, PlannerAmount> simultaneous = null;
