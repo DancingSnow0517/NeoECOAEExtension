@@ -1,6 +1,7 @@
 package cn.dancingsnow.neoecoae.multiblock.placement;
 
 import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockReplacement;
+import cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity;
 import cn.dancingsnow.neoecoae.multiblock.definition.MultiBlockDefinition;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -18,6 +19,7 @@ import java.util.UUID;
  * their existing NBT keys and network field layout do not change.
  */
 public final class MultiBlockBuildController {
+    private static final int FIXED_COLUMNS = 4;
     private final Host host;
     private MultiBlockBuildSession buildSession;
     private UUID buildPlayerId;
@@ -75,7 +77,6 @@ public final class MultiBlockBuildController {
         if (!host.canPlayerInteract(player)
             || !(host.getBuildLevel() instanceof ServerLevel serverLevel)
             || !(player instanceof ServerPlayer serverPlayer)
-            || host.isFormed()
             || isBusy()) {
             return;
         }
@@ -90,15 +91,8 @@ public final class MultiBlockBuildController {
             definition.getExpandMax()
         );
         host.setSelectedBuildLength(buildLength);
-        MultiBlockPlacementPlan plan = MultiBlockPlacementService.preview(
-            serverLevel,
-            host.getBuildPosition(),
-            host.getBuildState(),
-            definition,
-            buildLength,
-            host.isMirrorBuild()
-        );
-        if (!plan.getConflictPositions().isEmpty()) {
+        MultiBlockPlacementPlan plan = createPlan(serverLevel, definition, buildLength);
+        if (plan == null || !plan.getConflictPositions().isEmpty()) {
             return;
         }
         if (!serverPlayer.isCreative()
@@ -107,6 +101,9 @@ public final class MultiBlockBuildController {
         }
 
         if (plan.getMissingBlocks().isEmpty()) {
+            if (host.isFormed()) {
+                return;
+            }
             host.rebuildAfterBuild();
             serverPlayer.closeContainer();
             return;
@@ -128,7 +125,8 @@ public final class MultiBlockBuildController {
     }
 
     public void setMirrorBuild(Player player, boolean mirrorBuild) {
-        if (!host.canPlayerInteract(player) || isBusy()) {
+        // A formed structure's mirroring is fixed; extensions follow it.
+        if (!host.canPlayerInteract(player) || isBusy() || host.isFormed()) {
             return;
         }
         host.setMirrorBuild(mirrorBuild);
@@ -137,11 +135,8 @@ public final class MultiBlockBuildController {
 
     public @Nullable MultiBlockPlacementPlan createLocalPreviewPlan() {
         Level level = host.getBuildLevel();
-        if (level == null || host.isFormed()) {
-            return null;
-        }
         MultiBlockDefinition definition = host.getBuildDefinition();
-        if (definition == null) {
+        if (level == null || definition == null) {
             return null;
         }
         int buildLength = Math.clamp(
@@ -149,14 +144,31 @@ public final class MultiBlockBuildController {
             definition.getExpandMin(),
             definition.getExpandMax()
         );
-        return MultiBlockPlacementService.preview(
-            level,
-            host.getBuildPosition(),
-            host.getBuildState(),
-            definition,
-            buildLength,
-            host.isMirrorBuild()
-        );
+        return createPlan(level, definition, buildLength);
+    }
+
+    /** A fresh build when unformed; when formed, extension of the current structure, or null if not longer. */
+    private @Nullable MultiBlockPlacementPlan createPlan(Level level, MultiBlockDefinition definition, int buildLength) {
+        if (!host.isFormed()) {
+            return MultiBlockPlacementService.preview(level, host.getBuildPosition(), host.getBuildState(),
+                definition, buildLength, host.isMirrorBuild());
+        }
+        int formedLength = getFormedBuildLength();
+        if (formedLength < definition.getExpandMin() || buildLength <= formedLength) {
+            return null;
+        }
+        return MultiBlockPlacementService.previewExtension(level, host.getBuildPosition(), host.getBuildState(),
+            definition, formedLength, buildLength, host.isMirrored());
+    }
+
+    /** Repeat count of the formed structure: its footprint spans the repeats plus four fixed columns. */
+    private int getFormedBuildLength() {
+        if (!(host instanceof NEBlockEntity<?, ?> entity) || entity.getCluster() == null) {
+            return 0;
+        }
+        BlockPos min = entity.getCluster().getBoundsMin();
+        BlockPos max = entity.getCluster().getBoundsMax();
+        return Math.max(max.getX() - min.getX(), max.getZ() - min.getZ()) + 1 - FIXED_COLUMNS;
     }
 
     private void finish(boolean rebuild) {
@@ -187,6 +199,9 @@ public final class MultiBlockBuildController {
         void setSelectedBuildLength(int length);
 
         boolean isMirrorBuild();
+
+        /** Mirroring of the formed structure, which extensions must follow regardless of the mirror toggle. */
+        boolean isMirrored();
 
         void setMirrorBuild(boolean mirrorBuild);
 

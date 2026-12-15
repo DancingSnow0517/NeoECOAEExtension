@@ -169,6 +169,7 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
     private final ECOCraftingCoolingController coolingController = new ECOCraftingCoolingController(this);
     // Transient derived state rebuilt by the calculator; the BlockState property is render-only persistence.
     @Setter
+    @Getter
     private boolean mirrored;
 
     public ECOCraftingSystemBlockEntity(
@@ -1242,7 +1243,7 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
         return MultiblockBuilderUI.createFloatingPanel(new MultiblockBuilderUI.Config(
             holder.player,
             () -> selectedBuildLength,
-            () -> mirrorBuild,
+            () -> formed ? getBlockState().getOptionalValue(ECOCraftingSystem.MIRRORED).orElse(false) : mirrorBuild,
             mirror -> buildController.setMirrorBuild(holder.player, mirror),
             () -> buildController.decreaseBuildLength(holder.player),
             () -> buildController.increaseBuildLength(holder.player),

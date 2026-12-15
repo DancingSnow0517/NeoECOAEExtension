@@ -230,15 +230,22 @@ public final class MultiblockBuilderUI {
         status.textStyle(MultiblockBuilderUI::compactTextStyle);
         status.addEventListener(UIEvents.HOVER_TOOLTIPS, event ->
             event.hoverTooltips = tooltipLines(tooltip[0]));
-        Button build = new Button().setText("gui.neoecoae.multiblock.build", true)
+        Button build = new Button().setText(buildButtonKey(config.formed().getAsBoolean()), true)
             .setOnServerClick(event -> config.build().run());
         build.layout(layout -> layout.paddingAll(0));
         centerButtonText(build);
+        build.addChild(new SyncReceiver<>(config.formed().getAsBoolean(),
+            formed -> build.setText(buildButtonKey(Boolean.TRUE.equals(formed)), true))
+            .bind(DataBindingBuilder.boolS2C(config.formed()::getAsBoolean).build()));
         build.addEventListener(UIEvents.HOVER_TOOLTIPS, event ->
             event.hoverTooltips = tooltipLines(tooltip[0]));
-        footer.addChildren(HostElements.absolute(status, 11, 1, 94, 16),
-            HostElements.absolute(build, 111, 0, 58, 18));
+        footer.addChildren(HostElements.absolute(status, 2, 1, 58, 20),
+            HostElements.absolute(build, 69, 5, 48, 18));
         return footer;
+    }
+
+    private static String buildButtonKey(boolean formed) {
+        return formed ? "gui.neoecoae.multiblock.extend" : "gui.neoecoae.multiblock.build";
     }
 
     private static Component buildResultTooltip(Config config) {
@@ -251,15 +258,15 @@ public final class MultiblockBuilderUI {
     }
 
     private static Component buildStatusComponent(Config config) {
-        if (config.formed().getAsBoolean()) {
-            return Component.translatable("gui.neoecoae.multiblock.status.controller_formed");
-        }
         if (config.buildInProgress().getAsBoolean()) {
             return Component.translatable("gui.neoecoae.multiblock.status.build_in_progress");
         }
         MultiBlockPlacementPlan plan = config.previewPlan().get();
         if (plan == null) {
-            return Component.translatable("gui.neoecoae.multiblock.status.no_definition");
+            // A formed system has no plan until a length longer than the current structure is selected.
+            return Component.translatable(config.formed().getAsBoolean()
+                ? "gui.neoecoae.multiblock.status.extend_hint"
+                : "gui.neoecoae.multiblock.status.no_definition");
         }
         if (!plan.getConflictPositions().isEmpty()) {
             return Component.translatable("gui.neoecoae.multiblock.status.conflicts_detected");

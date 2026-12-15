@@ -548,6 +548,7 @@ public class GuiLangs {
         provider.add("gui.neoecoae.multiblock.mirror.off.tooltip", "Build without mirroring");
         provider.add("gui.neoecoae.multiblock.mirror.on.tooltip", "Build mirrored structure");
         provider.add("gui.neoecoae.multiblock.build", "Build");
+        provider.add("gui.neoecoae.multiblock.extend", "Extend");
         provider.add("gui.neoecoae.multiblock.reused", "Reused: %d");
         provider.add("gui.neoecoae.multiblock.missing", "Missing: %d");
         provider.add("gui.neoecoae.multiblock.conflicts", "Conflicts: %d");
@@ -578,6 +579,7 @@ public class GuiLangs {
         provider.add("gui.neoecoae.multiblock.conflict_positions", "Conflict positions");
         provider.add("gui.neoecoae.multiblock.more_conflicts", "...and %d more");
         provider.add("gui.neoecoae.multiblock.status.controller_formed", "Controller already formed");
+        provider.add("gui.neoecoae.multiblock.status.extend_hint", "Formed; raise length to extend");
         provider.add("gui.neoecoae.multiblock.status.no_definition", "No structure definition");
         provider.add("gui.neoecoae.multiblock.status.structure_ready", "Structure ready");
         provider.add("gui.neoecoae.multiblock.status.ready_to_build", "Ready to build");

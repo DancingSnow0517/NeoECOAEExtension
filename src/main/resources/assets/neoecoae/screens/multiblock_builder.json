@@ -108,10 +108,10 @@
         "id": "multiblock-footer",
         "layout": {
           "position": "absolute",
-          "left": 0,
-          "top": 150,
-          "width": 176,
-          "height": 18
+          "left": 8,
+          "top": 145,
+          "width": 118,
+          "height": 23
         }
       }
     ]

@@ -92,6 +92,7 @@ public class ECOComputationSystemBlockEntity extends NEBlockEntity<NEComputation
     private final MultiBlockBuildController buildController = new MultiBlockBuildController(this);
     // Transient derived state rebuilt by the calculator; the BlockState property is render-only persistence.
     @Setter
+    @Getter
     private boolean mirrored;
 
     public ECOComputationSystemBlockEntity(
@@ -543,7 +544,7 @@ public class ECOComputationSystemBlockEntity extends NEBlockEntity<NEComputation
         return MultiblockBuilderUI.createFloatingPanel(new MultiblockBuilderUI.Config(
                 holder.player,
                 () -> selectedBuildLength,
-                () -> mirrorBuild,
+                () -> formed ? getBlockState().getOptionalValue(ECOComputationSystem.MIRRORED).orElse(false) : mirrorBuild,
                 mirror -> buildController.setMirrorBuild(holder.player, mirror),
                 () -> buildController.decreaseBuildLength(holder.player),
                 () -> buildController.increaseBuildLength(holder.player),
