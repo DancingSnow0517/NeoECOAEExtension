@@ -389,9 +389,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
                     position -> holder.player.displayClientMessage(
                         net.minecraft.network.chat.Component.translatable(
                             "gui.neoecoae.storage.bulk_cell.compression_display.reserved"), true),
-                    position -> previewBulkCellMigration(holder.player, position),
-                    // The AE2 15 cell workbench is not opened remotely; the popup omits this action.
-                    (position, expected) -> {}
+                    position -> previewBulkCellMigration(holder.player, position)
                 ),
                 this::getInfiniteMigrationProgressPercent,
                 this::getInfiniteMigrationBlockText

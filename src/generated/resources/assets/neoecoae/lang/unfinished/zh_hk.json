@@ -1053,7 +1053,6 @@
   "gui.neoecoae.storage.bulk_marker.raise": "調高一級",
   "gui.neoecoae.storage.bulk_marker.remove": "取消標記",
   "gui.neoecoae.storage.bytes_used": "位元組已用",
-  "gui.neoecoae.storage.cell.action.configure": "調整物品儲存種類",
   "gui.neoecoae.storage.cell.priority.title": "儲存元件優先級（相對主機）",
   "gui.neoecoae.storage.cell.priority.tooltip": "儲存碟優先級：%s",
   "gui.neoecoae.storage.current_load": "當前負載",

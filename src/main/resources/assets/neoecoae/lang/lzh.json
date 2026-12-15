@@ -1164,7 +1164,6 @@
   "gui.neoecoae.workstation.task_duration": "加工時間：%s / %s tick",
   "gui.neoecoae.storage.bulk_cell.action.migrate": "即標記並遷相合之物",
   "gui.neoecoae.storage.bulk_cell.action.priority": "調貯藏先後",
-  "gui.neoecoae.storage.cell.action.configure": "調所貯物類",
   "gui.neoecoae.storage.cell.priority.title": "貯盤先後（較於主機）",
   "gui.neoecoae.storage.bulk_cell.action.compression_display": "調壓縮顯式",
   "gui.neoecoae.storage.bulk_cell.compression_display.reserved": "壓縮顯式之選單，留待後設",

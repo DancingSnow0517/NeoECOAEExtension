@@ -1053,7 +1053,6 @@
   "gui.neoecoae.storage.bulk_marker.raise": "升一階",
   "gui.neoecoae.storage.bulk_marker.remove": "除標記",
   "gui.neoecoae.storage.bytes_used": "位元已用",
-  "gui.neoecoae.storage.cell.action.configure": "調所貯物類",
   "gui.neoecoae.storage.cell.priority.title": "貯盤先後（較於主機）",
   "gui.neoecoae.storage.cell.priority.tooltip": "貯藏先後：%s",
   "gui.neoecoae.storage.current_load": "今負載",

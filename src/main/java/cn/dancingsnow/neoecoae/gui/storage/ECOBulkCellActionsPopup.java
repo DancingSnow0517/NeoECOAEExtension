@@ -31,7 +31,6 @@ final class ECOBulkCellActionsPopup extends UIElement {
     private enum Action {
         MIGRATE("gui.neoecoae.storage.bulk_cell.action.migrate"),
         PRIORITY("gui.neoecoae.storage.bulk_cell.action.priority"),
-        CONFIGURE("gui.neoecoae.storage.cell.action.configure"),
         COMPRESSION("gui.neoecoae.storage.bulk_cell.action.compression_display");
 
         private final Component label;
@@ -40,7 +39,6 @@ final class ECOBulkCellActionsPopup extends UIElement {
 
     private final Consumer<BlockPos> migrate;
     private final BiConsumer<BlockPos, UUID> priority;
-    private final BiConsumer<BlockPos, UUID> configure;
     private final Consumer<BlockPos> compressionDisplay;
     private BlockPos position;
     private UUID installation;
@@ -53,10 +51,9 @@ final class ECOBulkCellActionsPopup extends UIElement {
     private int pressed = -1;
 
     ECOBulkCellActionsPopup(Consumer<BlockPos> migrate, BiConsumer<BlockPos, UUID> priority,
-        BiConsumer<BlockPos, UUID> configure, Consumer<BlockPos> compressionDisplay) {
+        Consumer<BlockPos> compressionDisplay) {
         this.migrate = migrate;
         this.priority = priority;
-        this.configure = configure;
         this.compressionDisplay = compressionDisplay;
         setId("eco-bulk-cell-actions");
         setFocusable(true);
@@ -91,7 +88,6 @@ final class ECOBulkCellActionsPopup extends UIElement {
         this.installation = cell.interactionId();
         this.selected = selected;
         bulk = cell.stack().getItem() instanceof ECOBulkStorageCellItem;
-        // 1.20.1 has no remote AE2 cell workbench, so CONFIGURE is never offered.
         actions = bulk ? List.of(Action.MIGRATE, Action.PRIORITY, Action.COMPRESSION)
             : List.of(Action.PRIORITY);
         var font = Minecraft.getInstance().font;
@@ -150,7 +146,6 @@ final class ECOBulkCellActionsPopup extends UIElement {
         switch (action) {
             case MIGRATE -> migrate.accept(selected);
             case PRIORITY -> priority.accept(selected, expected);
-            case CONFIGURE -> configure.accept(selected, expected);
             case COMPRESSION -> compressionDisplay.accept(selected);
         }
     }

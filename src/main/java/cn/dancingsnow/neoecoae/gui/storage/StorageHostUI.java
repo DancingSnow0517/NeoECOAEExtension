@@ -63,11 +63,10 @@ public final class StorageHostUI {
         BiConsumer<BlockPos, UUID> migrateMarked,
         BiConsumer<BlockPos, UUID> openPriority,
         Consumer<BlockPos> openCompressionDisplay,
-        Function<BlockPos, CompoundTag> previewMigration,
-        BiConsumer<BlockPos, UUID> openConfiguration
+        Function<BlockPos, CompoundTag> previewMigration
     ) {
         public static final CellActions NONE = new CellActions((position, expected) -> {}, (position, expected) -> {},
-            position -> {}, position -> new CompoundTag(), (position, expected) -> {});
+            position -> {}, position -> new CompoundTag());
     }
 
     public record Config(Supplier<Component> title, IntSupplier tier, BooleanSupplier formed,

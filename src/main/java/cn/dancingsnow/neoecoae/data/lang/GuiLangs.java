@@ -477,7 +477,6 @@ public class GuiLangs {
         provider.add("gui.neoecoae.storage.bulk_mark.result.success",
             "Auto-marked %s; already marked %s; no space %s; migrated %s");
         provider.add("gui.neoecoae.storage.bulk_mark.result.no_bulk_cell", "No ECO bulk storage matrix installed");
-        provider.add("gui.neoecoae.storage.cell.action.configure", "Adjust stored resource types");
         provider.add("gui.neoecoae.storage.cell.priority.title", "Cell priority (relative to host)");
         provider.add("gui.neoecoae.storage.cell.priority.tooltip", "Storage cell priority: %s");
         provider.add("gui.neoecoae.storage.bulk_mark.result.busy", "Storage transfer or migration is in progress");

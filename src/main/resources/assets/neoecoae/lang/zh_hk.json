@@ -1164,7 +1164,6 @@
   "gui.neoecoae.workstation.task_duration": "加工時間：%s / %s tick",
   "gui.neoecoae.storage.bulk_cell.action.migrate": "立即標記並遷移相符資源",
   "gui.neoecoae.storage.bulk_cell.action.priority": "調整儲存優先級",
-  "gui.neoecoae.storage.cell.action.configure": "調整物品儲存種類",
   "gui.neoecoae.storage.cell.priority.title": "儲存元件優先級（相對主機）",
   "gui.neoecoae.storage.bulk_cell.action.compression_display": "調整壓縮顯示",
   "gui.neoecoae.storage.bulk_cell.compression_display.reserved": "壓縮顯示選單將於後續介面中提供",

@@ -1091,7 +1091,6 @@
   "gui.neoecoae.storage.bulk_marker.raise": "Raise one level",
   "gui.neoecoae.storage.bulk_marker.remove": "Remove marker",
   "gui.neoecoae.storage.bytes_used": "bytes used",
-  "gui.neoecoae.storage.cell.action.configure": "Adjust stored resource types",
   "gui.neoecoae.storage.cell.priority.title": "Cell priority (relative to host)",
   "gui.neoecoae.storage.cell.priority.tooltip": "Storage cell priority: %s",
   "gui.neoecoae.storage.current_load": "Current Load",
