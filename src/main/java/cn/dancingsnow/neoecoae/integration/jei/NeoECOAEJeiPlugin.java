@@ -1,5 +1,14 @@
 package cn.dancingsnow.neoecoae.integration.jei;
 
+import appeng.api.stacks.GenericStack;
+import appeng.integration.modules.jei.GenericEntryStackHelper;
+import cn.dancingsnow.neoecoae.client.gui.graph.ECOCraftingGraphScreen;
+import mezz.jei.api.gui.builder.IClickableIngredientFactory;
+import mezz.jei.api.gui.handlers.IGuiProperties;
+import mezz.jei.api.gui.handlers.IScreenHandler;
+import mezz.jei.api.registration.IGuiHandlerRegistration;
+import mezz.jei.api.ingredients.ITypedIngredient;
+import java.util.Optional;
 import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.integration.jei.categories.CoolingCategory;
 import cn.dancingsnow.neoecoae.integration.jei.categories.IntegrationWorkingStationCategory;
@@ -12,12 +21,8 @@ import cn.dancingsnow.neoecoae.recipe.LargeWorkstationRecipe;
 import cn.dancingsnow.neoecoae.recipe.LargeWorkstationRecipes;
 import cn.dancingsnow.neoecoae.integration.jei.categories.LargeWorkingStationCategory;
 import cn.dancingsnow.neoecoae.all.NEBlocks;
-import appeng.api.stacks.AEFluidKey;
-import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import com.lowdragmc.lowdraglib.jei.ClickableIngredient;
-import mezz.jei.api.constants.VanillaTypes;
-import mezz.jei.api.forge.ForgeTypes;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import mezz.jei.api.IModPlugin;
@@ -110,21 +115,41 @@ public class NeoECOAEJeiPlugin implements IModPlugin {
         return true;
     }
 
+    static @Nullable ITypedIngredient<?> ingredient(@Nullable AEKey key) {
+        var jei = runtime();
+        if (jei == null || key == null) return null;
+        return GenericEntryStackHelper.stackToIngredient(jei.getIngredientManager(), new GenericStack(key, 1));
+    }
+
     public static @Nullable IClickableIngredient<?> clickableIngredient(AEKey key, double mouseX, double mouseY) {
-        var currentRuntime = runtime;
-        if (currentRuntime == null) return null;
-        var manager = currentRuntime.getIngredientManager();
-        if (key instanceof AEItemKey item) {
-            return manager.createTypedIngredient(VanillaTypes.ITEM_STACK, item.toStack(1), false)
-                .<IClickableIngredient<?>>map(ingredient -> new ClickableIngredient<>(ingredient,
-                    (int) mouseX - 8, (int) mouseY - 8, 16, 16)).orElse(null);
-        }
-        if (key instanceof AEFluidKey fluid) {
-            return manager.createTypedIngredient(ForgeTypes.FLUID_STACK, fluid.toStack(1), false)
-                .<IClickableIngredient<?>>map(ingredient -> new ClickableIngredient<>(ingredient,
-                    (int) mouseX - 8, (int) mouseY - 8, 16, 16)).orElse(null);
-        }
-        return null;
+        var typed = ingredient(key);
+        return typed == null ? null : new ClickableIngredient<>(typed, (int) mouseX - 8, (int) mouseY - 8, 16, 16);
+    }
+
+    @Override
+    public void registerGuiHandlers(IGuiHandlerRegistration registration) {
+        registration.addGuiScreenHandler(ECOCraftingGraphScreen.class, new IScreenHandler<ECOCraftingGraphScreen>() {
+            @Override
+            public IGuiProperties apply(ECOCraftingGraphScreen screen) {
+                return new GraphBounds(screen.width, screen.height);
+            }
+
+            @Override
+            public Optional<? extends IClickableIngredient<?>> getClickableIngredientUnderMouse(
+                    IClickableIngredientFactory factory, ECOCraftingGraphScreen screen, double x, double y) {
+                var typed = ingredient(screen.getECOStackAt((int) x, (int) y));
+                if (typed == null) return Optional.empty();
+                return factory.createBuilder(typed).buildWithArea((int) x - 8, (int) y - 8, 16, 16);
+            }
+        });
+    }
+
+    private record GraphBounds(int getScreenWidth, int getScreenHeight) implements IGuiProperties {
+        @Override public Class<ECOCraftingGraphScreen> getScreenClass() { return ECOCraftingGraphScreen.class; }
+        @Override public int getGuiLeft() { return 0; }
+        @Override public int getGuiTop() { return 0; }
+        @Override public int getGuiXSize() { return getScreenWidth; }
+        @Override public int getGuiYSize() { return getScreenHeight; }
     }
 
     @Override

@@ -1,15 +1,12 @@
 package cn.dancingsnow.neoecoae.integration.jei;
 
+import appeng.integration.modules.jei.GenericEntryStackHelper;
 import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 
-import appeng.api.stacks.AEItemKey;
-import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEKey;
-import appeng.api.stacks.GenericStack;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.forge.ForgeTypes;
-import net.minecraft.world.item.ItemStack;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -58,15 +55,8 @@ final class JeiBookmarkAccessImpl {
                 add = list.getClass().getMethod("add", ITypedIngredient.class);
             }
             for (AEKey key : keys) {
-                if (key instanceof AEItemKey itemKey) {
-                    ItemStack stack = itemKey.toStack();
-                    var typed = runtime.getIngredientManager().createTypedIngredient(VanillaTypes.ITEM_STACK, stack, false);
-                    if (typed.isPresent()) add.invoke(list, typed.get());
-                } else if (key instanceof AEFluidKey fluidKey) {
-                    var typed = runtime.getIngredientManager().createTypedIngredient(
-                        ForgeTypes.FLUID_STACK, fluidKey.toStack(1), false);
-                    if (typed.isPresent()) add.invoke(list, typed.get());
-                }
+                var typed = NeoECOAEJeiPlugin.ingredient(key);
+                if (typed != null) add.invoke(list, typed);
             }
         } catch (ReflectiveOperationException | RuntimeException failure) {
             com.mojang.logging.LogUtils.getLogger().warn("Failed to save missing ingredients to JEI bookmarks", failure);
@@ -94,22 +84,7 @@ final class JeiBookmarkAccessImpl {
             return stack == null ? null : stack.what();
         }
 
-        // The optional AE2 JEI addon owns the converters registered by custom key providers
-        // (for example Applied Mekanistics). Keep it optional, just like JEI itself.
-        try {
-            Class<?> registry = Class.forName("tamaized.ae2jeiintegration.api.integrations.jei.IngredientConverters");
-            Class<?> converterType = Class.forName("tamaized.ae2jeiintegration.api.integrations.jei.IngredientConverter");
-            var converters = (List<?>) registry.getMethod("getConverters").invoke(null);
-            for (Object converter : converters) {
-                if (converterType.getMethod("getIngredientType").invoke(converter) == ingredient.getType()) {
-                    var stack = (GenericStack) converterType.getMethod("getStackFromIngredient", Object.class)
-                        .invoke(converter, ingredient.getIngredient());
-                    return stack == null ? null : stack.what();
-                }
-            }
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
-            // Unsupported JEI ingredients do not have a corresponding AE key.
-        }
-        return null;
+        var stack = GenericEntryStackHelper.ingredientToStack(ingredient);
+        return stack == null ? null : stack.what();
     }
 }
