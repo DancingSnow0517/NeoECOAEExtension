@@ -81,6 +81,8 @@ public final class CraftingNetworkCompiler {
         Set<ResourceLocation> ignoredItemIds = fuzzyPlanningItemIds == null ? Set.of()
             : fuzzyPlanningItemIds;
         Map<AEKey, List<CompiledPattern>> producers = new LinkedHashMap<>();
+        Map<AEKey, List<CompiledPattern>> materialAlternatives = new LinkedHashMap<>();
+        boolean optionalInputs = false;
         Set<AEKey> emittable = new HashSet<>();
         Set<AEKey> queued = new HashSet<>();
         ArrayDeque<AEKey> work = new ArrayDeque<>();
@@ -99,18 +101,31 @@ public final class CraftingNetworkCompiler {
                 List<CompiledPattern> compiled = new ArrayList<>();
                 if (liteCrafting) {
                     // Keep one producer in AE2 priority order, widening only explicitly marked item IDs.
-                    // No alternative-route search, semantic callbacks, or byproduct-only discovery.
+                    // A service can rank incidental outputs before a direct producer. Remember
+                    // the first direct producer and compile its inputs separately below.
                     boolean componentInsensitiveOutput = !key.equals(goal) && ignoresComponents(key, ignoredItemIds);
                     for (IPatternDetails details : craftingFor(service, key, componentInsensitiveOutput)) {
                         cancellation.checkpoint();
+                        if (!compiled.isEmpty() && !producesAsPrimary(details, key, componentInsensitiveOutput)) continue;
                         if (!yields(details, key, componentInsensitiveOutput)) continue;
                         CompiledPattern pattern = compileLitePattern(nextPatternId++, details, key,
                             componentInsensitiveOutput, ignoredItemIds);
-                        compiled.add(pattern);
-                        edgeCount += enqueue(pattern, queued, work, false);
-                        break;
+                        if (compiled.isEmpty()) {
+                            compiled.add(pattern);
+                            edgeCount += enqueue(pattern, queued, work, false);
+                            if (!cyclePlanningEnabled || producesAsPrimary(details, key, componentInsensitiveOutput)) break;
+                        } else if (pattern.fastSupported()) {
+                            if (optionalInputs) {
+                                compiled.add(0, pattern);
+                                edgeCount += enqueue(pattern, queued, work, false);
+                            } else {
+                                materialAlternatives.put(key, List.of(pattern));
+                            }
+                            break;
+                        }
                     }
-                    producers.put(key, compiled);
+                    if (optionalInputs) materialAlternatives.put(key, compiled);
+                    else producers.put(key, compiled);
                     continue;
                 }
                 Set<PatternDefinition> definitions = new HashSet<>();
@@ -149,6 +164,7 @@ public final class CraftingNetworkCompiler {
                 }
                 producers.put(key, compiled);
             }
+            if (optionalInputs) break;
             // Vanilla AE2 does not list a key that every pattern makes only as a byproduct (electrolysis oxygen,
             // for example), so the loop above found no plannable producer for it. Running such a pattern for that
             // key is still valid: give the key byproduct views of the compiled patterns that yield it. Their inputs
@@ -197,12 +213,22 @@ public final class CraftingNetworkCompiler {
                 }
                 if (extended != null) entry.setValue(extended);
             }
-            // Lite views share the already-expanded inputs of their one fixed physical pattern.
-            // Discover secondary-only producers once; never add alternatives or reopen the closure.
-            if (liteCrafting) break;
+            // Finish the fixed AE route before visiting optional inputs. Reuse the same work queue and
+            // visited set, including for nested alternatives. Do not expose their producers or incidental
+            // outputs to the fixed route. Empty lists are significant (stock-only leaves).
+            if (liteCrafting) {
+                for (var views : materialAlternatives.values()) {
+                    cancellation.checkpoint();
+                    edgeCount += enqueue(views.get(0), queued, work, false);
+                }
+                if (work.isEmpty()) break;
+                optionalInputs = true;
+                continue;
+            }
             if (work.isEmpty() || nextPatternId == before) break;
         }
-        return new CompiledNetwork(goal, producers, emittable, nextPatternId, edgeCount);
+        return new CompiledNetwork(goal, producers, emittable, nextPatternId, edgeCount,
+            Map.of(), false, false, materialAlternatives);
     }
 
     /** Queues every key the pattern can depend on and returns the number of dependency edges it adds. */

@@ -40,6 +40,8 @@ public final class ECOPlanningService {
         Request request = new Request(session);
         request.attach(ECOPlanningExecutor.submit(() -> {
             try {
+                session.awaitPrewarm();
+                request.checkpoint();
                 ICraftingPlan plan = plan(session, goal, amount, strategy, request::checkpoint, request::retainCandidate);
                 var result = cn.dancingsnow.neoecoae.api.me.planning.ECOPlanningResultRegistry.findExact(plan);
                 if (result != null) startImprovements(session, result);
