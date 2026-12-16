@@ -37,7 +37,6 @@
     "ae2.crafting.NetworkCraftingProvidersMixin",
     "ae2.crafting.ProviderStateMixin",
     "ae2.crafting.PatternDetailsComponentPolicyMixin",
-    "ae2.crafting.PatternProviderProcessingTargetMixin",
     "ae2.menu.CraftAmountMenuMixin",
     "ae2.menu.CraftConfirmMenuMixin",
     "ae2.menu.CraftConfirmMenuForceStartMixin",

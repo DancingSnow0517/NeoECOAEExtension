@@ -17,16 +17,21 @@ import appeng.helpers.patternprovider.PatternProviderTarget;
 import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOPatternPushDiagnostics;
 import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOProcessingTargetProvider;
 import cn.dancingsnow.neoecoae.config.NEConfig;
+import cn.dancingsnow.neoecoae.integration.common.processing.ProcessingReflection;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Observes existing calls only: no extra target probes, insertion, or changes to AE2's return value. */
@@ -41,8 +46,9 @@ public abstract class PatternProviderDiagnosticsMixin implements ECOPatternPushD
     @Unique private final Set<Reason> neoecoae$rejectReasons = EnumSet.noneOf(Reason.class);
     @Unique private boolean neoecoae$observingPush;
     @Unique private boolean neoecoae$foundTarget;
-    @Unique private boolean neoecoae$capturingTarget;
-    @Unique private Direction neoecoae$targetSide;
+    @Unique private BlockPos neoecoae$machinePos;
+    @Unique private boolean neoecoae$machineAccepted;
+    @Unique private Direction neoecoae$inventorySide;
     @Unique private Target neoecoae$processingTarget;
 
     @Override
@@ -71,17 +77,12 @@ public abstract class PatternProviderDiagnosticsMixin implements ECOPatternPushD
     private boolean neoecoae$observePush(IPatternDetails pattern, KeyCounter[] inputs,
             Operation<Boolean> original) {
         neoecoae$processingTarget = null;
-        neoecoae$targetSide = null;
-        neoecoae$capturingTarget = true;
+        neoecoae$machineAccepted = false;
         neoecoae$observingPush = NEConfig.ecoDispatchWatchdogDebug;
         if (neoecoae$observingPush) neoecoae$clearPushDiagnostics();
         try {
             boolean accepted = original.call(pattern, inputs);
-            var be = host.getBlockEntity();
-            if (accepted && neoecoae$targetSide != null && be.getLevel() != null) {
-                neoecoae$processingTarget = new Target(be.getLevel().dimension().location(),
-                    be.getBlockPos().relative(neoecoae$targetSide));
-            }
+            if (accepted) neoecoae$processingTarget = neoecoae$selectedTarget();
             if (neoecoae$observingPush && accepted) neoecoae$rejectReasons.clear();
             else if (neoecoae$observingPush && neoecoae$rejectReasons.isEmpty()) {
                 neoecoae$rejectReasons.add(neoecoae$foundTarget ? Reason.UNKNOWN : Reason.NO_EXTERNAL_TARGET);
@@ -89,7 +90,8 @@ public abstract class PatternProviderDiagnosticsMixin implements ECOPatternPushD
             return accepted;
         } finally {
             neoecoae$observingPush = false;
-            neoecoae$capturingTarget = false;
+            neoecoae$machinePos = null;
+            neoecoae$inventorySide = null;
         }
     }
 
@@ -126,7 +128,51 @@ public abstract class PatternProviderDiagnosticsMixin implements ECOPatternPushD
     @Inject(method = "findAdapter", at = @At("RETURN"))
     private void neoecoae$observeTarget(Direction side, CallbackInfoReturnable<PatternProviderTarget> cir) {
         if (neoecoae$observingPush && cir.getReturnValue() != null) neoecoae$foundTarget = true;
-        if (neoecoae$capturingTarget && cir.getReturnValue() != null) neoecoae$targetSide = side;
+    }
+
+    // AE2 gathers all adapters before round-robin selection, then clears sendDirection during delivery.
+    @Inject(method = "pushPattern", at = @At(value = "FIELD", opcode = Opcodes.PUTFIELD,
+        target = "Lappeng/helpers/patternprovider/PatternProviderLogic;sendDirection:Lnet/minecraft/core/Direction;",
+        shift = At.Shift.AFTER), require = 0)
+    private void neoecoae$selectedInventory(CallbackInfoReturnable<Boolean> cir) {
+        neoecoae$inventorySide = sendDirection;
+    }
+
+    @Unique
+    private Target neoecoae$selectedTarget() {
+        var be = host.getBlockEntity();
+        var level = be.getLevel();
+        if (neoecoae$machineAccepted) {
+            return level == null || neoecoae$machinePos == null ? null
+                : new Target(level.dimension().location(), neoecoae$machinePos);
+        }
+        if (neoecoae$inventorySide == null) return null;
+        // MAE2 1.x writes the tunnel destination before sendDirection and the output cache afterwards.
+        try {
+            if (ProcessingReflection.field(this, "sendPos") instanceof BlockPos remote) {
+                Object cache = ProcessingReflection.field(this, "cache");
+                Object api = ProcessingReflection.field(cache, "cache");
+                if (ProcessingReflection.field(api, "level") instanceof ServerLevel outputLevel
+                        && remote.equals(ProcessingReflection.field(api, "fromPos"))) {
+                    return new Target(outputLevel.dimension().location(), remote);
+                }
+                return null;
+            }
+        } catch (IllegalStateException | SecurityException unavailable) {
+            // A failed optional lookup must not turn an accepted push into a failed dispatch.
+            return null;
+        }
+        return level == null ? null : new Target(level.dimension().location(),
+            be.getBlockPos().relative(neoecoae$inventorySide));
+    }
+
+    // The lookup position can be at a tunnel output, independent of the face passed to pushPattern.
+    @ModifyArg(method = "pushPattern", at = @At(value = "INVOKE", target =
+        "Lappeng/api/implementations/blockentities/ICraftingMachine;of(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;Lnet/minecraft/world/level/block/entity/BlockEntity;)Lappeng/api/implementations/blockentities/ICraftingMachine;"),
+        index = 1, require = 0)
+    private BlockPos neoecoae$machineLookup(BlockPos pos) {
+        neoecoae$machinePos = pos;
+        return pos;
     }
 
     @Inject(method = "adapterAcceptsAll", at = @At("RETURN"))
@@ -142,7 +188,7 @@ public abstract class PatternProviderDiagnosticsMixin implements ECOPatternPushD
     private boolean neoecoae$observeMachine(ICraftingMachine machine, IPatternDetails pattern,
             KeyCounter[] inputs, Direction side, Operation<Boolean> original) {
         boolean accepted = original.call(machine, pattern, inputs, side);
-        if (neoecoae$capturingTarget && accepted) neoecoae$targetSide = side.getOpposite();
+        neoecoae$machineAccepted = accepted;
         if (neoecoae$observingPush) {
             neoecoae$foundTarget = true;
             if (!accepted) neoecoae$rejectReasons.add(Reason.MACHINE_REJECTED);
