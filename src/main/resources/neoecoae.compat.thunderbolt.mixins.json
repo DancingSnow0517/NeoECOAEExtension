@@ -11,7 +11,7 @@
     "Ae2LtIOPortMenuMixin"
   ],
   "injectors": {
-    "defaultRequire": 1
+    "defaultRequire": 0
   },
   "refmap": "neoecoae.refmap.json"
 }

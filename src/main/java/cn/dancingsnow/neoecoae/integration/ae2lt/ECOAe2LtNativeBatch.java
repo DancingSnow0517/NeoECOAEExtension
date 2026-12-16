@@ -2,6 +2,8 @@ package cn.dancingsnow.neoecoae.integration.ae2lt;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;
+import appeng.api.networking.crafting.ICraftingProvider;
+import java.util.function.Function;
 import appeng.api.stacks.KeyCounter;
 import cn.dancingsnow.neoecoae.integration.common.processing.ProcessingReflection;
 import cn.dancingsnow.neoecoae.integration.thunderbolt.ThunderboltApi;
@@ -17,17 +19,28 @@ public final class ECOAe2LtNativeBatch {
     private static final String LOGIC = "com.moakiee.ae2lt.logic.provider.OverloadedPatternProviderLogic";
     private static final @Nullable Access ACCESS = Access.find();
 
+    private static Function<ICraftingProvider, ?> hatches = provider -> null;
+
     private ECOAe2LtNativeBatch() {}
 
+    static void registerHatches(Function<ICraftingProvider, ?> resolver) {
+        hatches = resolver;
+    }
+
     public static boolean isProvider(Object provider) {
-        return logic(provider) != null;
+        return provider instanceof ICraftingProvider crafting && hatches.apply(crafting) != null
+                || logic(provider) != null;
     }
 
     @Nullable
     public static Session open(Object provider) {
         if (ACCESS == null) return null;
+        if (provider instanceof ICraftingProvider crafting) {
+            var hatch = hatches.apply(crafting);
+            if (hatch != null) return new Session(hatch, ACCESS, true);
+        }
         Object logic = logic(provider);
-        return ThunderboltApi.isInstance(ThunderboltApi.BATCH_PROVIDER, logic) ? new Session(logic, ACCESS) : null;
+        return ThunderboltApi.isInstance(ThunderboltApi.BATCH_PROVIDER, logic) ? new Session(logic, ACCESS, false) : null;
     }
 
     @Nullable
@@ -51,7 +64,10 @@ public final class ECOAe2LtNativeBatch {
         private final Object logic;
         private final Access access;
 
-        private Session(Object logic, Access access) {
+        private final boolean hatch;
+
+        private Session(Object logic, Access access, boolean hatch) {
+            this.hatch = hatch;
             this.logic = logic;
             this.access = access;
         }
@@ -66,6 +82,8 @@ public final class ECOAe2LtNativeBatch {
 
         @Nullable
         public PowerBudget powerBudget(@Nullable IGrid grid, KeyCounter[] oneCopyInputs) {
+            // A directly mounted factory hatch has no overload-provider transport charge.
+            if (hatch) return new PowerBudget(0, 0);
             if (grid == null) return null;
             try {
                 double perCraft = (double) access.transferPower().invoke(null, (Object) oneCopyInputs);

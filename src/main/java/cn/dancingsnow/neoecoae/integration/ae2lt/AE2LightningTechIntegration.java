@@ -35,6 +35,7 @@ public final class AE2LightningTechIntegration {
 
     private void commonSetup(FMLCommonSetupEvent event) {
         event.enqueueWork(() -> {
+            ECOAe2LtCallbacks.register();
             ECOAe2LtMatrixFastPath.register();
             String group = GuiText.StorageCells.getTranslationKey();
             for (ItemEntry<ECOStorageCellItem> cell : List.of(

@@ -12,10 +12,14 @@ public final class ECOAe2LtJobDispatch {
 
     public static boolean push(Object logic, ICraftingProvider provider, IPatternDetails pattern,
             KeyCounter[] inputs, BooleanSupplier ordinary) {
-        if (provider instanceof ECOJobAwareCraftingProvider aware) {
-            var job = ECOAe2LtCancellationBridge.craftingId(logic);
-            if (job != null) return aware.pushPattern(pattern, inputs, job);
-        }
-        return ordinary.getAsBoolean();
+        var result = pushForJob(provider, pattern, inputs, ECOAe2LtCancellationBridge.craftingId(logic));
+        return result != null ? result : ordinary.getAsBoolean();
+    }
+
+    // Only null delegates to LT. A rejected job-aware push must never be attempted again.
+    static @org.jetbrains.annotations.Nullable Boolean pushForJob(ICraftingProvider provider,
+            IPatternDetails pattern, KeyCounter[] inputs, java.util.UUID job) {
+        return job != null && provider instanceof ECOJobAwareCraftingProvider aware
+                ? aware.pushPattern(pattern, inputs, job) : null;
     }
 }
