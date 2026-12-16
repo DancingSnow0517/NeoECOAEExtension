@@ -50,6 +50,7 @@ public class ECOLargeIntegratedWorkingStationCasingBlockEntity
 
     @Override
     public void updateState(boolean updateExposed) {
+        if (isMultiblockReplacementInProgress()) return;
         super.updateState(updateExposed);
         if (level == null || level.isClientSide || notLoaded() || isRemoved() || isServerStopping()) return;
         BlockState state = level.getBlockState(worldPosition);

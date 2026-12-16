@@ -38,9 +38,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
+import org.jetbrains.annotations.Nullable;
 
 /** Clipped three-row viewport with a small synchronized buffer for continuous scrolling. */
 final class LargeWorkstationPanel extends BindableValue<Tag> {
@@ -211,7 +213,9 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
         for (int i = 0; i < Math.min(LargeWorkstationUI.SNAPSHOT_SIZE, entries.size()); i++) {
             CompoundTag entry = entries.getCompound(i);
             if (!entry.hasUUID("id")) continue;
-            decoded.add(new Task(entry.getUUID("id"), registries == null ? ItemStack.EMPTY
+            var recipeId = entry.contains("recipeId", Tag.TAG_STRING)
+                ? ResourceLocation.tryParse(entry.getString("recipeId")) : null;
+            decoded.add(new Task(entry.getUUID("id"), recipeId, registries == null ? ItemStack.EMPTY
                 : ItemStack.parseOptional(registries, entry.getCompound("item")), registries == null ? FluidStack.EMPTY
                 : FluidStack.parseOptional(registries, entry.getCompound("fluid")), entry.getLong("amount"),
                 entry.getInt("progress"), entry.getString("status"), entry.getString("detail"), entry.getBoolean("returnable"),
@@ -302,6 +306,14 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
     private int maxOffset() { return Math.max(0, state.getInt("totalTasks") - LargeWorkstationUI.PAGE_SIZE); }
 
     private Task task(int index) { return index < tasks.size() ? tasks.get(index) : null; }
+
+    @Nullable
+    ResourceLocation taskRecipeAt(UIElement hovered) {
+        for (int index = 0; index < tasks.size(); index++) {
+            if (hovered == taskRows[index] || hovered == returns[index]) return tasks.get(index).recipeId();
+        }
+        return null;
+    }
 
     private List<Component> taskTooltip(int index) {
         Task task = task(index);
@@ -729,7 +741,8 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
         return DisplayNumbers.compact(Math.max(0L, value));
     }
 
-    private record Task(UUID id, ItemStack item, FluidStack fluid, long amount, int progress, String status, String detail,
+    private record Task(UUID id, @Nullable ResourceLocation recipeId, ItemStack item, FluidStack fluid, long amount,
+                        int progress, String status, String detail,
                         boolean returnable, boolean current, ECOWorkstationModules.Module module,
                         int elapsedTicks, int processingTicks) {
         Component title() { return !item.isEmpty() ? item.getHoverName() : !fluid.isEmpty() ? fluid.getHoverName() : tr("empty_task"); }

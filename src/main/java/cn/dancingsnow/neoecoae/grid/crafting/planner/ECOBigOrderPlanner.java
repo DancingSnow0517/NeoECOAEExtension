@@ -16,7 +16,7 @@ public final class ECOBigOrderPlanner {
         var session = ECOCraftingPlannerService.INSTANCE.createSession(grid.getCraftingService(), goal, inventory,
                 options.cyclePlanningEnabled(), options.ignorePatternSubstitutions(), options.fuzzyPlanningItemIds());
         return ECOPlanningExecutor.submit(() -> search(maximum, bytes,
-                amount -> session.plan(amount, false, () -> {
+                amount -> session.planAe2(amount, false, () -> {
                     if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
                 })));
     }

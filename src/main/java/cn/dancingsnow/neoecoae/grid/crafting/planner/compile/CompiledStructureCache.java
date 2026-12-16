@@ -5,6 +5,7 @@ import appeng.api.stacks.AEKey;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOCraftingProviderRevision;
 import cn.dancingsnow.neoecoae.integration.ae2.AE2PatternIntrospection;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.graph.scc.CondensationGraph;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.route.AcyclicRoutePlan;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,7 +19,15 @@ public final class CompiledStructureCache {
     private static final List<Entry> ENTRIES = new ArrayList<>();
 
     public record Structure(CompiledNetwork network, CondensationGraph condensation,
-            long contractGeneration, long providerRevision, boolean liteCraftingMode) {
+            long contractGeneration, long providerRevision, boolean liteCraftingMode, AcyclicRoutePlan ordinaryRoute) {
+        public Structure {
+            if ((condensation == null) == (ordinaryRoute == null) || liteCraftingMode && ordinaryRoute != null)
+                throw new IllegalArgumentException("Expected exactly one applicable planning structure");
+        }
+        public Structure(CompiledNetwork network, CondensationGraph condensation,
+                long contractGeneration, long providerRevision, boolean liteCraftingMode) {
+            this(network, condensation, contractGeneration, providerRevision, liteCraftingMode, null);
+        }
         public Structure(CompiledNetwork network, CondensationGraph condensation,
                 long contractGeneration, long providerRevision) {
             this(network, condensation, contractGeneration, providerRevision, false);

@@ -2,6 +2,7 @@
 navigation:
   title: ECO Computation System
   icon: neoecoae:computation_system_l9
+  position: 21
   parent: neoecoae_intro/index.md
 item_ids:
   - neoecoae:computation_system_l4
@@ -29,63 +30,74 @@ item_ids:
 
 # ECO Computation System
 
-<GameScene zoom="4" interactive={true}>
-  <ImportStructure src="../scenes/comp_min.nbt" />
-  <IsometricCamera yaw="45" pitch="30" />
-</GameScene>
+# What Is the ECO Computation Subsystem
 
-The ECO Computation System is a high-performance crafting CPU for your ME network. It provides **threads**, **accelerators**, and **crafting storage**. Add threads to run more jobs at once, or add storage to take on larger jobs.
+It is the multiblock equivalent of the <ItemLink id="ae2:crafting_unit" />, providing a large amount of **parallelism** and **crafting storage**.
 
-The scene above shows the smallest build (length 1) with a normal network exchange module.
+Its **length is variable** and it comes in 3 tiers, so you can choose the build that suits you best.
 
-## Building the Structure
+It has **multithreading**, handling several crafting jobs at once and allocating crafting storage automatically.
+
+It supports **cycle planning**, allowing a material to be both an ingredient and a product of the same process.
+
+It can **choose which request sources to accept**, letting you decide whether to respond to requests from players, from automation, or both.
+
+It has **smart doubling**, sending resources for a pattern in multiples at once.
+
+# Choosing the Computation Subsystem Tier
+
+<Row>
+  <BlockImage id="neoecoae:computation_system_l4" scale="2"></BlockImage>
+  <BlockImage id="neoecoae:computation_system_l6" scale="2"></BlockImage>
+  <BlockImage id="neoecoae:computation_system_l9" scale="2"></BlockImage>
+</Row>
+
+The ECO Computation Subsystem comes in three tiers, C4, C6 and C9, set by the tier of its **computation subsystem controller**.
+
+A higher-tier controller can accept lower-tier parts, but a lower-tier controller **cannot** accept higher-tier parts.
+
+# Building the ECO Computation Subsystem
+
+Taking C9 as the example, the structure requires the following blocks:
 
 <ItemGrid>
-  <ItemIcon id="neoecoae:computation_system_l4" />
-  <ItemIcon id="neoecoae:computation_system_l6" />
   <ItemIcon id="neoecoae:computation_system_l9" />
+  <ItemIcon id="neoecoae:computation_interface" />
   <ItemIcon id="neoecoae:computation_drive" />
   <ItemIcon id="neoecoae:computation_transmitter" />
-  <ItemIcon id="neoecoae:computation_threading_core_l4" />
-  <ItemIcon id="neoecoae:computation_threading_core_l6" />
   <ItemIcon id="neoecoae:computation_threading_core_l9" />
-  <ItemIcon id="neoecoae:computation_parallel_core_l4" />
-  <ItemIcon id="neoecoae:computation_parallel_core_l6" />
   <ItemIcon id="neoecoae:computation_parallel_core_l9" />
-  <ItemIcon id="neoecoae:computation_cooling_controller_l4" />
-  <ItemIcon id="neoecoae:computation_cooling_controller_l6" />
   <ItemIcon id="neoecoae:computation_cooling_controller_l9" />
-  <ItemIcon id="neoecoae:computation_interface" />
   <ItemIcon id="neoecoae:computation_casing" />
 </ItemGrid>
 
-- **Controller**: Sets the maximum tier. Threading and parallel cores may be of the same or a lower tier.
-- **Transmitters and drives**: The <ItemLink id="neoecoae:computation_transmitter" /> connects the internal modules. The <ItemLink id="neoecoae:computation_drive" /> holds flash arrays.
-- **Threading and parallel cores**: Threading cores determine how many jobs can run at once. The upper and lower rows of parallel cores provide crafting accelerators.
-- **Interface and cooling controller**: The <ItemLink id="neoecoae:computation_interface" /> connects to the ME network. The cooling controller handles heat at the far end of the structure.
-- **Casing**: The <ItemLink id="neoecoae:computation_casing" /> forms the outer frame.
+> When gathering materials, you can select the structure in JEI, press "+" to encode a pattern and order every required block in one go.
 
-Build it as follows, or use the [Multiblock Auto Builder](multiblock_builder.md) to preview and place it:
+Build the blocks as shown below to complete the ECO Computation Subsystem.
 
-1. Place the controller facing outward and build the casing frame around it.
-2. Place the interface behind and to the left of the controller.
-3. Start a horizontal row of transmitters just beyond the casing to the controller's right.
-4. Place threading cores behind the transmitters, and a row of drives above and below the transmitters.
-5. Place a row of parallel cores above and below the threading cores.
-6. Stand to the right of the build, face the controller, and place the cooling controller at the end of the transmitter row.
-7. Fill the remaining spaces with casing.
+<Row>
+<GameScene zoom="2" interactive={true}>
+  <ImportStructure src="../scenes/comp_min.nbt" />
+  <IsometricCamera yaw="45" pitch="30" />
+  <BoxAnnotation min="0 0 3" max="2 3 4" color="#FFD700" thickness="0.04">
+    Copy this section to extend the structure
+  </BoxAnnotation>
+</GameScene>
+<GameScene zoom="1.5" interactive={true}>
+  <ImportStructure src="../scenes/comp_max.nbt" />
+  <IsometricCamera yaw="65" pitch="30" />
+  <BoxAnnotation min="0 0 3" max="2 3 14" color="#FFD700" thickness="0.04">
+  </BoxAnnotation>
+</GameScene>
+</Row>
 
-To extend the build, add matching sections of transmitters, drives, threading cores, and parallel cores.
+You can use the [Multiblock Auto Builder](multiblock_builder.md) in the **controller** to build the structure automatically; it even supports mirrored builds.
 
-## Tiers and Flash Arrays
+# Installing Flash Arrays
 
-| Tier | Controller | Accelerators per Parallel Core | Threads per Threading Core | Storage per Flash Array |
-|------|------------|--------------------------------|---------------------------|-------------------------|
-| C4 | <ItemLink id="neoecoae:computation_system_l4" /> | 64 | 4 | 64 MiB |
-| C6 | <ItemLink id="neoecoae:computation_system_l6" /> | 192 | 16 | 256 MiB |
-| C9 | <ItemLink id="neoecoae:computation_system_l9" /> | 576 | 64 | 1 GiB |
+The computation subsystem must be loaded with **ECO flash arrays** to gain **crafting storage**.
 
-Install CE4, CE6, or CE9 flash arrays in the drives to provide CPU storage:
+A higher-tier subsystem can use lower-tier flash arrays, but a lower-tier subsystem **cannot** use higher-tier flash arrays.
 
 <ItemGrid>
   <ItemIcon id="neoecoae:eco_computation_cell_l4" />
@@ -93,81 +105,86 @@ Install CE4, CE6, or CE9 flash arrays in the drives to provide CPU storage:
   <ItemIcon id="neoecoae:eco_computation_cell_l9" />
 </ItemGrid>
 
-Once formed and connected to the ME network, the system can serve as a crafting CPU. The controller screen shows threads, storage, and parallelism, and lets you choose which requests to accept:
+# Connecting to the ME Network
 
-| Selection Mode | Accepted Requests |
-|----------------|-------------------|
-| Any | Players and automation |
-| Player Only | Manual player requests only |
-| Machine Only | Automated requests only |
+<BlockImage id="neoecoae:computation_interface" scale="2"></BlockImage>
 
-The controller must be online and allow the request source.
+The subsystem connects to the ME network through the <ItemLink id="neoecoae:computation_interface" />.
 
-## C9 Networking and Ultimate Mode
+The <ItemLink id="neoecoae:computation_interface" /> can also set which item component differences to ignore while planning.
+
+> Compatible **AE2LT / Thunderbolt** planners can use these marks without switching planners; the ECO planner also reads the ignore-NBT settings built into AE2LT overload patterns.
+
+---
+
+# C9 Computation Subsystem Clusters
 
 <Row>
   <BlockImage id="neoecoae:computation_network_switch" scale="2"></BlockImage>
   <BlockImage id="neoecoae:computation_high_energy_network_switch" scale="2"></BlockImage>
 </Row>
 
-<ItemLink id="neoecoae:computation_network_switch" /> and <ItemLink id="neoecoae:computation_high_energy_network_switch" /> link multiple **C9 hosts** into one logical computation network.
+- The <ItemLink id="neoecoae:computation_network_switch" /> lets several **C9 controllers** form one cluster, boosting every statistic.
+- **Grouping requirements**: same dimension, same online ME network, same logical frequency (1–4), at most **8 controllers** per group and at least 2.
 
-- **Placement**: Facing the front of the controller, replace the adjacent middle casing on the right, or on the left for a mirrored build. Only C9 is supported.
-- **Grouping**: Hosts must be in the same dimension, on the same online ME network, and set to the same logical frequency (1–4). A group holds up to **8 hosts**. Computation and crafting hosts group separately.
-- **Activation**: At least **2 hosts** with modules are required; a lone host stays at x1. The two module types can be mixed. Each host applies its own multiplier before the resources are pooled into one logical CPU.
+<GameScene zoom="2" interactive={true}>
+  <ImportStructure src="../scenes/comp_network.nbt" />
+  <IsometricCamera yaw="45" pitch="30" />
+  <BoxAnnotation min="0 1 0" max="1 2 1" color="#FFD700" thickness="0.04">
+    Replace here
+  </BoxAnnotation>
+</GameScene>
 
-| Module | Thread / Accelerator / Storage Multiplier | Power Multiplier |
-|--------|-------------------------------------------|------------------|
-| Normal Network Exchange | **x2** | **x4** |
-| High-Energy Network Exchange | **x8** | **x16** |
+| Installed module | Multiplier to cluster threads, parallelism and storage | Extra cluster power draw |
+|-------------------------------------------------------------------|----------------------|--------------|
+| <ItemLink id="neoecoae:computation_network_switch" />             | Own capacity **x2**           | Own power draw **x4**   |
+| <ItemLink id="neoecoae:computation_high_energy_network_switch" /> | Own capacity **x8**           | Own power draw **x16**  |
 
-### Unlocking Ultimate Mode
+---
 
-Meet all of the following conditions to unlock ultimate capacity for the entire computation network. No additional cooling controller upgrade is required.
+## Ultimate Mode
 
-1. One logical group contains **8 C9 hosts**, each built to the configured maximum length.
-2. All 8 hosts have a <ItemLink id="neoecoae:computation_high_energy_network_switch" />.
-3. **Every slot in both drive rows on all 8 hosts** contains a <ItemLink id="neoecoae:eco_computation_cell_l9" />. An empty slot, invalid item, or lower-tier array (CE4/CE6) returns the whole group to ordinary pooled capacity.
+<GameScene zoom="0.6" interactive={true}>
+  <ImportStructure src="../scenes/comp_net_max.nbt" />
+  <IsometricCamera yaw="125" pitch="10" />
+  <BoxAnnotation min="0 1 0" max="1 2 1" color="#FFD700" thickness="0.04">
+    Replace here
+  </BoxAnnotation>
+</GameScene>
 
-| Resource | Ultimate Capacity |
-|----------|-------------------|
+When all of the following conditions are met, the whole computation cluster gains ultimate capacity:
+
+1. One cluster holds 8 **C9 computation subsystems**, each built to the maximum length the configuration allows
+2. Every subsystem has a <ItemLink id="neoecoae:computation_high_energy_network_switch" /> installed
+3. Every drive holds a <ItemLink id="neoecoae:eco_computation_cell_l9" />
+
+### Cluster Performance in Ultimate Mode
+
+| Stat     | Ultimate Mode Cap                                   |
+|--------|------------------------------------------|
 | CPU storage | 9,223,372,036,854,775,807 bytes (signed 64-bit maximum) |
-| Threads | 2,147,483,647 (signed 32-bit maximum) |
-| Parallelism | 2,147,483,647 (signed 32-bit maximum) |
+| Threads    | 2,147,483,647 (signed 32-bit maximum)                |
+| Parallelism    | 2,147,483,647 (signed 32-bit maximum)                |
 
-Active jobs still take up space and reduce the available bytes. Hover over the information icon on the controller screen to see unmet conditions.
+---
 
-## Planning Modes and Tools
+# Planning Modes and Utility Features
 
-### Default and Deep Planning
+![Control switches](../screenshots/computation/controls.png)
 
-- **Default (fast planning)**: Uses one fixed pattern per material without retrying alternative recipes or substituting inputs. An individually encoded input explicitly returned unchanged only needs enough stock for all relevant slots of one craft. Consumed ingredients still count per craft, and actual byproducts can meet later demands.
-- **Deep Planning Mode**: Enable it on the controller screen. It searches alternative routes, considers substitutions and container or tool returns, and shows full diagnostics and estimates. Use it for complex recipes when a longer calculation is acceptable.
+## Deep Planning
 
-### Self-Multiplying Cycles and Seed Retention
+- **Default (fast planning)**: each material always follows one fixed pattern route, without backtracking to other recipes or using substitute inputs, matching base AE2
+- **Deep Planning Mode**: enabled manually on the controller screen. It can search alternative routes, consider substitute inputs plus container and tool returns, and shows full diagnostics and estimates; suited to complex recipes, but may take longer
 
-For recipes such as crystal seed multiplication, turn on **Cycle** in the planner to solve the loop and retain its startup seeds:
+## Cycle Planning
 
-- **Enough in stock**: If stock already covers the startup seeds plus the order, fill the order from stock and leave the seeds untouched.
-- **Not enough in stock**: Temporarily borrow the seeds to grow the shortfall, then return them to the network.
-- **Missing seeds or ingredients**: If no startup seeds are available, or fuel or other ingredients cannot cover the growth, the planner reports the shortage rather than using up the seeds.
+For seed self-multiplication recipes, **Cycle Planning** solves the loop and retains the startup seeds needed for the next craft.
 
-### Ignoring NBT Differences
+## Fast Dispatch
 
-Hold a sample and **left-click** the <ItemLink id="neoecoae:computation_interface" /> to mark that item as ignoring component/NBT differences. **Right-click** to clear the marks. The sample is not consumed.
+Unlike base AE2's smoothed dispatch, as long as the current recipe has enough materials and a provider can accept it, the ECO CPU keeps dispatching that recipe first, reducing idle time for the high-speed workers of the [ECO Crafting System](crafting_system.md).
 
-- Marks apply to supported processing pattern inputs, and the machine must still accept the variant. Crafting recipes and custom patterns keep their own validation, and final products still require an exact match.
-- Compatible **AE2LT / Thunderbolt** planners can use these marks without switching planners. The ECO planner also reads the ignore-NBT settings built into AE2LT overload patterns.
-- Matching rules are saved when you place the order. Changing the interface or reloading the world does not alter existing jobs.
+# Crafting Graph
 
-### Continuous Pattern Dispatch
-
-Unlike base AE2's smoothed scheduling, the ECO CPU keeps dispatching the current pattern while it has inputs and providers can accept it. This reduces idle time for high-speed workers in the [ECO Crafting System](crafting_system.md).
-
-Ordinary single-copy dispatch is capped at **64 per CPU per tick**; the server can set a lower cap. Processing-pattern batch dispatch has a separate budget of **64 attempts per CPU per tick**, with at most **32 per pattern**. A whole batch counts as one attempt, not one per copy. The ECO workers' fast batch path does not spend the ordinary single-copy budget. When only the budget runs out, dispatch resumes on the next tick without treating the provider as blocked.
-
-### Crafting Graph and List Export
-
-- **Exact quantities**: Hold **Shift** while hovering over materials or nodes on the confirmation screen or graph to see full values. Missing startup seeds and ordinary ingredients are reported separately.
-- **Recursive crafting graph**: Open it from the left toolbar and expand a recursive module to inspect materials added at each layer, startup seeds, and remaining outputs. Large cycles fold repeated steps; **Unknown** means the branch is not fully calculated.
-- **PNG list export**: Once the material list has loaded, use the image export button on the left toolbar to save it in `screenshots`. Long lists use multiple columns, and the filename in chat opens the image.
+- On the left side of the **crafting CPU** screen, a button opens the **material tree** of the current job.

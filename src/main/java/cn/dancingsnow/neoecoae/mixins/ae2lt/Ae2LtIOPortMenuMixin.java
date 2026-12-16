@@ -1,4 +1,4 @@
-package cn.dancingsnow.neoecoae.mixins.thunderbolt;
+package cn.dancingsnow.neoecoae.mixins.ae2lt;
 
 import appeng.api.inventories.InternalInventory;
 import appeng.menu.slot.RestrictedInputSlot;

@@ -2,6 +2,7 @@ package cn.dancingsnow.neoecoae.multiblock.calculator;
 
 import appeng.me.cluster.IAEMultiBlock;
 import appeng.me.cluster.MBCalculator;
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockReplacement;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NECluster;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -29,6 +30,7 @@ public abstract class NEFootprintCalculator<T extends IAEMultiBlock<C>, C extend
         if (isModificationInProgress() || !level.hasChunksAt(min, max) || !checkMultiblockScale(min, max)) return false;
 
         for (BlockPos pos : BlockPos.betweenClosed(min, max)) {
+            if (ECOMultiblockReplacement.isActive(level, pos)) return false;
             var block = level.getBlockEntity(pos);
             if (!(block instanceof IAEMultiBlock<?> member) || !member.isValid() || !isValidBlockEntity(block)
                     || member.getCluster() != current) return false;

@@ -6,6 +6,7 @@ import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtCpuStatus;
 
 import cn.dancingsnow.neoecoae.gui.crafting.CraftingListCard;
 import cn.dancingsnow.neoecoae.grid.crafting.display.processing.ECOProcessingMachineActions;
+import cn.dancingsnow.neoecoae.integration.ae2.ECOProviderActions;
 import cn.dancingsnow.neoecoae.grid.crafting.display.processing.ECOProcessingProgress;
 
 import appeng.api.client.AEKeyRendering;
@@ -128,7 +129,8 @@ final class ComputationCpuStatusPanel extends BindableValue<CompoundTag> {
 
     /** The server-side capabilities the page needs; the controller and the AE2 takeover supply their own. */
     record Source(@Nullable Player player, LongSupplier gameTime, BooleanSupplier canInteract,
-            Supplier<List<? extends ICraftingCPU>> cpus, Consumer<ICraftingCPU> toggleCpuSuspended,
+            Supplier<List<? extends ICraftingCPU>> cpus, Supplier<appeng.api.networking.IGrid> terminalGrid,
+            Consumer<ICraftingCPU> toggleCpuSuspended,
             Consumer<ICraftingCPU> cancelCpu, @Nullable Runnable serverBack) {
         HolderLookup.Provider registries() {
             return player == null ? RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY)
@@ -136,7 +138,7 @@ final class ComputationCpuStatusPanel extends BindableValue<CompoundTag> {
         }
 
         static Source of(ComputationControllerUI.Config config) {
-            return new Source(config.player(), config.gameTime(), config.canInteract(), () -> config.cpus().get(),
+            return new Source(config.player(), config.gameTime(), config.canInteract(), () -> config.cpus().get(), () -> null,
                 cpu -> { if (cpu instanceof ECOCraftingCPU eco) config.toggleCpuSuspended().accept(eco); },
                 cpu -> { if (cpu instanceof ECOCraftingCPU eco) config.cancelCpu().accept(eco); }, null);
         }
@@ -1131,8 +1133,10 @@ final class ComputationCpuStatusPanel extends BindableValue<CompoundTag> {
             graphSent = null;
             MenuDataTransport.cancel(player, MenuDataTransport.Channel.GRAPH);
             MenuDataTransport.cancel(player, MenuDataTransport.Channel.GRAPH_PROGRESS);
+            var grid = graphCpu == null ? null : graphCpu.getGrid();
             CraftingReportStream.send(player, version, true, graphJob == null ? CraftingGraphSnapshot.EMPTY
-                : graphJob.craftingGraph(player.registryAccess()), ECOCycleItemList.EMPTY);
+                : graphJob.craftingGraph(player.registryAccess(), grid == null ? null : grid.getCraftingService()),
+                ECOCycleItemList.EMPTY);
         }
 
         private void syncGraph() {
@@ -1287,33 +1291,39 @@ final class ComputationCpuStatusPanel extends BindableValue<CompoundTag> {
             }
             response.putUUID("job", job);
             var grid = cpu instanceof ECOCraftingCPU eco ? eco.getGrid()
-                : cpu instanceof CraftingCPUCluster cluster ? cluster.getGrid() : null;
-            List<cn.dancingsnow.neoecoae.integration.ae2.ECOProviderActions.Source> sources = List.of();
+                : cpu instanceof CraftingCPUCluster cluster ? cluster.getGrid() : source.terminalGrid().get();
+            List<ECOProviderActions.Source> sources = List.of();
             if (grid != null && grid.getCraftingService() instanceof appeng.me.service.CraftingService crafting) {
-                var producing = patterns(cpu, key, crafting);
-                if (graphAction && producing.isEmpty()) producing = List.copyOf(crafting.getCraftingFor(key));
-                sources = cn.dancingsnow.neoecoae.integration.ae2.ECOProviderActions.find(producing, crafting);
+                if (cpu instanceof ECOCraftingCPU eco) {
+                    sources = ECOProviderActions.find(eco.getLogic().getProcessingPatterns(key), crafting);
+                }
+                if (sources.isEmpty()) sources = ECOProviderActions.find(crafting.getCraftingFor(key), crafting);
             }
             var list = new ListTag();
             for (var source : sources) list.add(source.describe(this.source.registries()));
             response.put("sources", list);
-            // Machines come from the processing monitor's scan of this job's destinations; AE2 jobs have none.
             var monitor = cpu instanceof ECOCraftingCPU eco ? eco.getLogic().getProcessingMonitor() : null;
-            var machines = monitor != null && this.source.player() != null
-                ? ECOProcessingMachineActions.find(this.source.player().getServer(), monitor.machineTargets(key))
-                : List.<ECOProcessingMachineActions.Machine>of();
+            var server = this.source.player() == null ? null : this.source.player().getServer();
+            var machines = ECOProcessingMachineActions.find(server, monitor == null ? List.of() : monitor.machineTargets(key));
+            String targetId = request.getString("source");
+            if (machines.isEmpty() || (action.equals("open_machine")
+                    && machines.stream().noneMatch(machine -> machine.id().equals(targetId)))) {
+                machines = ECOProcessingMachineActions.find(server,
+                    sources.stream().flatMap(provider -> ECOProviderActions.adjacentMachines(provider.host()).stream())
+                        .distinct().toList());
+            }
             var machineList = new ListTag();
             for (var machine : machines) machineList.add(machine.describe(this.source.registries()));
             response.put("machines", machineList);
             if (action.equals("open_machine")) {
-                var target = machines.stream().filter(machine -> machine.id().equals(request.getString("source"))).findFirst();
+                var target = machines.stream().filter(machine -> machine.id().equals(targetId)).findFirst();
                 String error = target.isEmpty() || !(this.source.player() instanceof net.minecraft.server.level.ServerPlayer player)
                     ? ECOProcessingMachineActions.OPEN_UNAVAILABLE : target.get().open(player);
                 if (error != null) response.putString("error", error);
                 return;
             }
             if (action.equals("open")) {
-                var target = sources.stream().filter(source -> source.id().equals(request.getString("source"))).findFirst();
+                var target = sources.stream().filter(source -> source.id().equals(targetId)).findFirst();
                 try {
                     if (!(this.source.player() instanceof net.minecraft.server.level.ServerPlayer player)
                         || target.isEmpty() || !target.get().open(player)) response.putString("error", "gui.neoecoae.processing.open_unavailable");
@@ -1502,13 +1512,6 @@ final class ComputationCpuStatusPanel extends BindableValue<CompoundTag> {
             for (AEKey key : taskOrder) result.add(active.get(key));
             result.sort(Comparator.comparingInt(item -> priorities.get(item.key())));
             return result;
-        }
-
-        /** ECO jobs know their own patterns; for AE2 jobs every network pattern producing the key is a candidate. */
-        private static List<appeng.api.crafting.IPatternDetails> patterns(ICraftingCPU cpu, AEKey key,
-                appeng.me.service.CraftingService crafting) {
-            if (cpu instanceof ECOCraftingCPU eco) return eco.getLogic().getProcessingPatterns(key);
-            return List.copyOf(crafting.getCraftingFor(key));
         }
 
         /** ECO jobs carry their own id; AE2 clusters expose the link of the job they are running. */

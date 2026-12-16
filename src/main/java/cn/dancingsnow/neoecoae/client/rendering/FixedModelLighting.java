@@ -13,7 +13,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.client.model.QuadTransformers;
-import net.neoforged.neoforge.client.model.IQuadTransformer;
 import net.neoforged.neoforge.client.model.lighting.FlatQuadLighter;
 import net.neoforged.neoforge.client.model.lighting.QuadLighter;
 import net.neoforged.neoforge.client.model.lighting.SmoothQuadLighter;
@@ -80,14 +79,7 @@ final class FixedModelLighting implements MultiBufferSource, AutoCloseable {
                     BlockState sampleState = part.origin().equals(BlockPos.ZERO) ? state : level.getBlockState(samplePos);
                     QuadLighter lighter = ambientOcclusion && quad.hasAmbientOcclusion() ? lighters.smooth : lighters.flat;
                     lighter.setup(level, samplePos, sampleState);
-                    int[] localVertices = part.quad().getVertices().clone();
-                    for (int vertex = 0; vertex < 4; vertex++) {
-                        int offset = vertex * IQuadTransformer.STRIDE;
-                        localVertices[offset] = Float.floatToRawIntBits(Float.intBitsToFloat(localVertices[offset]) - part.origin().getX());
-                        localVertices[offset + 1] = Float.floatToRawIntBits(Float.intBitsToFloat(localVertices[offset + 1]) - part.origin().getY());
-                        localVertices[offset + 2] = Float.floatToRawIntBits(Float.intBitsToFloat(localVertices[offset + 2]) - part.origin().getZ());
-                    }
-                    lighter.computeLightingForQuad(localVertices, quad.isShade());
+                    lighter.computeLightingForQuad(part.localQuad());
                     for (int vertex = 0; vertex < 4; vertex++) {
                         shadedBrightness[vertex] = part.brightness()[vertex] * lighter.getComputedBrightness()[vertex];
                     }

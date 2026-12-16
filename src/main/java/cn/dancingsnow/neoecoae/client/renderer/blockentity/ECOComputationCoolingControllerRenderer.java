@@ -7,7 +7,9 @@ import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationCoolingCo
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.state.BlockState;
+import org.jetbrains.annotations.Nullable;
 
 public class ECOComputationCoolingControllerRenderer implements IFixedBlockEntityRenderer<ECOComputationCoolingControllerBlockEntity> {
     @Override
@@ -19,13 +21,27 @@ public class ECOComputationCoolingControllerRenderer implements IFixedBlockEntit
         int packedLight,
         int packedOverlay
     ) {
-        BlockState blockState = blockEntity.getBlockState();
-        if (!blockState.getValue(NEBlock.FORMED)) return;
-        var model = Minecraft.getInstance().getBlockRenderer().getBlockModel(blockState);
-        if (model instanceof CoolingControllerBakedModel controller) {
-            // The baked blockstate already contains both the facing and the mirrored geometry,
-            // including the glass layer. Keep its resource-pack textures and render types intact.
-            controller.renderFixed(blockState, poseStack, bufferSource, packedLight, packedOverlay);
+        BlockState state = blockEntity.getBlockState();
+        var controller = getFormedModel(state);
+        if (controller != null) {
+            controller.renderFixed(state, poseStack, bufferSource, packedLight, packedOverlay);
         }
+    }
+
+    @Override
+    public void renderSection(BlockAndTintGetter level, ECOComputationCoolingControllerBlockEntity blockEntity,
+                              float partialTick, PoseStack pose, MultiBufferSource buffers, int packedLight,
+                              int packedOverlay) {
+        BlockState state = blockEntity.getBlockState();
+        var controller = getFormedModel(state);
+        if (controller != null) {
+            controller.renderSection(level, blockEntity.getBlockPos(), state, pose, buffers, packedOverlay);
+        }
+    }
+
+    private static @Nullable CoolingControllerBakedModel getFormedModel(BlockState state) {
+        if (!state.getValue(NEBlock.FORMED)) return null;
+        var model = Minecraft.getInstance().getBlockRenderer().getBlockModel(state);
+        return model instanceof CoolingControllerBakedModel controller ? controller : null;
     }
 }

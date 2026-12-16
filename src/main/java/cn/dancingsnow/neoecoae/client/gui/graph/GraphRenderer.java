@@ -543,7 +543,7 @@ public final class GraphRenderer implements AutoCloseable {
     }
 
     static Component recursiveModuleSummary(CraftingGraphSnapshot.CycleGroup cycle) {
-        if (cycle.requiredOutputs().isEmpty()) return recursionText("no_output");
+        if (cycle.requiredOutputs().isEmpty()) return recursionText("unknown");
         if (cycle.requiredOutputs().size() > 1) return recursionText("output_types", cycle.requiredOutputs().size());
         var output = cycle.requiredOutputs().get(0);
         return recursionText("module_target", formatMagnitude(output.key(), output.plannerAmount()));

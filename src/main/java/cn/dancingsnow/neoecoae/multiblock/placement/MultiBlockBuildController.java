@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.multiblock.placement;
 
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockReplacement;
 import cn.dancingsnow.neoecoae.multiblock.definition.MultiBlockDefinition;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -54,8 +55,12 @@ public final class MultiBlockBuildController {
         changeBuildLength(player, -1);
     }
 
+    private boolean isBusy() {
+        return host.isBuildInProgress() || ECOMultiblockReplacement.isActive(host.getBuildLevel(), host.getBuildPosition());
+    }
+
     private void changeBuildLength(Player player, int delta) {
-        if (!host.canPlayerInteract(player) || host.isBuildInProgress()) {
+        if (!host.canPlayerInteract(player) || isBusy()) {
             return;
         }
         host.setSelectedBuildLength(Math.clamp(
@@ -71,7 +76,7 @@ public final class MultiBlockBuildController {
             || !(host.getBuildLevel() instanceof ServerLevel serverLevel)
             || !(player instanceof ServerPlayer serverPlayer)
             || host.isFormed()
-            || host.isBuildInProgress()) {
+            || isBusy()) {
             return;
         }
 
@@ -123,7 +128,7 @@ public final class MultiBlockBuildController {
     }
 
     public void setMirrorBuild(Player player, boolean mirrorBuild) {
-        if (!host.canPlayerInteract(player) || host.isBuildInProgress()) {
+        if (!host.canPlayerInteract(player) || isBusy()) {
             return;
         }
         host.setMirrorBuild(mirrorBuild);

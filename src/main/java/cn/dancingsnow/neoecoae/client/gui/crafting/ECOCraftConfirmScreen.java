@@ -18,6 +18,7 @@ import cn.dancingsnow.neoecoae.api.ECOCpuTierGlyph;
 import cn.dancingsnow.neoecoae.api.me.menu.ECOCraftConfirmMenuMode;
 import cn.dancingsnow.neoecoae.api.me.menu.ECOCycleItemList;
 import cn.dancingsnow.neoecoae.client.gui.graph.ECOCraftingGraphScreen;
+import cn.dancingsnow.neoecoae.api.client.ECOCraftingGraphClient;
 import cn.dancingsnow.neoecoae.grid.crafting.display.format.NEByteFormatter;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.ECOPlanningService;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.PlanningStatus;
@@ -110,7 +111,7 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
         bookmarkMissing = widgets.addButton("bookmarkMissing",
             Component.translatable("gui.neoecoae.crafting_report.bookmark_missing"), this::bookmarkMissing);
         bookmarkMissing.active = false;
-        graph = addToLeftToolbar(new CraftingGraphButton(this::openGraph));
+        graph = addToLeftToolbar(createGraphButton(this::openGraph));
         exportImage = addToLeftToolbar(new ExportImageButton(this::exportImage));
         exportImage.active = false;
     }
@@ -197,8 +198,9 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
             cpuDetails = Component.translatable("gui.neoecoae.crafting_report.planning_failed")
                 .withColor(0x752121);
             incompleteBytes = true;
-            selectCPU.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
-                Component.literal(mode.neoecoae$getPlanningStatus() + "\n" + mode.neoecoae$getPlanningDiagnostic())));
+            selectCPU.setTooltip(createPlanningDiagnosticTooltip(mode));
+        } else if (unrepresentable && !((ECOCraftConfirmMenuMode) (Object) menu).neoecoae$exactPlanReady()) {
+            selectCPU.setTooltip(createPlanningDiagnosticTooltip((ECOCraftConfirmMenuMode) (Object) menu));
         } else {
             selectCPU.setTooltip(null);
         }
@@ -206,10 +208,11 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
             boolean shortage = mode.neoecoae$provenInfeasible()
                 || mode.neoecoae$getPlanningStatus() == PlanningStatus.MISSING_ITEMS
                 || mode.neoecoae$getPlanningStatus() == PlanningStatus.PLANNED_BUT_AMOUNT_UNREPRESENTABLE;
-            if (shortage && (!materialData.missing().isEmpty() || mode.neoecoae$provenInfeasible())) {
+            boolean showPartialPlan = shortage && (!materialData.missing().isEmpty() || mode.neoecoae$provenInfeasible());
+            if (showPartialPlan) {
                 cpuDetails = GuiText.PartialPlan.text();
             }
-            if (shortage) {
+            if (shortage && (!unrepresentable || mode.neoecoae$exactPlanReady() || showPartialPlan)) {
                 // Quantities belong to their existing material cells, not a second CPU tooltip list.
                 selectCPU.setTooltip(null);
             }
@@ -222,6 +225,10 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
             ? Component.translatable(materialData.hasEstimatedStartupSeed()
                     ? "gui.neoecoae.crafting_report.seed_requirement_unknown"
                     : "gui.neoecoae.crafting_report.complex_tree_hint").withColor(0xFFCC66)
+            : (Object) menu instanceof ECOCraftConfirmMenuMode mode
+                && mode.neoecoae$getPlanningStatus() == PlanningStatus.MISSING_ITEMS
+                && mode.neoecoae$getOptimizationState() == ECOPlanningService.Request.LIMITED
+                ? Component.translatable("gui.neoecoae.crafting_report.alternatives_unverified").withColor(0xFFCC66)
             : Component.empty());
         setTextContent("cycle_status", Component.empty());
         backgroundOptimizing = false;
@@ -229,6 +236,11 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
                 && (mode.neoecoae$getPlanningStatus() == PlanningStatus.SUCCESS || mode.neoecoae$exactPlanReady())) {
             backgroundOptimizing = mode.neoecoae$getOptimizationState() == ECOPlanningService.Request.SEARCHING;
             setTextContent("complex_tree_hint", Component.empty());
+        }
+        if ((Object) menu instanceof ECOCraftConfirmMenuMode mode && mode.neoecoae$allRoutesExceedAe2Bytes()) {
+            selectCPU.setTooltip(createPlanningDiagnosticTooltip(mode));
+            setTextContent("complex_tree_hint", Component.translatable("gui.neoecoae.crafting_report.ae2_byte_bound")
+                .withColor(0xFFCC66));
         }
         setTextContent("cpu_status", cpuDetails);
         boolean exactMaterialTable = shouldUseExactMaterialTable();
@@ -603,11 +615,16 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
             return;
         }
         PacketDistributor.sendToServer(new ECOForceCraftStartFlagC2SPacket(menu.containerId, forceStart,
-            (Object) menu instanceof ECOCraftConfirmMenuMode mode ? mode.neoecoae$getDisplayedPlanRevision() : -1L));
+            (Object) menu instanceof ECOCraftConfirmMenuMode mode && !mode.neoecoae$isThunderboltGraph()
+                ? mode.neoecoae$getDisplayedPlanRevision() : -1L));
     }
 
     private void openGraph() {
         if (!((Object) menu instanceof ECOCraftConfirmMenuMode mode)) return;
+        if (mode.neoecoae$isThunderboltGraph()) {
+            ECOCraftingGraphClient.openThunderboltGraph(this, menu);
+            return;
+        }
         if (!mode.neoecoae$diagnosticsReady() || !mode.neoecoae$graphReady()) return;
         CraftingGraphSnapshot snapshot = mode.neoecoae$getCraftingGraphSnapshot();
         if (snapshot.rootNodeId() < 0 && snapshot.cycleGroups().isEmpty()) return;
@@ -711,6 +728,15 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
         return plan.getEntries().get(index).getWhat();
     }
 
+    private static net.minecraft.client.gui.components.Tooltip createPlanningDiagnosticTooltip(
+            ECOCraftConfirmMenuMode mode) {
+        String diagnostic = mode.neoecoae$getPlanningDiagnostic();
+        String text = diagnostic.isBlank()
+            ? String.valueOf(mode.neoecoae$getPlanningStatus())
+            : mode.neoecoae$getPlanningStatus() + "\n" + diagnostic;
+        return net.minecraft.client.gui.components.Tooltip.create(Component.literal(text));
+    }
+
     private boolean isDiagnosticShell() {
         var plan = menu.getPlan();
         return plan != null && (Object) menu instanceof ECOCraftConfirmMenuMode mode
@@ -766,6 +792,8 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
         return key instanceof AEItemKey itemKey
             && materialData.isFuzzyItem(BuiltInRegistries.ITEM.getKey(itemKey.getItem()));
     }
+
+    public static IconButton createGraphButton(Runnable onPress) { return new CraftingGraphButton(onPress); }
 
     private static final class CraftingGraphButton extends IconButton {
         private CraftingGraphButton(Runnable onPress) {

@@ -28,7 +28,6 @@ public class MultiBlockInfoCategory extends ModularUIRecipeCategory<MultiBlockIn
 
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, MultiBlockInfoWrapper recipe, IFocusGroup focuses) {
-        recipe.setSmartCooling(recipe.getDefinition() == NEMultiBlocks.SMART_COOLING_WORKING_STATION);
         super.setRecipe(builder, recipe, focuses);
         builder.addInvisibleIngredients(RecipeIngredientRole.OUTPUT)
             .addItemLike(recipe.getDefinition().getOwner().value());

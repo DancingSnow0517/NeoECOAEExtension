@@ -1,4 +1,4 @@
-package cn.dancingsnow.neoecoae.mixins.thunderbolt;
+package cn.dancingsnow.neoecoae.mixins.ae2lt;
 
 import appeng.api.storage.cells.ISaveProvider;
 import appeng.api.storage.cells.StorageCell;

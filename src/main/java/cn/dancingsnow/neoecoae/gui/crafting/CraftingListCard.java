@@ -117,7 +117,8 @@ public final class CraftingListCard extends UIElement {
         void draw(GuiGraphics graphics, Font font, int x, int y, int width);
     }
 
-    private record Header(Glyph glyph, Component title, Component right, int rightColor, Glyph rightGlyph) implements Entry {
+    private record Header(Glyph glyph, Component title, Component right, int rightColor, Glyph rightGlyph,
+                          boolean shadow) implements Entry {
         Component line() {
             MutableComponent line = Component.empty().append(title.copy().withColor(CraftingTooltipCard.ACCENT));
             if (!right.getString().isEmpty()) line.append("  ").append(right.copy().withColor(rightColor));
@@ -140,8 +141,8 @@ public final class CraftingListCard extends UIElement {
                     ? CraftingTooltipCard.ACCENT : title.getStyle().getColor().getValue() | 0xff000000);
                 textX += ICON_SPACE;
             }
-            graphics.drawString(font, title, textX, y, CraftingTooltipCard.ACCENT, true);
-            drawRight(graphics, font, right, x + width, y, rightColor);
+            graphics.drawString(font, title, textX, y, CraftingTooltipCard.ACCENT, shadow);
+            drawRight(graphics, font, right, x + width, y, rightColor, shadow);
             if (rightGlyph != null) rightGlyph.draw(graphics, x + width - font.width(right) - GLYPH_SPACE, y, rightColor);
         }
     }
@@ -188,7 +189,7 @@ public final class CraftingListCard extends UIElement {
     }
 
     private record Row(Glyph glyph, int glyphColor, Component left, int leftColor, Glyph rightGlyph,
-                       Component right, Component suffix, int rightColor, boolean large) implements Entry {
+                       Component right, Component suffix, int rightColor, boolean large, boolean shadow) implements Entry {
         public int width(Font font) {
             int rightWidth = (large ? (int) Math.ceil(font.width(right) * CraftingTooltipCard.LARGE_SCALE) : font.width(right)) + font.width(suffix)
                 + (rightGlyph == null ? 0 : GLYPH_SPACE);
@@ -206,11 +207,11 @@ public final class CraftingListCard extends UIElement {
                 glyph.draw(graphics, x, textY, glyphColor);
                 textX += ICON_SPACE;
             }
-            graphics.drawString(font, left, textX, textY, leftColor, true);
+            graphics.drawString(font, left, textX, textY, leftColor, shadow);
             int end = x + width;
             int suffixWidth = font.width(suffix);
             if (suffixWidth > 0) {
-                graphics.drawString(font, suffix, end - suffixWidth, textY + (large ? 1 : 0), CraftingTooltipCard.MUTED, true);
+                graphics.drawString(font, suffix, end - suffixWidth, textY + (large ? 1 : 0), CraftingTooltipCard.MUTED, shadow);
                 end -= suffixWidth;
             }
             int rightWidth = font.width(right);
@@ -222,13 +223,13 @@ public final class CraftingListCard extends UIElement {
                     try {
                         pose.translate(start, y, 0);
                         pose.scale(CraftingTooltipCard.LARGE_SCALE, CraftingTooltipCard.LARGE_SCALE, 1.0F);
-                        graphics.drawString(font, right, 0, 0, rightColor, true);
+                        graphics.drawString(font, right, 0, 0, rightColor, shadow);
                     } finally {
                         pose.popPose();
                     }
                     end = start;
                 } else {
-                    graphics.drawString(font, right, end - rightWidth, textY, rightColor, true);
+                    graphics.drawString(font, right, end - rightWidth, textY, rightColor, shadow);
                     end -= rightWidth;
                 }
             }
@@ -353,7 +354,7 @@ public final class CraftingListCard extends UIElement {
      */
     private record Metric(Component label, Component value, int valueColor, Component unit, int unitColor,
                           Component rightLabel, Component rightValue, int rightColor, boolean rightLarge,
-                          boolean equalColumns) implements Entry {
+                          boolean equalColumns, boolean shadow) implements Entry {
         public int width(Font font) {
             int unitWidth = font.width(unit);
             int left = Math.max(font.width(label), scaled(font, value) + (unitWidth == 0 ? 0 : 3 + unitWidth));
@@ -370,31 +371,31 @@ public final class CraftingListCard extends UIElement {
         }
 
         public void draw(GuiGraphics graphics, Font font, int x, int y, int width) {
-            graphics.drawString(font, label, x, y, CraftingTooltipCard.MUTED, true);
+            graphics.drawString(font, label, x, y, CraftingTooltipCard.MUTED, shadow);
             int rightX = x + (width + GAP) / 2;
-            if (equalColumns) graphics.drawString(font, rightLabel, rightX, y, CraftingTooltipCard.MUTED, true);
-            else drawRight(graphics, font, rightLabel, x + width, y, CraftingTooltipCard.MUTED);
+            if (equalColumns) graphics.drawString(font, rightLabel, rightX, y, CraftingTooltipCard.MUTED, shadow);
+            else drawRight(graphics, font, rightLabel, x + width, y, CraftingTooltipCard.MUTED, shadow);
             int valueY = y + LINE + 2;
             drawScaled(graphics, font, value, x, valueY, valueColor);
             if (font.width(unit) > 0) {
                 graphics.drawString(font, unit, x + scaled(font, value) + 3,
-                    valueY + Math.round(LINE * METRIC_SCALE) - LINE, unitColor, true);
+                    valueY + Math.round(LINE * METRIC_SCALE) - LINE, unitColor, shadow);
             }
             if (rightLarge) {
                 drawScaled(graphics, font, rightValue, equalColumns ? rightX : x + width - scaled(font, rightValue), valueY, rightColor);
             } else {
-                drawRight(graphics, font, rightValue, x + width, valueY + 1, rightColor);
+                drawRight(graphics, font, rightValue, x + width, valueY + 1, rightColor, shadow);
             }
         }
 
-        private static void drawScaled(GuiGraphics graphics, Font font, Component text, int x, int y, int color) {
+        private void drawScaled(GuiGraphics graphics, Font font, Component text, int x, int y, int color) {
             if (font.width(text) == 0) return;
             var pose = graphics.pose();
             pose.pushPose();
             try {
                 pose.translate(x, y, 0);
                 pose.scale(METRIC_SCALE, METRIC_SCALE, 1.0F);
-                graphics.drawString(font, text, 0, 0, color, true);
+                graphics.drawString(font, text, 0, 0, color, shadow);
             } finally {
                 pose.popPose();
             }
@@ -596,8 +597,12 @@ public final class CraftingListCard extends UIElement {
     }
 
     private static void drawRight(GuiGraphics graphics, Font font, Component text, int end, int y, int color) {
+        drawRight(graphics, font, text, end, y, color, true);
+    }
+
+    private static void drawRight(GuiGraphics graphics, Font font, Component text, int end, int y, int color, boolean shadow) {
         int textWidth = font.width(text);
-        if (textWidth > 0) graphics.drawString(font, text, end - textWidth, y, color, true);
+        if (textWidth > 0) graphics.drawString(font, text, end - textWidth, y, color, shadow);
     }
 
     private static int gap(Font font, Component right) {
@@ -607,15 +612,21 @@ public final class CraftingListCard extends UIElement {
     public static final class Builder {
         private final List<Entry> entries = new ArrayList<>();
         private int minimumWidth = MIN_WIDTH;
+        private boolean shadow = true;
 
         private Builder() {}
+
+        public Builder withoutTextShadow() {
+            shadow = false;
+            return this;
+        }
 
         public Builder header(Glyph glyph, Component title, Component right, int rightColor) {
             return header(glyph, title, right, rightColor, null);
         }
 
         public Builder header(Glyph glyph, Component title, Component right, int rightColor, Glyph rightGlyph) {
-            entries.add(new Header(glyph, title.copy().withStyle(ChatFormatting.BOLD), right, rightColor, rightGlyph));
+            entries.add(new Header(glyph, title.copy().withStyle(ChatFormatting.BOLD), right, rightColor, rightGlyph, shadow));
             return this;
         }
 
@@ -656,7 +667,7 @@ public final class CraftingListCard extends UIElement {
         /** A labelled row with a right-aligned value. */
         public Builder row(Glyph glyph, int glyphColor, Component left, Component right, int rightColor) {
             entries.add(new Row(glyph, glyphColor, left, CraftingTooltipCard.PRIMARY, null, right, Component.empty(),
-                rightColor, false));
+                rightColor, false, shadow));
             return this;
         }
 
@@ -664,14 +675,14 @@ public final class CraftingListCard extends UIElement {
         public Builder statusRow(Glyph glyph, Component left, boolean ok, Component text) {
             int color = ok ? CraftingTooltipCard.OK : DANGER;
             entries.add(new Row(glyph, CraftingTooltipCard.MUTED, left, CraftingTooltipCard.PRIMARY,
-                ok ? Glyph.CHECK : Glyph.CROSS, text, Component.empty(), color, false));
+                ok ? Glyph.CHECK : Glyph.CROSS, text, Component.empty(), color, false, shadow));
             return this;
         }
 
         /** A row whose leading icon is the pass/fail glyph itself. */
         public Builder checkRow(boolean ok, Component left) {
             entries.add(new Row(ok ? Glyph.CHECK : Glyph.CROSS, ok ? CraftingTooltipCard.OK : DANGER, left,
-                CraftingTooltipCard.PRIMARY, null, Component.empty(), Component.empty(), CraftingTooltipCard.PRIMARY, false));
+                CraftingTooltipCard.PRIMARY, null, Component.empty(), Component.empty(), CraftingTooltipCard.PRIMARY, false, shadow));
             return this;
         }
 
@@ -679,7 +690,7 @@ public final class CraftingListCard extends UIElement {
         public Builder checkRow(boolean ok, Component left, Component right) {
             int color = ok ? CraftingTooltipCard.OK : DANGER;
             entries.add(new Row(ok ? Glyph.CHECK : Glyph.CROSS, color, left, CraftingTooltipCard.PRIMARY, null,
-                right, Component.empty(), color, false));
+                right, Component.empty(), color, false, shadow));
             return this;
         }
 
@@ -692,7 +703,7 @@ public final class CraftingListCard extends UIElement {
         /** A muted label over a large value, with a small right-aligned note on the value line. */
         public Builder metric(Component label, Component value, int valueColor, Component note, int noteColor) {
             entries.add(new Metric(label, value, valueColor, Component.empty(), 0, Component.empty(), note, noteColor,
-                false, false));
+                false, false, shadow));
             return this;
         }
 
@@ -700,7 +711,7 @@ public final class CraftingListCard extends UIElement {
         public Builder metrics(Component label, Component value, int valueColor,
                                Component rightLabel, Component rightValue, int rightColor) {
             entries.add(new Metric(label, value, valueColor, Component.empty(), 0, rightLabel, rightValue, rightColor,
-                true, false));
+                true, false, shadow));
             return this;
         }
 
@@ -708,14 +719,14 @@ public final class CraftingListCard extends UIElement {
         public Builder metricColumns(Component label, Component value, int valueColor,
                                      Component rightLabel, Component rightValue, int rightColor) {
             entries.add(new Metric(label, value, valueColor, Component.empty(), 0, rightLabel, rightValue, rightColor,
-                true, true));
+                true, true, shadow));
             return this;
         }
 
         /** A muted label over a large value followed by a small unit, such as {@code 0.0 AE/t}. */
         public Builder metricUnit(Component label, Component value, int valueColor, Component unit, int unitColor) {
             entries.add(new Metric(label, value, valueColor, unit, unitColor, Component.empty(), Component.empty(), 0,
-                false, false));
+                false, false, shadow));
             return this;
         }
 
@@ -740,7 +751,7 @@ public final class CraftingListCard extends UIElement {
         public Builder largeRow(Glyph glyph, Component left, String value, String suffix, int valueColor) {
             entries.add(new Row(glyph, CraftingTooltipCard.MUTED, left, CraftingTooltipCard.PRIMARY, null,
                 Component.literal(value), suffix == null ? Component.empty() : Component.literal(" " + suffix),
-                valueColor, true));
+                valueColor, true, shadow));
             return this;
         }
 
@@ -763,14 +774,14 @@ public final class CraftingListCard extends UIElement {
         /** A row with a leading muted glyph and muted text, used for hints. */
         public Builder hint(Glyph glyph, Component text) {
             entries.add(new Row(glyph, CraftingTooltipCard.MUTED, text, CraftingTooltipCard.MUTED, null,
-                Component.empty(), Component.empty(), CraftingTooltipCard.MUTED, false));
+                Component.empty(), Component.empty(), CraftingTooltipCard.MUTED, false, shadow));
             return this;
         }
 
         /** A row with a double-size coloured right value and no glyph. */
         public Builder largeValue(Component left, String value, int valueColor) {
             entries.add(new Row(null, CraftingTooltipCard.MUTED, left, CraftingTooltipCard.PRIMARY, null,
-                Component.literal(value), Component.empty(), valueColor, true));
+                Component.literal(value), Component.empty(), valueColor, true, shadow));
             return this;
         }
 

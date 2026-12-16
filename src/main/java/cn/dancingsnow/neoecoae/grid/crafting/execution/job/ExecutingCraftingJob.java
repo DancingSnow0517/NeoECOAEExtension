@@ -42,6 +42,7 @@ import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.networking.crafting.ICraftingPlan;
+import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.crafting.CraftingLink;
@@ -335,6 +336,10 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
 
     /** The original graph stays stable as tasks dispatch, finish and disappear from the execution ledger. */
     public CraftingGraphSnapshot craftingGraph(HolderLookup.Provider registries) {
+        return craftingGraph(registries, null);
+    }
+
+    public CraftingGraphSnapshot craftingGraph(HolderLookup.Provider registries, @Nullable ICraftingService crafting) {
         if (graphSnapshot != null) return graphSnapshot;
         if (graphData != null) {
             try {
@@ -346,13 +351,13 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
             }
         }
         if (graphPlan != null) {
-            graphSnapshot = CraftingGraphSnapshotFactory.fromPlan(graphPlan);
+            graphSnapshot = CraftingGraphSnapshotFactory.fromPlan(graphPlan, crafting);
             graphPlan = null;
         } else {
             // Saves written before live graphs existed have only the remaining task definitions.
             Map<IPatternDetails, PlannerAmount> remaining = new LinkedHashMap<>();
             tasks.forEach((pattern, progress) -> remaining.put(pattern, progress.remainingQuantity()));
-            graphSnapshot = CraftingGraphSnapshotFactory.fromExecution(finalOutput, remaining, Map.of());
+            graphSnapshot = CraftingGraphSnapshotFactory.fromExecution(finalOutput, remaining, Map.of(), crafting);
         }
         return graphSnapshot;
     }
@@ -411,8 +416,8 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
         graphAmounts = previous.graphAmounts;
     }
 
-    public void writeCraftingGraph(CompoundTag data, HolderLookup.Provider registries) {
-        if (graphData == null) graphData = craftingGraph(registries).writePersistent(registries);
+    public void writeCraftingGraph(CompoundTag data, HolderLookup.Provider registries, @Nullable ICraftingService crafting) {
+        if (graphData == null) graphData = craftingGraph(registries, crafting).writePersistent(registries);
         data.put("craftingGraph", graphData);
     }
 

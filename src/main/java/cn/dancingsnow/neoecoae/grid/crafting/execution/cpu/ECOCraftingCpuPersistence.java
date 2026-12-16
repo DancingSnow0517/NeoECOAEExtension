@@ -5,6 +5,7 @@ import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
 import appeng.me.service.CraftingService;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.job.ExecutingCraftingJob;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.lifecycle.ECOCraftingJobLifecycle;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 
@@ -69,9 +70,11 @@ final class ECOCraftingCpuPersistence {
             return;
         }
 
+        ECOCraftingJobLifecycle.retainForRecovery(host.cpu.getLevel(), job.link.getCraftingID());
         CompoundTag jobData = job.writeToNBT(registries);
         try {
-            job.writeCraftingGraph(jobData, registries);
+            var grid = host.cpu.getGrid();
+            job.writeCraftingGraph(jobData, registries, grid == null ? null : grid.getCraftingService());
         } catch (RuntimeException unavailable) {
             if (NEConfig.ecoDispatchWatchdogDebug) appeng.core.AELog.warn("Cannot save ECO crafting graph: %s", unavailable.getMessage());
         }

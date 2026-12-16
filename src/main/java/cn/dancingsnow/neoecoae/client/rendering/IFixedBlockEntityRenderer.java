@@ -24,6 +24,14 @@ public interface IFixedBlockEntityRenderer<T extends BlockEntity> {
 
     void renderFixed(T blockEntity, float partialTick, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, int packedOverlay);
 
+    default void renderSection(BlockAndTintGetter level, T blockEntity, float partialTick, PoseStack poseStack,
+                               MultiBufferSource buffers, int packedLight, int packedOverlay) {
+        try (var lighting = new FixedModelLighting(level, blockEntity.getBlockPos(), blockEntity.getBlockState(),
+            poseStack.last(), buffers)) {
+            renderFixed(blockEntity, partialTick, poseStack, lighting, packedLight, packedOverlay);
+        }
+    }
+
     default void tessellateModelWithAO(
         BlockAndTintGetter level,
         ResourceLocation model,

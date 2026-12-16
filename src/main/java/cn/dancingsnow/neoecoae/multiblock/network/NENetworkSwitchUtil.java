@@ -1,6 +1,7 @@
 package cn.dancingsnow.neoecoae.multiblock.network;
 
 import cn.dancingsnow.neoecoae.api.capability.ECOFeature;
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockReplacement;
 
 import appeng.api.orientation.IOrientationStrategy;
 import appeng.api.orientation.OrientationStrategies;
@@ -28,6 +29,7 @@ public final class NENetworkSwitchUtil {
     }
     public static boolean canUseNetworkSwitch(IECOTier tier) { return tier.supportsFeature(ECOFeature.NETWORK_SWITCH); }
     public static void setFormed(net.minecraft.server.level.ServerLevel level, BlockPos pos, boolean formed) {
+        if (ECOMultiblockReplacement.isActive(level, pos)) return;
         BlockState state = level.getBlockState(pos);
         if (state.hasProperty(NENetworkSwitchBlock.FORMED) && state.getValue(NENetworkSwitchBlock.FORMED) != formed) level.setBlock(pos, state.setValue(NENetworkSwitchBlock.FORMED, formed), net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
     }

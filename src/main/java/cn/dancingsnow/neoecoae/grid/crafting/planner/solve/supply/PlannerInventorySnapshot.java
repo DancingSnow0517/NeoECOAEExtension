@@ -15,11 +15,42 @@ public final class PlannerInventorySnapshot {
     private final PlannerAmount[] amounts;
     private final java.util.Set<AEKey> unboundedKeys;
     private volatile it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap<AEKey> lookup;
+    /** Lazily computed content hash; 0 means not yet computed (a real 0 is merely recomputed). */
+    private int contentHash;
 
     private PlannerInventorySnapshot(AEKey[] keys, PlannerAmount[] amounts, java.util.Set<AEKey> unboundedKeys) {
         this.keys = keys;
         this.amounts = amounts;
         this.unboundedKeys = java.util.Set.copyOf(unboundedKeys);
+    }
+
+    /** Content hash of amounts and unbounded keys, computed once per immutable snapshot. */
+    public int contentHash() {
+        int hash = contentHash;
+        if (hash == 0) {
+            int mapHash = 0;
+            for (int i = 0; i < keys.length; i++) {
+                mapHash += java.util.Objects.hashCode(keys[i]) ^ java.util.Objects.hashCode(amounts[i]);
+            }
+            hash = 31 * mapHash + unboundedKeys.hashCode();
+            contentHash = hash;
+        }
+        return hash;
+    }
+
+    /** Same exact stock; identity and the cached hashes short-cut the common cases without a full scan. */
+    public boolean sameContent(PlannerInventorySnapshot other) {
+        if (other == this) return true;
+        if (other == null || contentHash() != other.contentHash()
+                || keys.length != other.keys.length
+                || !unboundedKeys.equals(other.unboundedKeys)) {
+            return false;
+        }
+        for (int i = 0; i < keys.length; i++) {
+            int j = other.indexOf(keys[i]);
+            if (j < 0 || !amounts[i].equals(other.amounts[j])) return false;
+        }
+        return true;
     }
 
     public static PlannerInventorySnapshot of(KeyCounter inventory) {
@@ -158,6 +189,46 @@ public final class PlannerInventorySnapshot {
             }
         }
         return new PlannerInventorySnapshot(keys.clone(), remaining, unboundedKeys);
+    }
+
+    /**
+     * Stock left after {@code consumed}, built in one pass instead of counter + map copy + {@code Map.copyOf}.
+     * Equals {@code exact(counter.asMap(), unbounded)} for a counter filled from this stock, debited by
+     * {@code consumed} (clamped at zero) and then marked {@code unbounded}: key order is preserved, exhausted
+     * finite keys are dropped and unbounded keys carry {@link PlannerCounter#UNBOUNDED_MARKER}.
+     */
+    public PlannerInventorySnapshot remainingAfter(java.util.Map<AEKey, PlannerAmount> consumed,
+            java.util.Set<AEKey> unbounded) {
+        int capacity = keys.length + unbounded.size();
+        AEKey[] resultKeys = new AEKey[capacity];
+        PlannerAmount[] resultAmounts = new PlannerAmount[capacity];
+        var seen = new it.unimi.dsi.fastutil.objects.ObjectOpenHashSet<AEKey>(capacity);
+        int size = 0;
+        for (int i = 0; i < keys.length; i++) {
+            AEKey key = keys[i];
+            PlannerAmount amount;
+            if (unbounded.contains(key)) {
+                amount = PlannerCounter.UNBOUNDED_MARKER;
+            } else {
+                amount = amounts[i];
+                PlannerAmount used = consumed.get(key);
+                if (used != null) amount = amount.subtract(used);
+                if (amount.signum() <= 0) continue;
+            }
+            if (!seen.add(key)) continue;
+            resultKeys[size] = key;
+            resultAmounts[size++] = amount;
+        }
+        for (AEKey key : unbounded) {
+            if (!seen.add(key)) continue;
+            resultKeys[size] = key;
+            resultAmounts[size++] = PlannerCounter.UNBOUNDED_MARKER;
+        }
+        if (size < capacity) {
+            resultKeys = java.util.Arrays.copyOf(resultKeys, size);
+            resultAmounts = java.util.Arrays.copyOf(resultAmounts, size);
+        }
+        return new PlannerInventorySnapshot(resultKeys, resultAmounts, unbounded);
     }
 
     /** Independent bounded projection; the exact quantities stay in this snapshot. */

@@ -4,6 +4,7 @@ import com.tterrag.registrate.providers.RegistrateLangProvider;
 
 public class GuiLangs {
     public static void accept(RegistrateLangProvider provider) {
+        provider.add("algorithm.neoecoae.planner", "ECO Planner");
         provider.add("gui.neoecoae.crafting_report.bytes_partial", "Partial bytes: %s");
         provider.add("gui.neoecoae.crafting_report.bytes_partial_hint", "Only the computed portion is included. Unresolved cycles or branches prevent a complete byte total.");
         provider.add("gui.neoecoae.crafting_report.total_patterns", "Total patterns: %s");
@@ -1000,6 +1001,8 @@ public class GuiLangs {
         provider.add("gui.neoecoae.crafting_report.bookmark_missing", "Save Missing");
         provider.add("gui.neoecoae.crafting_report.complex_tree_hint", "Check the patterns in this complex crafting tree");
         provider.add("gui.neoecoae.crafting_report.search_incomplete", "Route search incomplete; calculated materials are retained");
+        provider.add("gui.neoecoae.crafting_report.ae2_byte_bound", "All routes exceed the AE2 byte limit");
+        provider.add("gui.neoecoae.crafting_report.alternatives_unverified", "Missing materials; other routes were not all checked");
         provider.add("gui.neoecoae.crafting_report.cycle_unsupported", "A cyclic recipe cannot be handled by the current solver.");
         provider.add("gui.neoecoae.crafting_report.total_consumed", "Used: %s");
         provider.add("gui.neoecoae.crafting_report.total_produced", "Output: %s");
@@ -1049,6 +1052,8 @@ public class GuiLangs {
         provider.add("gui.neoecoae.crafting_graph.summary.from_storage", "From storage");
         provider.add("gui.neoecoae.crafting_graph.summary.outputs", "Outputs / surplus");
         provider.add("gui.neoecoae.crafting_graph.summary.amount", "%s: %s");
+        provider.add("gui.neoecoae.crafting_graph.summary.workstation", "Machine / workstation / pattern: %s");
+        provider.add("gui.neoecoae.crafting_graph.summary.workstation_unknown", "Unknown");
         provider.add("gui.neoecoae.crafting_graph.toolbar.back", "Back");
         provider.add("gui.neoecoae.crafting_graph.toolbar.main_only", "Available in the outer plan only");
         provider.add("gui.neoecoae.crafting_graph.controls", "Scroll: zoom | Shift+scroll / drag: pan | Enter: next match");
@@ -1069,15 +1074,16 @@ public class GuiLangs {
         provider.add("gui.neoecoae.crafting_graph.toolbar.expand", "Expand");
         provider.add("gui.neoecoae.crafting_graph.toolbar.collapse", "Collapse");
         provider.add("gui.neoecoae.crafting_graph.toolbar.expand_all", "All");
-        provider.add("gui.neoecoae.crafting_graph.toolbar.depth", "Depth: %s");
-        provider.add("gui.neoecoae.crafting_graph.toolbar.depth_all", "Depth: All");
-        provider.add("gui.neoecoae.crafting_graph.toolbar.depth_four", "D4");
+        provider.add("gui.neoecoae.crafting_graph.toolbar.depth", "Expanded layers: %s");
+        provider.add("gui.neoecoae.crafting_graph.toolbar.depth_all", "Expanded layers: All");
+        provider.add("gui.neoecoae.crafting_graph.toolbar.depth_input", "Scroll up or left click: +1. Scroll down or right click: -1. Middle click: enter a layer count; leave blank for all.");
         provider.add("gui.neoecoae.crafting_graph.toolbar.fold_four", "Fold4");
         provider.add("gui.neoecoae.crafting_graph.toolbar.view_tree", "View: Tree");
         provider.add("gui.neoecoae.crafting_graph.toolbar.view_graph", "View: Graph");
         provider.add("gui.neoecoae.crafting_graph.toolbar.debug_on", "Debug: ON");
         provider.add("gui.neoecoae.crafting_graph.toolbar.debug_off", "Debug: OFF");
         provider.add("gui.neoecoae.crafting_graph.breadcrumb.plan", "ECO Plan");
+        provider.add("gui.neoecoae.crafting_graph.breadcrumb.thunderbolt", "Thunderbolt Plan");
         provider.add("gui.neoecoae.crafting_graph.breadcrumb.cycle", "ECO Plan  >  Recursive Module #%s");
         provider.add("gui.neoecoae.crafting_graph.breadcrumb.cluster", "ECO Plan  >  Recursive Modules #%s");
         provider.add("gui.neoecoae.crafting_graph.details.cycle_title", "Recursive Module #%s");

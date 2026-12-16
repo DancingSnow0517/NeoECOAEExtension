@@ -35,6 +35,7 @@ import cn.dancingsnow.neoecoae.api.me.menu.ECOCycleItemList;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlanningResultRegistry;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ECOPlanningResult;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.PlanningStatus;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.report.trace.PlannerDiagnostic;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGraphSnapshot;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGraphSnapshotFactory;
 import cn.dancingsnow.neoecoae.config.NEConfig;
@@ -135,12 +136,17 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
     @Unique @GuiSync(12016) private boolean neoecoae$hasByteEstimate;
     @Unique @GuiSync(12017) private boolean neoecoae$completeByteEstimate;
     @Unique @GuiSync(12019) private String neoecoae$planRejection = "";
+    @Unique @GuiSync(12020) private boolean neoecoae$thunderboltGraph;
+    @Unique @GuiSync(12021) private boolean neoecoae$allRoutesExceedAe2Bytes;
+
+    @Override public boolean neoecoae$isThunderboltGraph() { return neoecoae$thunderboltGraph; }
     @Unique private @Nullable ICraftingPlan neoecoae$cpuCheckedPlan;
     @Unique private boolean neoecoae$cpuCheckOwned;
     @Unique private boolean neoecoae$cpuCheckSupportsExternal;
 
     @Override public int neoecoae$getOptimizationState() { return neoecoae$optimizationState; }
     @Override public boolean neoecoae$exactPlanReady() { return neoecoae$exactPlanReady; }
+    @Override public boolean neoecoae$allRoutesExceedAe2Bytes() { return neoecoae$allRoutesExceedAe2Bytes; }
     @Override public boolean neoecoae$provenInfeasible() { return neoecoae$provenInfeasible; }
     @Override public boolean neoecoae$hasByteEstimate() { return neoecoae$hasByteEstimate; }
     @Override public boolean neoecoae$hasCompleteByteEstimate() { return neoecoae$completeByteEstimate; }
@@ -244,6 +250,10 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
     private void neoecoae$sendDiagnostics(CallbackInfo ci) {
         var menu = (CraftConfirmMenu) (Object) this;
         if (!(menu.getPlayer() instanceof ServerPlayer player) || player.containerMenu != menu) return;
+        if (result == null && neoecoae$thunderboltGraph) {
+            neoecoae$thunderboltGraph = false;
+            neoecoae$craftingGraph = CraftingGraphSnapshot.EMPTY;
+        }
         if (neoecoae$sentGraph == neoecoae$craftingGraph && neoecoae$sentCycles == neoecoae$cycleItems) {
             if (neoecoae$graphPending && !cn.dancingsnow.neoecoae.network.MenuDataTransport.busy(player,
                     cn.dancingsnow.neoecoae.network.MenuDataTransport.Channel.GRAPH)) {
@@ -254,7 +264,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
         }
         neoecoae$diagnosticsVersion++;
         neoecoae$reportSyncFailure = 0;
-        if (result != null) {
+        if (result != null && !neoecoae$thunderboltGraph) {
             neoecoae$displayedPlans.put(neoecoae$diagnosticsVersion, result);
             while (neoecoae$displayedPlans.size() > 8) {
                 var versions = neoecoae$displayedPlans.keySet().iterator();
@@ -563,12 +573,14 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
 
     @Unique
     private void neoecoae$resetPlannerDiagnostics() {
+        neoecoae$thunderboltGraph = false;
         neoecoae$stopOptimization();
         neoecoae$planningRequest = null;
         neoecoae$cpuCheckedPlan = null;
         neoecoae$displayedPlans.clear();
         neoecoae$exactPlanReady = false;
         neoecoae$provenInfeasible = false;
+        neoecoae$allRoutesExceedAe2Bytes = false;
         neoecoae$planningDiagnostic = "";
         neoecoae$showFastPlannerReport = false;
         neoecoae$ecoReportReady = false;
@@ -659,6 +671,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
         )
     )
     private void capturePlannerDiagnostics(CallbackInfo ci) {
+        neoecoae$thunderboltGraph = false;
         if (neoecoae$ownsPlan(result)) {
             if (neoecoae$planningRequest != null) {
                 neoecoae$optimizationState = neoecoae$planningRequest.searchState();
@@ -678,6 +691,18 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
             neoecoae$showFastPlannerReport = false;
             neoecoae$ecoReportReady = false;
             neoecoae$confirmedPlanningResult = null;
+            neoecoae$cycleItems = ECOCycleItemList.EMPTY;
+            neoecoae$craftingGraph = CraftingGraphSnapshot.EMPTY;
+            if (result != null && net.neoforged.fml.ModList.get().isLoaded("thunderbolt")) {
+                try {
+                    var grid = getGrid();
+                    neoecoae$craftingGraph = cn.dancingsnow.neoecoae.integration.thunderbolt.ThunderboltCraftingGraph
+                        .snapshot(result, job, grid == null ? null : grid.getCraftingService());
+                    neoecoae$thunderboltGraph = neoecoae$craftingGraph.rootNodeId() >= 0;
+                } catch (RuntimeException | LinkageError failure) {
+                    NEOECOAE_LOGGER.warn("Could not display the Thunderbolt crafting graph; keeping the native report", failure);
+                }
+            }
             if (NEConfig.ecoCraftSubmissionDebug && neoecoae$ecoPlannerAvailable) {
                 NEOECOAE_LOGGER.warn(
                     "[ECO-CRAFT-SUBMIT] ECO screen unavailable: reason=ECO_ROUTED_RESULT_HAS_NO_DIAGNOSTICS, "
@@ -781,6 +806,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
         neoecoae$planningStatusCode = 0;
         neoecoae$exactPlanReady = false;
         neoecoae$provenInfeasible = false;
+        neoecoae$allRoutesExceedAe2Bytes = false;
         neoecoae$cycleItems = ECOCycleItemList.EMPTY;
         neoecoae$craftingGraph = CraftingGraphSnapshot.EMPTY;
         ECOPlanningResult planningResult = neoecoae$resolveOwnedPlanningResult(diagnosticPlan);
@@ -792,23 +818,23 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
             neoecoae$planningStatusCode = planningResult.status().ordinal() + 1;
             neoecoae$exactPlanReady = planningResult.exactPlan() != null;
             neoecoae$provenInfeasible = planningResult.provenInfeasible();
-            neoecoae$planningDiagnostic = planningResult.trace().diagnostics().stream()
-                .map(diagnostic -> diagnostic.code() + ": " + diagnostic.message())
+            neoecoae$allRoutesExceedAe2Bytes = planningResult.trace().diagnostics().stream().anyMatch(d ->
+                d.code() == PlannerDiagnostic.Code.ALL_ROUTES_EXCEED_AE2_BYTES);
+            var diagnostics = planningResult.trace().diagnostics().stream();
+            // Preserve the exact lower bound in the bounded tooltip even when a large route produced many diagnostics.
+            if (neoecoae$allRoutesExceedAe2Bytes) diagnostics = diagnostics.sorted(java.util.Comparator.comparing(
+                d -> d.code() != PlannerDiagnostic.Code.ALL_ROUTES_EXCEED_AE2_BYTES));
+            neoecoae$planningDiagnostic = diagnostics.map(d -> d.code() + ": " + d.message())
                 .collect(java.util.stream.Collectors.joining("\n"));
+            if (planningResult.shouldUseNativeFallback() && NEConfig.ecoCraftSubmissionDebug) {
+                NEOECOAE_LOGGER.warn("[ECO-CRAFT-SUBMIT] ECO diagnostic: status={}, output={}, diagnostics={}",
+                    planningResult.status(), diagnosticPlan.finalOutput(), neoecoae$planningDiagnostic);
+            }
             if (neoecoae$planningDiagnostic.length() > 4096)
                 neoecoae$planningDiagnostic = neoecoae$planningDiagnostic.substring(0, 4096);
-            if (planningResult.shouldUseNativeFallback()) {
-                neoecoae$planningDiagnostic = planningResult.trace().diagnostics().stream()
-                    .map(diagnostic -> diagnostic.code() + ": " + diagnostic.message())
-                    .collect(java.util.stream.Collectors.joining("\n"));
-                // Keep the complete failure evidence in the server log; only the UI payload is bounded.
-                if (NEConfig.ecoCraftSubmissionDebug) NEOECOAE_LOGGER.warn("[ECO-CRAFT-SUBMIT] ECO diagnostic: status={}, output={}, diagnostics={}",
-                    planningResult.status(), diagnosticPlan.finalOutput(), neoecoae$planningDiagnostic);
-                if (neoecoae$planningDiagnostic.length() > 4096) {
-                    neoecoae$planningDiagnostic = neoecoae$planningDiagnostic.substring(0, 4096);
-                }
-            }
-            CraftingGraphSnapshot snapshot = CraftingGraphSnapshotFactory.create(planningResult);
+            var grid = getGrid();
+            CraftingGraphSnapshot snapshot = CraftingGraphSnapshotFactory.create(planningResult,
+                grid == null ? null : grid.getCraftingService());
             neoecoae$craftingGraph = snapshot;
             neoecoae$hasByteEstimate = snapshot.hasMaterialDetails();
             neoecoae$completeByteEstimate = snapshot.hasCompleteByteEstimate();

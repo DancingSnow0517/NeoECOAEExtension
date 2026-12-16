@@ -8,7 +8,10 @@ import appeng.crafting.inv.ListCraftingInventory;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.me.service.CraftingService;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.external.ECOExternalCpuFastPath;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.external.ECOExternalCpuJob;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.lifecycle.ECOCraftingJobLifecycle;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import java.util.UUID;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
@@ -68,11 +71,19 @@ public abstract class Ae2CraftingCpuFastPathMixin {
         if (neoecoae$fastPath != null) neoecoae$fastPath.refundIdleCredit(energy);
     }
 
+    @ModifyExpressionValue(method = "trySubmitJob", at = @At(value = "INVOKE",
+        target = "Ljava/util/UUID;randomUUID()Ljava/util/UUID;"), remap = false, require = 0)
+    private UUID neoecoae$trackNewJob(UUID jobId) {
+        ECOCraftingJobLifecycle.startNewJob(cluster.getLevel(), jobId);
+        return jobId;
+    }
+
     @Inject(method = "finishJob", at = @At("HEAD"))
     private void neoecoae$releaseWorkerOutput(boolean success, CallbackInfo ci) {
-        if (!(job instanceof cn.dancingsnow.neoecoae.grid.crafting.execution.external.ECOExternalCpuJob access)) return;
+        if (!(job instanceof ECOExternalCpuJob access)) return;
         var craftingJobId = access.neoecoae$link().getCraftingID();
-        ECOCraftingJobLifecycle.finish(cluster.getLevel(), craftingJobId, success);
+        ECOCraftingJobLifecycle.finishOwner(cluster.getLevel(), craftingJobId, success,
+                () -> job instanceof ECOExternalCpuJob current && craftingJobId.equals(current.neoecoae$link().getCraftingID()));
     }
 
     @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "executeCrafting",

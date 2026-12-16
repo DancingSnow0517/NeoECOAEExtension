@@ -59,6 +59,8 @@ public record PlannerDiagnostic(Code code, String message) {
         /** The whole-network material balance has no solution: no route, cycle or seed can complete the order. */
         MATERIAL_BALANCE_INFEASIBLE,
         /** The exact numeric ledger exists, but its backend execution contract could not be validated. */
-        EXACT_EXECUTION_INVALID
+        EXACT_EXECUTION_INVALID,
+        /** Global byte-width proof, not a material or ECO exact-execution verdict. */
+        ALL_ROUTES_EXCEED_AE2_BYTES
     }
 }
