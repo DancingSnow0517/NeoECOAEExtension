@@ -50,6 +50,8 @@ public final class ECOPlanningService {
         try {
             request.attach(ECOPlanningExecutor.submit(() -> {
                 try {
+                    session.awaitPrewarm();
+                    request.checkpoint();
                     request.finish(plan(session, goal, amount, strategy, request::checkpoint, request::retainCandidate));
                 } catch (Throwable failure) {
                     request.fail(failure, Request.FAILED);

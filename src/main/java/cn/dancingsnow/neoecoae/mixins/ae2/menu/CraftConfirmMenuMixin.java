@@ -144,6 +144,10 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
     @Unique @GuiSync(12019) private String neoecoae$planRejection = "";
     @Unique @GuiSync(12020) private boolean neoecoae$thunderboltGraph;
     @Unique @GuiSync(12021) private boolean neoecoae$allRoutesExceedAe2Bytes;
+    @Unique @GuiSync(12022) private String neoecoae$supplyShortfall = "";
+    @Unique private ECOPlanningResult neoecoae$supplyRetryPlan;
+
+    @Override public String neoecoae$getSupplyShortfall() { return neoecoae$supplyShortfall; }
 
     @Override public boolean neoecoae$isThunderboltGraph() { return neoecoae$thunderboltGraph; }
     @Unique private @Nullable ICraftingPlan neoecoae$cpuCheckedPlan;
@@ -186,6 +190,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
     @Inject(method = "clearError", at = @At("HEAD"))
     private void neoecoae$clearPlanRejection(CallbackInfo ci) {
         neoecoae$planRejection = "";
+        neoecoae$supplyShortfall = "";
     }
 
     @Unique private void neoecoae$rejectPreview(String reason) {
@@ -402,7 +407,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
             && !cn.dancingsnow.neoecoae.api.me.ECOExternalCrafting.accepts(cpu, plan);
     }
 
-    @Override public void neoecoae$startBigOrder(boolean forced) {
+    @Override public void neoecoae$startBigOrder(boolean forced, boolean deferSupply) {
         var menu = (CraftConfirmMenu) (Object) this;
         if (menu.isClientSide()) return;
         menu.clearError();
@@ -419,6 +424,11 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
             return;
         }
         var external = cn.dancingsnow.neoecoae.api.me.ECOExternalCrafting.bigOrderAdapter(selectedCpu);
+        if (deferSupply && (!forced || exact != neoecoae$supplyRetryPlan || external != null)) {
+            neoecoae$rejectPreview("plan_changed");
+            return;
+        }
+        neoecoae$supplyRetryPlan = null;
         if (external != null) {
             var submission = external.submit(new cn.dancingsnow.neoecoae.api.me.ECOExternalCrafting.BigOrderContext(
                 getGrid(), selectedCpu, result, exact, neoecoae$originalOptions, forced, getActionSrc()));
@@ -464,23 +474,27 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
                 var key = entry.getKey();
                 var required = entry.getValue();
                 // Validate the full order; the exact ledger owns deferred inputs beyond long.
-                if (!cn.dancingsnow.neoecoae.api.me.bigorder.ECOBigOrderAdmission.hasStoredAmount(
-                        required, inventory.amountOf(key), inventory.isUnbounded(key), amount ->
-                            grid.getStorageService().getInventory().extract(key, amount,
-                                Actionable.SIMULATE, getActionSrc()))) {
-                    if (NEConfig.ecoCraftSubmissionDebug) NEOECOAE_LOGGER.warn("[big-order-submit] Inventory check failed: container={}, key={}, required={}, unbounded={}",
-                        menu.containerId, key, required, inventory.isUnbounded(key));
+                var stored = inventory.amountOf(key);
+                var missing = cn.dancingsnow.neoecoae.api.me.bigorder.ECOBigOrderAdmission.shortfall(
+                    required, stored, inventory.isUnbounded(key), amount ->
+                        grid.getStorageService().getInventory().extract(key, amount,
+                            Actionable.SIMULATE, getActionSrc()));
+                if (missing.signum() > 0) {
+                    if (NEConfig.ecoCraftSubmissionDebug) NEOECOAE_LOGGER.warn("[big-order-submit] Inventory check failed: container={}, key={}, required={}, stored={}, shortfall={}, unbounded={}",
+                        menu.containerId, key, required, stored, missing, inventory.isUnbounded(key));
+                    neoecoae$supplyRetryPlan = exact;
+                    neoecoae$supplyShortfall = missing.toString();
                     neoecoae$rejectBigOrder("MISSING_INGREDIENT",
                         appeng.crafting.execution.CraftingSubmitResult.missingIngredient(
-                            new appeng.api.stacks.GenericStack(key, required.longValueSaturated())));
+                            new appeng.api.stacks.GenericStack(key, missing.longValueSaturated())));
                     return;
                 }
             }
         }
         final ICraftingSubmitResult submitted;
         try {
-            NEOECOAE_LOGGER.info("[big-order-submit] Submitting to CPU: container={}, output={}, forced={}, waitingForMaterials={}, cpu={}",
-                menu.containerId, result.finalOutput(), forced, waitingForMaterials, neoecoae$describeCpu(cpu));
+            NEOECOAE_LOGGER.info("[big-order-submit] Submitting to CPU: container={}, output={}, forced={}, deferSupply={}, waitingForMaterials={}, cpu={}",
+                menu.containerId, result.finalOutput(), forced, deferSupply, waitingForMaterials, neoecoae$describeCpu(cpu));
             if (waitingForMaterials) {
                 // A missing cycle has no executable schedule. Publish a persistent parent and let
                 // its planner create complete children after stock (including startup seeds) arrives.
@@ -489,7 +503,9 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
                 submitted = request.submit(carrier ->
                     cpu.getCluster().submitJob(grid, carrier, getActionSrc(), null));
             } else {
-                var admission = forced
+                var admission = deferSupply
+                    ? cn.dancingsnow.neoecoae.grid.crafting.planner.ae2.ECOExactCraftingPlan.withDeferredSupply(exact)
+                    : forced
                     ? new cn.dancingsnow.neoecoae.grid.crafting.planner.ae2.ECOExactCraftingPlan(exact, true)
                     : exact.exactPlan();
                 if (admission == null) throw new IllegalArgumentException(exact.exactPlanError());
@@ -507,7 +523,14 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
             result = null;
             neoecoae$confirmedPlanningResult = null;
             menu.getHost().returnToMainMenu(menu.getPlayer(), menu);
-        } else neoecoae$rejectBigOrder("CPU_SUBMISSION_FAILED", submitted);
+        } else {
+            if (!forced && submitted.errorCode() == appeng.api.networking.crafting.CraftingSubmitErrorCode.MISSING_INGREDIENT
+                    && submitted.errorDetail() instanceof appeng.api.stacks.GenericStack missing) {
+                neoecoae$supplyRetryPlan = exact;
+                neoecoae$supplyShortfall = Long.toString(missing.amount());
+            }
+            neoecoae$rejectBigOrder("CPU_SUBMISSION_FAILED", submitted);
+        }
     }
 
     @Unique
@@ -583,6 +606,8 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
 
     @Unique
     private void resetPlannerDiagnostics() {
+        neoecoae$supplyRetryPlan = null;
+        neoecoae$supplyShortfall = "";
         neoecoae$thunderboltGraph = false;
         neoecoae$stopOptimization();
         neoecoae$planningRequest = null;

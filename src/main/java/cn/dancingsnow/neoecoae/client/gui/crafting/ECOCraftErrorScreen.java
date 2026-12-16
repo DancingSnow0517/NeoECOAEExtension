@@ -17,6 +17,12 @@ import cn.dancingsnow.neoecoae.api.me.menu.ECOCraftConfirmMenuMode;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.ECOPlanningService;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
+import cn.dancingsnow.neoecoae.network.ECONetwork;
+import cn.dancingsnow.neoecoae.network.ECOBigOrderStartC2SPacket;
+import cn.dancingsnow.neoecoae.grid.crafting.display.format.BigNumberFormatter;
+import java.math.BigInteger;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
@@ -24,6 +30,9 @@ import net.minecraft.network.chat.MutableComponent;
 public final class ECOCraftErrorScreen extends AESubScreen<CraftConfirmMenu, ECOCraftConfirmScreen> {
     private ClientDisplaySlot missingIngredientSlot;
     private GenericStack missingIngredient;
+    private Button retry;
+    private Button force;
+    private BigInteger supplyShortfall;
 
     public ECOCraftErrorScreen(ECOCraftConfirmScreen parent, CraftingSubmitErrorCode errorCode, Object details) {
         super(parent, "/screens/craft_error.json");
@@ -70,11 +79,16 @@ public final class ECOCraftErrorScreen extends AESubScreen<CraftConfirmMenu, ECO
             case MISSING_INGREDIENT -> {
                 if (details instanceof GenericStack missing) {
                     missingIngredient = missing;
-                    missingIngredientSlot = new ClientDisplaySlot(missing);
+                    if (mode != null && !mode.neoecoae$getSupplyShortfall().isEmpty()) {
+                        supplyShortfall = new BigInteger(mode.neoecoae$getSupplyShortfall());
+                    }
+                    missingIngredientSlot = new ClientDisplaySlot(supplyShortfall != null && supplyShortfall.bitLength() > 63
+                        ? new GenericStack(missing.what(), 1) : missing);
                     addClientSideSlot(missingIngredientSlot, SlotSemantics.MISSING_INGREDIENT);
                 }
 
-                yield GuiText.CraftErrorMissingIngredient.text();
+                yield supplyShortfall == null ? GuiText.CraftErrorMissingIngredient.text()
+                    : Component.translatable("gui.neoecoae.craft_error.supply_warning");
             }
         };
 
@@ -86,16 +100,36 @@ public final class ECOCraftErrorScreen extends AESubScreen<CraftConfirmMenu, ECO
         });
         // A refused calculation has no preview to review or submit again.
         if (mode == null || mode.neoecoae$getOptimizationState() != ECOPlanningService.Request.REJECTED) {
-            widgets.addButton("retry", planRejection.isEmpty() ? GuiText.CraftErrorRetry.text()
+            retry = widgets.addButton("retry", planRejection.isEmpty() ? GuiText.CraftErrorRetry.text()
                 : Component.translatable("gui.neoecoae.craft_error.review_plan"), () -> {
                 returnToParent();
                 if (planRejection.isEmpty()) parent.retrySubmission();
             });
+            if (supplyShortfall != null && planRejection.isEmpty()) {
+                long revision = mode.neoecoae$getDisplayedPlanRevision();
+                force = Button.builder(Component.translatable("gui.neoecoae.craft_error.force_order"), button -> {
+                    button.active = false;
+                    returnToParent();
+                    ECONetwork.sendToServer(new ECOBigOrderStartC2SPacket(menu.containerId, true, revision, true));
+                }).size(50, 20).tooltip(Tooltip.create(Component.translatable(
+                    "gui.neoecoae.craft_error.supply_hint"))).build();
+            }
         }
         widgets.addButton("cancel", GuiText.Cancel.text(), () -> {
             returnToParent();
             menu.goBack();
         });
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        if (force != null) {
+            // AE2's 219px dialog fits four 50px buttons with 3px gaps.
+            retry.setX(leftPos + 58);
+            force.setPosition(leftPos + 111, retry.getY());
+            addRenderableWidget(force);
+        }
     }
 
     @Override
@@ -106,6 +140,14 @@ public final class ECOCraftErrorScreen extends AESubScreen<CraftConfirmMenu, ECO
             // It does not report which storage backend refused extraction or why.
             List<Component> lines = new ArrayList<>(AEKeyRendering.getTooltip(missingIngredient.what()));
             lines.add(Component.empty());
+            if (supplyShortfall != null) {
+                lines.add(Component.translatable("gui.neoecoae.craft_error.supply_gap",
+                    BigNumberFormatter.formatTooltipAmount(supplyShortfall,
+                        missingIngredient.what().getAmountPerUnit(), true)).withStyle(ChatFormatting.RED));
+                lines.add(Component.translatable("gui.neoecoae.craft_error.supply_hint").withStyle(ChatFormatting.YELLOW));
+                drawTooltipWithHeader(graphics, mouseX, mouseY, lines);
+                return;
+            }
             lines.add(Component.translatable("gui.neoecoae.craft_error.shortfall",
                 DisplayNumbers.grouped(missingIngredient.what().formatAmount(
                     missingIngredient.amount(), AmountFormat.FULL))).withStyle(ChatFormatting.RED));

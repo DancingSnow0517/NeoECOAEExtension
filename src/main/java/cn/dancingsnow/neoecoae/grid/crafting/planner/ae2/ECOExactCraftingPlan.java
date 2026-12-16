@@ -26,6 +26,14 @@ public final class ECOExactCraftingPlan implements ICraftingPlan {
     private final java.util.Set<net.minecraft.resources.ResourceLocation> fuzzyPlanningItemIds;
 
     public ECOExactCraftingPlan(ECOPlanningResult result, boolean forced) {
+        this(result, forced, false);
+    }
+
+    public static ECOExactCraftingPlan withDeferredSupply(ECOPlanningResult result) {
+        return new ECOExactCraftingPlan(result, false, true);
+    }
+
+    private ECOExactCraftingPlan(ECOPlanningResult result, boolean forced, boolean deferSupply) {
         if (!cn.dancingsnow.neoecoae.api.me.bigorder.ECOBigOrderAdmission.allows(result, forced))
             throw new IllegalArgumentException("Incomplete exact plan");
         storage = result.theoreticalBytes();
@@ -53,7 +61,17 @@ public final class ECOExactCraftingPlan implements ICraftingPlan {
         componentReservations.forEach((key, amount) -> stockAmounts.merge(key, amount, PlannerAmount::max));
         var stock = new LinkedHashMap<AEKey, PlannerAmount>();
         var emitted = new LinkedHashMap<AEKey, PlannerAmount>();
-        KeyCounter initial = split(stockAmounts, stock);
+        // The refill ledger owns the whole reservation, including the first window.
+        // Keep stockAmounts intact for execution and cycle validation below.
+        KeyCounter initial;
+        if (deferSupply) {
+            initial = new KeyCounter();
+            stockAmounts.forEach((key, amount) -> {
+                if (amount.signum() > 0) stock.put(key, amount);
+            });
+        } else {
+            initial = split(stockAmounts, stock);
+        }
         KeyCounter initialEmitted = split(result.exactEmittedItems(), emitted);
         if (forced) result.exactMissingItems().forEach((key, amount) ->
             stock.merge(key, amount, PlannerAmount::add));

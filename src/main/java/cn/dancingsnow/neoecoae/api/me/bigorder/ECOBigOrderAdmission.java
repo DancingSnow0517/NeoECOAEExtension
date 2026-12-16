@@ -19,10 +19,15 @@ public final class ECOBigOrderAdmission {
 
     public static boolean hasStoredAmount(PlannerAmount required, PlannerAmount stored, boolean unbounded,
             LongUnaryOperator simulate) {
-        if (required.signum() <= 0) return true;
-        if (!unbounded && stored.compareTo(required) < 0) return false;
+        return shortfall(required, stored, unbounded, simulate).isZero();
+    }
+
+    public static PlannerAmount shortfall(PlannerAmount required, PlannerAmount stored, boolean unbounded,
+            LongUnaryOperator simulate) {
+        if (required.signum() <= 0) return PlannerAmount.ZERO;
+        if (!unbounded && stored.compareTo(required) < 0) return required.subtract(stored);
         long probe = required.longValueSaturated();
-        return simulate.applyAsLong(probe) >= probe;
+        return PlannerAmount.of(probe - Math.min(probe, Math.max(0L, simulate.applyAsLong(probe))));
     }
     public static boolean allows(PlanningStatus status, boolean forced) {
         return status == PlanningStatus.PLANNED_BUT_AMOUNT_UNREPRESENTABLE

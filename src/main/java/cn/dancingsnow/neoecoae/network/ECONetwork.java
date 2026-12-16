@@ -61,7 +61,7 @@ public final class ECONetwork {
     }
 
     static String protocolVersion(String modVersion) {
-        // Version 13 adds physical tool counts and logical use deficits to material graph nodes.
-        return "13/" + modVersion;
+        // Version 14 separates deferred supply consent from the existing force-start flag.
+        return "14/" + modVersion;
     }
 }

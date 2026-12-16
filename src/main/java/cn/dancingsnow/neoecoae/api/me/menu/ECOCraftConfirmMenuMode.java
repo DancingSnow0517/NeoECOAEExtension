@@ -15,7 +15,8 @@ public interface ECOCraftConfirmMenuMode {
     default int neoecoae$getSelectedCpuTier() { return 0; }
 
     default boolean neoecoae$bigOrderCpuAvailable() { return false; }
-    default void neoecoae$startBigOrder(boolean forced) {}
+    default void neoecoae$startBigOrder(boolean forced, boolean deferSupply) {}
+    default String neoecoae$getSupplyShortfall() { return ""; }
     default int neoecoae$getOptimizationState() { return 0; }
     default boolean neoecoae$exactPlanReady() { return false; }
     default boolean neoecoae$allRoutesExceedAe2Bytes() { return false; }

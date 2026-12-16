@@ -9,12 +9,15 @@ import cn.dancingsnow.neoecoae.platform.network.NEStreamCodec;
 import cn.dancingsnow.neoecoae.platform.network.NEPacketContext;
 
 /** Contains intent only; the server resolves the result, target and CPU from the open menu. */
-public record ECOBigOrderStartC2SPacket(int containerId, boolean forced, long revision) {
+public record ECOBigOrderStartC2SPacket(int containerId, boolean forced, long revision, boolean deferSupply) {
+    public ECOBigOrderStartC2SPacket(int containerId, boolean forced, long revision) {
+        this(containerId, forced, revision, false);
+    }
     public ECOBigOrderStartC2SPacket(int containerId, boolean forced) { this(containerId, forced, -1L); }
 
     public static final NEStreamCodec<FriendlyByteBuf, ECOBigOrderStartC2SPacket> STREAM_CODEC = NEStreamCodec.of(
-        (buf, packet) -> { buf.writeVarInt(packet.containerId); buf.writeBoolean(packet.forced); buf.writeLong(packet.revision); },
-        buf -> new ECOBigOrderStartC2SPacket(buf.readVarInt(), buf.readBoolean(), buf.readLong()));
+        (buf, packet) -> { buf.writeVarInt(packet.containerId); buf.writeBoolean(packet.forced); buf.writeLong(packet.revision); buf.writeBoolean(packet.deferSupply); },
+        buf -> new ECOBigOrderStartC2SPacket(buf.readVarInt(), buf.readBoolean(), buf.readLong(), buf.readBoolean()));
     public static void handle(ECOBigOrderStartC2SPacket packet, NEPacketContext context) {
         context.enqueueWork(() -> {
             var current = context.player().containerMenu;
@@ -41,7 +44,7 @@ public record ECOBigOrderStartC2SPacket(int containerId, boolean forced, long re
                 () -> {
                     menu.clearError();
                     if (!mode.neoecoae$lockDisplayedPlan(packet.revision)) return;
-                    mode.neoecoae$startBigOrder(packet.forced);
+                    mode.neoecoae$startBigOrder(packet.forced, packet.deferSupply);
                 });
         });
     }
