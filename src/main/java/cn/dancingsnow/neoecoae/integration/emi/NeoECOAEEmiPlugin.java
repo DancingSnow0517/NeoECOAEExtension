@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.integration.emi;
 
+import appeng.api.stacks.GenericStack;
+import appeng.integration.modules.emi.EmiStackHelper;
 import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.all.NEBlocks;
 import cn.dancingsnow.neoecoae.all.NEMultiBlocks;
@@ -18,15 +20,12 @@ import cn.dancingsnow.neoecoae.multiblock.definition.MultiBlockDefinition;
 import cn.dancingsnow.neoecoae.recipe.CoolingRecipe;
 import cn.dancingsnow.neoecoae.recipe.IntegratedWorkingStationRecipe;
 import cn.dancingsnow.neoecoae.recipe.LargeWorkstationRecipes;
-import appeng.api.stacks.AEFluidKey;
-import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import net.minecraft.client.Minecraft;
 import dev.emi.emi.api.EmiEntrypoint;
 import dev.emi.emi.api.EmiPlugin;
 import dev.emi.emi.api.EmiRegistry;
 import dev.emi.emi.api.stack.EmiStackInteraction;
-import dev.emi.emi.api.forge.ForgeEmiStack;
 import dev.emi.emi.api.recipe.EmiRecipeCategory;
 import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.stack.EmiStack;
@@ -80,6 +79,10 @@ public class NeoECOAEEmiPlugin implements EmiPlugin {
         });
         // ECO's planner/report and graph screens draw AE keys directly on a canvas rather than in
         // vanilla slots. Expose those custom hit regions so EMI's recipe and usage actions work there.
+        registry.addScreenBoundsProvider(ECOCraftingGraphScreen.class,
+            screen -> new Bounds(0, 0, screen.width, screen.height));
+        registry.addScreenBoundsProvider(ECOCraftConfirmScreen.class,
+            screen -> new Bounds(screen.getGuiLeft(), screen.getGuiTop(), screen.getXSize(), screen.getYSize()));
         registry.addStackProvider(ECOCraftConfirmScreen.class,
             (screen, x, y) -> interaction(screen.getECOStackAt(x, y)));
         registry.addStackProvider(ECOCraftingGraphScreen.class,
@@ -139,14 +142,13 @@ public class NeoECOAEEmiPlugin implements EmiPlugin {
     }
 
     public static EmiStackInteraction interaction(AEKey key) {
-        if (key instanceof AEItemKey item) {
-            return new EmiStackInteraction(EmiStack.of(item.toStack()), null, false);
-        }
-        if (key instanceof AEFluidKey fluid) {
-            return new EmiStackInteraction(ForgeEmiStack.of(fluid.toStack(1)), null, false);
-        }
-        // EMI has no generic representation for AE2's optional/custom key types (energy, chemicals,
-        // etc.). Leave those untouched so the screen's native tooltip remains authoritative.
-        return EmiStackInteraction.EMPTY;
+        var stack = stack(key);
+        return stack.isEmpty() ? EmiStackInteraction.EMPTY : new EmiStackInteraction(stack, null, false);
+    }
+
+    static EmiStack stack(AEKey key) {
+        if (key == null) return EmiStack.EMPTY;
+        var stack = EmiStackHelper.toEmiStack(new GenericStack(key, 1));
+        return stack == null ? EmiStack.EMPTY : stack;
     }
 }

@@ -1,11 +1,9 @@
 package cn.dancingsnow.neoecoae.integration.emi;
 
+import appeng.integration.modules.emi.EmiStackHelper;
 import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 
-import appeng.api.stacks.AEFluidKey;
-import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
-import dev.emi.emi.api.forge.ForgeEmiStack;
 import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.stack.EmiStack;
 import dev.emi.emi.runtime.EmiFavorites;
@@ -26,8 +24,7 @@ public final class EmiBookmarkAccess {
 
     public static void addMissingToBookmarks(List<? extends AEKey> keys) {
         for (AEKey key : keys) {
-            EmiStack stack = key instanceof AEItemKey item ? EmiStack.of(item.toStack())
-                : key instanceof AEFluidKey fluid ? ForgeEmiStack.of(fluid.toStack(1)) : EmiStack.EMPTY;
+            EmiStack stack = NeoECOAEEmiPlugin.stack(key);
             // Pass a plain stack: passing an EmiFavorite would toggle an existing bookmark off.
             if (!stack.isEmpty()) EmiFavorites.addFavorite(stack);
         }
@@ -45,6 +42,8 @@ public final class EmiBookmarkAccess {
             return ECOKeyFactory.fluid(fluidStack);
         }
         var item = stack.getItemStack();
-        return item.isEmpty() ? null : ECOKeyFactory.item(item);
+        if (!item.isEmpty()) return ECOKeyFactory.item(item);
+        var generic = EmiStackHelper.toGenericStack(stack);
+        return generic == null ? null : generic.what();
     }
 }
