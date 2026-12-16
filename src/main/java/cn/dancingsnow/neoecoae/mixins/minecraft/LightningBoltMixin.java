@@ -57,6 +57,10 @@ public abstract class LightningBoltMixin extends Entity {
                         int distance = Math.abs(dx) + Math.abs(dy) + Math.abs(dz);
                         int chance = 2 + distance;
                         if (level.getRandom().nextInt(chance) == 0) {
+                            if (level instanceof ServerLevel server
+                                    && net.minecraftforge.fml.ModList.get().isLoaded("ae2lt")
+                                    && cn.dancingsnow.neoecoae.integration.ae2lt.AE2LightningTechIntegration
+                                            .reservesBlock(server, blockPosition(), offset)) continue;
                             level.setBlockAndUpdate(offset, TRANSFORM_MAP.get(blockState.getBlock()).defaultBlockState());
                             if (!achievementAwarded && level instanceof ServerLevel serverLevel) {
                                 ServerPlayer cause = ((LightningBolt) (Object) this).getCause();

@@ -14,6 +14,11 @@ import java.util.List;
 
 @Integration("ae2lt")
 public final class AE2LightningTechIntegration {
+    public static boolean reservesBlock(net.minecraft.server.level.ServerLevel level,
+            net.minecraft.core.BlockPos strike, net.minecraft.core.BlockPos target) {
+        return com.moakiee.ae2lt.event.NaturalLightningTransformationHandler.isReservedForStructure(level, strike, target);
+    }
+
     public void apply() {
         NELightningCellTypes.register();
         NELightningItems.register();
