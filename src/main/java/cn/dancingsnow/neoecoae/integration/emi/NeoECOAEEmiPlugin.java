@@ -1,5 +1,14 @@
 package cn.dancingsnow.neoecoae.integration.emi;
 
+import cn.dancingsnow.neoecoae.client.gui.ECOModularContainerScreen;
+import dev.emi.emi.registry.EmiStackProviders;
+import dev.emi.emi.screen.EmiScreenBase;
+import dev.emi.emi.screen.EmiScreenManager;
+import dev.emi.emi.config.EmiConfig;
+import net.minecraft.client.gui.screens.Screen;
+import me.ramidzkh.mekae2.ae2.MekanismKey;
+import mekanism.client.recipe_viewer.emi.ChemicalEmiStack;
+import net.neoforged.fml.ModList;
 import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.all.NEBlocks;
 import cn.dancingsnow.neoecoae.all.NEMultiBlocks;
@@ -112,19 +121,42 @@ public class NeoECOAEEmiPlugin implements EmiPlugin {
     public static final class Ingredients {
         private Ingredients() {}
 
+        // EMI 1.1.22 skips keyboard handling for plain screens and containers without slots.
+        public static boolean handleKey(Screen screen, int key, int scanCode) {
+            if (!(screen instanceof ECOCraftingGraphScreen || screen instanceof ECOCraftConfirmScreen
+                || screen instanceof ECOModularContainerScreen)) return false;
+            if (!EmiScreenBase.getCurrent().isEmpty() || EmiScreenManager.isDisabled()) return false;
+            if (!EmiConfig.viewRecipes.matchesKey(key, scanCode) && !EmiConfig.viewUses.matchesKey(key, scanCode)
+                && !EmiConfig.favorite.matchesKey(key, scanCode)) return false;
+            var minecraft = Minecraft.getInstance();
+            var window = minecraft.getWindow();
+            int x = (int) (minecraft.mouseHandler.xpos() * window.getGuiScaledWidth() / window.getScreenWidth());
+            int y = (int) (minecraft.mouseHandler.ypos() * window.getGuiScaledHeight() / window.getScreenHeight());
+            var hovered = EmiStackProviders.getStackAt(screen, x, y, true);
+            return !hovered.isEmpty() && EmiScreenManager.stackInteraction(hovered, bind -> bind.matchesKey(key, scanCode));
+        }
+
         public static void bind(UIElement element, Supplier<@Nullable AEKey> keySupplier) {
             LDLibEMIPlugin.stackProvider(element, () -> interaction(keySupplier.get()));
         }
 
         private static EmiStackInteraction interaction(@Nullable AEKey key) {
-            if (key instanceof AEItemKey item) {
-                return new EmiStackInteraction(EmiStack.of(item.toStack()), null, false);
+            var stack = stack(key);
+            return stack.isEmpty() ? EmiStackInteraction.EMPTY : new EmiStackInteraction(stack, null, false);
+        }
+
+        static EmiStack stack(@Nullable AEKey key) {
+            if (key instanceof AEItemKey item) return EmiStack.of(item.toStack());
+            if (key instanceof AEFluidKey fluid) return NeoForgeEmiStack.of(fluid.toStack(1));
+            if (key != null && ModList.get().isLoaded("appmek")) return Chemicals.stack(key);
+            return EmiStack.EMPTY;
+        }
+
+        private static final class Chemicals {
+            static EmiStack stack(AEKey key) {
+                return key instanceof MekanismKey chemical
+                    ? new ChemicalEmiStack(chemical.withAmount(1)) : EmiStack.EMPTY;
             }
-            if (key instanceof AEFluidKey fluid) {
-                return new EmiStackInteraction(NeoForgeEmiStack.of(fluid.toStack(1)), null, false);
-            }
-            // Optional AE key types retain their native tooltip when EMI cannot represent them.
-            return EmiStackInteraction.EMPTY;
         }
     }
 }

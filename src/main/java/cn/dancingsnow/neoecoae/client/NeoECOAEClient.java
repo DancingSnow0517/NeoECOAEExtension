@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.client;
 
+import cn.dancingsnow.neoecoae.integration.emi.NeoECOAEEmiPlugin;
+import com.lowdragmc.lowdraglib2.LDLib2;
 import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.all.NEBlockEntities;
 import cn.dancingsnow.neoecoae.all.NEMenus;
@@ -96,6 +98,12 @@ public class NeoECOAEClient {
     public static void onKeyReuseDisconnect(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
         cn.dancingsnow.neoecoae.integration.ae2.keyreuse.KeyReuse.invalidate();
         cn.dancingsnow.neoecoae.client.gui.crafting.ECONetworkPinnedJobs.clear();
+    }
+
+    @SubscribeEvent
+    public static void onRecipeViewerKey(ScreenEvent.KeyPressed.Pre event) {
+        if (LDLib2.isEmiLoaded() && NeoECOAEEmiPlugin.Ingredients.handleKey(
+            event.getScreen(), event.getKeyCode(), event.getScanCode())) event.setCanceled(true);
     }
 
     @SubscribeEvent
