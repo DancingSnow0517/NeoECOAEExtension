@@ -43,7 +43,7 @@ final class BiggerAE2StorageCellItem extends ECOStorageCellItem {
 
     @Override
     public boolean isBlackListed(ItemStack stack, AEKey what) {
-        return channel == BiggerAE2Channel.CHEMICAL && !BiggerAE2ChemicalValidation.accepts(what);
+        return channel == BiggerAE2Channel.CHEMICAL;
     }
 
     @Override

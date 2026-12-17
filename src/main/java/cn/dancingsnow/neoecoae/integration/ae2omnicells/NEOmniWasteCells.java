@@ -23,13 +23,7 @@ import java.util.List;
 
 import static cn.dancingsnow.neoecoae.NeoECOAE.REGISTRATE;
 
-/**
- * Loaded only when both OmniCells and Applied Mekanistics are installed.
- *
- * <p>TODO(26.1 port): Applied Mekanistics has no 26.1 build and "appmek" is in
- * {@code NeoECOAE.UNPORTED_INTEGRATIONS}, so this class is never initialized (its items are never registered).
- * The Mekanism references below compile against the 1.21.1 Mekanism jar (legacyCompileOnly) only.
- */
+/** OmniCells waste registrations excluded until the Applied Mekanistics integration is ported. */
 public final class NEOmniWasteCells {
     public static final NECellTypeEntry SPENT_NUCLEAR_WASTE = REGISTRATE.cellType("spent_nuclear_waste")
         .desc(Component.translatable("cell_type.neoecoae.spent_nuclear_waste").withColor(0x6F8259))

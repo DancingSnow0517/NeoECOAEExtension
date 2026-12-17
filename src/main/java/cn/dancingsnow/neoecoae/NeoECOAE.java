@@ -152,15 +152,10 @@ public class NeoECOAE {
         }
     }
 
-    /**
-     * Optional integrations whose bridge code still compiles against 1.21.1 jars (see build.gradle). They must
-     * never activate on 26.1, even if a mod with that id happens to be installed.
-     */
+    /** Integrations disabled on 26.1 even when a mod with the same ID is installed. */
     public static final java.util.Set<String> UNPORTED_INTEGRATIONS = java.util.Set.of(
-        // Bridges still compiled against 1.21.1 jars (legacyCompileOnly in build.gradle).
         "ae2_pattern_disk", "molecularmanipulator", "mekanism",
         "appmek", "fluxnetworks",
-        // Leaf integrations excluded from compilation in build.gradle.
         "appbot", "arseng", "appliedsoul", "soulplied_energistics", "appliedpneumatics",
         "appliedcreate", "data_energistics", "megacells", "rep_ae2_bridge"
     );

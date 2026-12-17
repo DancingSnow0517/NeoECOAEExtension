@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.api.integration;
 
+import cn.dancingsnow.neoecoae.NeoECOAE;
 import com.google.common.collect.Multimap;
 import com.google.common.collect.MultimapBuilder;
 import lombok.extern.slf4j.Slf4j;
@@ -48,6 +49,10 @@ public class IntegrationManager {
     }
 
     private void load(String modid, boolean client) {
+        if (NeoECOAE.UNPORTED_INTEGRATIONS.contains(modid)) {
+            log.warn("Skipping integration for {}: not yet ported to 26.1", modid);
+            return;
+        }
         for (IntegrationInstance instance : instances.get(modid)) {
             instance.newInstance();
             log.info("Loading {}integration {} for {}.", client ? "client " : "", instance.instance(), modid);
@@ -69,11 +74,6 @@ public class IntegrationManager {
 
     private void loadAll(Consumer<String> loader) {
         for (String key : instances.keySet()) {
-            if (cn.dancingsnow.neoecoae.NeoECOAE.UNPORTED_INTEGRATIONS.contains(key)) {
-                // 26.1 port: compiled against the 1.21.1 API of this mod only; never activate it.
-                log.warn("Skipping integration for {}: not yet ported to 26.1", key);
-                continue;
-            }
             if (FMLLoader.getCurrent().getLoadingModList().getMods().stream().anyMatch(it -> it.getModId().equals(key))) {
                 loader.accept(key);
             }

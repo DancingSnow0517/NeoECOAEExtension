@@ -25,10 +25,6 @@ public final class AE2OmniCellsIntegration {
             NEOmniItems.ECO_COMPLEX_OMNI_CELL_64M, NEOmniItems.ECO_COMPLEX_OMNI_CELL_256M);
         registerModels("quantum_omni", NEOmniItems.ECO_QUANTUM_OMNI_CELL_16M,
             NEOmniItems.ECO_QUANTUM_OMNI_CELL_64M, NEOmniItems.ECO_QUANTUM_OMNI_CELL_256M);
-        if (NeoECOAE.isIntegrationActive("appmek")) {
-            // TODO(26.1 port): unreachable until Applied Mekanistics has a 26.1 build (see NEOmniWasteCells).
-            NEOmniWasteCells.registerModels();
-        }
 
         NeoECOAE.MOD_BUS.addListener(this::commonSetup);
     }
@@ -36,9 +32,6 @@ public final class AE2OmniCellsIntegration {
     private void commonSetup(FMLCommonSetupEvent event) {
         event.enqueueWork(() -> {
             ECOStorageCells.register(ECOUniversalCellHandler.INSTANCE);
-            if (NeoECOAE.isIntegrationActive("appmek")) {
-                NEOmniWasteCells.registerUpgrades();
-            }
             String group = GuiText.StorageCells.getTranslationKey();
             for (ItemEntry<ECOUniversalStorageCellItem> cell : allCells()) {
                 Upgrades.add(AEItems.FUZZY_CARD.get(), cell, 1, group);

@@ -5,6 +5,7 @@ import appeng.api.inventories.InternalInventory;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionHost;
 
+import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.api.AuxiliaryPatternHolder;
 
 import org.jetbrains.annotations.Nullable;
@@ -18,11 +19,8 @@ import net.minecraft.world.level.Level;
 /**
  * What a host asks when it wants pattern-disk aware behaviour, without naming the mod that provides it.
  *
- * <p>AE2 Pattern Disk is an optional dependency. The classes that touch its api live in this package and are
- * only ever reached through {@link #install}, which the integration calls once it has been loaded - and the
- * integration manager only loads it when the mod is present. So AEPD types stay out of every signature here,
- * and a host can hold this facade unconditionally: with nothing installed, {@link #available()} is false and
- * the host keeps behaving as a plain one.</p>
+ * <p>When AE2 Pattern Disk is absent or disabled, {@link #available()} is false and hosts behave as plain
+ * pattern inventories.</p>
  *
  * <p>The backend is supplied rather than implemented here because the implementations need AEPD's api in
  * their method bodies. Splitting them keeps this class loadable on a machine that has never seen the mod.</p>
@@ -128,12 +126,14 @@ public final class PatternDiskSupport {
     private PatternDiskSupport() {
     }
 
-    /** Installs {@code value}, called by the integration while it loads. */
+    /** Installs the backend only for an active AE2 Pattern Disk integration. */
     public static void install(Backend value) {
-        backend = value;
+        if (NeoECOAE.isIntegrationActive("ae2_pattern_disk")) {
+            backend = value;
+        }
     }
 
-    /** @return whether AEPD is present, i.e. whether anything may be asked of this facade */
+    /** @return whether a backend is installed */
     public static boolean available() {
         return backend != null;
     }

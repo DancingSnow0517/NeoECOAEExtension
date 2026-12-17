@@ -6,8 +6,7 @@
   "compatibilityLevel": "JAVA_25",
   "mixins": [
     "AEUniversalCellInventoryMixin",
-    "IAEUniversalCellMixin",
-    "OmniWasteCellRecognitionMixin"
+    "IAEUniversalCellMixin"
   ],
   "client": [],
   "server": [],

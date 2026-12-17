@@ -21,7 +21,6 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
         "compat.ae2omnicells.", List.of("ae2omnicells"),
         "compat.appbot.", List.of("appbot", "botania"),
         "compat.extendedae.", List.of("extendedae"),
-        "compat.fluxnetworks.", List.of("fluxnetworks"),
         "compat.merequester.", List.of("merequester"),
         "jei.client.", List.of("jei")
     );
@@ -39,6 +38,10 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         String mixin = mixinClassName.substring(MIXIN_PACKAGE.length());
+        if (mixin.startsWith("compat.fluxnetworks.")
+                || mixin.equals("compat.ae2omnicells.OmniWasteCellRecognitionMixin")) {
+            return false;
+        }
         if (mixin.startsWith("compat.mmcr.")) {
             var mods = LoadingModList.get();
             return mods != null && mods.getMods().stream().anyMatch(mod -> mod.getModId().equals("mmcr")
@@ -77,13 +80,7 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
             };
         }
         if (mixin.startsWith(KEY_REUSE_MIXINS)) {
-            return switch (mixin.substring(KEY_REUSE_MIXINS.length())) {
-                case "MatterKeyReuseMixin" -> supportsSharedKey(targetClassName,
-                    "Lcom/buuz135/replication/api/matter_fluid/MatterStack;", false);
-                case "MekanismKeyReuseMixin" -> supportsSharedKey(targetClassName,
-                    "Lmekanism/api/chemical/ChemicalStack;", true);
-                default -> false;
-            };
+            return mixin.equals(KEY_REUSE_MIXINS + "MatterKeyReuseMixin") && supportsSharedMatterKey(targetClassName);
         }
         return true;
     }
@@ -97,16 +94,15 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
         return ECOMixinLoadConfig.class.getClassLoader().getResource(resource) != null;
     }
 
-    private static boolean supportsSharedKey(String targetClassName, String stackType, boolean checkHashCode) {
+    private static boolean supportsSharedMatterKey(String targetClassName) {
+        String stackType = "Lcom/buuz135/replication/api/matter_fluid/MatterStack;";
         try {
             var node = MixinService.getService().getBytecodeProvider().getClassNode(targetClassName);
             boolean field = node.fields.stream().anyMatch(value -> value.name.equals("stack")
                 && value.desc.equals(stackType) && (value.access & Opcodes.ACC_STATIC) == 0);
             boolean getter = node.methods.stream().anyMatch(method -> method.name.equals("getStack")
                 && method.desc.equals("()" + stackType) && (method.access & Opcodes.ACC_STATIC) == 0);
-            boolean hashCode = !checkHashCode || node.methods.stream().anyMatch(method ->
-                method.name.equals("hashCode") && method.desc.equals("()I"));
-            return field && getter && hashCode;
+            return field && getter;
         } catch (ClassNotFoundException absent) {
             return false;
         } catch (Exception | LinkageError failure) {
