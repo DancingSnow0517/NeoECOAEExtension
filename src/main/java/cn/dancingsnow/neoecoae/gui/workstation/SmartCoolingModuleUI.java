@@ -47,6 +47,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
 
 /**
  * Smart cooling module panel laid out as header, target control, status/buffer, parameters and notes.
@@ -209,7 +210,9 @@ public final class SmartCoolingModuleUI {
         buffer.addChild(text("buffer-label", tr("buffer_title"), 22, 7, 62, 9, 8, TEXT, Horizontal.LEFT));
         buffer.addChild(place(new MarkedCoolantSlot(host, player), 86, 3, 18, 18));
         TextElement amount = text("buffer-amount", Component.empty(), 27, 22, 77, 9, 7, TEXT, Horizontal.LEFT);
-        TextElement bufferTarget = text("buffer-target", tr("buffer_target", number(host.tank.getCapacity())),
+        var handler = host.getFluidResourceHandler();
+        long capacity = handler.getCapacityAsLong(0, FluidResource.EMPTY);
+        TextElement bufferTarget = text("buffer-target", tr("buffer_target", number(capacity)),
             27, 32, 77, 8, 7, MUTED, Horizontal.LEFT);
         FluidSlot coolant = new FluidSlot() {
             @Override
@@ -219,7 +222,7 @@ public final class SmartCoolingModuleUI {
                 amount.setText(tr("buffer_amount", number(getValue().getAmount())));
                 return this;
             }
-        }.bind(host.tank, 0)
+        }.bind(handler, 0)
             .setAllowClickFilled(false).setAllowClickDrained(true);
         coolant.setId("coolant");
         coolant.amountLabel.setDisplay(false);
@@ -229,12 +232,12 @@ public final class SmartCoolingModuleUI {
         buffer.addChild(place(coolant, 5, 21, 18, 18));
         buffer.addChild(amount);
         buffer.addChild(bufferTarget);
-        Bar bufferBar = new Bar(() -> coolant.getValue().getAmount() / (double) host.tank.getCapacity(),
+        Bar bufferBar = new Bar(() -> coolant.getValue().getAmount() / (double) capacity,
             () -> 0xFF4F8CC9, () -> Double.NaN);
         bufferBar.setId("buffer-bar");
         tooltip(bufferBar, () -> List.of(
             tr("buffer_amount", number(coolant.getValue().getAmount())).withStyle(ChatFormatting.YELLOW),
-            tr("buffer_hint", number(host.tank.getCapacity())).withStyle(ChatFormatting.GRAY)));
+            tr("buffer_hint", number(capacity)).withStyle(ChatFormatting.GRAY)));
         buffer.addChild(place(bufferBar, 5, 46, 99, 6));
         root.addChild(buffer);
 
@@ -406,7 +409,7 @@ public final class SmartCoolingModuleUI {
     static Phase phase(ECOLargeIntegratedWorkingStationInputHatchBlockEntity host) {
         var controller = controller(host);
         if (controller == null) return Phase.OFFLINE;
-        if (host.getMarkedCoolant().isEmpty() && host.tank.isEmpty()) return Phase.ALERT;
+        if (host.getMarkedCoolant().isEmpty() && host.getFluidResourceHandler().getAmountAsLong(0) == 0) return Phase.ALERT;
         if (!controller.isTemperatureEnabled()) return Phase.DISABLED;
         return controller.hasSmartCoolingProblem() ? Phase.ALERT : Phase.ACTIVE;
     }
@@ -428,7 +431,7 @@ public final class SmartCoolingModuleUI {
     static Component status(ECOLargeIntegratedWorkingStationInputHatchBlockEntity host) {
         var controller = controller(host);
         if (controller == null) return tr("unformed");
-        if (host.getMarkedCoolant().isEmpty() && host.tank.isEmpty()) return tr("unmarked");
+        if (host.getMarkedCoolant().isEmpty() && host.getFluidResourceHandler().getAmountAsLong(0) == 0) return tr("unmarked");
         if (!controller.isTemperatureEnabled()) return tr("disabled");
         return controller.getSmartCoolingStatusText();
     }

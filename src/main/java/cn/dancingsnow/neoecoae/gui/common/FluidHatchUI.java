@@ -14,10 +14,10 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.BindableValue;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
 import com.lowdragmc.lowdraglib2.gui.util.TextFormattingUtil;
-import cn.dancingsnow.neoecoae.util.LongFluidTank;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.minecraft.resources.Identifier;
 import java.util.List;
 
@@ -33,22 +33,22 @@ public final class FluidHatchUI {
         return FluidInputHatchUI.create(host, holder.player);
     }
 
-    public static ModularUI createFluidHatchUI(BlockUIMenuType.BlockUIHolder holder, FluidTank tank, String titleKey,
+    public static ModularUI createFluidHatchUI(BlockUIMenuType.BlockUIHolder holder, ResourceHandler<FluidResource> tank, String titleKey,
         boolean allowClickFilled, boolean allowClickDrained) {
         return ECOModularUI.create(createRoot(tank, titleKey, allowClickFilled, allowClickDrained), holder.player);
     }
 
-    static UIElement createRoot(FluidTank tank, String titleKey, boolean allowClickFilled, boolean allowClickDrained) {
+    static UIElement createRoot(ResourceHandler<FluidResource> tank, String titleKey, boolean allowClickFilled, boolean allowClickDrained) {
         return NeoUiJsonLoader.load(JSON_LAYOUT, new JsonContext(tank, titleKey, allowClickFilled, allowClickDrained));
     }
 
     private static final class JsonContext implements NeoUiJsonContext {
-        private final FluidTank tank;
+        private final ResourceHandler<FluidResource> tank;
         private final String titleKey;
         private final boolean allowClickFilled;
         private final boolean allowClickDrained;
 
-        private JsonContext(FluidTank tank, String titleKey, boolean allowClickFilled, boolean allowClickDrained) {
+        private JsonContext(ResourceHandler<FluidResource> tank, String titleKey, boolean allowClickFilled, boolean allowClickDrained) {
             this.tank = tank;
             this.titleKey = titleKey;
             this.allowClickFilled = allowClickFilled;
@@ -67,8 +67,7 @@ public final class FluidHatchUI {
                 }
                 case "fluid_slot" -> {
                     UIElement slotContainer = new UIElement();
-                    slotContainer.addChild((tank instanceof LongFluidTank longTank ? new LongBufferSlot(longTank) : new FluidSlot())
-                        .bind(tank, 0)
+                    slotContainer.addChild(new LongBufferSlot(tank)
                         .setAllowClickDrained(allowClickDrained)
                         .setAllowClickFilled(allowClickFilled)
                         .slotStyle(slotStyle -> slotStyle.fillDirection(FillDirection.DOWN_TO_UP))
@@ -82,16 +81,20 @@ public final class FluidHatchUI {
     }
 
     /** Keep the original tank UI while synchronizing preserved stock beyond the fluid API's int view. */
-    private static final class LongBufferSlot extends FluidSlot {
-        private final BindableValue<Long> exactAmount;
-        private final LongFluidTank tank;
+    static class LongBufferSlot extends FluidSlot {
+        final BindableValue<Long> exactAmount;
+        private final BindableValue<Long> exactCapacity;
 
-        LongBufferSlot(LongFluidTank tank) {
-            this.tank = tank;
-            exactAmount = new BindableValue<>(tank.getStoredAmount());
+        LongBufferSlot(ResourceHandler<FluidResource> tank) {
+            exactAmount = new BindableValue<>(tank.getAmountAsLong(0));
             exactAmount.setDisplay(false);
-            exactAmount.bind(DataBindingBuilder.longValS2C(tank::getStoredAmount).build());
+            exactAmount.bind(DataBindingBuilder.longValS2C(() -> tank.getAmountAsLong(0)).build());
             addChild(exactAmount);
+            exactCapacity = new BindableValue<>(tank.getCapacityAsLong(0, FluidResource.EMPTY));
+            exactCapacity.setDisplay(false);
+            exactCapacity.bind(DataBindingBuilder.longValS2C(() -> tank.getCapacityAsLong(0, FluidResource.EMPTY)).build());
+            addChild(exactCapacity);
+            bind(tank, 0);
         }
 
         @Override public Component getFluidAmountText() {
@@ -99,12 +102,12 @@ public final class FluidHatchUI {
             return Component.literal(TextFormattingUtil.formatLongToCompactStringBuckets(exactAmount.getValue(), 3) + "B");
         }
 
-        @Override public List<Component> getFullTooltipTexts() {
-            var lines = new java.util.ArrayList<>(super.getFullTooltipTexts());
-            if (exactAmount != null && exactAmount.getValue() > Integer.MAX_VALUE) {
+        @Override public List<Component> getFullTooltipTexts(boolean withFluidName) {
+            var lines = new java.util.ArrayList<>(super.getFullTooltipTexts(withFluidName));
+            if (exactAmount != null && exactCapacity != null) {
                 for (int i = 0; i < lines.size(); i++) {
                     if (lines.get(i).getContents() instanceof TranslatableContents text && text.getKey().equals("ldlib.fluid.amount")) {
-                        lines.set(i, Component.translatable("ldlib.fluid.amount", exactAmount.getValue(), tank.getCapacity()).append(" mB"));
+                        lines.set(i, Component.translatable("ldlib.fluid.amount", exactAmount.getValue(), exactCapacity.getValue()).append(" mB"));
                     }
                 }
             }

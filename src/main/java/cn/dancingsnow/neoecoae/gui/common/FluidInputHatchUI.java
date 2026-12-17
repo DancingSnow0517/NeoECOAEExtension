@@ -62,7 +62,7 @@ final class FluidInputHatchUI implements NeoUiJsonContext {
     static UIElement createRoot(ECOFluidInputHatchBlockEntity host, Player player) {
         var context = new FluidInputHatchUI(host, player);
         // One inventory and one upgrade slot keep menu indices stable across mode changes.
-        UIElement root = FluidHatchUI.createRoot(host.getFluidTankHandler(),
+        UIElement root = FluidHatchUI.createRoot(host.getFluidResourceHandler(),
             host.getBlockState().getBlock().getDescriptionId(), true, true);
         root.setId("fluid-input-hatch-root");
         root.setOverflowVisible(true);
@@ -160,16 +160,11 @@ final class FluidInputHatchUI implements NeoUiJsonContext {
         }
     }
 
-    private final class BufferSlot extends FluidSlot {
-        private final BindableValue<Long> exactAmount = new BindableValue<>(host.getStoredFluidAmount());
-
+    private final class BufferSlot extends FluidHatchUI.LongBufferSlot {
         BufferSlot() {
-            bind(host.getFluidTankHandler(), 0);
+            super(host.getFluidResourceHandler());
             style(style -> style.backgroundTexture(IGuiTexture.EMPTY));
             amountLabel.setDisplay(false);
-            exactAmount.setDisplay(false);
-            exactAmount.bind(DataBindingBuilder.longValS2C(host::getStoredFluidAmount).build());
-            addChild(exactAmount);
         }
 
         @Override
@@ -183,8 +178,8 @@ final class FluidInputHatchUI implements NeoUiJsonContext {
         }
 
         @Override
-        public List<Component> getFullTooltipTexts() {
-            return interfaceTooltip(getValue(), exactAmount.getValue());
+        public List<Component> getFullTooltipTexts(boolean withFluidName) {
+            return interfaceTooltip(getValue(), exactAmount.getValue(), withFluidName);
         }
     }
 
@@ -217,11 +212,11 @@ final class FluidInputHatchUI implements NeoUiJsonContext {
             DisplayNumbers.grouped(key.formatAmount(amount, AmountFormat.SLOT)), false);
     }
 
-    private static List<Component> interfaceTooltip(FluidStack fluid, long amount) {
+    private static List<Component> interfaceTooltip(FluidStack fluid, long amount, boolean withFluidName) {
         List<Component> lines = new java.util.ArrayList<>();
         if (!fluid.isEmpty()) {
             var key = ECOKeyFactory.fluid(fluid);
-            lines.add(key.getDisplayName());
+            if (withFluidName) lines.add(key.getDisplayName());
             lines.add(Component.literal(DisplayNumbers.grouped(key.formatAmount(amount, AmountFormat.FULL))).withStyle(ChatFormatting.GRAY));
         }
         return lines;
@@ -267,8 +262,8 @@ final class FluidInputHatchUI implements NeoUiJsonContext {
         }
 
         @Override
-        public List<Component> getFullTooltipTexts() {
-            List<Component> lines = interfaceTooltip(getValue(), exactTarget.getValue());
+        public List<Component> getFullTooltipTexts(boolean withFluidName) {
+            List<Component> lines = interfaceTooltip(getValue(), exactTarget.getValue(), withFluidName);
             lines.add(text("filter_hint"));
             lines.add(text("amount_hint"));
             return lines;

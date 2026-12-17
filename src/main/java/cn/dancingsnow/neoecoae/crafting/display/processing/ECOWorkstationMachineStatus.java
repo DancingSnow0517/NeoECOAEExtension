@@ -8,7 +8,6 @@ import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOProcessingTargetProvider;
 import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOProcessingStatusReader;
 import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOProcessingStatusRegistry;
 import cn.dancingsnow.neoecoae.integration.common.processing.AssemblerMatrixProcessingStatus;
-import cn.dancingsnow.neoecoae.integration.mekanism.processing.MekanismProcessingStatus;
 import cn.dancingsnow.neoecoae.integration.common.processing.ProcessingReflection;
 import cn.dancingsnow.neoecoae.crafting.display.processing.ECOProcessingProgress.Machine;
 import java.util.ArrayDeque;
@@ -23,7 +22,7 @@ import net.minecraft.world.level.Level;
 public final class ECOWorkstationMachineStatus {
     private ECOWorkstationMachineStatus() {}
     private static final List<ECOProcessingStatusReader> BUILTINS = List.of(
-        new ECOFxProcessingStatus(), new AssemblerMatrixProcessingStatus(), new MekanismProcessingStatus());
+        new ECOFxProcessingStatus(), new AssemblerMatrixProcessingStatus());
     private static final java.util.Set<Class<?>> FAILED_READERS = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public static List<Target> targets(ICraftingProvider provider) {

@@ -33,10 +33,7 @@ import cn.dancingsnow.neoecoae.multiblock.cluster.NEIntegratedWorkingStationClus
 import cn.dancingsnow.neoecoae.recipe.LargeWorkstationModule;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -44,6 +41,7 @@ import net.minecraft.world.item.component.CustomModelData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.server.level.ServerLevel;
 
 import org.jetbrains.annotations.Nullable;
@@ -280,21 +278,21 @@ public final class ECOLargeIntegratedWorkingStationInterfaceBlockEntity
     }
 
     @Override
-    public void loadTag(net.minecraft.world.level.storage.ValueInput input) {
+    public void loadTag(ValueInput input) {
         super.loadTag(input);
         workstationProvider.readFromNBT(input);
-        readLegacyWorkstationPatterns(cn.dancingsnow.neoecoae.util.LegacyNbt.read(input), input.lookup());
+        readLegacyWorkstationPatterns(input);
     }
 
-    private void readLegacyWorkstationPatterns(CompoundTag data, HolderLookup.Provider registries) {
-        if (data.contains(PatternProviderLogic.NBT_MEMORY_CARD_PATTERNS)
-            || !data.contains("workstationPatterns")
-            || !workstationProvider.getPatternInv().isEmpty()) {
+    private void readLegacyWorkstationPatterns(ValueInput input) {
+        if (!workstationProvider.getPatternInv().isEmpty()
+            || input.keySet().contains(PatternProviderLogic.NBT_MEMORY_CARD_PATTERNS)
+            || input.childrenList("workstationPatterns").isEmpty()) {
             return;
         }
 
         var legacy = new AppEngInternalInventory(this, LargeWorkstationPatternProvider.MAX_PATTERN_SLOTS, 1);
-        legacy.readFromNBT(cn.dancingsnow.neoecoae.util.LegacyNbt.input(registries, data), "workstationPatterns");
+        legacy.readFromNBT(input, "workstationPatterns");
         for (int slot = 0; slot < legacy.size(); slot++) {
             workstationProvider.getPatternInv().setItemDirect(slot, legacy.getStackInSlot(slot));
         }

@@ -5,8 +5,10 @@ import cn.dancingsnow.neoecoae.all.NERecipeTypes;
 import cn.dancingsnow.neoecoae.api.me.cooling.ECOVirtualCraftingCoolantRegistry;
 import cn.dancingsnow.neoecoae.recipe.CoolingRecipe;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.fluid.FluidUtil;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 import org.jetbrains.annotations.Nullable;
 
 /** Handles local coolant storage, recipe evaluation and coolant consumption for a crafting host. */
@@ -107,7 +109,7 @@ final class ECOCraftingCoolingController {
     boolean hasVirtualCraftingCoolant() {
         FluidStack fluid = host.getCoolant() > 0 ? host.getCurrentCoolantFluid()
             : host.getCluster() == null || host.getCluster().getInputHatch() == null
-                ? FluidStack.EMPTY : host.getCluster().getInputHatch().tank.getFluid();
+                ? FluidStack.EMPTY : FluidUtil.getStack(host.getCluster().getInputHatch().getInternalFluidHandler(), 0);
         return ECOVirtualCraftingCoolantRegistry.isAllowed(fluid);
     }
 
@@ -119,15 +121,15 @@ final class ECOCraftingCoolingController {
             || host.getLevel() == null) {
             return null;
         }
-        FluidTank inputHatch = host.getCluster().getInputHatch().tank;
-        if (inputHatch.getFluidAmount() <= 0) {
+        var input = FluidUtil.getStack(host.getCluster().getInputHatch().getInternalFluidHandler(), 0);
+        if (input.isEmpty()) {
             return null;
         }
-        FluidTank outputHatch = host.getCluster().getOutputHatch().tank;
+        var output = FluidUtil.getStack(host.getCluster().getOutputHatch().getInternalFluidHandler(), 0);
         var holder = appeng.crafting.RecipeAccess.getRecipeFor(
             host.getLevel(),
             NERecipeTypes.COOLING.get(),
-            new CoolingRecipe.Input(inputHatch.getFluid(), outputHatch.getFluid())
+            new CoolingRecipe.Input(input, output)
         );
         return holder == null ? null : holder.value();
     }
@@ -137,8 +139,8 @@ final class ECOCraftingCoolingController {
             || host.getCoolantMaxOverclock() == maxOverclock
                 && host.getCluster() != null
                 && host.getCluster().getInputHatch() != null
-                && FluidStack.isSameFluidSameComponents(host.getCurrentCoolantFluid(),
-                    host.getCluster().getInputHatch().tank.getFluid());
+                && host.getCluster().getInputHatch().getInternalFluidHandler().getResource(0)
+                    .matches(host.getCurrentCoolantFluid());
     }
 
     private boolean ensureCoolantAvailable(int requiredCoolant, int requiredOverclock) {
@@ -170,60 +172,45 @@ final class ECOCraftingCoolingController {
             || host.getCluster().getOutputHatch() == null) {
             return 0;
         }
-        FluidTank inputHatch = host.getCluster().getInputHatch().tank;
-        FluidTank outputHatch = host.getCluster().getOutputHatch().tank;
+        var inputHatch = host.getCluster().getInputHatch().getInternalFluidHandler();
+        var outputHatch = host.getCluster().getOutputHatch().getInternalFluidHandler();
         int inputAmount = recipe.inputAmount();
         if (deficit <= 0 || inputAmount <= 0 || recipe.coolant() <= 0) {
             return 0;
         }
 
         long requiredInput = ((long) deficit * inputAmount + recipe.coolant() - 1L) / recipe.coolant();
-        long drainAmount = Math.min(requiredInput, inputHatch.getFluidAmount());
-        drainAmount = Math.min(drainAmount, getMaxDrainByOutput(recipe, outputHatch));
-        if (drainAmount <= 0) {
-            return 0;
-        }
-
-        FluidStack coolantFluid = inputHatch.getFluid().copyWithAmount(1);
-        int drained = inputHatch.drain((int) drainAmount, IFluidHandler.FluidAction.EXECUTE).getAmount();
-        if (drained <= 0) {
-            return 0;
-        }
-
         FluidStack output = recipe.output();
-        if (!output.isEmpty()) {
-            int outputAmount = (int) ((long) drained * recipe.outputAmount() / inputAmount);
-            if (outputAmount > 0) {
-                outputHatch.fill(output.copyWithAmount(outputAmount), IFluidHandler.FluidAction.EXECUTE);
-            }
-        }
+        long drainAmount = Math.min(requiredInput, inputHatch.getAmountAsInt(0));
+        drainAmount = Math.min(drainAmount, getMaxDrainByOutput(inputAmount, output, outputHatch));
+        if (drainAmount <= 0) return 0;
+        int coolantGain = (int) Math.min(MAX_COOLANT - host.getCoolant(), drainAmount * recipe.coolant() / inputAmount);
+        if (coolantGain <= 0) return 0;
 
-        int coolantGain = (int) ((long) drained * recipe.coolant() / inputAmount);
-        if (coolantGain <= 0) {
-            return 0;
+        var coolant = inputHatch.getResource(0);
+        int outputAmount = Math.toIntExact(drainAmount * output.getAmount() / inputAmount);
+        try (var transaction = Transaction.openRoot()) {
+            if (inputHatch.extract(coolant, (int) drainAmount, transaction) != drainAmount) return 0;
+            if (outputAmount > 0 && outputHatch.insert(FluidResource.of(output), outputAmount, transaction) != outputAmount) return 0;
+            transaction.commit();
         }
         host.updateLocalCoolantState(
-            Math.min(MAX_COOLANT, host.getCoolant() + coolantGain),
+            host.getCoolant() + coolantGain,
             recipe.maxOverclock(),
-            coolantFluid
+            coolant.toStack(1)
         );
         return coolantGain;
     }
 
-    private long getMaxDrainByOutput(CoolingRecipe recipe, FluidTank outputHatch) {
-        FluidStack output = recipe.output();
+    private long getMaxDrainByOutput(int inputAmount, FluidStack output, ResourceHandler<FluidResource> outputHatch) {
         if (output.isEmpty()) {
             return Long.MAX_VALUE;
         }
-        FluidStack stored = outputHatch.getFluid();
-        if (!stored.isEmpty() && !FluidStack.isSameFluidSameComponents(stored, output)) {
+        var stored = outputHatch.getResource(0);
+        if (!stored.isEmpty() && !stored.matches(output)) {
             return 0;
         }
-        int outputAmount = recipe.outputAmount();
-        if (outputAmount <= 0) {
-            return Long.MAX_VALUE;
-        }
-        long outputSpace = outputHatch.getCapacity() - outputHatch.getFluidAmount();
-        return outputSpace * recipe.inputAmount() / outputAmount;
+        long outputSpace = outputHatch.getCapacityAsInt(0, FluidResource.of(output)) - outputHatch.getAmountAsLong(0);
+        return Math.max(0, outputSpace) * inputAmount / output.getAmount();
     }
 }

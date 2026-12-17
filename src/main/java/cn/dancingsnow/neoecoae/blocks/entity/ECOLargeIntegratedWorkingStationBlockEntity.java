@@ -70,11 +70,11 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.Identifier;
@@ -89,13 +89,15 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.transfer.energy.EnergyHandler;
-import cn.dancingsnow.neoecoae.util.LegacyNbt;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.fluid.FluidUtil;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
@@ -320,10 +322,13 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         updateState(false);
     }
 
-    private void transferStoredFluid(FluidTank source, FluidTank destination) {
-        if (source == destination || source.getFluid().isEmpty()) return;
-        int inserted = destination.fill(source.getFluid().copy(), IFluidHandler.FluidAction.EXECUTE);
-        if (inserted > 0) source.drain(inserted, IFluidHandler.FluidAction.EXECUTE);
+    private void transferStoredFluid(ResourceHandler<FluidResource> source, ResourceHandler<FluidResource> destination) {
+        if (source == destination || source.getResource(0).isEmpty()) return;
+        try (Transaction transaction = Transaction.openRoot()) {
+            if (ResourceHandlerUtil.move(source, destination, fluid -> true, source.getAmountAsInt(0), transaction) > 0) {
+                transaction.commit();
+            }
+        }
     }
 
     @Override
@@ -419,21 +424,23 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     }
 
     @Override
-    protected FluidTank getInputTank() {
-        if (hasSmartCoolingModule()) return cluster.getSmartCoolingController().tank;
-        return cluster == null || cluster.getInputHatch() == null ? super.getInputTank() : cluster.getInputHatch().tank;
+    protected ResourceHandler<FluidResource> getInputTank() {
+        if (hasSmartCoolingModule()) return cluster.getSmartCoolingController().getInternalFluidHandler();
+        return cluster == null || cluster.getInputHatch() == null
+            ? super.getInputTank() : cluster.getInputHatch().getInternalFluidHandler();
     }
 
     @Override
-    protected FluidTank getOutputTank() {
-        return cluster == null || cluster.getOutputHatch() == null ? super.getOutputTank() : cluster.getOutputHatch().tank;
+    protected ResourceHandler<FluidResource> getOutputTank() {
+        return cluster == null || cluster.getOutputHatch() == null
+            ? super.getOutputTank() : cluster.getOutputHatch().getInternalFluidHandler();
     }
 
     @Nullable
     private final LargeWorkstationCoolantLookup coolantLookup = new LargeWorkstationCoolantLookup();
 
     private RecipeHolder<CoolingRecipe> getCoolingRecipeForInput() {
-        return coolantLookup.find(level, getInputTank().getFluid());
+        return coolantLookup.find(level, FluidUtil.getStack(getInputTank(), 0));
     }
 
     private LargeWorkstationOverclock getCurrentBatchProfile() {
@@ -817,22 +824,6 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         setPauseReason(PauseReason.INPUT_RETURN_BLOCKED, OutputBlockedReason.INPUT_RETURN);
     }
 
-    /**
-     * Legacy (deprecated NeoForge) view for the workstation UI; the 26.1 capability is the inherited
-     * {@link #getFluidCombined()}, which already follows {@link #getInputTank()}/{@link #getOutputTank()}.
-     */
-    public IFluidHandler getLegacyFluidCombined() {
-        return new IFluidHandler() {
-            public int getTanks() { return 2; }
-            public FluidStack getFluidInTank(int tank) { return tank == 0 ? getInputTank().getFluid() : getOutputTank().getFluid(); }
-            public int getTankCapacity(int tank) { return tank == 0 ? getInputTank().getCapacity() : getOutputTank().getCapacity(); }
-            public boolean isFluidValid(int tank, FluidStack stack) { return tank == 0 ? getInputTank().isFluidValid(stack) : getOutputTank().isFluidValid(stack); }
-            public int fill(FluidStack stack, FluidAction action) { return getInputTank().fill(stack, action); }
-            public FluidStack drain(FluidStack stack, FluidAction action) { return getOutputTank().drain(stack, action); }
-            public FluidStack drain(int amount, FluidAction action) { return getOutputTank().drain(amount, action); }
-        };
-    }
-
     public void onChangeTankFromHatch() {
         super.onChangeTank();
         cachedTask = null;
@@ -982,7 +973,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             if (index++ < taskOffset) continue;
             if (entries.size() >= LargeWorkstationUI.SNAPSHOT_SIZE) break;
             CompoundTag entry = new CompoundTag();
-            entry.store("id", net.minecraft.core.UUIDUtil.CODEC, batch.interactionId);
+            entry.store("id", UUIDUtil.CODEC, batch.interactionId);
             entry.putInt("progress", (int) ((long) batch.progress * 200 / batch.processingTicks));
             entry.putInt("elapsedTicks", batch.progress);
             entry.putInt("processingTicks", batch.processingTicks);
@@ -1012,11 +1003,11 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 if (output.what() instanceof AEItemKey item && level != null) {
                     // The icon is one stack; the batch's exact long count is synchronized separately.
                     // ItemStack's codec rejects counts above 99 even when a recipe batch is much larger.
-                    Tag saved = LegacyNbt.saveItem(level.registryAccess(), item.toStack(1));
-                    if (saved instanceof CompoundTag compound) entry.put("item", compound);
+                    entry.put("item", ItemStack.CODEC.encodeStart(
+                        level.registryAccess().createSerializationContext(NbtOps.INSTANCE), item.toStack(1)).getOrThrow());
                 } else if (output.what() instanceof AEFluidKey fluid && level != null) {
-                    Tag saved = LegacyNbt.saveFluid(level.registryAccess(), fluid.toStack(1));
-                    if (saved instanceof CompoundTag compound) entry.put("fluid", compound);
+                    entry.put("fluid", FluidStack.CODEC.encodeStart(
+                        level.registryAccess().createSerializationContext(NbtOps.INSTANCE), fluid.toStack(1)).getOrThrow());
                 }
             }
             entries.add(entry);
@@ -1109,37 +1100,28 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     public void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
         output.putChild("workstationModule", moduleInventory);
-        LegacyNbt.write(output, data -> saveLegacy(data, LegacyNbt.registries(this)));
-    }
-
-    private void saveLegacy(CompoundTag data, HolderLookup.Provider registries) {
-        data.putLong("processingFeBuffer", processingFeBuffer);
-        data.putDouble("processingFeCredit", processingFeCredit);
-        data.putBoolean("fePreferred", fePreferred);
-        CompoundTag thermal = new CompoundTag();
-        LargeWorkstationThermal.save(thermalState(), thermal);
-        data.put("largeWorkstationThermal", thermal);
-        if (pendingPowerRefund > 0.0D) data.putDouble("pendingPowerRefund", pendingPowerRefund);
-        coolingOutput.save(data, registries);
-        ListTag batches = new ListTag();
+        output.putLong("processingFeBuffer", processingFeBuffer);
+        output.putDouble("processingFeCredit", processingFeCredit);
+        output.putBoolean("fePreferred", fePreferred);
+        LargeWorkstationThermal.save(thermalState(), output.child("largeWorkstationThermal"));
+        if (pendingPowerRefund > 0.0D) output.putDouble("pendingPowerRefund", pendingPowerRefund);
+        coolingOutput.serialize(output);
+        var batches = output.childrenList("pendingBatches");
         for (PendingBatch batch : pendingBatches) {
-            batches.add(batch.save(registries));
+            batch.save(batches.addChild());
         }
-        data.put("pendingBatches", batches);
     }
 
     @Override
     public void loadTag(ValueInput input) {
         super.loadTag(input);
-        CompoundTag data = LegacyNbt.read(input);
-        HolderLookup.Provider registries = input.lookup();
-        processingFeBuffer = Math.max(0, data.getLongOr("processingFeBuffer", 0L));
-        double restoredCredit = data.getDoubleOr("processingFeCredit", 0.0);
+        processingFeBuffer = Math.max(0, input.getLongOr("processingFeBuffer", 0L));
+        double restoredCredit = input.getDoubleOr("processingFeCredit", 0.0);
         processingFeCredit = Double.isFinite(restoredCredit) ? Math.clamp(restoredCredit, 0, Math.nextDown(1.0)) : 0;
-        fePreferred = data.getBooleanOr("fePreferred", false);
+        fePreferred = input.getBooleanOr("fePreferred", false);
         uiThermalUsage = new LargeWorkstationThermalUsage();
         input.readChild("workstationModule", moduleInventory);
-        var thermal = LargeWorkstationThermal.load(data.getCompoundOrEmpty("largeWorkstationThermal"));
+        var thermal = LargeWorkstationThermal.load(input.childOrEmpty("largeWorkstationThermal"));
         temperature = thermal.temperature();
         overheated = thermal.overheated();
         recoveryTicks = thermal.recoveryTicks();
@@ -1147,20 +1129,23 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         lastEasyProcessingHeatTick = Long.MIN_VALUE;
         preheatTargetTier = LargeWorkstationOverclock.nextPreheatTier(temperature);
         if (overheated) preheating = false;
-        double restoredRefund = data.getDoubleOr("pendingPowerRefund", 0.0);
+        double restoredRefund = input.getDoubleOr("pendingPowerRefund", 0.0);
         pendingPowerRefund = Double.isFinite(restoredRefund) && restoredRefund > 0.0D ? restoredRefund : 0.0D;
-        coolingOutput.load(data, registries);
-        pendingOutputCountValid = false;
-        pendingBatches.clear();
-        ListTag batches = data.getListOrEmpty("pendingBatches");
-        setPauseReason(PauseReason.NONE);
+        coolingOutput.deserialize(input);
+        var restoredBatches = new ArrayDeque<PendingBatch>();
         long currentTick = level == null ? 0L : level.getGameTime();
-        for (int index = 0; index < batches.size(); index++) {
-            PendingBatch batch = PendingBatch.load(batches.getCompoundOrEmpty(index), registries, currentTick);
-            if (batch != null) {
-                pendingBatches.addLast(batch);
+        if (input.keySet().contains("pendingBatches")) {
+            var batches = input.childrenList("pendingBatches")
+                .orElseThrow(() -> new IllegalArgumentException("Invalid pendingBatches"));
+            for (var entry : batches) {
+                PendingBatch batch = PendingBatch.load(entry, currentTick);
+                if (batch != null) restoredBatches.addLast(batch);
             }
         }
+        pendingOutputCountValid = false;
+        pendingBatches.clear();
+        pendingBatches.addAll(restoredBatches);
+        setPauseReason(PauseReason.NONE);
     }
 
     /** @deprecated Legacy display formatter; use {@link #getAECurrentPower()} and {@link #getAEMaxPower()}. */
@@ -1897,8 +1882,8 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         double processingLoad = LargeWorkstationThermal.processingLoad(pendingProcessingCrafts);
         pendingProcessingCrafts = 0;
         if (formed && hasSmartCoolingModule() && cluster.getInputHatch() != null) {
-            var manual = cluster.getInputHatch().tank;
-            if (cluster.getSmartCoolingController().acceptsManualCoolant(manual.getFluid())) {
+            var manual = cluster.getInputHatch().getInternalFluidHandler();
+            if (cluster.getSmartCoolingController().acceptsManualCoolant(FluidUtil.getStack(manual, 0))) {
                 transferStoredFluid(manual, getInputTank());
             }
         }
@@ -1949,7 +1934,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             RecipeHolder<CoolingRecipe> holder = getCoolingRecipeForInput();
             // Only the real cryotheum fluid can clear the safety latch, even with custom cooling recipes.
             boolean recoveryFluid = Identifier.fromNamespaceAndPath("neoecoae", "cryotheum_solution")
-                .equals(BuiltInRegistries.FLUID.getKey(getInputTank().getFluid().getFluid()));
+                .equals(BuiltInRegistries.FLUID.getKey(getInputTank().getResource(0).getFluid()));
             if (!overheated || recoveryFluid) {
                 CoolingTickPlan plan = prepareCoolingTick(holder);
                 if (plan != null && consumeCoolingTick(plan)) {
@@ -1986,7 +1971,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         } else if (LargeWorkstationOverclock.forCoolingTier(holder.value().maxOverclock()) == null) {
             coolingProblemId = PauseReason.COOLANT_TIER_LOW.ordinal();
         } else if (overheated && !Identifier.fromNamespaceAndPath("neoecoae", "cryotheum_solution")
-            .equals(BuiltInRegistries.FLUID.getKey(getInputTank().getFluid().getFluid()))) {
+            .equals(BuiltInRegistries.FLUID.getKey(getInputTank().getResource(0).getFluid()))) {
             coolingProblemId = PauseReason.COOLANT_TIER_LOW.ordinal();
         } else {
             var regulation = LargeWorkstationThermal.regulate(before, processingLoad,
@@ -2075,7 +2060,8 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             coolingProblemId = PauseReason.COOLANT_TIER_LOW.ordinal();
             return null;
         }
-        if (getInputTank().getFluidAmount() < coolantPerTick) {
+        var input = getInputTank();
+        if (input.getAmountAsLong(0) < coolantPerTick) {
             coolingProblemId = PauseReason.COOLANT_INSUFFICIENT.ordinal();
             return null;
         }
@@ -2086,33 +2072,28 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             coolingProblemId = PauseReason.COOLANT_OUTPUT_BLOCKED.ordinal();
             return null;
         }
-        FluidStack byproduct = output.output();
-        if (!byproduct.isEmpty()
-            && getOutputTank().fill(byproduct, IFluidHandler.FluidAction.SIMULATE) != byproduct.getAmount()) {
-            coolingProblemId = PauseReason.COOLANT_OUTPUT_BLOCKED.ordinal();
-            return null;
+        if (!output.output().isEmpty()) {
+            try (var simulation = Transaction.openRoot()) {
+                if (!insertCoolingOutput(output.output(), simulation)) {
+                    coolingProblemId = PauseReason.COOLANT_OUTPUT_BLOCKED.ordinal();
+                    return null;
+                }
+            }
         }
         coolingProblemId = PauseReason.NONE.ordinal();
-        return new CoolingTickPlan(getInputTank().getFluid().copyWithAmount(coolantPerTick), output);
+        return new CoolingTickPlan(input.getResource(0), coolantPerTick, output);
+    }
+
+    private boolean insertCoolingOutput(FluidStack byproduct, Transaction transaction) {
+        return byproduct.isEmpty() || getOutputTank().insert(0, FluidResource.of(byproduct),
+            byproduct.getAmount(), transaction) == byproduct.getAmount();
     }
 
     private boolean consumeCoolingTick(CoolingTickPlan plan) {
-        int coolantPerTick = plan.input.getAmount();
-        FluidStack drained = getInputTank().drain(coolantPerTick, IFluidHandler.FluidAction.EXECUTE);
-        if (drained.getAmount() != coolantPerTick
-            || !FluidStack.isSameFluidSameComponents(drained, plan.input)) {
-            if (!drained.isEmpty()) getInputTank().fill(drained, IFluidHandler.FluidAction.EXECUTE);
-            return false;
-        }
-
-        FluidStack byproduct = plan.output.output();
-        if (!byproduct.isEmpty()) {
-            int filled = getOutputTank().fill(byproduct, IFluidHandler.FluidAction.EXECUTE);
-            if (filled != byproduct.getAmount()) {
-                if (filled > 0) getOutputTank().drain(filled, IFluidHandler.FluidAction.EXECUTE);
-                getInputTank().fill(drained, IFluidHandler.FluidAction.EXECUTE);
-                return false;
-            }
+        try (var transaction = Transaction.openRoot()) {
+            if (getInputTank().extract(0, plan.input, plan.amount, transaction) != plan.amount
+                || !insertCoolingOutput(plan.output.output(), transaction)) return false;
+            transaction.commit();
         }
         coolingOutput.commit(plan.output);
         return true;
@@ -2519,7 +2500,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             return super.createUI(holder);
         }
         return LargeWorkstationUI.create(new LargeWorkstationUI.Config(
-            getLegacyFluidCombined(), this::getUiSnapshot, () -> level.registryAccess(), this::returnTaskInputs,
+            getFluidCombined(), this::getUiSnapshot, () -> level.registryAccess(), this::returnTaskInputs,
             this::toggleOverclocked, this::toggleActiveCooling,
             this::togglePreheating, moduleInventory), holder.player, this::isFePreferred, this::togglePowerPriority);
     }
@@ -2661,7 +2642,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         }
     }
 
-    private record CoolingTickPlan(FluidStack input, LargeWorkstationCoolingOutput.Plan output) {
+    private record CoolingTickPlan(FluidResource input, int amount, LargeWorkstationCoolingOutput.Plan output) {
     }
 
     private static final class PendingBatch {
@@ -2724,8 +2705,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             this.createdTick = createdTick;
         }
 
-        private CompoundTag save(HolderLookup.Provider registries) {
-            CompoundTag tag = new CompoundTag();
+        private void save(ValueOutput tag) {
             tag.putLong("craftCount", craftCount);
             tag.putLong("energyPerCraft", energyPerCraft);
             tag.putInt("processingTicks", processingTicks);
@@ -2739,7 +2719,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             if (segmented) tag.putBoolean("segmented", true);
             tag.putLong("thermalWorkMultiplier", thermalWorkMultiplier);
             tag.putLong("createdTick", createdTick);
-            if (craftingJobId != null) tag.store("craftingJobId", net.minecraft.core.UUIDUtil.CODEC, craftingJobId);
+            if (craftingJobId != null) tag.store("craftingJobId", UUIDUtil.CODEC, craftingJobId);
             if (recipeId != null) tag.putString("recipeId", recipeId.toString());
             long saveStackCount = countStackEntries(inputTotal)
                 + countStackEntries(outputTotal)
@@ -2751,38 +2731,39 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 LOGGER.error("Skipping oversized large workstation batch save at {}: {} stack entries",
                     createdTick, saveStackCount);
                 tag.putBoolean("pendingStateTooLarge", true);
-                return tag;
+                return;
             }
-            tag.put("inputTotal", ECOFastPathStacks.writeGenericStacks(registries, ECOFastPathStacks.copyCounter(inputTotal)));
-            tag.put("missingExtras", ECOFastPathStacks.writeGenericStacks(registries, ECOFastPathStacks.copyCounter(missingExtras)));
-            tag.put("outputTotal", ECOFastPathStacks.writeGenericStacks(registries, ECOFastPathStacks.copyCounter(outputTotal)));
-            tag.put("pendingOutput", ECOFastPathStacks.writeGenericStacks(registries, ECOFastPathStacks.copyCounter(pendingOutput)));
-            if (awaitingRecipeOutputs != null) {
-                tag.put("awaitingRecipeOutputs", ECOFastPathStacks.writeGenericStacks(registries,
-                    ECOFastPathStacks.copyCounter(awaitingRecipeOutputs)));
-            }
+            writeCounter(tag, "inputTotal", inputTotal);
+            writeCounter(tag, "missingExtras", missingExtras);
+            writeCounter(tag, "outputTotal", outputTotal);
+            writeCounter(tag, "pendingOutput", pendingOutput);
+            if (awaitingRecipeOutputs != null) writeCounter(tag, "awaitingRecipeOutputs", awaitingRecipeOutputs);
             if (returningInputs) tag.putBoolean("returningInputs", true);
-            if (unlockStack != null) {
-                GenericStack unlock = unlockStack;
-                tag.put("unlockStack", LegacyNbt.output(registries, out -> GenericStack.writeTag(out, unlock)));
+            if (unlockStack != null) GenericStack.writeTag(tag.child("unlockStack"), unlockStack);
+        }
+
+        private static void writeCounter(ValueOutput tag, String name, KeyCounter counter) {
+            var entries = tag.childrenList(name);
+            for (GenericStack stack : ECOFastPathStacks.copyCounter(counter)) {
+                GenericStack.writeTag(entries.addChild(), stack);
             }
-            return tag;
         }
 
         @Nullable
-        private static PendingBatch load(CompoundTag tag, HolderLookup.Provider registries, long currentTick) {
+        private static PendingBatch load(ValueInput tag, long currentTick) {
             if (tag.getBooleanOr("pendingStateTooLarge", false)) {
                 LOGGER.error("Discarding a large workstation batch whose persisted state exceeded the save limit");
                 return null;
             }
             long craftCount = tag.getLongOr("craftCount", 0L);
             long energyPerCraft = tag.getLongOr("energyPerCraft", 0L);
-            int processingTicks = tag.contains("processingTicks") ? tag.getIntOr("processingTicks", 0) : MAX_PROCESSING_STEPS;
+            var keys = tag.keySet();
+            int processingTicks = keys.contains("processingTicks") ? tag.getIntOr("processingTicks", 0) : MAX_PROCESSING_STEPS;
             long fePerCraft = tag.getLongOr("fePerCraft", 0L);
             long feRemainder = tag.getLongOr("feRemainder", 0L);
-            boolean legacyTiming = !tag.contains("processingTicks") || tag.getBooleanOr("legacyTiming", false);
-            int coolingTier = tag.contains("coolingTier") ? tag.getIntOr("coolingTier", 0) : 0;
-            int energyMultiplier = tag.contains("energyMultiplier") ? tag.getIntOr("energyMultiplier", 0) : 1;
+            boolean legacyTiming = !keys.contains("processingTicks") || tag.getBooleanOr("legacyTiming", false);
+            int coolingTier = tag.getIntOr("coolingTier", 0);
+            int energyMultiplier = keys.contains("energyMultiplier") ? tag.getIntOr("energyMultiplier", 0) : 1;
             int progress = tag.getIntOr("progress", 0);
             long progressRemainder = tag.getLongOr("progressRemainder", 0L);
             boolean segmented = tag.getBooleanOr("segmented", false);
@@ -2797,13 +2778,13 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 || progress == processingTicks && progressRemainder != 0) {
                 return null;
             }
-            KeyCounter inputTotal = readCounter(registries, tag, "inputTotal", false);
-            KeyCounter outputTotal = readCounter(registries, tag, "outputTotal", true);
-            KeyCounter pendingOutput = readCounter(registries, tag, "pendingOutput", false);
-            KeyCounter missingExtras = readCounter(registries, tag, "missingExtras", false);
-            boolean awaitingModule = tag.contains("awaitingRecipeOutputs");
+            KeyCounter inputTotal = readCounter(tag, "inputTotal", false);
+            KeyCounter outputTotal = readCounter(tag, "outputTotal", true);
+            KeyCounter pendingOutput = readCounter(tag, "pendingOutput", false);
+            KeyCounter missingExtras = readCounter(tag, "missingExtras", false);
+            boolean awaitingModule = keys.contains("awaitingRecipeOutputs");
             KeyCounter awaitingRecipeOutputs = awaitingModule
-                ? readCounter(registries, tag, "awaitingRecipeOutputs", true) : null;
+                ? readCounter(tag, "awaitingRecipeOutputs", true) : null;
             if (inputTotal == null || outputTotal == null || pendingOutput == null || missingExtras == null
                 || awaitingModule && (awaitingRecipeOutputs == null || progress != 0 || progressRemainder != 0
                     || energyPerCraft != 0 || fePerCraft != 0 || segmented
@@ -2813,13 +2794,18 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 || progress >= processingTicks && pendingOutput.isEmpty()) {
                 return null;
             }
-            UUID craftingJobId = tag.read("craftingJobId", net.minecraft.core.UUIDUtil.CODEC).orElse(null);
-            Identifier recipeId = tag.contains("recipeId")
-                ? Identifier.tryParse(tag.getStringOr("recipeId", "")) : null;
-            GenericStack unlockStack = tag.contains("unlockStack")
-                ? ECOKeyFactory.readTag(registries, tag.getCompoundOrEmpty("unlockStack")) : null;
-            long createdTick = tag.contains("createdTick")
-                ? tag.getLongOr("createdTick", 0L) : currentTick;
+            UUID craftingJobId = keys.contains("craftingJobId")
+                ? tag.read("craftingJobId", UUIDUtil.CODEC)
+                    .orElseThrow(() -> new IllegalArgumentException("Invalid craftingJobId"))
+                : null;
+            Identifier recipeId = tag.getString("recipeId").map(Identifier::tryParse).orElse(null);
+            GenericStack unlockStack = null;
+            if (keys.contains("unlockStack")) {
+                var unlock = tag.child("unlockStack")
+                    .orElseThrow(() -> new IllegalArgumentException("Invalid unlockStack"));
+                unlockStack = readStack(unlock, "unlockStack");
+            }
+            long createdTick = keys.contains("createdTick") ? tag.getLongOr("createdTick", 0L) : currentTick;
             PendingBatch batch = new PendingBatch(
                 craftCount, energyPerCraft, profile.coolingTier(), profile.energyMultiplier(), inputTotal, outputTotal,
                 craftingJobId, recipeId, null, unlockStack, createdTick);
@@ -2834,8 +2820,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             batch.progress = progress;
             batch.progressRemainder = progressRemainder;
             batch.segmented = segmented;
-            batch.thermalWorkMultiplier = tag.contains("thermalWorkMultiplier")
-                ? Math.max(1, tag.getLongOr("thermalWorkMultiplier", 0L)) : 1;
+            batch.thermalWorkMultiplier = Math.max(1, tag.getLongOr("thermalWorkMultiplier", 1L));
             return batch;
         }
 
@@ -2847,30 +2832,28 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             return count;
         }
 
+        private static GenericStack readStack(ValueInput input, String name) {
+            GenericStack stack = GenericStack.readTag(input);
+            if (stack == null) throw new IllegalArgumentException("Invalid stack in " + name);
+            return ECOKeyFactory.canonicalize(stack);
+        }
+
         @Nullable
-        private static KeyCounter readCounter(
-            HolderLookup.Provider registries,
-            CompoundTag tag,
-            String name,
-            boolean requireNonEmpty
-        ) {
-            ListTag entries = tag.getListOrEmpty(name);
-            if (entries.size() > ECOBatchCraftingHelper.MAX_BATCH_STACK_ENTRIES
-                || requireNonEmpty && entries.isEmpty()) return null;
-            try {
-                KeyCounter result = new KeyCounter();
-                for (int i = 0; i < entries.size(); i++) {
-                    GenericStack stack = ECOKeyFactory.readTag(registries, entries.getCompoundOrEmpty(i));
-                    if (stack == null || stack.amount() <= 0
-                        || stack.amount() > ECOBatchCraftingHelper.MAX_BATCH_STACK_AMOUNT) return null;
-                    long total = result.get(stack.what());
-                    if (total > ECOBatchCraftingHelper.MAX_BATCH_STACK_AMOUNT - stack.amount()) return null;
-                    result.add(stack.what(), stack.amount());
-                }
-                return result;
-            } catch (RuntimeException failure) {
-                return null;
+        private static KeyCounter readCounter(ValueInput tag, String name, boolean requireNonEmpty) {
+            if (!tag.keySet().contains(name)) return requireNonEmpty ? null : new KeyCounter();
+            var entries = tag.childrenList(name)
+                .orElseThrow(() -> new IllegalArgumentException("Invalid " + name));
+            KeyCounter result = new KeyCounter();
+            int count = 0;
+            for (var entry : entries) {
+                if (++count > ECOBatchCraftingHelper.MAX_BATCH_STACK_ENTRIES) return null;
+                GenericStack stack = readStack(entry, name);
+                if (stack.amount() <= 0 || stack.amount() > ECOBatchCraftingHelper.MAX_BATCH_STACK_AMOUNT) return null;
+                long total = result.get(stack.what());
+                if (total > ECOBatchCraftingHelper.MAX_BATCH_STACK_AMOUNT - stack.amount()) return null;
+                result.add(stack.what(), stack.amount());
             }
+            return requireNonEmpty && count == 0 ? null : result;
         }
     }
 }

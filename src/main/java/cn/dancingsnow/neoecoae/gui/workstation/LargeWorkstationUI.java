@@ -35,8 +35,9 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import org.jetbrains.annotations.Nullable;
 
 /** Resource-defined geometry with a bounded synchronized task viewport. */
@@ -46,7 +47,7 @@ public final class LargeWorkstationUI {
     public static final int SNAPSHOT_SIZE = PAGE_SIZE + 2 * SNAPSHOT_PADDING;
     private LargeWorkstationUI() {}
 
-    public record Config(IFluidHandler fluids, IntFunction<CompoundTag> snapshot,
+    public record Config(ResourceHandler<FluidResource> fluids, IntFunction<CompoundTag> snapshot,
         Supplier<HolderLookup.Provider> registries, Consumer<UUID> returnTask,
         Runnable toggleOverclocked, Runnable toggleActiveCooling,
         Runnable togglePreheating, IItemHandlerModifiable moduleInventory) {}
@@ -201,7 +202,7 @@ public final class LargeWorkstationUI {
         return inventory;
     }
 
-    private static WorkstationFluidGauge fluidGauge(IFluidHandler fluids, int tank, String name) {
+    private static WorkstationFluidGauge fluidGauge(ResourceHandler<FluidResource> fluids, int tank, String name) {
         return new WorkstationFluidGauge(fluids, tank, false, false).withTooltipRole(name);
     }
 

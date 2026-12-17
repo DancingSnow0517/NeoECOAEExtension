@@ -12,7 +12,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.rendering.IGUIContext;
 import java.util.ArrayList;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
 
 /** Tank contents stay inside the frame; ticks are rendered over the fluid and hover highlight. */
 final class WorkstationFluidGauge extends FluidSlot implements ElementRenderHooks.Background {
@@ -23,11 +24,11 @@ final class WorkstationFluidGauge extends FluidSlot implements ElementRenderHook
     private final int firstTick;
     private String tooltipRole;
 
-    WorkstationFluidGauge(IFluidHandler fluids, int tank, boolean allowFill, boolean allowDrain) {
+    WorkstationFluidGauge(ResourceHandler<FluidResource> fluids, int tank, boolean allowFill, boolean allowDrain) {
         this(fluids, tank, allowFill, allowDrain, 6);
     }
 
-    WorkstationFluidGauge(IFluidHandler fluids, int tank, boolean allowFill, boolean allowDrain, int firstTick) {
+    WorkstationFluidGauge(ResourceHandler<FluidResource> fluids, int tank, boolean allowFill, boolean allowDrain, int firstTick) {
         this.firstTick = firstTick;
         bind(fluids, tank);
         // The full-size amount label is decorative; hover belongs to the tank itself.

@@ -41,8 +41,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
 
 /** Standalone workstation view, including its output-side editor and network-tool slots. */
 public final class IntegratedWorkstationUI {
@@ -56,7 +57,7 @@ public final class IntegratedWorkstationUI {
         this.config = config;
     }
 
-    public record Config(IFluidHandler inputFluid, IFluidHandler outputFluid,
+    public record Config(ResourceHandler<FluidResource> inputFluid, ResourceHandler<FluidResource> outputFluid,
         IItemHandlerModifiable items, IItemHandlerModifiable upgrades,
         IntSupplier processingTime, int maxProcessingSteps, Runnable clearInputFluid, Runnable clearOutputFluid,
         BooleanSupplier autoExport, Consumer<Boolean> setAutoExport, Consumer<Boolean> syncAutoExport,

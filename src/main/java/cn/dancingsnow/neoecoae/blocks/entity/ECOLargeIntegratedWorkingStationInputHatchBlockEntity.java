@@ -1,41 +1,40 @@
 package cn.dancingsnow.neoecoae.blocks.entity;
 
-import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
-
 import appeng.api.config.Actionable;
 import appeng.api.networking.security.IActionSource;
+import appeng.api.orientation.BlockOrientation;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.storage.StorageHelper;
-import appeng.api.orientation.BlockOrientation;
 import appeng.api.util.AECableType;
-import java.util.EnumSet;
-import java.util.Set;
-import cn.dancingsnow.neoecoae.blocks.ECOLargeIntegratedWorkingStationSmartCoolingModule;
 import cn.dancingsnow.neoecoae.all.NERecipeTypes;
+import cn.dancingsnow.neoecoae.blocks.ECOLargeIntegratedWorkingStationSmartCoolingModule;
+import cn.dancingsnow.neoecoae.config.NEConfig;
 import cn.dancingsnow.neoecoae.gui.common.FluidHatchUI;
 import cn.dancingsnow.neoecoae.gui.workstation.SmartCoolingModuleUI;
+import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 import cn.dancingsnow.neoecoae.multiblock.calculator.NEIntegratedWorkingStationClusterCalculator;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NEIntegratedWorkingStationCluster;
+import cn.dancingsnow.neoecoae.util.AdjacentFluidHandlers;
+import cn.dancingsnow.neoecoae.util.ECOLongFluidResourceHandler;
+import cn.dancingsnow.neoecoae.util.ECOSingleFluidHandler;
 import com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.FluidUtil;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
+
+import java.util.EnumSet;
+import java.util.Set;
 
 public class ECOLargeIntegratedWorkingStationInputHatchBlockEntity
     extends NEBlockEntity<NEIntegratedWorkingStationCluster, ECOLargeIntegratedWorkingStationInputHatchBlockEntity> {
@@ -80,24 +79,28 @@ public class ECOLargeIntegratedWorkingStationInputHatchBlockEntity
         FluidStack selected = fluid.isEmpty() ? FluidStack.EMPTY : fluid.copyWithAmount(1);
         if (FluidStack.matches(markedCoolant, selected)) return;
         markedCoolant = selected;
-        returnUnmarkedCoolant = selected.isEmpty() && !tank.isEmpty();
+        returnUnmarkedCoolant = selected.isEmpty() && storage.getAmountAsLong(0) > 0;
         setChanged();
         markForUpdate();
     }
 
-    public final FluidTank tank = new FluidTank(isSmartCoolingModule() ? SMART_COOLING_CAPACITY : CAPACITY, this::isCoolant) {
+    private final ECOSingleFluidHandler storage = new ECOSingleFluidHandler(
+        isSmartCoolingModule() ? SMART_COOLING_CAPACITY : CAPACITY, this::onFluidChanged) {
         @Override
-        protected void onContentsChanged() {
-            setChanged();
-            markForUpdate();
-            notifyController();
+        public boolean isValid(int index, FluidResource resource) {
+            return !resource.isEmpty() && isCoolant(resource.toStack(1));
         }
     };
 
-    private final FluidTankResourceHandler fluidResourceHandler = new FluidTankResourceHandler(tank);
+    private void onFluidChanged() {
+        setChanged();
+        markForUpdate();
+        notifyController();
+    }
 
-    /** 26.1 fluid capability ({@code Capabilities.Fluid.BLOCK}) view of {@link #tank}. */
-    public ResourceHandler<FluidResource> getFluidResourceHandler() { return fluidResourceHandler; }
+    ResourceHandler<FluidResource> getInternalFluidHandler() { return storage; }
+
+    public ResourceHandler<FluidResource> getFluidResourceHandler() { return storage; }
 
     public ECOLargeIntegratedWorkingStationInputHatchBlockEntity(
         BlockEntityType<?> type,
@@ -131,10 +134,10 @@ public class ECOLargeIntegratedWorkingStationInputHatchBlockEntity
         }
     }
 
-    private final cn.dancingsnow.neoecoae.util.AdjacentFluidHandlers adjacentFluid = new cn.dancingsnow.neoecoae.util.AdjacentFluidHandlers();
+    private final AdjacentFluidHandlers adjacentFluid = new AdjacentFluidHandlers();
 
     public void tick(Level level, BlockPos pos, BlockState state) {
-        if (!(level instanceof net.minecraft.server.level.ServerLevel)) return;
+        if (!(level instanceof ServerLevel server)) return;
         if (isSmartCoolingModule()) {
             long now = level.getGameTime();
             if (now >= nextCoolantPullTick) {
@@ -143,17 +146,18 @@ public class ECOLargeIntegratedWorkingStationInputHatchBlockEntity
             }
             return;
         }
-        if (tank.getSpace() <= 0) return;
+        int space = CAPACITY - storage.getAmountAsInt(0);
+        if (space <= 0) return;
         var cluster = getCluster();
         for (Direction face : Direction.values()) {
             BlockPos neighborPos = pos.relative(face);
-            if (cluster != null && cluster.containsBlockEntity(level.getBlockEntity(neighborPos))) {
+            if (!server.hasChunkAt(neighborPos) || cluster != null && cluster.containsBlockEntity(server.getBlockEntity(neighborPos))) {
                 continue;
             }
-            ResourceHandler<FluidResource> source = adjacentFluid.get((net.minecraft.server.level.ServerLevel) level, pos, face);
+            ResourceHandler<FluidResource> source = adjacentFluid.get(server, pos, face);
             if (source != null) {
-                try (Transaction transaction = Transaction.open(null)) {
-                    if (ResourceHandlerUtil.move(source, fluidResourceHandler, fluid -> true, tank.getCapacity(), transaction) > 0) {
+                try (Transaction transaction = Transaction.openRoot()) {
+                    if (ResourceHandlerUtil.move(source, storage, fluid -> true, space, transaction) > 0) {
                         transaction.commit();
                         return;
                     }
@@ -163,7 +167,7 @@ public class ECOLargeIntegratedWorkingStationInputHatchBlockEntity
     }
 
     private void pullNetworkCoolant() {
-        if (returnUnmarkedCoolant && tank.isEmpty()) {
+        if (returnUnmarkedCoolant && storage.getAmountAsLong(0) == 0) {
             returnUnmarkedCoolant = false;
             setChanged();
         }
@@ -174,64 +178,77 @@ public class ECOLargeIntegratedWorkingStationInputHatchBlockEntity
         var grid = getMainNode().getGrid();
         if (grid == null) return;
         var inventory = grid.getStorageService().getInventory();
-        if (!tank.isEmpty() && (returnUnmarkedCoolant
-            || !FluidStack.isSameFluidSameComponents(tank.getFluid(), markedCoolant))) {
+        var source = IActionSource.ofMachine(this);
+        var current = storage.getResource(0);
+        if (!current.isEmpty() && (returnUnmarkedCoolant || !current.matches(markedCoolant))) {
             // Return old stock before changing type, including when the mark was cleared.
             // A partial or rejected return must remain in the tank for the next attempt.
-            long returned = inventory.insert(ECOKeyFactory.fluid(tank.getFluid()), tank.getFluidAmount(),
-                Actionable.MODULATE, IActionSource.ofMachine(this));
-            if (returned > 0) tank.drain((int) returned, IFluidHandler.FluidAction.EXECUTE);
-            if (!tank.isEmpty()) return;
+            int offered = storage.getAmountAsInt(0);
+            long returned = inventory.insert(AEFluidKey.of(current), offered, Actionable.MODULATE, source);
+            if (returned == 0) return;
+            try (var transaction = Transaction.openRoot()) {
+                if (returned < 0 || returned > offered || storage.extract(0, current, (int) returned, transaction) != returned) {
+                    throw new IllegalStateException("Cannot reconcile AE2 coolant return: " + returned + " of " + offered);
+                }
+                transaction.commit();
+            }
+            if (storage.getAmountAsLong(0) > 0) return;
         }
         if (returnUnmarkedCoolant) {
             returnUnmarkedCoolant = false;
             setChanged();
         }
-        if (markedCoolant.isEmpty() || !controller.isActiveCooling() || tank.getSpace() <= 0) return;
-        int threshold = Math.clamp(cn.dancingsnow.neoecoae.config.NEConfig.smartCoolingRefillThresholdPercent, 1, 100);
-        if ((long) tank.getFluidAmount() * 100 >= (long) tank.getCapacity() * threshold) return;
+        if (markedCoolant.isEmpty() || !controller.isActiveCooling()) return;
+        int threshold = Math.clamp(NEConfig.smartCoolingRefillThresholdPercent, 1, 100);
+        if (storage.getAmountAsLong(0) * 100 >= (long) SMART_COOLING_CAPACITY * threshold) return;
         AEFluidKey selected = ECOKeyFactory.fluid(markedCoolant);
-        int space = tank.fill(selected.toStack(tank.getSpace()), IFluidHandler.FluidAction.SIMULATE);
+        var resource = selected.toResource();
+        int space;
+        try (var simulation = Transaction.openRoot()) {
+            space = storage.insert(0, resource, SMART_COOLING_CAPACITY, simulation);
+        }
         if (space <= 0) return;
-        long extracted = StorageHelper.poweredExtraction(grid.getEnergyService(), inventory, selected,
-            space, IActionSource.ofMachine(this));
-        // The local tank cannot change during this server-thread operation; only commit the amount actually extracted.
-        if (extracted > 0) tank.fill(selected.toStack((int) extracted), IFluidHandler.FluidAction.EXECUTE);
+        long extracted = StorageHelper.poweredExtraction(grid.getEnergyService(), inventory, selected, space, source);
+        if (extracted == 0) return;
+        try (var transaction = Transaction.openRoot()) {
+            if (extracted < 0 || extracted > space || storage.insert(0, resource, (int) extracted, transaction) != extracted) {
+                throw new IllegalStateException("Cannot reconcile AE2 coolant extraction: " + extracted + " of " + space);
+            }
+            transaction.commit();
+        }
     }
 
     public ModularUI createUI(BlockUIMenuType.BlockUIHolder holder) {
         if (isSmartCoolingModule()) return SmartCoolingModuleUI.create(holder, this);
         return FluidHatchUI.createFluidHatchUI(
-            holder, tank, "block.neoecoae.large_integrated_working_station_input_hatch", true, true);
+            holder, getFluidResourceHandler(), "block.neoecoae.large_integrated_working_station_input_hatch", true, true);
     }
 
     @Override
     public void saveAdditional(ValueOutput data) {
         super.saveAdditional(data);
-        tank.serialize(data);
+        storage.serialize(data);
         data.putDouble("targetKelvin", targetTemperature);
-        cn.dancingsnow.neoecoae.util.LegacyNbt.write(data, tag -> tag.put("markedCoolant",
-            cn.dancingsnow.neoecoae.util.LegacyNbt.saveFluid(cn.dancingsnow.neoecoae.util.LegacyNbt.registries(this), markedCoolant)));
+        data.store("markedCoolant", FluidStack.OPTIONAL_CODEC, markedCoolant);
         data.putBoolean("returnUnmarkedCoolant", returnUnmarkedCoolant);
     }
 
     @Override
     public void loadTag(ValueInput input) {
         super.loadTag(input);
-        var data = cn.dancingsnow.neoecoae.util.LegacyNbt.read(input);
-        var registries = input.lookup();
-        tank.deserialize(input);
+        var marked = ECOLongFluidResourceHandler.readOptionalFluid(input, "markedCoolant");
+        storage.deserialize(input);
+        var keys = input.keySet();
         // Saves before the kelvin scale stored an integer 0–99 percentage under "targetTemperature".
-        double target = data.contains("targetKelvin") ? data.getDoubleOr("targetKelvin", 0.0)
-            : data.contains("targetTemperature") ? LargeWorkstationThermal.fromLegacyPercent(data.getIntOr("targetTemperature", 0))
+        double target = keys.contains("targetKelvin") ? input.getDoubleOr("targetKelvin", 0.0)
+            : keys.contains("targetTemperature") ? LargeWorkstationThermal.fromLegacyPercent(input.getIntOr("targetTemperature", 0))
             : DEFAULT_TARGET_TEMPERATURE;
         targetTemperature = Double.isFinite(target) ? Math.clamp(target, LargeWorkstationThermal.MIN_TEMPERATURE,
             LargeWorkstationThermal.maxTargetTemperature()) : DEFAULT_TARGET_TEMPERATURE;
         // Old saves keep their real buffer but require an explicit mark before any new extraction.
-        markedCoolant = cn.dancingsnow.neoecoae.util.LegacyNbt.parseFluid(registries, data.getCompoundOrEmpty("markedCoolant"));
-        if (!markedCoolant.isEmpty()) markedCoolant.setAmount(1);
-        returnUnmarkedCoolant = data.contains("returnUnmarkedCoolant") ? data.getBooleanOr("returnUnmarkedCoolant", false)
-            : markedCoolant.isEmpty() && !tank.isEmpty();
+        markedCoolant = marked.isEmpty() ? FluidStack.EMPTY : marked.copyWithAmount(1);
+        returnUnmarkedCoolant = input.getBooleanOr("returnUnmarkedCoolant",
+            markedCoolant.isEmpty() && storage.getAmountAsLong(0) > 0);
         nextCoolantPullTick = 0;
     }
 }

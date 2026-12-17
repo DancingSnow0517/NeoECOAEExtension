@@ -1,7 +1,8 @@
 package cn.dancingsnow.neoecoae.blocks.entity;
 
 import cn.dancingsnow.neoecoae.config.NEConfig;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
 /**
  * Kelvin thermal rules. Every step represents one loaded server tick, never offline time.
@@ -300,17 +301,18 @@ public final class LargeWorkstationThermal {
         return new TickResult(next, processing, preheat, cooling, naturalCooling);
     }
 
-    public static void save(State state, CompoundTag tag) {
-        tag.putDouble("kelvin", state.temperature);
-        tag.putBoolean("overheated", state.overheated);
-        tag.putInt("recoveryTicks", state.recoveryTicks);
+    public static void save(State state, ValueOutput output) {
+        output.putDouble("kelvin", state.temperature);
+        output.putBoolean("overheated", state.overheated);
+        output.putInt("recoveryTicks", state.recoveryTicks);
     }
 
-    public static State load(CompoundTag tag) {
+    public static State load(ValueInput input) {
         // Saves before the kelvin scale stored a 0–100 percentage under "temperature".
-        double temperature = tag.contains("kelvin") ? tag.getDoubleOr("kelvin", 0.0) : fromLegacyPercent(tag.getDoubleOr("temperature", 0.0));
+        double temperature = input.keySet().contains("kelvin") ? input.getDoubleOr("kelvin", 0.0)
+            : fromLegacyPercent(input.getDoubleOr("temperature", 0.0));
         // Reloading interrupts continuous coolant delivery; retain the latch but restart the 15-second run.
-        boolean locked = tag.getBooleanOr("overheated", false) || temperature >= overheatTemperature();
+        boolean locked = input.getBooleanOr("overheated", false) || temperature >= overheatTemperature();
         return new State(temperature, locked, 0);
     }
 }

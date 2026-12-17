@@ -20,7 +20,6 @@ import appeng.api.networking.ticking.TickingRequest;
 import appeng.api.orientation.BlockOrientation;
 import appeng.api.orientation.RelativeSide;
 import appeng.api.stacks.AEKeyType;
-import appeng.api.stacks.GenericStack;
 import appeng.api.storage.MEStorage;
 import appeng.api.upgrades.IUpgradeInventory;
 import appeng.api.upgrades.IUpgradeableObject;
@@ -45,6 +44,8 @@ import cn.dancingsnow.neoecoae.api.components.AutoExportSides;
 import cn.dancingsnow.neoecoae.blocks.ECOIntegratedWorkingStation;
 import cn.dancingsnow.neoecoae.gui.workstation.IntegratedWorkstationUI;
 import cn.dancingsnow.neoecoae.recipe.IntegratedWorkingStationRecipe;
+import cn.dancingsnow.neoecoae.util.ECOLongFluidResourceHandler;
+import cn.dancingsnow.neoecoae.util.ECOSingleFluidHandler;
 import com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.DescSynced;
@@ -78,15 +79,17 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.neoforge.common.crafting.SizedIngredient;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
-import net.neoforged.neoforge.transfer.ResourceHandler;
-import net.neoforged.neoforge.transfer.item.ItemResource;
-import net.neoforged.neoforge.transfer.fluid.FluidResource;
-import net.neoforged.neoforge.transfer.transaction.Transaction;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
 import net.neoforged.neoforge.transfer.CombinedResourceHandler;
+import net.neoforged.neoforge.transfer.DelegatingResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.TransferPreconditions;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.fluid.FluidUtil;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jetbrains.annotations.Nullable;
+import org.slf4j.LoggerFactory;
 
 public class ECOIntegratedWorkingStationBlockEntity extends AENetworkedPoweredBlockEntity
     implements ISyncPersistRPCBlockEntity, IGridTickable, IUpgradeableObject, IConfigurableObject {
@@ -111,43 +114,62 @@ public class ECOIntegratedWorkingStationBlockEntity extends AENetworkedPoweredBl
     private final FilteredInternalInventory outputExposed = new FilteredInternalInventory(this.outputInv, AEItemFilters.EXTRACT_ONLY);
     private final InternalInventory invExposed = new CombinedInternalInventory(this.inputExposed, this.outputExposed);
 
-    protected final FluidTank inputTank = new FluidTank(MAX_TANK_CAPACITY) {
-        @Override
-        protected void onContentsChanged() {
-            markForUpdate();
-            setChanged();
-            onChangeTank();
-        }
-    };
-    protected final FluidTank outputTank = new FluidTank(MAX_TANK_CAPACITY) {
-        @Override
-        protected void onContentsChanged() {
-            markForUpdate();
-            setChanged();
-            onChangeTank();
-        }
-    };
+    protected final ECOSingleFluidHandler inputTank = new ECOSingleFluidHandler(MAX_TANK_CAPACITY, this::tankChanged);
+    protected final ECOSingleFluidHandler outputTank = new ECOSingleFluidHandler(MAX_TANK_CAPACITY, this::tankChanged);
+    private FluidStack unsettledFluidExport = FluidStack.EMPTY;
+    private boolean returnFluidRemainder;
+
+    private void tankChanged() {
+        markForUpdate();
+        setChanged();
+        onChangeTank();
+    }
 
     /**
      * Fluid sources and sinks can be supplied by a formed multiblock controller.
      * The standalone workstation keeps using its own tanks.
      */
-    protected FluidTank getInputTank() {
+    protected ResourceHandler<FluidResource> getInputTank() {
         return inputTank;
     }
 
-    protected FluidTank getOutputTank() {
+    protected ResourceHandler<FluidResource> getOutputTank() {
         return outputTank;
     }
 
     @DescSynced
     boolean shouldAutoExport;
 
+    private final ResourceHandler<FluidResource> inputView = new DelegatingResourceHandler<>(this::getInputTank) {
+        @Override
+        public int extract(int index, FluidResource resource, int amount, TransactionContext transaction) {
+            convertIndex(index);
+            return extract(resource, amount, transaction);
+        }
+
+        @Override
+        public int extract(FluidResource resource, int amount, TransactionContext transaction) {
+            TransferPreconditions.checkNonEmptyNonNegative(resource, amount);
+            return 0;
+        }
+    };
+    private final ResourceHandler<FluidResource> outputView = new DelegatingResourceHandler<>(this::getOutputTank) {
+        @Override
+        public int insert(int index, FluidResource resource, int amount, TransactionContext transaction) {
+            convertIndex(index);
+            return insert(resource, amount, transaction);
+        }
+
+        @Override
+        public int insert(FluidResource resource, int amount, TransactionContext transaction) {
+            TransferPreconditions.checkNonEmptyNonNegative(resource, amount);
+            return 0;
+        }
+    };
+
     /** Fluid capability (26.1 Transfer API): slot 0 = input tank (insert only), slot 1 = output tank (extract only). */
-    @Getter
-    private final ResourceHandler<FluidResource> fluidCombined = new CombinedResourceHandler<>(
-        FluidTankResourceHandler.insertOnly(this::getInputTank),
-        FluidTankResourceHandler.extractOnly(this::getOutputTank));
+    @Getter(lazy = true)
+    private final ResourceHandler<FluidResource> fluidCombined = new CombinedResourceHandler<>(inputView, outputView);
 
     @Getter
     @DescSynced
@@ -258,6 +280,8 @@ public class ECOIntegratedWorkingStationBlockEntity extends AENetworkedPoweredBl
         super.loadTag(data);
         data.readChild("inputTank", inputTank);
         data.readChild("outputTank", outputTank);
+        unsettledFluidExport = ECOLongFluidResourceHandler.readOptionalFluid(data, "unsettledFluidExport");
+        returnFluidRemainder = !unsettledFluidExport.isEmpty() && data.getBooleanOr("returnFluidRemainder", false);
         this.upgrades.readFromNBT(data, "upgrades");
         this.configManager.readFromNBT(data);
         shouldAutoExport = configManager.getSetting(Settings.AUTO_EXPORT) == YesNo.YES;
@@ -278,6 +302,10 @@ public class ECOIntegratedWorkingStationBlockEntity extends AENetworkedPoweredBl
         super.saveAdditional(data);
         data.putChild("inputTank", inputTank);
         data.putChild("outputTank", outputTank);
+        if (!unsettledFluidExport.isEmpty()) {
+            data.store("unsettledFluidExport", FluidStack.CODEC, unsettledFluidExport);
+            data.putBoolean("returnFluidRemainder", returnFluidRemainder);
+        }
         upgrades.writeToNBT(data, "upgrades");
         configManager.writeToNBT(data);
         if (standaloneRecipeId != null && (processingTime > 0 || standalonePaid > 0)) {
@@ -333,7 +361,8 @@ public class ECOIntegratedWorkingStationBlockEntity extends AENetworkedPoweredBl
     }
 
     private boolean hasAutoExportWork() {
-        return configManager.getSetting(Settings.AUTO_EXPORT) == YesNo.YES && (!this.outputInv.getStackInSlot(0).isEmpty() || !this.getOutputTank().getFluid().isEmpty());
+        return returnFluidRemainder || configManager.getSetting(Settings.AUTO_EXPORT) == YesNo.YES
+            && (!outputInv.getStackInSlot(0).isEmpty() || unsettledFluidExport.isEmpty() && getOutputTank().getAmountAsLong(0) > 0);
     }
 
     private boolean hasCraftWork(@Nullable IntegratedWorkingStationRecipe task) {
@@ -342,7 +371,9 @@ public class ECOIntegratedWorkingStationBlockEntity extends AENetworkedPoweredBl
         if (!task.hasFluidOutput()) return true;
 
         var fluidOutput = task.fluidOutput();
-        return getOutputTank().fill(fluidOutput, IFluidHandler.FluidAction.SIMULATE) == fluidOutput.getAmount();
+        try (var transaction = Transaction.openRoot()) {
+            return getOutputTank().insert(0, FluidResource.of(fluidOutput), fluidOutput.getAmount(), transaction) == fluidOutput.getAmount();
+        }
     }
 
     @Nullable
@@ -360,7 +391,7 @@ public class ECOIntegratedWorkingStationBlockEntity extends AENetworkedPoweredBl
             inputs.add(this.inputInv.getStackInSlot(x));
         }
         return appeng.crafting.RecipeAccess.getRecipeFor(level, NERecipeTypes.INTEGRATED_WORKING_STATION.get(),
-            new IntegratedWorkingStationRecipe.Input(inputs, getInputTank().getFluid()));
+            new IntegratedWorkingStationRecipe.Input(inputs, FluidUtil.getStack(getInputTank(), 0)));
     }
 
     private void resetStandaloneProcessing() {
@@ -436,14 +467,14 @@ public class ECOIntegratedWorkingStationBlockEntity extends AENetworkedPoweredBl
             if (task.inputFluid().isPresent()) {
                 var ingredient = task.inputFluid().orElseThrow();
                 var tank = getInputTank();
-                if (!ingredient.test(tank.getFluid()) || new FluidTankResourceHandler(tank)
-                    .extract(0, FluidResource.of(tank.getFluid()), ingredient.amount(), transaction) != ingredient.amount()) return;
+                var fluid = FluidUtil.getStack(tank, 0);
+                if (!ingredient.test(fluid) || tank.extract(0, FluidResource.of(fluid), ingredient.amount(), transaction) != ingredient.amount()) return;
             }
             var itemOutput = task.itemOutput();
             if (!itemOutput.isEmpty() && outputInv.toResourceHandler()
                 .insert(0, ItemResource.of(itemOutput), itemOutput.getCount(), transaction) != itemOutput.getCount()) return;
             var fluidOutput = task.fluidOutput();
-            if (!fluidOutput.isEmpty() && new FluidTankResourceHandler(getOutputTank())
+            if (!fluidOutput.isEmpty() && getOutputTank()
                 .insert(0, FluidResource.of(fluidOutput), fluidOutput.getAmount(), transaction) != fluidOutput.getAmount()) {
                 return;
             }
@@ -488,6 +519,7 @@ public class ECOIntegratedWorkingStationBlockEntity extends AENetworkedPoweredBl
     }
 
     private boolean pushOutResult() {
+        if (returnFluidRemainder) return restoreFluidRemainder(getOutputTank());
         if (!this.hasAutoExportWork()) {
             return false;
         }
@@ -507,25 +539,60 @@ public class ECOIntegratedWorkingStationBlockEntity extends AENetworkedPoweredBl
                     movedStacks |= inserted > 0;
                 }
 
-                FluidStack outFluid = this.getOutputTank().getFluid();
-                GenericStack fluid = ECOKeyFactory.fromFluidStack(outFluid);
-                if (fluid != null && fluid.what() != null) {
-                    var extracted = this.getOutputTank().drain(outFluid, IFluidHandler.FluidAction.EXECUTE).getAmount();
-                    var inserted = target.insert(fluid.what(), extracted, Actionable.MODULATE, source);
-                    this.getOutputTank().fill(outFluid.copyWithAmount((int) (extracted - inserted)), IFluidHandler.FluidAction.EXECUTE);
-
-                    if (this.getOutputTank().getFluidAmount() == 0) clearFluidOut();
-
-                    movedStacks |= inserted > 0;
-                }
-
-                if (movedStacks) {
-                    return true;
-                }
+                if (unsettledFluidExport.isEmpty()) movedStacks |= exportFluid(target, source);
+                if (movedStacks) return true;
             }
         }
 
         return false;
+    }
+
+    private boolean exportFluid(MEStorage target, IActionSource source) {
+        var tank = getOutputTank();
+        var stack = FluidUtil.getStack(tank, 0);
+        if (stack.isEmpty()) return false;
+        var key = ECOKeyFactory.fluid(stack);
+        if (key == null) return false;
+        var resource = FluidResource.of(stack);
+        int extracted;
+        try (var transaction = Transaction.openRoot()) {
+            extracted = tank.extract(0, resource, stack.getAmount(), transaction);
+            if (extracted <= 0 || extracted > stack.getAmount()) return false;
+            unsettledFluidExport = resource.toStack(extracted);
+            transaction.commit();
+        }
+
+        long accepted;
+        try {
+            accepted = target.insert(key, extracted, Actionable.MODULATE, source);
+            if (accepted < 0 || accepted > extracted) {
+                throw new IllegalStateException("Invalid fluid export receipt: " + accepted + " of " + extracted);
+            }
+        } catch (RuntimeException failure) {
+            setChanged();
+            LoggerFactory.getLogger(ECOIntegratedWorkingStationBlockEntity.class).error(
+                "Unconfirmed fluid export at {}: holding {} for reconciliation", worldPosition, unsettledFluidExport, failure);
+            return false;
+        }
+        unsettledFluidExport = resource.toStack(extracted - (int) accepted);
+        returnFluidRemainder = !unsettledFluidExport.isEmpty();
+        setChanged();
+        if (returnFluidRemainder) restoreFluidRemainder(tank);
+        return accepted > 0;
+    }
+
+    private boolean restoreFluidRemainder(ResourceHandler<FluidResource> tank) {
+        var resource = FluidResource.of(unsettledFluidExport);
+        int amount = unsettledFluidExport.getAmount();
+        try (var transaction = Transaction.openRoot()) {
+            int restored = tank.insert(0, resource, amount, transaction);
+            if (restored <= 0 || restored > amount) return false;
+            unsettledFluidExport = resource.toStack(amount - restored);
+            returnFluidRemainder = !unsettledFluidExport.isEmpty();
+            transaction.commit();
+        }
+        setChanged();
+        return true;
     }
 
     @SuppressWarnings("UnstableApiUsage")
@@ -581,7 +648,7 @@ public class ECOIntegratedWorkingStationBlockEntity extends AENetworkedPoweredBl
     public void exportSettings(SettingsFrom mode, DataComponentMap.Builder builder, @Nullable Player player) {
         super.exportSettings(mode, builder, player);
         if (mode == SettingsFrom.MEMORY_CARD) {
-            builder.set(NEDataComponents.AUTO_EXPORT_SIDES, new AutoExportSides(allowOutputs));
+            builder.set(NEDataComponents.AUTO_EXPORT_SIDES.get(), new AutoExportSides(allowOutputs));
         }
     }
 
@@ -589,7 +656,7 @@ public class ECOIntegratedWorkingStationBlockEntity extends AENetworkedPoweredBl
     public void importSettings(SettingsFrom mode, DataComponentMap input, @Nullable Player player) {
         super.importSettings(mode, input, player);
         if (mode == SettingsFrom.MEMORY_CARD) {
-            AutoExportSides autoExportSides = input.get(NEDataComponents.AUTO_EXPORT_SIDES);
+            AutoExportSides autoExportSides = input.get(NEDataComponents.AUTO_EXPORT_SIDES.get());
             if (autoExportSides != null) {
                 this.allowOutputs.clear();
                 this.allowOutputs.addAll(autoExportSides.sides());
@@ -600,22 +667,32 @@ public class ECOIntegratedWorkingStationBlockEntity extends AENetworkedPoweredBl
     @Override
     public void clearContent() {
         super.clearContent();
-        this.getInputTank().setFluid(FluidStack.EMPTY);
-        this.getOutputTank().setFluid(FluidStack.EMPTY);
+        clearFluid();
+        clearFluidOut();
         this.upgrades.clear();
     }
 
     public void clearFluid() {
-        this.getInputTank().setFluid(FluidStack.EMPTY);
+        clearTank(getInputTank());
     }
 
     public void clearFluidOut() {
-        this.getOutputTank().setFluid(FluidStack.EMPTY);
+        clearTank(getOutputTank());
+    }
+
+    private static void clearTank(ResourceHandler<FluidResource> tank) {
+        var resource = tank.getResource(0);
+        if (resource.isEmpty()) return;
+        try (var transaction = Transaction.openRoot()) {
+            int amount = tank.getAmountAsInt(0);
+            if (tank.extract(0, resource, amount, transaction) == amount) transaction.commit();
+        }
     }
 
     public ModularUI createUI(BlockUIMenuType.BlockUIHolder holder) {
         return IntegratedWorkstationUI.create(new IntegratedWorkstationUI.Config(
-            getInputTank(), getOutputTank(), InternalInventoryItemHandler.of(getInternalInventory()),
+            new DelegatingResourceHandler<>(this::getInputTank), new DelegatingResourceHandler<>(this::getOutputTank),
+            InternalInventoryItemHandler.of(getInternalInventory()),
             InternalInventoryItemHandler.of(upgrades), () -> (int) ((long) processingTime * MAX_PROCESSING_STEPS / Math.max(1, getMaxProcessingTime())), MAX_PROCESSING_STEPS,
             this::clearFluid, this::clearFluidOut, () -> shouldAutoExport,
             enabled -> {

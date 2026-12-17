@@ -76,6 +76,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.fluid.FluidUtil;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -801,12 +803,12 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
 
     public FluidStack getDisplayedOutputFluid() {
         return cluster != null && cluster.getOutputHatch() != null
-            ? cluster.getOutputHatch().tank.getFluid() : FluidStack.EMPTY;
+            ? FluidUtil.getStack(cluster.getOutputHatch().getFluidResourceHandler(), 0) : FluidStack.EMPTY;
     }
 
     public int getDisplayedOutputCapacity() {
         return cluster != null && cluster.getOutputHatch() != null
-            ? cluster.getOutputHatch().tank.getCapacity() : 0;
+            ? cluster.getOutputHatch().getFluidResourceHandler().getCapacityAsInt(0, FluidResource.EMPTY) : 0;
     }
 
     public boolean isOverclocked() {

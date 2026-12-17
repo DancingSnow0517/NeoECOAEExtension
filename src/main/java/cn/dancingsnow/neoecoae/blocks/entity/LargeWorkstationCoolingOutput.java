@@ -1,18 +1,17 @@
 package cn.dancingsnow.neoecoae.blocks.entity;
 
-import java.util.HashMap;
-import java.util.Map;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtOps;
-import net.minecraft.nbt.Tag;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.common.util.ValueIOSerializable;
 import net.neoforged.neoforge.fluids.FluidStack;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.HashMap;
+import java.util.Map;
+
 /** Carries fractional coolant byproducts across processing ticks and batches. */
-final class LargeWorkstationCoolingOutput {
+final class LargeWorkstationCoolingOutput implements ValueIOSerializable {
     private static final String TAG_KEY = "coolingOutputRemainders";
     private static final int MAX_REMAINDERS = 4096;
     private final Map<Identifier, Remainder> remainders = new HashMap<>();
@@ -42,44 +41,39 @@ final class LargeWorkstationCoolingOutput {
         else remainders.put(plan.recipeId, plan.next);
     }
 
-    void save(CompoundTag tag, HolderLookup.Provider registries) {
-        ListTag entries = new ListTag();
+    @Override
+    public void serialize(ValueOutput output) {
+        var entries = output.childrenList(TAG_KEY);
         for (var entry : remainders.entrySet()) {
-            CompoundTag value = new CompoundTag();
+            var value = entries.addChild();
             value.putString("recipe", entry.getKey().toString());
             value.putInt("recipeInput", entry.getValue().recipeInput);
             value.putInt("recipeOutput", entry.getValue().recipeOutput);
-            value.put("fluid", FluidStack.CODEC.encodeStart(registries.createSerializationContext(NbtOps.INSTANCE),
-                entry.getValue().fluid).getOrThrow());
+            value.store("fluid", FluidStack.CODEC, entry.getValue().fluid);
             value.putInt("amount", entry.getValue().amount);
-            entries.add(value);
         }
-        tag.put(TAG_KEY, entries);
     }
 
-    void load(CompoundTag tag, HolderLookup.Provider registries) {
-        remainders.clear();
-        ListTag entries = tag.getListOrEmpty(TAG_KEY);
-        for (int i = 0; i < Math.min(entries.size(), MAX_REMAINDERS); i++) {
-            CompoundTag value = entries.getCompoundOrEmpty(i);
-            Identifier id = Identifier.tryParse(value.getStringOr("recipe", ""));
+    @Override
+    public void deserialize(ValueInput input) {
+        var restored = new HashMap<Identifier, Remainder>();
+        int nextIndex = 0;
+        for (var value : input.childrenListOrEmpty(TAG_KEY)) {
+            if (nextIndex >= MAX_REMAINDERS) break;
+            int index = nextIndex++;
+            if (!value.keySet().contains("fluid")) continue;
+            FluidStack fluid = value.read("fluid", FluidStack.CODEC)
+                .orElseThrow(() -> new IllegalArgumentException("Invalid " + TAG_KEY + "[" + index + "].fluid"));
+            Identifier id = value.getString("recipe").map(Identifier::tryParse).orElse(null);
             int recipeInput = value.getIntOr("recipeInput", 0);
             int recipeOutput = value.getIntOr("recipeOutput", 0);
             int amount = value.getIntOr("amount", 0);
-            if (!value.contains("fluid")) continue;
-            FluidStack fluid;
-            try {
-                fluid = FluidStack.CODEC.parse(
-                    registries.createSerializationContext(NbtOps.INSTANCE), value.get("fluid"))
-                    .result().orElse(FluidStack.EMPTY);
-            } catch (RuntimeException invalid) {
-                continue;
-            }
-            if (id != null && recipeInput > 0 && recipeOutput > 0 && amount > 0 && amount < recipeInput
-                && !fluid.isEmpty()) {
-                remainders.put(id, new Remainder(recipeInput, recipeOutput, fluid.copyWithAmount(1), amount));
+            if (id != null && recipeInput > 0 && recipeOutput > 0 && amount > 0 && amount < recipeInput) {
+                restored.put(id, new Remainder(recipeInput, recipeOutput, fluid.copyWithAmount(1), amount));
             }
         }
+        remainders.clear();
+        remainders.putAll(restored);
     }
 
     record Plan(Identifier recipeId, @Nullable Remainder next, FluidStack output) {
