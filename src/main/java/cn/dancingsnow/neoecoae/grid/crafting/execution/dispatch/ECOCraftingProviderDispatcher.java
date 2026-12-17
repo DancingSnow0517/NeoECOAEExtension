@@ -91,7 +91,8 @@ public final class ECOCraftingProviderDispatcher {
                     cn.dancingsnow.neoecoae.grid.crafting.planner.ae2.ECOExactCraftingPlan.bounded(exact), true);
                 if (request.job().suspended) return Result.none();
             }
-            var result = processing.dispatchOrFallback(request, provider, blocking, singlePower, energyService,
+            var result = processing.dispatchOrFallback(request, provider, blocking, limit == Long.MAX_VALUE,
+                    singlePower, energyService,
                     budget, diagnostics, markProviderAttempt, markNormalResume, normalPush,
                     () -> blocking ? null : tryOtherBatches(request, provider, singlePower, energyService,
                             budget, diagnostics, markProviderAttempt, markNormalResume));
