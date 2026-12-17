@@ -1,5 +1,13 @@
 package cn.dancingsnow.neoecoae.integration.jei;
 
+import cn.dancingsnow.neoecoae.client.gui.graph.ECOCraftingGraphScreen;
+import mezz.jei.api.gui.builder.IClickableIngredientFactory;
+import mezz.jei.api.gui.handlers.IGuiProperties;
+import mezz.jei.api.gui.handlers.IScreenHandler;
+import mezz.jei.api.registration.IGuiHandlerRegistration;
+import mezz.jei.api.runtime.IClickableIngredient;
+import mezz.jei.api.ingredients.ITypedIngredient;
+import java.util.Optional;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
@@ -19,8 +27,6 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
-import mezz.jei.api.constants.VanillaTypes;
-import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.helpers.IGuiHelper;
 import mezz.jei.api.registration.IRecipeCatalystRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
@@ -32,7 +38,6 @@ import net.minecraft.client.Minecraft;
 import java.util.List;
 import mezz.jei.api.recipe.types.IRecipeType;
 import net.minecraft.world.item.crafting.Recipe;
-import net.minecraft.world.item.crafting.RecipeHolder;
 import org.jetbrains.annotations.Nullable;
 import java.util.List;
 import java.util.Objects;
@@ -104,18 +109,45 @@ public class NeoECOAEJeiPlugin implements IModPlugin {
         return true;
     }
 
-    /** Exposes custom AE-key hit regions through LDLib's normal JEI recipe/usage lookup. */
     public static void bindIngredient(UIElement element, Supplier<@Nullable AEKey> keySupplier) {
-        LDLibJEIPlugin.clickableIngredient(element, () -> {
-            var key = keySupplier.get();
-            return key instanceof AEItemKey item
-                ? LDLibJEIPlugin.createTypedIngredient(VanillaTypes.ITEM_STACK, item.toStack()).orElse(null) : null;
+        LDLibJEIPlugin.clickableIngredient(element, () -> ingredient(keySupplier.get()));
+    }
+
+    static @Nullable ITypedIngredient<Object> ingredient(@Nullable AEKey key) {
+        var jei = runtime();
+        if (jei == null || key == null) return null;
+        Object stack = switch (key) {
+            case AEItemKey item -> item.toStack();
+            case AEFluidKey fluid -> fluid.toStack(1);
+            default -> null;
+        };
+        return stack == null ? null : jei.getIngredientManager().createTypedIngredient(stack, false).orElse(null);
+    }
+
+    @Override
+    public void registerGuiHandlers(IGuiHandlerRegistration registration) {
+        registration.addGuiScreenHandler(ECOCraftingGraphScreen.class, new IScreenHandler<ECOCraftingGraphScreen>() {
+            @Override
+            public IGuiProperties apply(ECOCraftingGraphScreen screen) {
+                return new GraphBounds(screen.width, screen.height);
+            }
+
+            @Override
+            public Optional<? extends IClickableIngredient<?>> getClickableIngredientUnderMouse(
+                    IClickableIngredientFactory factory, ECOCraftingGraphScreen screen, double x, double y) {
+                var typed = ingredient(screen.getECOStackAt((int) x, (int) y));
+                if (typed == null) return Optional.empty();
+                return factory.createBuilder(typed).buildWithArea((int) x - 8, (int) y - 8, 16, 16);
+            }
         });
-        LDLibJEIPlugin.clickableIngredient(element, () -> {
-            var key = keySupplier.get();
-            return key instanceof AEFluidKey fluid
-                ? LDLibJEIPlugin.createTypedIngredient(NeoForgeTypes.FLUID_STACK, fluid.toStack(1)).orElse(null) : null;
-        });
+    }
+
+    private record GraphBounds(int screenWidth, int screenHeight) implements IGuiProperties {
+        @Override public Class<ECOCraftingGraphScreen> screenClass() { return ECOCraftingGraphScreen.class; }
+        @Override public int guiLeft() { return 0; }
+        @Override public int guiTop() { return 0; }
+        @Override public int guiXSize() { return screenWidth; }
+        @Override public int guiYSize() { return screenHeight; }
     }
 
     @Override

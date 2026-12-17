@@ -2,13 +2,11 @@ package cn.dancingsnow.neoecoae.integration.jei;
 
 import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 
-import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.neoforge.NeoForgeTypes;
-import net.minecraft.world.item.ItemStack;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -53,11 +51,8 @@ final class JeiBookmarkAccessImpl {
             Method create = factory.getClass().getMethod("create", ITypedIngredient.class);
             Method add = list.getClass().getMethod("add", Class.forName("mezz.jei.gui.bookmarks.IBookmark"));
             for (AEKey key : keys) {
-                if (key instanceof AEItemKey itemKey) {
-                    ItemStack stack = itemKey.toStack();
-                    var typed = runtime.getIngredientManager().createTypedIngredient(VanillaTypes.ITEM_STACK, stack, false);
-                    if (typed.isPresent()) add.invoke(list, create.invoke(factory, typed.get()));
-                }
+                var typed = NeoECOAEJeiPlugin.ingredient(key);
+                if (typed != null) add.invoke(list, create.invoke(factory, typed));
             }
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             // JEI is optional and its internal bookmark implementation may change between versions.
