@@ -174,7 +174,7 @@ public final class ECOCraftingTaskScheduler {
                 Math.max(0, maxPatterns)));
         int acceptedDispatches = 0;
         BitSet blockedOrderedPhases = new BitSet();
-        while (jobStillActive.getAsBoolean()) {
+        while (!current.suspended && jobStillActive.getAsBoolean()) {
             var candidates = current.executionRuntime == null
                     ? nativeDispatchCandidates(current)
                     : current.executionRuntime.candidates();
@@ -330,11 +330,11 @@ public final class ECOCraftingTaskScheduler {
                 var request = new ECOCraftingDispatchRequest(
                         current, dispatchCandidate, pattern, inputs, inputBuffer.outputs(), inputBuffer.remainders(),
                         allowedCount, inventory, level);
-                ECOCraftingProviderDispatcher.Result dispatch;
+                long acceptedCrafts;
                 boolean[] providerAttempted = {false};
                 try (var ignored = cn.dancingsnow.neoecoae.grid.crafting.pattern.ECOProcessingComponentMatching
                         .openDispatch(current.fuzzyPlanningItemIds)) {
-                    dispatch = providerDispatcher.dispatchCandidate(
+                    acceptedCrafts = providerDispatcher.dispatchCandidate(
                         request,
                         providers,
                         budget,
@@ -347,8 +347,8 @@ public final class ECOCraftingTaskScheduler {
                         () -> resumeDispatchPattern = nextCandidatePattern(candidates, candidateIndex),
                         normalPush);
                 }
-                if (dispatch.accepted()) {
-                    totalPushed = addPushed(totalPushed, dispatch.acceptedCrafts());
+                if (acceptedCrafts > 0) {
+                    totalPushed = addPushed(totalPushed, acceptedCrafts);
                     // Rebuild legal candidates and inputs after each acceptance. Prefer this
                     // pattern without a streak cap; callback/tick budgets still bound the work.
                     preferredDispatchPattern = progress.value > 0L ? pattern : null;
@@ -358,6 +358,7 @@ public final class ECOCraftingTaskScheduler {
                     if (failedCandidateKey != null) missingInputFailures.remove(failedCandidateKey);
                     break;
                 }
+                if (current.suspended) break;
                 logReason(current, candidate, "provider-dispatch-not-accepted",
                         () -> "providerAttempted=" + providerAttempted[0] + " allowedCrafts=" + dispatchCandidate.maxDispatchCount());
                 if (providerAttempted[0]) releasePreferredPattern(pattern);

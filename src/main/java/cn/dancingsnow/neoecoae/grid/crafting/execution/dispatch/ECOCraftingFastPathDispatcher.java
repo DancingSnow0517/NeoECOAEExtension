@@ -1,23 +1,23 @@
 package cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch;
 
-import cn.dancingsnow.neoecoae.config.NEConfig;
-import com.y271727uy.computatio.api.amount.PlannerAmount;
-
-import cn.dancingsnow.neoecoae.api.me.ECOFastPathFacade;
-
-import cn.dancingsnow.neoecoae.api.me.provider.ECOIndeterminateBatchException;
-
-import java.util.function.Consumer;
-
-import org.jetbrains.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
+import appeng.api.config.Actionable;
+import appeng.api.config.PowerMultiplier;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.hooks.ticking.TickHandler;
 import cn.dancingsnow.neoecoae.NeoECOAE;
+import cn.dancingsnow.neoecoae.api.me.ECOFastPathFacade;
+import cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory;
+import cn.dancingsnow.neoecoae.api.me.provider.ECOBatchDispatchContext;
+import cn.dancingsnow.neoecoae.api.me.provider.ECOIndeterminateBatchException;
+import cn.dancingsnow.neoecoae.config.NEConfig;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.plan.ECOExactBatchPlanner;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.ECOBatchCraftingHelper;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
+import java.util.Map;
+import java.util.function.Consumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Optional batch dispatch boundary. It owns FastPath preparation, energy reservation, physical push, and rollback;
@@ -30,7 +30,7 @@ public final class ECOCraftingFastPathDispatcher {
     private final ECOCraftingDispatchAccounting accounting;
 
     public ECOCraftingFastPathDispatcher(ECOCraftingEnergyTransaction energyTransaction,
-                                  ECOCraftingDispatchAccounting accounting) {
+            ECOCraftingDispatchAccounting accounting) {
         this.energyTransaction = energyTransaction;
         this.accounting = accounting;
     }
@@ -39,65 +39,51 @@ public final class ECOCraftingFastPathDispatcher {
         return ECOFastPathFacade.supports(provider);
     }
 
-    @Nullable
-    java.math.BigInteger tryExactDispatch(ECOCraftingDispatchRequest request, ICraftingProvider provider,
-            double singlePower, IEnergyService energyService, Consumer<ICraftingProvider> recordAttempt) {
-        return tryExactDispatch(request, provider, singlePower, energyService, recordAttempt, null);
-    }
-
-    @Nullable
-    java.math.BigInteger tryExactDispatch(ECOCraftingDispatchRequest request, ICraftingProvider provider,
+    long tryExactDispatch(ECOCraftingDispatchRequest request, ICraftingProvider provider,
             double singlePower, IEnergyService energyService, Consumer<ICraftingProvider> recordAttempt,
-            @Nullable Long dispatchLimit) {
-        if (!request.job().exactOrder
-                || !(request.inventory() instanceof cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory inventory)) {
-            return null;
+            long dispatchLimit) {
+        if (!(request.inventory() instanceof ECOExactInventory inventory)) {
+            return 0L;
         }
         var target = ECOFastPathFacade.resolveProvider(provider);
-        if (target == null) return null;
+        if (target == null) return 0L;
         var initialRequest = request.job().tasks.get(request.pattern()).remainingQuantity();
-        var requested = dispatchLimit == null ? initialRequest
+        var requested = dispatchLimit == Long.MAX_VALUE ? initialRequest
             : initialRequest.min(PlannerAmount.of(dispatchLimit));
         var runtime = request.job().executionRuntime;
         if (runtime != null) requested = runtime.exactAllowance(request.candidate(), requested);
-        if (!Double.isFinite(singlePower) || singlePower < 0) return null;
+        if (!Double.isFinite(singlePower) || singlePower < 0) return 0L;
         if (singlePower > 0) {
             requested = PlannerAmount.of(ECOBatchCraftingHelper.maxAffordableCrafts(singlePower, requested.toBigInteger(),
-                offer -> energyService.extractAEPower(offer, appeng.api.config.Actionable.SIMULATE,
-                    appeng.api.config.PowerMultiplier.CONFIG)));
-            if (requested.signum() <= 0) return null;
+                offer -> energyService.extractAEPower(offer, Actionable.SIMULATE, PowerMultiplier.CONFIG)));
+            if (requested.signum() <= 0) return 0L;
         }
-        var context = cn.dancingsnow.neoecoae.api.me.provider.ECOBatchDispatchContext.create(request.pattern(),
+        var context = ECOBatchDispatchContext.create(request.pattern(),
             request.inputs(), request.outputs(), request.remainders(), request.level(), request.job().link.getCraftingID());
-        var batch = cn.dancingsnow.neoecoae.grid.crafting.execution.batch.plan.ECOExactBatchPlanner.prepare(
-            target, context, inventory, requested,
-            runtime == null ? java.util.Map.of() : runtime.protectedStartupSeed(request.candidate()));
-        if (batch == null) return null;
+        var batch = ECOExactBatchPlanner.prepare(target, context, inventory, requested,
+            runtime == null ? Map.of() : runtime.protectedStartupSeed(request.candidate()));
+        if (batch == null) return 0L;
         var energy = energyTransaction.reserve(energyService, singlePower, batch.craftCount());
-        if (energy == null) return null;
+        if (energy == null) return 0L;
         recordAttempt.accept(provider);
         try {
-            if (!batch.submit(energy)) return null;
+            if (!batch.submit(energy)) return 0L;
         } catch (ECOIndeterminateBatchException failure) {
             request.job().failPermanently("INDETERMINATE_EXACT_BATCH_ACCEPTANCE");
             throw failure;
         }
         try {
-            accounting.applyExact(request, batch, () -> {}, provider);
+            accounting.applyExact(request, batch, provider);
         } catch (RuntimeException failure) {
             request.job().failPermanently("POST_ACCEPT_EXACT_BATCH_ACCOUNTING_FAILURE");
             throw failure;
         }
-        return batch.craftCount();
+        return batch.craftQuantity().longValueSaturated();
     }
 
-    /**
-     * Attempts only the optional batch path. {@code null} means ordinary one-copy fallback remains available.
-     */
-    @Nullable
-    ECOCraftingDispatchResult tryDispatch(ECOCraftingDispatchRequest request, ICraftingProvider provider,
-                                          double singlePower, IEnergyService energyService, ECODispatchStallDiagnostics diagnostics,
-                                          Consumer<ICraftingProvider> recordProviderAttempt) {
+    long tryDispatch(ECOCraftingDispatchRequest request, ICraftingProvider provider,
+            double singlePower, IEnergyService energyService, ECODispatchStallDiagnostics diagnostics,
+            Consumer<ICraftingProvider> recordProviderAttempt) {
         ECOFastPathFacade.PreparedBatch batch = ECOFastPathFacade.prepare(
                 provider,
                 request.pattern(),
@@ -118,7 +104,7 @@ public final class ECOCraftingFastPathDispatcher {
             // ordinary fallback still uses the protected input preview selected by the scheduler.
             batch = null;
         }
-        if (batch == null) return null;
+        if (batch == null) return 0L;
 
         long batchCount = batch.craftCount();
         boolean accepted = false;
@@ -133,7 +119,7 @@ public final class ECOCraftingFastPathDispatcher {
         }
         if (!accepted) {
             diagnostics.batchRejected(request.pattern(), provider);
-            return null;
+            return 0L;
         }
 
         ECOCraftingDispatchResult result = ECOCraftingDispatchResult.batch(
@@ -145,7 +131,7 @@ public final class ECOCraftingFastPathDispatcher {
             throw failure;
         }
         diagnostics.progress(TickHandler.instance().getCurrentTick());
-        return result;
+        return result.acceptedCrafts();
     }
 
     static long safeWaitingBatch(ECOCraftingDispatchRequest request, double singlePower) {

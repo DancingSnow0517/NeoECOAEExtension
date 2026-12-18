@@ -122,9 +122,6 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
 
     private final ECOCraftingDispatchStrategy dispatchStrategy = new ECOCraftingDispatchStrategy();
     private final ECOCraftingEnergyTransaction energyTransaction;
-    private final ECOCraftingDispatchAccounting dispatchAccounting;
-    private final ECOCraftingFastPathDispatcher fastPathDispatcher;
-    private final ECOCraftingProviderDispatcher providerDispatcher;
     private final ECOCraftingTaskScheduler taskScheduler;
     private final ECOCraftingOutputDelivery outputDelivery;
     private final ECOCraftingCpuView view;
@@ -137,14 +134,14 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
         this.cpu = cpu;
         this.energyTransaction = new ECOCraftingEnergyTransaction(
                 this::markCpuDirty, TickHandler.instance()::getCurrentTick);
-        this.dispatchAccounting = new ECOCraftingDispatchAccounting(
+        var dispatchAccounting = new ECOCraftingDispatchAccounting(
                 this::postChange, this::markCpuDirty, this::createJobContext,
                 event -> {
                     processingMonitor.dispatched(event);
                     ECOCraftingLifecycle.firePatternDispatched(event);
                 });
-        this.fastPathDispatcher = new ECOCraftingFastPathDispatcher(energyTransaction, dispatchAccounting);
-        this.providerDispatcher = new ECOCraftingProviderDispatcher(
+        var fastPathDispatcher = new ECOCraftingFastPathDispatcher(energyTransaction, dispatchAccounting);
+        var providerDispatcher = new ECOCraftingProviderDispatcher(
                 this, fastPathDispatcher, energyTransaction, dispatchAccounting);
         this.taskScheduler = new ECOCraftingTaskScheduler(providerDispatcher);
         this.outputDelivery = new ECOCraftingOutputDelivery(this);

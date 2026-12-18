@@ -22,12 +22,6 @@ public final class ECOCraftingDispatchAccounting {
     private final Function<ExecutingCraftingJob, ECOCraftingJobContext> contextFactory;
     private final Consumer<ECOCraftingDispatchEvent> dispatchEvent;
 
-    public ECOCraftingDispatchAccounting(Consumer<AEKey> postChange, Runnable markDirty) {
-        this(postChange, markDirty, job -> {
-            throw new IllegalStateException("No ECO job context factory was configured");
-        }, event -> {});
-    }
-
     public ECOCraftingDispatchAccounting(Consumer<AEKey> postChange, Runnable markDirty,
             Function<ExecutingCraftingJob, ECOCraftingJobContext> contextFactory,
             Consumer<ECOCraftingDispatchEvent> dispatchEvent) {
@@ -37,14 +31,9 @@ public final class ECOCraftingDispatchAccounting {
         this.dispatchEvent = dispatchEvent;
     }
 
-    /**
-     * Applies the same task/output/runtime accounting for one ordinary craft or an accepted batch.
-     * The hook runs after runtime progress and before menu notifications, matching the existing
-     * dynamic-output registration order.
-     */
     void applyExact(ECOCraftingDispatchRequest request,
             cn.dancingsnow.neoecoae.grid.crafting.execution.batch.plan.ECOExactBatchPlanner.PreparedBatch batch,
-            Runnable beforeNotifications, ICraftingProvider provider) {
+            ICraftingProvider provider) {
         var job = request.job();
         if (!job.exactOrder) throw new IllegalStateException("Exact dispatch requires a big order");
         audit(request, batch.craftQuantity(), batch.outputQuantities(), batch.remainderQuantities(), "exact-batch", () -> {
@@ -60,7 +49,6 @@ public final class ECOCraftingDispatchAccounting {
                     if (amount.signum() > 0) job.batchedOutputs.add(key);
                 });
             }
-            beforeNotifications.run();
             dispatchEvent.accept(new ECOCraftingDispatchEvent(contextFactory.apply(job), request.pattern(),
                 batch.craftCount(), provider));
             ECOParallelCraftingProviders.afterCpuAccounting(provider);
@@ -68,11 +56,6 @@ public final class ECOCraftingDispatchAccounting {
             batch.remainderQuantities().keySet().forEach(postChange);
             markDirty.run();
         });
-    }
-
-    void apply(ECOCraftingDispatchRequest request, ECOCraftingDispatchResult result,
-            Runnable beforeNotifications) {
-        apply(request, result, beforeNotifications, null);
     }
 
     /** Applies an accepted result and emits the stable dispatch event after ledger mutation. */
@@ -107,11 +90,9 @@ public final class ECOCraftingDispatchAccounting {
                 }
             }
             beforeNotifications.run();
-            if (provider != null) {
-                dispatchEvent.accept(new ECOCraftingDispatchEvent(
-                        contextFactory.apply(request.job()), request.pattern(), result.acceptedCrafts(), provider));
-                ECOParallelCraftingProviders.afterCpuAccounting(provider);
-            }
+            dispatchEvent.accept(new ECOCraftingDispatchEvent(
+                    contextFactory.apply(request.job()), request.pattern(), result.acceptedCrafts(), provider));
+            ECOParallelCraftingProviders.afterCpuAccounting(provider);
             for (var output : request.pattern().getOutputs()) {
                 postChange.accept(output.what());
             }
