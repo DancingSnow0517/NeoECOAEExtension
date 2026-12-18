@@ -3,20 +3,15 @@ package cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
-import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.helpers.patternprovider.PatternProviderLogic;
-import cn.dancingsnow.neoecoae.api.me.provider.ECOIndeterminateBatchException;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.ECOBatchExecutor;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.plan.ECOBatchMode;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.materialize.ECOBatchMaterializer;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.plan.ECOBatchPlan;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.provider.ECOBatchAdmission;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.provider.ECOBatchAdmission.StopReason;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPULogic;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOCraftingProviderDispatcher.ECOCraftingNormalPush;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.ECOBatchCraftingHelper;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.verify.ECOFastPathStacks;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOLinearBatchDispatch.Path;
 import cn.dancingsnow.neoecoae.integration.advanced_ae.ECOAdvancedAEPatternScaling;
 import cn.dancingsnow.neoecoae.integration.ae2.ECOExternalProviderBlocking;
 import cn.dancingsnow.neoecoae.integration.ae2.ECOProcessingExecutionPattern;
@@ -26,10 +21,8 @@ import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtDirectDispatch;
 import cn.dancingsnow.neoecoae.integration.common.ECOProcessingBatch;
 import cn.dancingsnow.neoecoae.integration.mekenergistics.ECOMekEnergisticsBatchCapability;
 import cn.dancingsnow.neoecoae.integration.mmcr.ECOMmcrPatternDispatch;
-import cn.dancingsnow.neoecoae.integration.thunderbolt.ECOOverloadCpuAccountingBridge;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -41,20 +34,12 @@ import org.jetbrains.annotations.Nullable;
 final class ECOProcessingPatternDispatcher {
     /** Bound a single provider visit when a transport accepts only one copy per call. */
     private static final int MAX_ATTEMPTS_PER_VISIT = 32;
-    private final ECOCraftingCPULogic owner;
-    private final ECOCraftingEnergyTransaction energy;
-    private final ECOCraftingDispatchAccounting accounting;
+    private final ECOLinearBatchDispatch linear;
     private final Map<ICraftingProvider, Set<IPatternDetails>> paused = new Reference2ObjectOpenHashMap<>();
     private long tick = Long.MIN_VALUE;
 
-    ECOProcessingPatternDispatcher(
-            ECOCraftingCPULogic owner,
-            ECOCraftingEnergyTransaction energy,
-            ECOCraftingDispatchAccounting accounting
-    ) {
-        this.owner = owner;
-        this.energy = energy;
-        this.accounting = accounting;
+    ECOProcessingPatternDispatcher(ECOLinearBatchDispatch linear) {
+        this.linear = linear;
     }
 
     void beginTick(long gameTick) {
@@ -121,97 +106,44 @@ final class ECOProcessingPatternDispatcher {
             return 0L;
         }
 
-        var overload = ECOOverloadCpuAccountingBridge.prepare(
-                owner,
-                request.pattern(),
-                request.job().link.getCraftingID(),
-                request.job().finalOutput == null ? null : request.job().finalOutput.what(),
-                request.job().waitingFor.list
-        );
+        var overload = linear.prepareOverload(request);
         if (!overload.canDispatch()) {
             return 0L;
         }
 
         // The counted queue takes one-copy inputs plus a count: its own capacity, not a craft budget, bounds it.
-        long cap = batchProvider.inspect(request.pattern(), request.inputs(), request.allowedCrafts());
-        var plan = ECOBatchDispatchPlanning.plan(
-                request,
-                provider,
-                cap,
-                Long.MAX_VALUE,
-                onePower,
-                service,
-                ECOBatchMode.LINEAR
-        );
+        long capacity = batchProvider.inspect(request.pattern(), request.inputs(), request.allowedCrafts());
+        var prepared = linear.prepare(request, provider, onePower, service);
+        var plan = prepared.plan(capacity, Long.MAX_VALUE);
         if (plan == null) {
             return 0L;
         }
 
-        ECOBatchAdmission admission;
-        try {
-            admission = ECOBatchExecutor.execute(
-                    plan,
-                    request.inputs(),
-                    request.outputs(),
-                    request.remainders(),
-                    request.inventory(),
-                    request.level(),
-                    request.job().link.getCraftingID(),
-                    () -> energy.reserve(service, onePower, plan.craftCount()),
-                    batch -> {
-                        mark.accept(provider);
+        var admission = prepared.executeProcessing(
+                plan,
+                Path.PROCESSING,
+                overload,
+                batch -> {
+                    mark.accept(provider);
 
-                        // Native APIs take one-copy counters plus a count; the materializer owns the total debit.
-                        var prototype = new KeyCounter[request.inputs().length];
-
-                        for (int i = 0; i < prototype.length; i++) {
-                            prototype[i] = new KeyCounter();
-                            prototype[i].addAll(request.inputs()[i]);
-                        }
-
-                        long leftover = batchProvider.submit(
-                                batch.identity().originalPattern(),
-                                prototype,
-                                batch.craftCount()
-                        );
-                        if (leftover < 0 || leftover > batch.craftCount()) {
-                            return ECOBatchAdmission.indeterminate();
-                        }
-
-                        long accepted = batch.craftCount() - leftover;
-                        return accepted == 0
-                                ? ECOBatchAdmission.rejected()
-                                : ECOBatchAdmission.accepted(accepted, leftover == 0);
+                    // Native APIs take one-copy counters plus a count; the materializer owns the total debit.
+                    var prototype = ECOBatchMaterializer.scaleCounters(request.inputs(), 1L);
+                    long leftover = batchProvider.submit(
+                            batch.identity().originalPattern(),
+                            prototype,
+                            batch.craftCount()
+                    );
+                    if (leftover < 0 || leftover > batch.craftCount()) {
+                        return ECOBatchAdmission.indeterminate();
                     }
-            );
-        } catch (ECOIndeterminateBatchException failure) {
-            request.job().failPermanently("AMBIGUOUS_PROCESSING_PROVIDER_OWNERSHIP");
-            return 0L;
-        } catch (RuntimeException failure) {
-            request.job().failPermanently("PROCESSING_BATCH_SETTLEMENT_FAILURE");
-            throw failure;
-        }
 
-        if (admission.status() != ECOBatchAdmission.Status.ACCEPTED) {
-            return 0L;
-        }
-
-        long totalAccepted = admission.acceptedCrafts();
-        var result = ECOCraftingDispatchResult.batch(
-                totalAccepted,
-                ECOBatchCraftingHelper.multiply(ECOFastPathStacks.copyCounter(request.outputs()), totalAccepted),
-                ECOBatchCraftingHelper.multiply(ECOFastPathStacks.copyCounter(request.remainders()), totalAccepted)
+                    long accepted = batch.craftCount() - leftover;
+                    return accepted == 0
+                            ? ECOBatchAdmission.rejected()
+                            : ECOBatchAdmission.accepted(accepted, leftover == 0);
+                }
         );
-
-        try {
-            overload.registerAccepted(totalAccepted);
-            accounting.apply(request, result, () -> {}, provider);
-        } catch (RuntimeException failure) {
-            request.job().failPermanently("POST_ACCEPT_PROCESSING_ACCOUNTING_FAILURE");
-            throw failure;
-        }
-
-        return totalAccepted;
+        return admission.acceptedCrafts();
     }
 
     long dispatchScaled(
@@ -225,25 +157,14 @@ final class ECOProcessingPatternDispatcher {
             @Nullable ECOMmcrPatternDispatch.Session mmcr
     ) {
         long transportLimit = direct == null ? Long.MAX_VALUE : direct.capacity();
-        var overload = ECOOverloadCpuAccountingBridge.prepare(
-                owner,
-                request.pattern(),
-                request.job().link.getCraftingID(),
-                request.job().finalOutput == null ? null : request.job().finalOutput.what(),
-                request.job().waitingFor.list
-        );
+        var overload = linear.prepareOverload(request);
         if (!overload.canDispatch()) {
             return 0L;
         }
 
+        var prepared = linear.prepare(request, provider, onePower, service);
         long limit = request.allowedCrafts();
         long owned = 0L;
-
-        var planning = ECOBatchDispatchPlanning.prepare(request, provider);
-
-        var outputsPerCraft = ECOFastPathStacks.copyCounter(request.outputs());
-        var remaindersPerCraft = ECOFastPathStacks.copyCounter(request.remainders());
-
         int visitAttempts = 0;
         while (!request.job().suspended
                 && owned < limit
@@ -252,15 +173,7 @@ final class ECOProcessingPatternDispatcher {
                 && (direct != null || !ECOExternalProviderBlocking.isEnabled(provider))) {
             visitAttempts++;
             long remaining = limit - owned;
-            long capacity = Math.min(remaining, transportLimit);
-
-            var fundedPlan = planning.plan(
-                    capacity,
-                    remaining,
-                    onePower,
-                    service,
-                    ECOBatchMode.LINEAR
-            );
+            var fundedPlan = prepared.plan(transportLimit, remaining);
             if (fundedPlan == null) {
                 break;
             }
@@ -279,79 +192,43 @@ final class ECOProcessingPatternDispatcher {
             IPatternDetails executionPattern = direct == null && mmcr == null && offer > 1
                     ? new ECOProcessingExecutionPattern(request.pattern(), offer)
                     : request.pattern();
-            ECOBatchAdmission admission;
-            try {
-                admission = ECOBatchExecutor.execute(
-                        plan,
-                        request.inputs(),
-                        request.outputs(),
-                        request.remainders(),
-                        request.inventory(),
-                        request.level(),
-                        request.job().link.getCraftingID(),
-                        () -> energy.reserve(service, onePower, plan.craftCount()),
-                        batch -> {
-                            mark.accept(provider);
-                            if (direct != null) {
-                                return direct.submit(batch.craftCount());
-                            }
 
-                            if (mmcr != null) {
-                                return mmcr.submit(batch.inputCounters(), batch.craftCount());
-                            }
-
-                            // Only this external API boundary needs an AE2 pattern-shaped execution view.
-                            // The task, plan and accounting retain the original pattern identity.
-                            var scaledRequest = request.forPush(executionPattern, batch);
-                            if (!normalPush.push(scaledRequest, provider)) {
-                                return ECOBatchAdmission.rejected(
-                                        provider.isBusy() ? StopReason.TARGET_UNAVAILABLE : StopReason.CAPACITY
-                                );
-                            }
-
-                            boolean inserted = !provider.isBusy();
-                            return ECOBatchAdmission.accepted(
-                                    batch.craftCount(),
-                                    inserted ? batch.craftCount() : 0L,
-                                    inserted ? StopReason.NONE : StopReason.BUFFERED
-                            );
+            var admission = prepared.executeProcessing(
+                    plan,
+                    Path.SCALED,
+                    overload,
+                    batch -> {
+                        mark.accept(provider);
+                        if (direct != null) {
+                            return direct.submit(batch.craftCount());
                         }
-                );
-            } catch (ECOIndeterminateBatchException failure) {
-                request.job().failPermanently("AMBIGUOUS_SCALED_PROVIDER_OWNERSHIP");
+
+                        if (mmcr != null) {
+                            return mmcr.submit(batch.inputCounters(), batch.craftCount());
+                        }
+
+                        // Only this external API boundary needs an AE2 pattern-shaped execution view.
+                        // The task, plan and accounting retain the original pattern identity.
+                        var scaledRequest = request.forPush(executionPattern, batch);
+                        boolean accepted = normalPush.push(scaledRequest, provider);
+                        return scaledAdmission(accepted, batch.craftCount(), provider.isBusy());
+                    }
+            );
+
+            if (admission.status() == ECOBatchAdmission.Status.INDETERMINATE) {
                 return 0L;
-            } catch (RuntimeException failure) {
-                request.job().failPermanently("SCALED_BATCH_SETTLEMENT_FAILURE");
-                throw failure;
             }
 
-            if (admission.status() != ECOBatchAdmission.Status.ACCEPTED) {
+            if (admission.status() == ECOBatchAdmission.Status.REJECTED) {
                 // Only a zero-ownership capacity refusal permits another attempt.
-                if (admission.status() != ECOBatchAdmission.Status.REJECTED
-                        || admission.stopReason() != StopReason.CAPACITY
-                        || offer <= 1) {
-                    break;
-                }
-
-                if (!(executionPattern instanceof ECOProcessingExecutionPattern scaled)) {
+                if (admission.stopReason() != StopReason.CAPACITY
+                        || offer <= 1
+                        || !(executionPattern instanceof ECOProcessingExecutionPattern scaled)) {
                     break;
                 }
 
                 transportLimit = visitAttempts >= 3 ? 1L : scaled.retryCopies();
                 continue;
-            }
-
-            try {
-                overload.registerAccepted(admission.acceptedCrafts());
-                accounting.apply(
-                        request,
-                        scaledResult(outputsPerCraft, remaindersPerCraft, admission.acceptedCrafts()),
-                        () -> {},
-                        provider
-                );
-            } catch (RuntimeException failure) {
-                request.job().failPermanently("POST_ACCEPT_PROCESSING_ACCOUNTING_FAILURE");
-                throw failure;
             }
 
             owned += admission.acceptedCrafts();
@@ -368,16 +245,16 @@ final class ECOProcessingPatternDispatcher {
         return owned;
     }
 
-    private static ECOCraftingDispatchResult scaledResult(
-            List<GenericStack> outputsPerCraft,
-            List<GenericStack> remaindersPerCraft,
-            long copies
-    ) {
-        return ECOCraftingDispatchResult.batch(
-                copies,
-                ECOBatchCraftingHelper.multiply(outputsPerCraft, copies),
-                ECOBatchCraftingHelper.multiply(remaindersPerCraft, copies)
-        );
+    private static ECOBatchAdmission scaledAdmission(boolean accepted, long offered, boolean busy) {
+        if (!accepted) {
+            return ECOBatchAdmission.rejected(busy ? StopReason.TARGET_UNAVAILABLE : StopReason.CAPACITY);
+        }
+
+        if (busy) {
+            return ECOBatchAdmission.accepted(offered, 0L, StopReason.BUFFERED);
+        }
+
+        return ECOBatchAdmission.accepted(offered, offered, StopReason.NONE);
     }
 
     private static boolean isProcessingPattern(Object pattern) {

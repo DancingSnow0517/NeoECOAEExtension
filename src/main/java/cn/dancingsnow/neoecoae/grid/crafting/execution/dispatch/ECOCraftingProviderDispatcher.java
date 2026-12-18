@@ -4,42 +4,28 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.crafting.execution.CraftingCpuHelper;
-import appeng.hooks.ticking.TickHandler;
 import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOPatternPushDiagnostics;
 import cn.dancingsnow.neoecoae.api.me.network.ECOCraftingNetworkSettings;
-import cn.dancingsnow.neoecoae.api.me.provider.ECOIndeterminateBatchException;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProvider;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProviders;
-import cn.dancingsnow.neoecoae.config.NEConfig;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.ECOBatchExecutor;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.plan.ECOBatchMode;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.provider.ECOBatchAdmission;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPULogic;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.ECOBatchCraftingHelper;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.verify.ECOFastPathStacks;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.job.ExecutingCraftingJob;
 import cn.dancingsnow.neoecoae.integration.ae2.ECOExternalProviderBlocking;
 import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtDirectDispatch;
 import cn.dancingsnow.neoecoae.integration.mmcr.ECOMmcrPatternDispatch;
-import cn.dancingsnow.neoecoae.integration.thunderbolt.ECOOverloadCpuAccountingBridge;
 import java.util.Iterator;
 import java.util.function.Consumer;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Tries providers in the already-selected order. This is the boundary between task scheduling and provider-level
- * dispatch. Every selected lane plans and commits through execution.batch; this class only selects adapters
- * and applies the CPU ledger after acceptance. It does not own material or energy transactions.
+ * dispatch. Every selected lane plans and commits through execution.batch.
  */
 public final class ECOCraftingProviderDispatcher {
-    private static final Logger LOGGER = LoggerFactory.getLogger("neoecoae.dispatch");
-
     private final ECOCraftingCPULogic owner;
     private final ECOCraftingFastPathDispatcher fastPath;
     private final ECOProcessingPatternDispatcher processing;
-    private final ECOCraftingEnergyTransaction energyTransaction;
-    private final ECOCraftingDispatchAccounting accounting;
+    private final ECOLinearBatchDispatch linear;
 
     public ECOCraftingProviderDispatcher(
             ECOCraftingCPULogic owner,
@@ -49,9 +35,8 @@ public final class ECOCraftingProviderDispatcher {
     ) {
         this.owner = owner;
         this.fastPath = fastPath;
-        this.processing = new ECOProcessingPatternDispatcher(owner, energyTransaction, accounting);
-        this.energyTransaction = energyTransaction;
-        this.accounting = accounting;
+        this.linear = new ECOLinearBatchDispatch(owner, energyTransaction, accounting);
+        this.processing = new ECOProcessingPatternDispatcher(linear);
     }
 
     void beginTick(long gameTick) {
@@ -223,7 +208,7 @@ public final class ECOCraftingProviderDispatcher {
                 continue;
             }
 
-            if (tryDispatchSingle(
+            long accepted = tryDispatchSingle(
                     request,
                     provider,
                     singlePower,
@@ -232,8 +217,9 @@ public final class ECOCraftingProviderDispatcher {
                     diagnostics,
                     markNormalAttempt,
                     normalPush
-            )) {
-                return 1L;
+            );
+            if (accepted > 0) {
+                return accepted;
             }
         }
 
@@ -265,77 +251,33 @@ public final class ECOCraftingProviderDispatcher {
             return 0L;
         }
 
-        var plan = ECOBatchDispatchPlanning.plan(
-                request,
-                provider,
-                providerCapacity,
-                Long.MAX_VALUE,
-                singlePower,
-                energyService,
-                ECOBatchMode.LINEAR
-        );
+        var prepared = linear.prepare(request, provider, singlePower, energyService);
+        var plan = prepared.plan(providerCapacity, Long.MAX_VALUE);
         if (plan == null) {
             return 0L;
         }
 
-        ECOBatchAdmission admission;
-        try {
-            admission = ECOBatchExecutor.execute(
-                    plan,
-                    request.inputs(),
-                    request.outputs(),
-                    request.remainders(),
-                    request.inventory(),
-                    request.level(),
-                    request.job().link.getCraftingID(),
-                    () -> energyTransaction.reserve(energyService, singlePower, plan.craftCount()),
-                    batch -> {
-                        markNormalAttempt.accept(provider);
+        return prepared.executeOrdinary(
+                plan,
+                budget,
+                diagnostics,
+                batch -> {
+                    markNormalAttempt.accept(provider);
+                    boolean accepted = parallelProvider.eco$pushPatternBatch(
+                            batch.identity().originalPattern(),
+                            batch.inputCounters(),
+                            batch.craftCount(),
+                            batch.jobId()
+                    );
 
-                        boolean accepted = parallelProvider.eco$pushPatternBatch(
-                                batch.identity().originalPattern(),
-                                batch.inputCounters(),
-                                batch.craftCount(),
-                                batch.jobId()
-                        );
-
-                        return accepted
-                                ? ECOBatchAdmission.accepted(batch.craftCount(), false)
-                                : ECOBatchAdmission.rejected();
-                    }
-            );
-        } catch (ECOIndeterminateBatchException failure) {
-            failAmbiguousDispatch(request, provider, "parallel", failure);
-            return 0L;
-        } catch (RuntimeException failure) {
-            request.job().failPermanently("PARALLEL_BATCH_SETTLEMENT_FAILURE");
-            throw failure;
-        }
-
-        if (admission.status() != ECOBatchAdmission.Status.ACCEPTED) {
-            diagnostics.pushRejected(request.pattern(), provider);
-            return 0L;
-        }
-
-        long accepted = admission.acceptedCrafts();
-        var result = ECOCraftingDispatchResult.batch(
-                accepted,
-                ECOBatchCraftingHelper.multiply(ECOFastPathStacks.copyCounter(request.outputs()), accepted),
-                ECOBatchCraftingHelper.multiply(ECOFastPathStacks.copyCounter(request.remainders()), accepted)
+                    return accepted
+                            ? ECOBatchAdmission.accepted(batch.craftCount(), false)
+                            : ECOBatchAdmission.rejected();
+                }
         );
-
-        try {
-            accounting.apply(request, result, budget::recordAcceptedNormalPush, provider);
-        } catch (RuntimeException failure) {
-            request.job().failPermanently("POST_ACCEPT_PARALLEL_ACCOUNTING_FAILURE");
-            throw failure;
-        }
-
-        diagnostics.progress(TickHandler.instance().getCurrentTick());
-        return accepted;
     }
 
-    private boolean tryDispatchSingle(
+    private long tryDispatchSingle(
             ECOCraftingDispatchRequest request,
             ICraftingProvider provider,
             double singlePower,
@@ -345,81 +287,28 @@ public final class ECOCraftingProviderDispatcher {
             Consumer<ICraftingProvider> markNormalAttempt,
             ECOCraftingNormalPush normalPush
     ) {
-        var plan = ECOBatchDispatchPlanning.plan(
-                request,
-                provider,
-                1,
-                1,
-                singlePower,
-                energyService,
-                ECOBatchMode.SINGLE
-        );
+        var prepared = linear.prepare(request, provider, singlePower, energyService);
+        var plan = prepared.planSingle();
         if (plan == null) {
-            return false;
+            return 0L;
         }
 
-        var overload = ECOOverloadCpuAccountingBridge.prepare(
-                owner,
-                request.pattern(),
-                request.job().link.getCraftingID(),
-                request.job().finalOutput == null ? null : request.job().finalOutput.what(),
-                request.job().waitingFor.list
-        );
-        if (!overload.canDispatch()) {
-            return false;
-        }
-
-        ECOBatchAdmission admission;
-        try {
-            admission = ECOBatchExecutor.execute(
-                    plan,
-                    request.inputs(),
-                    request.outputs(),
-                    request.remainders(),
-                    request.inventory(),
-                    request.level(),
-                    request.job().link.getCraftingID(),
-                    () -> energyTransaction.reserve(energyService, singlePower, plan.craftCount()),
-                    batch -> {
-                        markNormalAttempt.accept(provider);
-                        if (diagnostics.isActive()) {
-                            clearProviderDiagnostics(provider);
-                        }
-
-                        var single = request.forPush(batch.identity().originalPattern(), batch);
-                        return normalPush.push(single, provider)
-                                ? ECOBatchAdmission.accepted(1, false)
-                                : ECOBatchAdmission.rejected();
+        return prepared.executeOrdinary(
+                plan,
+                budget,
+                diagnostics,
+                batch -> {
+                    markNormalAttempt.accept(provider);
+                    if (diagnostics.isActive()) {
+                        clearProviderDiagnostics(provider);
                     }
-            );
-        } catch (ECOIndeterminateBatchException failure) {
-            failAmbiguousDispatch(request, provider, "ordinary", failure);
-            return false;
-        } catch (RuntimeException failure) {
-            request.job().failPermanently("ORDINARY_BATCH_SETTLEMENT_FAILURE");
-            throw failure;
-        }
 
-        if (admission.status() != ECOBatchAdmission.Status.ACCEPTED) {
-            diagnostics.pushRejected(request.pattern(), provider);
-            return false;
-        }
-
-        try {
-            overload.registerAccepted(1L);
-            accounting.apply(
-                    request,
-                    ECOCraftingDispatchResult.single(request.outputs(), request.remainders()),
-                    budget::recordAcceptedNormalPush,
-                    provider
-            );
-        } catch (RuntimeException failure) {
-            request.job().failPermanently("POST_ACCEPT_ORDINARY_ACCOUNTING_FAILURE");
-            throw failure;
-        }
-
-        diagnostics.progress(TickHandler.instance().getCurrentTick());
-        return true;
+                    var single = request.forPush(batch.identity().originalPattern(), batch);
+                    return normalPush.push(single, provider)
+                            ? ECOBatchAdmission.accepted(1L, false)
+                            : ECOBatchAdmission.rejected();
+                }
+        );
     }
 
     private static void clearProviderDiagnostics(ICraftingProvider provider) {
@@ -429,25 +318,6 @@ public final class ECOCraftingProviderDispatcher {
             } catch (RuntimeException ignored) {
                 // Observability must not prevent dispatch or interfere with ownership transfer.
             }
-        }
-    }
-
-    private static void failAmbiguousDispatch(
-            ECOCraftingDispatchRequest request,
-            ICraftingProvider provider,
-            String path,
-            RuntimeException failure
-    ) {
-        String reason = "AMBIGUOUS_" + path.toUpperCase(java.util.Locale.ROOT) + "_PROVIDER_OWNERSHIP";
-        request.job().failPermanently(reason);
-
-        if (NEConfig.ecoDispatchWatchdogDebug) {
-            LOGGER.error(
-                    "ECO {} provider {} threw after dispatch began; the job is suspended without replaying inputs",
-                    path,
-                    provider.getClass().getName(),
-                    failure
-            );
         }
     }
 
