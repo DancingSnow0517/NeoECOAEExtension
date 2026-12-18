@@ -16,7 +16,6 @@ import com.y271727uy.computatio.api.amount.PlannerAmount;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -136,25 +135,13 @@ public final class MaterialBalanceProof {
         if (universe == null || balance.status() == CycleStateEquation.Status.UNKNOWN)
             return new Result(false, null, balance.status().name());
         if (byteExclusion != null) return new Result(false, null, byteExclusion);
-        return minimumChargedFirings(universe, owned, keys, patterns, columns, amount, imports, check);
+        return minimumChargedFirings(owned, keys, columns, amount, imports, check);
     }
 
-    private static Result minimumChargedFirings(CondensationGraph universe, PlannerInventorySnapshot owned,
-            Map<AEKey, Integer> keys, List<CompiledPattern> patterns, List<Map<Integer, PlannerAmount>> columns,
+    private static Result minimumChargedFirings(PlannerInventorySnapshot owned,
+            Map<AEKey, Integer> keys, List<Map<Integer, PlannerAmount>> columns,
             long amount, boolean[] imports, ECOCancellation check)
             throws InterruptedException {
-
-        // applyExactCycleTransaction merges internal firings WITHOUT incrementing bytes. Grant all their net
-        // products for free and erase their columns: deleting those firings from any executable vector still
-        // satisfies every non-import row. DAG/ordered firings are charged once; joint replay charges them all.
-        // Ignore all stack/graph overhead, seed requirements and firing order; even allow all owned goal stock.
-        // Thus min(sum remaining x) <= charged firings <= committed AE2 bytes (NOT preview bytes).
-        var uncharged = new HashSet<IPatternDetails>();
-        for (var cycle : universe.cycles()) for (var p : cycle.patterns()) {
-            check.checkpoint();
-            uncharged.add(p.details());
-        }
-        var charged = new ArrayList<Map<Integer, PlannerAmount>>(columns.size());
         PlannerAmount[] stock = new PlannerAmount[keys.size()], target = new PlannerAmount[keys.size()];
         Arrays.fill(target, PlannerAmount.ZERO);
         target[0] = PlannerAmount.of(amount);
@@ -163,16 +150,9 @@ public final class MaterialBalanceProof {
             stock[entry.getValue()] = owned.amountOf(entry.getKey());
             imports[entry.getValue()] |= owned.isUnbounded(entry.getKey());
         }
-        for (int p = 0; p < patterns.size(); p++) {
-            check.checkpoint();
-            var column = columns.get(p);
-            if (uncharged.contains(patterns.get(p).details())) {
-                column.forEach((key, used) -> { if (used.signum() < 0) imports[key] = true; });
-            } else charged.add(column);
-        }
         if (imports[0] || stock[0].compareTo(target[0]) >= 0) return new Result(false, PlannerAmount.ZERO, "FREE_GOAL");
-        var minimum = CycleStateEquation.solveSparseAmounts(charged, imports, stock, target, false, check);
-        if (minimum.status() != CycleStateEquation.Status.OPTIMAL || minimum.counts() == null || minimum.counts().length != charged.size())
+        var minimum = CycleStateEquation.solveSparseAmounts(columns, imports, stock, target, false, check);
+        if (minimum.status() != CycleStateEquation.Status.OPTIMAL || minimum.counts() == null || minimum.counts().length != columns.size())
             return new Result(false, null, "MINIMUM_" + minimum.status()); // FEASIBLE is an upper bound, not a minimum
         PlannerAmount bytes = PlannerAmount.ZERO;
         for (var count : minimum.counts()) {

@@ -72,6 +72,18 @@ public final class SolveState {
     public Map<IPatternDetails, PlannerAmount> plannerPatternTimes() {
         return patternTimes;
     }
+    public PlannerAmount totalFirings() {
+        return patternTimes.values().stream().reduce(PlannerAmount.ZERO, PlannerAmount::add);
+    }
+
+    public void recalculateBytes(Map<AEKey, PlannerAmount> grossDemand) {
+        PlannerAmount total = PlannerAmount.of(grossDemand.size()).multiply(8L).add(totalFirings());
+        for (var entry : grossDemand.entrySet()) {
+            total = total.add(PlannerAmount.stackBytes(entry.getValue(), entry.getKey().getAmountPerByte()));
+        }
+        bytes = total;
+    }
+
     /** Exact planner view of material demand. */
     public Map<AEKey, PlannerAmount> plannerDemands() {
         return demand;

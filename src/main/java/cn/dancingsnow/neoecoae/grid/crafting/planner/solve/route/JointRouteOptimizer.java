@@ -375,8 +375,7 @@ public final class JointRouteOptimizer {
         var goal = MaterialDemand.goal(network.goal(), PlannerAmount.of(amount));
         state.provenance.register(goal);
         state.provenance.allocate(goal, goal.key(), new MaterialSource.CycleOutput(0), goal.amount());
-        state.bytes = PlannerAmount.of(demand.size()).multiply(8).add(cost(state));
-        demand.forEach((key, count) -> state.bytes = state.bytes.add(PlannerAmount.stackBytes(count, key.getAmountPerByte())));
+        state.recalculateBytes(demand);
         if (ECOPlanMaterialValidator.firstDeficit(state, network.goal(), amount, null, network) != null) return null;
         state.executionProvenance().requireComplete();
         var result = new ComponentPlanningResult(Map.of(network.goal(), PlannerAmount.of(amount)), state.usedAmounts(),
@@ -623,13 +622,12 @@ public final class JointRouteOptimizer {
         state.provenance.register(goal);
         state.consumeCrafted(goal, goal.key(), goal.amount());
         state.demand.merge(goal.key(), goal.amount(), PlannerAmount::add);
-        state.bytes = PlannerAmount.of(state.demand.size()).multiply(8L).add(cost(state));
-        state.demand.forEach((key, count) -> state.bytes = state.bytes.add(PlannerAmount.stackBytes(count, key.getAmountPerByte())));
+        state.recalculateBytes(state.demand);
         return state;
     }
 
     public static PlannerAmount cost(SolveState state) {
-        return state.plannerPatternTimes().values().stream().reduce(PlannerAmount.ZERO, PlannerAmount::add);
+        return state.totalFirings();
     }
 
     private static PlanningStatus executionStatus(SolveState state) {
