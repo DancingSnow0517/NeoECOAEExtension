@@ -1,5 +1,15 @@
 package cn.dancingsnow.neoecoae.blocks.entity;
 
+import static cn.dancingsnow.neoecoae.blocks.entity.LargeWorkstationProcessing.addCountersExact;
+import static cn.dancingsnow.neoecoae.blocks.entity.LargeWorkstationProcessing.collectInputTotals;
+import static cn.dancingsnow.neoecoae.blocks.entity.LargeWorkstationProcessing.collectPatternOutputs;
+import static cn.dancingsnow.neoecoae.blocks.entity.LargeWorkstationProcessing.counterEntries;
+import static cn.dancingsnow.neoecoae.blocks.entity.LargeWorkstationProcessing.counterPortion;
+import static cn.dancingsnow.neoecoae.blocks.entity.LargeWorkstationProcessing.divideCounter;
+import static cn.dancingsnow.neoecoae.blocks.entity.LargeWorkstationProcessing.isCounterEmpty;
+import static cn.dancingsnow.neoecoae.blocks.entity.LargeWorkstationProcessing.sameCounter;
+import static cn.dancingsnow.neoecoae.blocks.entity.LargeWorkstationProcessing.scaleCounter;
+
 import cn.dancingsnow.neoecoae.dev.DevWorkstationProbe;
 import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 
@@ -1297,32 +1307,85 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
     /** Validate the entire input/output contract before taking ownership of CPU inputs. */
     public boolean acceptPattern(IPatternDetails pattern, KeyCounter[] holders, boolean commit) {
-        if (commit && !canAcceptPattern()) return false;
-        PendingBatch batch = createPendingBatch(pattern, holders, 1L, null, pattern.getPrimaryOutput(), commit);
-        if (batch == null) return false;
-        if (commit) {
-            enqueueBatch(batch, holders);
-        }
-        return true;
+        return acceptPattern(pattern, holders, 1L, null, commit);
     }
 
-    /** Ordinary-path batch entry used by the communication interface; one call owns the whole scaled input total. */
+    /** One ordinary dispatch transfers the entire scaled input total. */
     public boolean acceptPatternBatch(
-        IPatternDetails pattern,
-        KeyCounter[] inputTotal,
-        long craftCount,
-        @Nullable UUID craftingJobId
+            IPatternDetails pattern,
+            KeyCounter[] inputTotal,
+            long craftCount,
+            @Nullable UUID craftingJobId
     ) {
-        if (!canAcceptPattern()) return false;
-        PendingBatch batch = createPendingBatch(
-            pattern,
-            inputTotal,
-            craftCount,
-            craftingJobId,
-            pattern.getPrimaryOutput(),
-            true);
-        if (batch == null) return false;
-        enqueueBatch(batch, inputTotal);
+        return acceptPattern(pattern, inputTotal, craftCount, craftingJobId, true);
+    }
+
+    private boolean acceptPattern(
+            IPatternDetails pattern,
+            @Nullable KeyCounter[] holders,
+            long craftCount,
+            @Nullable UUID craftingJobId,
+            boolean commit
+    ) {
+        if (!formed || level == null || (commit && !canAcceptPattern())) {
+            return false;
+        }
+        var profile = commit ? getCurrentBatchProfile() : LargeWorkstationOverclock.NORMAL;
+        if (!profile.acceptsCraftCount(craftCount) || craftCount > penalizedParallelism(profile)) {
+            return false;
+        }
+
+        // Match one execution of the encoded pattern. Keep all scaled inputs for cancellation.
+        KeyCounter totalInputs = collectInputTotals(pattern, holders);
+        if (totalInputs == null || isCounterEmpty(totalInputs)) {
+            return false;
+        }
+        KeyCounter perCraftInputs = holders == null && craftCount == 1
+                ? totalInputs
+                : divideCounter(totalInputs, craftCount);
+        if (perCraftInputs == null) {
+            return false;
+        }
+        KeyCounter outputPerCraft = collectPatternOutputs(pattern);
+        if (outputPerCraft == null) {
+            return false;
+        }
+
+        var match = commit
+                ? LargeWorkstationRecipes.findScaled(level, perCraftInputs, outputPerCraft, getInstalledModuleId())
+                : null;
+        boolean awaitingModule = commit && match == null;
+        if (match == null) {
+            match = LargeWorkstationRecipes.findScaled(level, perCraftInputs, outputPerCraft);
+        }
+        if (match == null) {
+            return false;
+        }
+
+        var outputTotal = LargeWorkstationProcessing.batchOutputs(pattern, holders, outputPerCraft, craftCount);
+        if (outputTotal == null || isCounterEmpty(outputTotal)) {
+            return false;
+        }
+
+        // findScaled checks each scaled cost. A preview must also reject overflowing sums of repeated extras.
+        if (!commit) {
+            return match.recipe().extraInputs().isEmpty()
+                    || LargeWorkstationExtraInputs.missing(match, perCraftInputs, craftCount) != null;
+        }
+
+        var batch = new PendingBatch(
+                craftCount, 0, profile.coolingTier(), profile.energyMultiplier(),
+                totalInputs, outputTotal,
+                craftingJobId, match.recipe().id(), match.recipe().display(),
+                pattern.getPrimaryOutput(), level.getGameTime()
+        );
+        if (awaitingModule) {
+            batch.awaitingRecipeOutputs = outputPerCraft;
+        } else if (!configureBatchRecipe(batch, perCraftInputs, match)) {
+            return false;
+        }
+
+        enqueueBatch(batch, holders);
         return true;
     }
 
@@ -1332,7 +1395,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         taskPageRevision++;
         if (consumedInputs != null) {
             for (KeyCounter counter : consumedInputs) {
-                if (counter != null) counter.clear();
+                if (counter != null) {
+                    counter.clear();
+                }
             }
         }
         if (pendingBatches.peekFirst() == batch) {
@@ -1805,37 +1870,6 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         cachedTask = null;
     }
 
-    private static long portionAmount(long amount, long count, long totalCount) {
-        // Avoid multiplying a possibly long-sized ingredient total by the portion size.
-        return amount / totalCount * count + amount % totalCount * count / totalCount;
-    }
-
-    private static KeyCounter counterPortion(KeyCounter total, long count, long totalCount) {
-        KeyCounter result = new KeyCounter();
-        for (var entry : total) {
-            long amount = portionAmount(entry.getLongValue(), count, totalCount);
-            if (amount > 0) result.add(entry.getKey(), amount);
-        }
-        return result;
-    }
-
-    private static KeyCounter addCountersExact(KeyCounter first, KeyCounter second) {
-        KeyCounter result = new KeyCounter();
-        result.addAll(first);
-        for (var entry : second) {
-            Math.addExact(result.get(entry.getKey()), entry.getLongValue());
-            result.add(entry.getKey(), entry.getLongValue());
-        }
-        return result;
-    }
-
-    private static boolean sameCounter(KeyCounter expected, @Nullable KeyCounter actual) {
-        if (actual == null) return false;
-        for (var entry : expected) if (actual.get(entry.getKey()) != entry.getLongValue()) return false;
-        for (var entry : actual) if (expected.get(entry.getKey()) != entry.getLongValue()) return false;
-        return true;
-    }
-
     private void refundProcessingPower(IEnergySource source, double amount) {
         if (source instanceof ProcessingEnergySource payment) {
             payment.refund();
@@ -2183,49 +2217,50 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     }
 
     private boolean acquireExtraInputs(PendingBatch batch, boolean segmented) {
-        if (isCounterEmpty(batch.missingExtras)) return true;
+        if (isCounterEmpty(batch.missingExtras)) {
+            return true;
+        }
         IGrid grid = getMainNode().getGrid();
-        if (grid == null) return false;
+        if (grid == null) {
+            return false;
+        }
         MEStorage storage = grid.getStorageService().getInventory();
         IActionSource source = IActionSource.ofMachine(this);
+        long portionCount = segmented
+                ? Math.min(LargeWorkstationOverclock.BASE_PARALLELISM, batch.craftCount)
+                : batch.craftCount;
         if (getInstalledModule() == LargeWorkstationModule.LIGHTNING_TECH) {
-            LargeWorkstationExtraInputs.prepareLightningSubstitution(batch.missingExtras, batch.inputTotal, storage, source,
-                segmented ? Math.min(LargeWorkstationOverclock.BASE_PARALLELISM, batch.craftCount) : batch.craftCount,
-                batch.craftCount, this::setChanged);
+            LargeWorkstationExtraInputs.prepareLightningSubstitution(
+                    batch.missingExtras, batch.inputTotal,
+                    storage, source,
+                    portionCount, batch.craftCount,
+                    this::setChanged
+            );
         }
-        if (segmented) {
-            boolean complete = true;
-            for (GenericStack extra : counterEntries(batch.missingExtras)) {
-                long owned = batch.inputTotal.get(extra.what());
-                long target = portionAmount(Math.addExact(owned, extra.amount()),
-                    Math.min(LargeWorkstationOverclock.BASE_PARALLELISM, batch.craftCount), batch.craftCount);
-                long requested = Math.max(0L, target - owned);
-                if (requested == 0) continue;
-                long extracted = storage.extract(extra.what(), requested, Actionable.MODULATE, source);
-                if (extracted < 0 || extracted > requested) throw new IllegalStateException("Invalid extra input extraction");
-                if (extracted > 0) {
-                    batch.inputTotal.add(extra.what(), extracted);
-                    batch.missingExtras.remove(extra.what(), extracted);
-                    setChanged();
-                }
-                if (extracted < requested) complete = false;
-            }
-            return complete;
-        }
-        return LargeWorkstationExtraInputs.acquire(batch.missingExtras, batch.inputTotal,
-            storage, source, this::setChanged);
+        return LargeWorkstationExtraInputs.acquire(
+                batch.missingExtras, batch.inputTotal,
+                storage, source,
+                portionCount, batch.craftCount,
+                this::setChanged
+        );
     }
 
     private boolean recoverCounterToNetwork(KeyCounter counter) {
-        if (isCounterEmpty(counter)) return true;
+        if (isCounterEmpty(counter)) {
+            return true;
+        }
         IGrid grid = getMainNode().getGrid();
-        if (grid == null) return false;
+        if (grid == null) {
+            return false;
+        }
         return LargeWorkstationExtraInputs.returnOwned(
             counter, grid.getStorageService().getInventory(), IActionSource.ofMachine(this), this::setChanged);
     }
 
     private boolean returnBatchInputs(PendingBatch batch) {
-        if (recoverCounterToNetwork(batch.inputTotal)) return true;
+        if (recoverCounterToNetwork(batch.inputTotal)) {
+            return true;
+        }
         if (!batch.returningInputs) {
             batch.returningInputs = true;
             taskPageRevision++;
@@ -2233,64 +2268,21 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         return false;
     }
 
-    @Nullable
-    private PendingBatch createPendingBatch(
-        IPatternDetails pattern,
-        @Nullable KeyCounter[] holders,
-        long craftCount,
-        @Nullable UUID craftingJobId,
-        @Nullable GenericStack unlockStack,
-        boolean preferInstalledModule
-    ) {
-        if (!formed || level == null) return null;
-        LargeWorkstationOverclock profile = preferInstalledModule ? getCurrentBatchProfile() : LargeWorkstationOverclock.NORMAL;
-        if (!profile.acceptsCraftCount(craftCount) || craftCount > penalizedParallelism(profile)) return null;
-        // Inputs delivered by AE2 are retained in the workstation's unbounded ledger while
-        // the batch runs. Recipe lookup is performed against one encoded pattern's actual input set,
-        // while the owned ledger keeps the complete scaled amount for cancellation/refund.
-        KeyCounter totalInputs = collectInputTotals(pattern, holders);
-        if (totalInputs == null || isCounterEmpty(totalInputs)) return null;
-        KeyCounter perCraftInputs = divideCounter(totalInputs, craftCount);
-        if (perCraftInputs == null) return null;
-
-        KeyCounter outputPerCraft = collectPatternOutputs(pattern);
-        if (outputPerCraft == null) return null;
-        var match = preferInstalledModule
-            ? LargeWorkstationRecipes.findScaled(level, perCraftInputs, outputPerCraft, getInstalledModuleId()) : null;
-        boolean awaitingModule = preferInstalledModule && match == null;
-        if (match == null) match = LargeWorkstationRecipes.findScaled(level, perCraftInputs, outputPerCraft);
-        if (match == null) return null;
-
-        KeyCounter remainderTotal = collectRemainderTotals(pattern, holders);
-        if (remainderTotal == null) return null;
-        KeyCounter outputTotal;
-        try {
-            outputTotal = addCountersExact(scaleCounter(outputPerCraft, craftCount), remainderTotal);
-        } catch (ArithmeticException overflow) {
-            return null;
-        }
-        if (isCounterEmpty(outputTotal)) return null;
-        PendingBatch batch = new PendingBatch(
-            craftCount, 0, profile.coolingTier(), profile.energyMultiplier(), totalInputs, outputTotal,
-            craftingJobId, match.recipe().id(), match.recipe().display(), unlockStack, level.getGameTime());
-        // Temporary runtime override; preserve recipe durations shown by JEI/EMI.
-        batch.processingTicks = 1;
-        batch.legacyTiming = false;
-        if (awaitingModule) {
-            batch.awaitingRecipeOutputs = outputPerCraft;
-        } else if (!configureBatchRecipe(batch, perCraftInputs, match)) {
-            return null;
-        }
-        return batch;
-    }
-
     private boolean activateWaitingBatch(PendingBatch batch) {
-        if (batch.returningInputs || level == null) return false;
+        if (batch.returningInputs || level == null) {
+            return false;
+        }
         KeyCounter perCraftInputs = divideCounter(batch.inputTotal, batch.craftCount);
-        if (perCraftInputs == null) return false;
-        var match = LargeWorkstationRecipes.findScaled(level, perCraftInputs, batch.awaitingRecipeOutputs,
-            getInstalledModuleId());
-        if (match == null || !configureBatchRecipe(batch, perCraftInputs, match)) return false;
+        if (perCraftInputs == null) {
+            return false;
+        }
+        var match = LargeWorkstationRecipes.findScaled(
+                level, perCraftInputs, batch.awaitingRecipeOutputs, getInstalledModuleId()
+        );
+        if (match == null || !configureBatchRecipe(batch, perCraftInputs, match)) {
+            return false;
+        }
+
         batch.awaitingRecipeOutputs = null;
         taskPageRevision++;
         setPauseReason(PauseReason.NONE);
@@ -2298,41 +2290,29 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         return true;
     }
 
-    private boolean configureBatchRecipe(PendingBatch batch, KeyCounter perCraftInputs,
-            LargeWorkstationRecipes.PatternMatch match) {
+    private boolean configureBatchRecipe(
+            PendingBatch batch,
+            KeyCounter perCraftInputs,
+            LargeWorkstationRecipes.PatternMatch match
+    ) {
         var adapted = match.recipe();
-        long energyPerCraft;
-        long fePerCraft;
-        KeyCounter missingExtras = new KeyCounter();
-        try {
-            // craftCount counts encoded pattern executions. Each multiplied pattern must pay for
-            // all of its base recipe operations, including extras absent from the encoded inputs.
-            energyPerCraft = Math.multiplyExact(adapted.energy(), match.multiplier());
-            fePerCraft = Math.multiplyExact(adapted.feEnergy(), match.multiplier());
-            if (adapted.feAlternative()) {
-                // Select the ledger once. Later priority changes only change who pays, never the saved price.
-                if (fePreferred) energyPerCraft = 0;
-                else fePerCraft = 0;
+        if (!adapted.extraInputs().isEmpty()) {
+            var missing = LargeWorkstationExtraInputs.missing(match, perCraftInputs, batch.craftCount);
+            if (missing == null) {
+                return false;
             }
-            for (var extra : adapted.extraInputs()) {
-                if (perCraftInputs.get(extra.what()) == 0) {
-                    long perPattern = Math.multiplyExact(extra.amount(), match.multiplier());
-                    long amount = Math.multiplyExact(perPattern, batch.craftCount);
-                    Math.addExact(missingExtras.get(extra.what()), amount);
-                    missingExtras.add(extra.what(), amount);
-                }
-            }
-        } catch (ArithmeticException overflow) {
-            return false;
+            batch.missingExtras.addAll(missing);
         }
+
+        // findScaled has already checked both products. Lock the chosen price across priority changes.
         batch.recipeId = adapted.id();
         batch.recipe = adapted.display();
-        batch.energyPerCraft = energyPerCraft;
-        batch.fePerCraft = fePerCraft;
-        // Compatibility-only inputs (for example AE2LT lightning) are not represented by
-        // ordinary AE2 pattern holders.  Keep them in the pending ledger so the actual
-        // adapted recipe still charges them from the ME network before processing.
-        batch.missingExtras.addAll(missingExtras);
+        batch.energyPerCraft = adapted.feAlternative() && fePreferred
+                ? 0
+                : Math.multiplyExact(adapted.energy(), match.multiplier());
+        batch.fePerCraft = adapted.feAlternative() && !fePreferred
+                ? 0
+                : Math.multiplyExact(adapted.feEnergy(), match.multiplier());
         return true;
     }
 
@@ -2343,10 +2323,14 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         for (var entry : perCraftInputs) {
             AEKey key = entry.getKey();
             long amount = entry.getLongValue();
-            if (amount <= 0L) return null;
+            if (amount <= 0L) {
+                return null;
+            }
             if (key instanceof AEItemKey itemKey) {
                 ItemStack one = itemKey.toStack();
-                if (one.isEmpty()) return null;
+                if (one.isEmpty()) {
+                    return null;
+                }
                 int maxStackSize = Math.max(1, Math.min(64, one.getMaxStackSize()));
                 while (amount > 0L) {
                     int count = (int) Math.min(amount, maxStackSize);
@@ -2354,122 +2338,15 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                     amount -= count;
                 }
             } else if (key instanceof AEFluidKey fluidKey) {
-                if (!fluid.isEmpty() || amount > Integer.MAX_VALUE) return null;
+                if (!fluid.isEmpty() || amount > Integer.MAX_VALUE) {
+                    return null;
+                }
                 fluid = fluidKey.toStack((int) amount);
             } else {
                 return null;
             }
         }
         return new IntegratedWorkingStationRecipe.Input(items, fluid);
-    }
-
-    @Nullable
-    private static KeyCounter collectInputTotals(IPatternDetails pattern, @Nullable KeyCounter[] holders) {
-        KeyCounter result = new KeyCounter();
-        if (holders != null) {
-            for (KeyCounter holder : holders) {
-                if (holder != null) result.addAll(holder);
-            }
-            return result;
-        }
-        IPatternDetails.IInput[] inputs = pattern.getInputs();
-        if (inputs == null) return null;
-        for (IPatternDetails.IInput input : inputs) {
-            if (input == null || input.getMultiplier() <= 0L) return null;
-            GenericStack[] possible = input.getPossibleInputs();
-            if (possible == null || possible.length == 0 || possible[0] == null
-                || possible[0].what() == null || possible[0].amount() <= 0L) return null;
-            result.add(possible[0].what(), Math.multiplyExact(possible[0].amount(), input.getMultiplier()));
-        }
-        return result;
-    }
-
-    @Nullable
-    private static KeyCounter divideCounter(KeyCounter total, long divisor) {
-        KeyCounter result = new KeyCounter();
-        for (var entry : total) {
-            long amount = entry.getLongValue();
-            if (amount <= 0L || amount % divisor != 0L) return null;
-            result.add(entry.getKey(), amount / divisor);
-        }
-        return result;
-    }
-
-    @Nullable
-    private static KeyCounter collectPatternOutputs(IPatternDetails pattern) {
-        KeyCounter result = new KeyCounter();
-        List<GenericStack> outputs = pattern.getOutputs();
-        if (outputs == null || outputs.isEmpty()) return null;
-        for (GenericStack output : outputs) {
-            if (output == null || output.what() == null || output.amount() <= 0L) return null;
-            result.add(output.what(), output.amount());
-        }
-        return result;
-    }
-
-    @Nullable
-    private static KeyCounter collectRemainderTotals(IPatternDetails pattern, @Nullable KeyCounter[] holders) {
-        KeyCounter result = new KeyCounter();
-        if (holders == null) return result;
-        IPatternDetails.IInput[] inputs = pattern.getInputs();
-        if (inputs == null || inputs.length != holders.length) return null;
-        for (int slot = 0; slot < inputs.length; slot++) {
-            IPatternDetails.IInput input = inputs[slot];
-            KeyCounter holder = holders[slot];
-            if (input == null || holder == null) return null;
-            for (var entry : holder) {
-                AEKey remainder = input.getRemainingKey(entry.getKey());
-                if (remainder == null) continue;
-                long templateAmount = templateAmount(input, entry.getKey());
-                if (templateAmount <= 0L || entry.getLongValue() % templateAmount != 0L) return null;
-                result.add(remainder, entry.getLongValue() / templateAmount);
-            }
-        }
-        return result;
-    }
-
-    private static long templateAmount(IPatternDetails.IInput input, AEKey actual) {
-        long exact = 0L;
-        GenericStack[] possible = input.getPossibleInputs();
-        if (possible == null) return 0L;
-        for (GenericStack candidate : possible) {
-            if (candidate != null && candidate.what() != null && candidate.what().equals(actual)) {
-                if (exact != 0L && exact != candidate.amount()) return 0L;
-                exact = candidate.amount();
-            }
-        }
-        if (exact != 0L) return exact;
-        for (GenericStack candidate : possible) {
-            if (candidate != null && candidate.what() != null
-                && candidate.what().getPrimaryKey().equals(actual.getPrimaryKey())) {
-                if (exact != 0L && exact != candidate.amount()) return 0L;
-                exact = candidate.amount();
-            }
-        }
-        return exact;
-    }
-
-    private static KeyCounter scaleCounter(KeyCounter source, long multiplier) {
-        KeyCounter result = new KeyCounter();
-        for (var entry : source) {
-            result.add(entry.getKey(), Math.multiplyExact(entry.getLongValue(), multiplier));
-        }
-        return result;
-    }
-
-    private static boolean isCounterEmpty(KeyCounter counter) {
-        for (var entry : counter) {
-            if (entry.getLongValue() != 0L) return false;
-        }
-        return true;
-    }
-
-    private static List<GenericStack> counterEntries(KeyCounter counter) {
-        List<GenericStack> result = new ArrayList<>();
-        for (var entry : counter) {
-            if (entry.getLongValue() > 0L) result.add(new GenericStack(entry.getKey(), entry.getLongValue()));
-        }
-        return result;
     }
 
     private void flushOutputs() {
@@ -2659,10 +2536,11 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         private IntegratedWorkingStationRecipe recipe;
         @Nullable
         private final GenericStack unlockStack;
-        private int processingTicks = MAX_PROCESSING_STEPS;
+        // New orders take one tick. Loading restores the original timing of existing orders.
+        private int processingTicks = 1;
         private long fePerCraft;
         private long feRemainder;
-        private boolean legacyTiming = true;
+        private boolean legacyTiming;
         private int progress;
         /** Already-paid craft steps left over when a larger batch cannot express them as whole progress steps. */
         private long progressRemainder;
