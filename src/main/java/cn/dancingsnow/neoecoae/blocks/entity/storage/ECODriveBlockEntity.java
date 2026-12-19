@@ -5,6 +5,7 @@ import appeng.api.storage.IStorageMounts;
 import appeng.api.storage.IStorageProvider;
 import appeng.api.storage.cells.CellState;
 import appeng.api.storage.cells.ISaveProvider;
+import cn.dancingsnow.neoecoae.all.NEItems;
 import cn.dancingsnow.neoecoae.api.IECOTier;
 import cn.dancingsnow.neoecoae.api.storage.ECOStorageCells;
 import cn.dancingsnow.neoecoae.api.storage.IECOStorageCell;
@@ -240,6 +241,24 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
         return !unloading && !isRemoved() && level != null && level.hasChunkAt(worldPosition)
             && level.getBlockEntity(worldPosition) == this;
     }
+
+    /** Addons may supply a fixed, empty L9 member without allocating a persistent disk on every load. */
+    protected boolean hasBuiltInEmptyCell() {
+        return false;
+    }
+
+    boolean isEmptyBuiltInMember() {
+        if (!hasBuiltInEmptyCell()) {
+            return false;
+        }
+        var stack = getCellStack();
+        return !canExtractCell()
+                && stack != null && stack == getBuiltInCellForDisplay()
+                && stack.getCount() == 1 && !stack.hasTag()
+                && stack.is(NEItems.ECO_ITEM_CELL_256M.get())
+                && getCellInventory() == null;
+    }
+
     boolean refreshInfiniteQualification(ECOStorageSystemBlockEntity host) {
         if (getStorageController() != host) return false;
         if (!isInstalledStorageAvailable()) {
@@ -250,7 +269,12 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
                     || hasLegacyRestoreReceipts() || ECOInfiniteStorageMember.isSealed(stack)) return false;
             var pos = host.getBlockPos();
             var chunk = server.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
-            if (chunk == null || chunk.getBlockEntities().get(pos) != host) return false;
+            if (chunk == null || chunk.getBlockEntities().get(pos) != host) {
+                return false;
+            }
+            if (host.isInfiniteComponentSlotReadOnly() && isEmptyBuiltInMember()) {
+                return true;
+            }
             var cell = getCellInventory();
             return cell != null && host.getTier().compareTo(cell.getTier()) >= 0 && isEmptyInfiniteCandidate(cell);
         }

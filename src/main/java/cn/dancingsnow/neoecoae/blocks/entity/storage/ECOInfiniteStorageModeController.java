@@ -79,7 +79,8 @@ final class ECOInfiniteStorageModeController {
 
     private boolean ready(ECODriveBlockEntity drive) {
         return !ECOInfiniteStorageMember.isSealed(drive.getCellStack())
-            && ECODriveBlockEntity.isEmptyInfiniteCandidate(drive.getCellInventory());
+                && (drive.isEmptyBuiltInMember()
+                        || ECODriveBlockEntity.isEmptyInfiniteCandidate(drive.getCellInventory()));
     }
 
     void update() {
@@ -98,6 +99,14 @@ final class ECOInfiniteStorageModeController {
             GlobalPos location = GlobalPos.of(level.dimension(), host.getBlockPos());
             UUID associated = catalog.domainAt(location);
             UUID saved = host.infiniteDomainId();
+            if (associated != null && !associated.equals(saved) && host.isInfiniteComponentSlotReadOnly()) {
+                // A new compact controller cannot claim an unrelated domain left at this position.
+                publish(formed, false);
+                host.storageFaults().report(
+                        "domain claim", "Conflicting controller at " + location, level.getGameTime()
+                );
+                return;
+            }
             if (associated != null && !associated.equals(saved)) {
                 if (!persistLegacyRoster()) { publish(formed, false); return; }
                 release();
