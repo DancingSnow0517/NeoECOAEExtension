@@ -72,7 +72,21 @@ public final class SeedFloors {
         this.undetermined = List.copyOf(undetermined);
     }
 
-    List<Floor> floors() { return floors; }
+    /** Additional components are disjoint from the keys already held in this reservation. */
+    public SeedFloors withAdditional(SeedFloors additional) {
+        if (additional.floors.isEmpty() && additional.undetermined.isEmpty()) {
+            return this;
+        }
+        var combined = new ArrayList<>(floors);
+        combined.addAll(additional.floors);
+        var unknown = new ArrayList<>(undetermined);
+        unknown.addAll(additional.undetermined);
+        return new SeedFloors(combined, unknown);
+    }
+
+    List<Floor> floors() {
+        return floors;
+    }
 
     List<Set<AEKey>> undetermined() { return undetermined; }
 

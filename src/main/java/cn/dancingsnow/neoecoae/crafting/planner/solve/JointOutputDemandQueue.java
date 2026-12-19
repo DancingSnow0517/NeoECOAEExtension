@@ -28,6 +28,16 @@ public final class JointOutputDemandQueue {
 
     public JointOutputDemandQueue(List<AEKey> order, Map<AEKey, CompiledPattern> selected,
             Set<IPatternDetails> deferredPatterns, Set<AEKey> stockLeaves) {
+        this(order, selected, deferredPatterns, stockLeaves, false);
+    }
+
+    public JointOutputDemandQueue(
+            List<AEKey> order,
+            Map<AEKey, CompiledPattern> selected,
+            Set<IPatternDetails> deferredPatterns,
+            Set<AEKey> stockLeaves,
+            boolean materialRoute
+    ) {
         for (AEKey key : order) rank.putIfAbsent(key, rank.size());
         initialRanks = rank.size();
         selected.forEach((key, pattern) -> {
@@ -37,6 +47,10 @@ public final class JointOutputDemandQueue {
                     dependents.computeIfAbsent(input.key(), ignored -> new HashSet<>()).add(key);
                 }
             }
+            // Keep strict topological order for the material trial, including prefix replay.
+            if (materialRoute) {
+                return;
+            }
             for (var output : pattern.outputs()) {
                 if (!output.what().equals(key)) {
                     jointSources.computeIfAbsent(output.what(), ignored -> new HashSet<>()).add(key);
@@ -45,12 +59,39 @@ public final class JointOutputDemandQueue {
         });
     }
 
-    public void add(AEKey key) {
-        rank.putIfAbsent(key, rank.size());
-        if (queued.add(key)) ready.add(key);
+    /**
+     * On the material route, consume a co-product only if every consumer precedes the
+     * supplier in demand order (executes after it), or both views share one firing.
+     * Other output is still physical surplus, never a prerequisite for this attempt.
+     */
+    public boolean canCredit(CompiledPattern source, AEKey output, Map<AEKey, CompiledPattern> selected) {
+        AEKey product = source.producedKey();
+        if (product.equals(output)) {
+            return true;
+        }
+        var other = selected.get(output);
+        if (other != null && other.details().equals(source.details())) {
+            return true;
+        }
+        int supplier = rank.get(product);
+        for (var consumer : dependents.getOrDefault(output, Set.of())) {
+            if (rank.get(consumer) >= supplier) {
+                return false;
+            }
+        }
+        return true;
     }
 
-    public boolean isEmpty() { return ready.isEmpty(); }
+    public void add(AEKey key) {
+        rank.putIfAbsent(key, rank.size());
+        if (queued.add(key)) {
+            ready.add(key);
+        }
+    }
+
+    public boolean isEmpty() {
+        return ready.isEmpty();
+    }
 
     /**
      * Restore only queue operations, using this attempt's ranks and potential joint-output dependencies.

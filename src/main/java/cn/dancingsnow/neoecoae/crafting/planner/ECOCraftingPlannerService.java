@@ -1,5 +1,11 @@
 package cn.dancingsnow.neoecoae.crafting.planner;
 
+import cn.dancingsnow.neoecoae.api.me.planning.ECOPlannerOptions;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
@@ -47,6 +53,86 @@ public final class ECOCraftingPlannerService {
     private static final ComponentPlanner COMPONENT_PLANNER = new ComponentPlanner(
             new AcyclicCraftingSolver(), new BoundedCycleSolver());
     private static final AE2CraftingPlanBridge BRIDGE = new AE2CraftingPlanBridge();
+
+    private static final long PREVIEW_WAIT_MILLIS = 10;
+
+    // One speculative job, no backlog. Never queue confirmation work behind unrelated previews.
+    private final ScheduledThreadPoolExecutor previewWorker = new ScheduledThreadPoolExecutor(1, task -> {
+        Thread thread = new Thread(task, "ECO Craft Amount Preview");
+        thread.setDaemon(true);
+        thread.setPriority(Thread.MIN_PRIORITY);
+        return thread;
+    });
+    private volatile Preview preview;
+    private Future<?> previewExpiry;
+
+    private record Preview(
+            Session session,
+            long revision,
+            long generation,
+            Future<CompiledStructureCache.Structure> work
+    ) {
+        boolean current() {
+            return CompiledStructureCache.revision(session.craftingService) == revision
+                && AE2PatternIntrospection.reloadGeneration() == generation;
+        }
+
+        boolean matches(Session other) {
+            return session.craftingService == other.craftingService && session.goal.equals(other.goal)
+                && session.cyclePlanningEnabled == other.cyclePlanningEnabled
+                && session.ignorePatternSubstitutions == other.ignorePatternSubstitutions
+                && session.fuzzyPlanningItemIds.equals(other.fuzzyPlanningItemIds) && current();
+        }
+    }
+
+    public synchronized void prewarm(ICraftingService service, AEKey goal, ECOPlannerOptions options) {
+        if (preview != null && !preview.work.isDone()) {
+            return;
+        }
+        long revision = CompiledStructureCache.revision(service);
+        long generation = AE2PatternIntrospection.reloadGeneration();
+        if (revision < 0
+                || CompiledStructureCache.get(
+                        service, revision, generation, goal,
+                        options.cyclePlanningEnabled(), options.ignorePatternSubstitutions(),
+                        options.fuzzyPlanningItemIds()
+                ) != null) {
+            return;
+        }
+
+        var session = new Session(
+                service, goal,
+                PlannerInventorySnapshot.exact(java.util.Map.of(), Set.of()),
+                options.cyclePlanningEnabled(), options.ignorePatternSubstitutions(),
+                options.fuzzyPlanningItemIds()
+        );
+        if (preview != null && preview.matches(session) && preview.work.state() == Future.State.SUCCESS) {
+            return;
+        }
+        if (previewExpiry != null) {
+            previewExpiry.cancel(false);
+        }
+        previewWorker.setRemoveOnCancelPolicy(true);
+        var work = previewWorker.submit(() -> {
+            var budget = new ECOPlanningBudget(ECOCancellation.NONE);
+            return session.ensureCompiled(() -> {
+                budget.checkpoint();
+                if (CompiledStructureCache.revision(service) != revision
+                        || AE2PatternIntrospection.reloadGeneration() != generation) {
+                    throw new InterruptedException("Crafting network changed during preview");
+                }
+            });
+        });
+        preview = new Preview(session, revision, generation, work);
+        // Even structures larger than the shared cache can reach the next page.
+        previewExpiry = previewWorker.schedule(() -> {
+            synchronized (this) {
+                if (preview != null && preview.work == work) {
+                    preview = null;
+                }
+            }
+        }, 30, TimeUnit.SECONDS);
+    }
 
     /**
      * Per-calculation session: structural compilation is reused by all AE2 CRAFT_LESS probes.
@@ -117,6 +203,7 @@ public final class ECOCraftingPlannerService {
             cancellation = searchCancellation;
             long startedNanos = System.nanoTime();
             ECOPlanningResult[] accepted = {null};
+            ECOPlanningResult[] widePreview = {null};
             boolean[] reportedMissing = {false};
             String budgetStage = "structural_initialization";
             try (var ignored = ECOPlanningStageLogger.open(
@@ -134,12 +221,41 @@ public final class ECOCraftingPlannerService {
                                     amount, cancellation);
                         } else if (liteCraftingMode) {
                             solved = COMPONENT_PLANNER.planLite(compiled, condensation, inventory, inventorySnapshot,
-                                    amount, cyclePlanningEnabled, cancellation);
+                                    amount, cyclePlanningEnabled, cancellation, candidate -> {
+                                        var ready = buildResult(
+                                                current,
+                                                candidate,
+                                                amount,
+                                                simulation,
+                                                startedNanos,
+                                                callerCancellation
+                                        );
+                                        if (!ready.executable()
+                                                && !(simulation && ready.status() == PlanningStatus.SUCCESS)) {
+                                            return false;
+                                        }
+                                        if (target == RouteTarget.AE2_LONG
+                                                && ready.status() != PlanningStatus.SUCCESS) {
+                                            // Keep looking for an AE2 route. A verified wide result can still tell
+                                            // the segment planner to reduce the batch if the fixed route is blocked.
+                                            widePreview[0] = ready;
+                                            return false;
+                                        }
+                                        attach(ready);
+                                        accepted[0] = ready;
+                                        return true;
+                                    });
                         } else {
-                            if (activeSelection == null) synchronized (initializationLock) {
-                                if (activeSelection == null) {
-                                    budgetStage = "route_selection";
-                                    activeSelection = COMPONENT_PLANNER.selectRoutes(condensation, cyclePlanningEnabled, cancellation);
+                            if (activeSelection == null) {
+                                synchronized (initializationLock) {
+                                    if (activeSelection == null) {
+                                        budgetStage = "route_selection";
+                                        activeSelection = COMPONENT_PLANNER.selectRoutes(
+                                                condensation,
+                                                cyclePlanningEnabled,
+                                                cancellation
+                                        );
+                                    }
                                 }
                             }
                             budgetStage = "component_planning";
@@ -151,8 +267,14 @@ public final class ECOCraftingPlannerService {
                                             return false;
                                         ECOCancellation candidateCancellation = accepted[0] == null
                                             ? callerCancellation : searchCancellation;
-                                        ECOPlanningResult ready = buildResult(current, candidate, amount, simulation, startedNanos,
-                                            candidateCancellation);
+                                        ECOPlanningResult ready = buildResult(
+                                                current,
+                                                candidate,
+                                                amount,
+                                                simulation,
+                                                startedNanos,
+                                                candidateCancellation
+                                        );
                                         candidateCancellation.checkpoint();
                                         if (!ready.executable()) {
                                             if (onReady != null && accepted[0] == null && !reportedMissing[0]
@@ -190,8 +312,11 @@ public final class ECOCraftingPlannerService {
                     ECOPlanningStageLogger.finish("component_planning", componentStarted,
                             solved.status() == PlanningStatus.SUCCESS,
                             ECOPlanningStageLogger.resultReason(solved.status(), solved.trace()));
-                    var result = accepted[0] != null ? accepted[0]
-                        : buildResult(current, solved, amount, simulation, startedNanos, callerCancellation);
+                    var result = accepted[0];
+                    if (result == null) {
+                        result = widePreview[0] != null && !solved.completeCandidate() ? widePreview[0]
+                            : buildResult(current, solved, amount, simulation, startedNanos, callerCancellation);
+                    }
                     if (accepted[0] != null) {
                         // Reuse the validated execution plan; rebuilding it after the window would add another
                         // potentially expensive validation pass. Only finish the search diagnostics and timing.
@@ -266,9 +391,9 @@ public final class ECOCraftingPlannerService {
             boolean multiplePaths = current.network().multiplePaths();
             long bridgeStarted = ECOPlanningStageLogger.start();
             var plan = switch (solved.status()) {
-                case SUCCESS, MISSING_ITEMS -> BRIDGE.success(goal, amount,
-                    simulation || solved.status() != PlanningStatus.SUCCESS, multiplePaths, solved.state());
-                case PARTIAL, CYCLE_UNRESOLVED -> BRIDGE.partial(goal, amount, multiplePaths, solved.state());
+                case SUCCESS -> BRIDGE.success(goal, amount, simulation, multiplePaths, solved.state());
+                case MISSING_ITEMS, PARTIAL, CYCLE_UNRESOLVED ->
+                    BRIDGE.partial(goal, amount, multiplePaths, solved.state());
                 default -> BRIDGE.unsupported(goal, amount);
             };
             ECOPlanningStageLogger.finish("ae2_plan_bridge", bridgeStarted, plan != null, solved.status().name());
@@ -279,8 +404,11 @@ public final class ECOCraftingPlannerService {
                 solved.components(), solved.executionComponentOrder(), elapsedSince(startedNanos), provenance);
             result.setTheoreticalBytes(solved.state().plannerBytes());
             result.setExactPatternTimes(solved.state().plannerPatternTimes());
-            result.setExactMaterials(solved.state().usedAmounts(), solved.state().emittedAmounts(),
-                solved.state().missingAmounts());
+            result.setExactMaterials(
+                    solved.state().usedAmounts(),
+                    solved.state().emittedAmounts(),
+                    solved.state().missingAmounts()
+            );
             result.setFuzzyPlanningItemIds(fuzzyPlanningItemIds);
             long executionStarted = ECOPlanningStageLogger.start();
             String error = result.status() == PlanningStatus.SUCCESS ? result.executionPlanError()
@@ -294,20 +422,47 @@ public final class ECOCraftingPlannerService {
             return result;
         }
 
-        private CompiledStructureCache.Structure ensureCompiled(ECOCancellation cancellation) throws InterruptedException {
+        // Only on the planning worker. A slow preview must not hold up confirmation.
+        void awaitPrewarm() throws InterruptedException {
+            Preview pending = INSTANCE.preview;
+            if (pending == null || !pending.matches(this)) {
+                return;
+            }
+            try {
+                var ready = pending.work.get(PREVIEW_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+                if (!isStructureCurrent(ready)) {
+                    return;
+                }
+                liteCraftingMode = ready.liteCraftingMode();
+                structure = ready;
+            } catch (TimeoutException | ExecutionException unavailable) {
+                // Fall through to normal compilation with this order's own budget.
+            }
+        }
+
+        private CompiledStructureCache.Structure ensureCompiled(
+                ECOCancellation cancellation
+        ) throws InterruptedException {
             synchronized (initializationLock) {
                 long contractGeneration = AE2PatternIntrospection.reloadGeneration();
                 var current = structure;
                 // Probes in one calculation retain their provider snapshot; reloads invalidate the contract.
                 if (current != null && current.contractGeneration() == contractGeneration) {
-                    ECOPlanningStageLogger.finish("structural_initialization", ECOPlanningStageLogger.start(), true, "REUSED");
+                    ECOPlanningStageLogger.finish(
+                            "structural_initialization",
+                            ECOPlanningStageLogger.start(),
+                            true,
+                            "REUSED"
+                    );
                     return current;
                 }
                 structure = null;
                 activeSelection = null;
                 long providerRevision = CompiledStructureCache.providerRevision(craftingService);
-                var cached = CompiledStructureCache.get(craftingService, providerRevision, contractGeneration, goal,
-                        cyclePlanningEnabled, ignorePatternSubstitutions, fuzzyPlanningItemIds);
+                var cached = CompiledStructureCache.get(
+                        craftingService, providerRevision, contractGeneration, goal,
+                        cyclePlanningEnabled, ignorePatternSubstitutions, fuzzyPlanningItemIds
+                );
                 if (cached != null) {
                     structure = cached;
                     liteCraftingMode = cached.liteCraftingMode();
@@ -362,8 +517,17 @@ public final class ECOCraftingPlannerService {
             // A running CPU can use only its own stock; emitters would create new, unconfirmed requests.
             var compiled = current.network();
             fork.structure = remaining ? new CompiledStructureCache.Structure(
-                    new CompiledNetwork(goal, compiled.producers(), Set.of(),
-                            compiled.reachablePatternCount(), compiled.edgeCount()),
+                    new CompiledNetwork(
+                            goal,
+                            compiled.producers(),
+                            Set.of(),
+                            compiled.reachablePatternCount(),
+                            compiled.edgeCount(),
+                            compiled.fastProducers(),
+                            compiled.multiplePaths(),
+                            compiled.materialRoute(),
+                            compiled.materialAlternatives()
+                    ),
                     current.condensation(), current.contractGeneration(), current.providerRevision(), liteCraftingMode,
                     current.ordinaryRoute()) : current;
             fork.liteCraftingMode = liteCraftingMode;

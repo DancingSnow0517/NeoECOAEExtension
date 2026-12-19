@@ -338,7 +338,10 @@ public final class AcyclicCraftingSolver {
                 trace.addDiagnostic(new PlannerDiagnostic(PlannerDiagnostic.Code.FAST_DAG, "Acyclic aggregated solve"));
                 return new Outcome(PlanningStatus.SUCCESS, state, trace);
             }
-            if (state.orderedProducerShortage || !candidates.advanceAfterFailure(network, state, choices)) {
+            // The material trial must rebuild its reachable components and seed reservations on a
+            // producer change. Return the failed ledger to ComponentPlanner for that retry.
+            if (state.orderedProducerShortage || (network.materialRoute() && additionalGoal)
+                    || !candidates.advanceAfterFailure(network, state, choices)) {
                 // A later unsupported alternative must not erase a completely calculated material list.
                 if (!state.unsupported.isEmpty() && missingRoute != null) state = missingRoute;
                 addTrace(network, state, amount, trace);
@@ -519,8 +522,13 @@ public final class AcyclicCraftingSolver {
         // Preserve AE2's primary-output activation and full-output credit contracts. Unlike the
         // original input-order traversal, postpone a joint-output demand while another requested
         // primary branch can supply it. No additional producer views or speculative firings exist.
-        JointOutputDemandQueue pending = new JointOutputDemandQueue(route.keys(), selected,
-            deferredPatterns, stockLeaves);
+        JointOutputDemandQueue pending = new JointOutputDemandQueue(
+                route.keys(),
+                selected,
+                deferredPatterns,
+                stockLeaves,
+                network.materialRoute()
+        );
         goals.keySet().forEach(pending::add);
         SolveWorkspace.RetryCheckpoint saved = workspace.checkpoint;
         boolean restored = false;
@@ -582,7 +590,7 @@ public final class AcyclicCraftingSolver {
         Set<AEKey> limited = new LinkedHashSet<>();
         Set<AEKey> orderedShortages = workspace.tryOrderedProducers ? new LinkedHashSet<>() : Set.of();
         if (restored) specialResolver.restoreReservations(saved.reusableStock);
-        List<AEKey> prefix = checkpointBefore != null && stockLeaves.isEmpty() && retryPossible
+        List<AEKey> prefix = !network.materialRoute() && checkpointBefore != null && stockLeaves.isEmpty() && retryPossible
                 && route.keys().size() > SolveWorkspace.MIN_CHECKPOINT_EXPANSIONS ? new ArrayList<>() : null;
         if (metrics != null && checkpointBefore != null) {
             metrics.checkpointDecision = !stockLeaves.isEmpty() ? "STOCK_LEAVES" : !retryPossible ? "NO_RETRY"
@@ -747,6 +755,10 @@ public final class AcyclicCraftingSolver {
             SolveWorkspace.Expansion expansion = workspace.cachedExpansion(pattern, times, metrics);
             Map<AEKey, PlannerAmount> produced = expansion == null
                 ? SolveWorkspace.outputAmounts(pattern, times) : expansion.outputs();
+            if (network.materialRoute() && produced.size() > 1) {
+                produced = new LinkedHashMap<>(produced);
+                produced.keySet().removeIf(output -> !pending.canCredit(pattern, output, selected));
+            }
             creditPatternOutputs(state, pattern, key, requested, produced);
             specialResolver.resolve(pattern, times);
             Map<AEKey, PlannerAmount> simultaneous = null;
@@ -905,15 +917,20 @@ public final class AcyclicCraftingSolver {
 
     private static boolean addExecutionRepresentabilityDiagnostics(SolveState state, ECOPlanTrace trace) {
         List<SolveState.ExecutionAmountIssue> issues = state.executionAmountIssues();
-        for (var issue : issues) {
-            String key = issue.key() == null ? "<pattern/plan>" : issue.key().toString();
-            String producer = issue.producer() == null ? "<counter>" : issue.producer().toString();
-            trace.addDiagnostic(new PlannerDiagnostic(PlannerDiagnostic.Code.EXECUTION_AMOUNT_UNREPRESENTABLE,
-                "Execution amount exceeds AE2 long range: key=" + key + " producer=" + producer
-                    + " pattern=" + producer + " amount=" + issue.amount() + " max=" + Long.MAX_VALUE
-                    + " stage=" + issue.stage()));
+        if (issues.isEmpty()) {
+            return false;
         }
-        return !issues.isEmpty();
+        var counts = new LinkedHashMap<String, Integer>();
+        for (var issue : issues) {
+            counts.merge(issue.stage(), 1, Integer::sum);
+        }
+        var first = issues.get(0);
+        trace.addDiagnostic(new PlannerDiagnostic(PlannerDiagnostic.Code.EXECUTION_AMOUNT_UNREPRESENTABLE,
+            "AE2 long range exceeded in " + issues.size() + " fields " + counts
+                + "; first " + first.stage() + " amount=" + first.amount()
+                + (first.key() == null ? "" : " key=" + first.key())
+                + (first.producer() == null ? "" : " producer=" + first.producer())));
+        return true;
     }
 
     private static long traceLong(PlannerAmount amount) {

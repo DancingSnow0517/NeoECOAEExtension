@@ -5,6 +5,24 @@ import java.lang.reflect.Method;
 
 /** Resolves the relocated Thunderbolt contracts without linking against either version. */
 public final class ThunderboltApi {
+    private static final Class<?> LOOP_PLAN = findType("com.moakiee.thunderbolt.core.crafting.plan.LoopCraftingPlan");
+
+    public static boolean isLoopPlan(Object plan) {
+        return isInstance(LOOP_PLAN, plan);
+    }
+
+    private static final Class<?> TIANSHU_LOOP = findType(
+            "com.moakiee.ae2lt.logic.tianshu.loop.TianshuClosedLoopPatternDetails");
+
+    // A Tianshu macro describes net outputs. Only its owning CPU can expand and execute it.
+    public static boolean isTianshuLoop(Object pattern) {
+        return isInstance(TIANSHU_LOOP, pattern);
+    }
+
+    public static boolean containsTianshuLoop(java.util.Collection<?> patterns) {
+        return TIANSHU_LOOP != null && patterns.stream().anyMatch(ThunderboltApi::isTianshuLoop);
+    }
+
     public static final Class<?> OVERLOAD = findType(
             "com.moakiee.thunderbolt.core.crafting.overload.OverloadedPatternDetails",
             "com.moakiee.thunderbolt.ae2.overload.pattern.OverloadedProviderOnlyPatternDetails");
