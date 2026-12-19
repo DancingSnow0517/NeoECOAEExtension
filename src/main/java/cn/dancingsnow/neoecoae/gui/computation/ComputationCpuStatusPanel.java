@@ -11,6 +11,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.display.processing.ECOProcessingPro
 
 import appeng.api.client.AEKeyRendering;
 import appeng.api.networking.crafting.ICraftingCPU;
+import appeng.api.stacks.KeyCounter;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.api.stacks.AEKey;
 import appeng.api.util.AEColor;
@@ -71,6 +72,12 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
+import java.util.function.ToLongFunction;
+import com.moakiee.ae2lt.crafting.big.BigCraftingCpu;
+import com.moakiee.ae2lt.crafting.big.BigCraftingStatus;
+import com.moakiee.ae2lt.crafting.big.BigStatusEntry;
+import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCPU;
+import net.pedroksl.advanced_ae.common.cluster.AdvCraftingCPU;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -768,6 +775,9 @@ public final class ComputationCpuStatusPanel extends BindableValue<CompoundTag> 
             ? Component.translatable("gui.neoecoae.computation.status.eta",
                 DurationFormatUtils.formatDuration(estimatedRemainingMillis, GuiText.ETAFormat.getLocal()))
             : Component.translatable("gui.neoecoae.computation.status.time", elapsed);
+        if (selected != null && selected.output() != null && !selected.status().equals("idle")) {
+            time.append(String.format(Locale.ROOT, "  %.1f%%", selected.progress() * 100));
+        }
         ComputationCpuSelector.fittedText(context, font,
             time.getString(),
             x + TIME_X, y + TIME_Y, TIME_WIDTH, 1.25F, TEXT_LIGHT);
@@ -788,6 +798,12 @@ public final class ComputationCpuStatusPanel extends BindableValue<CompoundTag> 
         }
         context.enableScissor(x + ITEM_X, y + LIST_Y, ITEM_COLS * ITEM_COLUMN_STRIDE - 1, rows * ITEM_STRIDE - 1);
         try {
+            // ICraftingCPU can expose the job target without exposing its per-item inventory.
+            if (itemTotal == 0 && selected != null && selected.output() != null && !selected.status().equals("idle")) {
+                key(context, selected.output(), x + ITEM_X + ITEM_WIDTH - 19, y + LIST_Y + 3, 1.0F);
+                drawItemDescription(context, font, List.of(GuiText.Crafting.text(selected.amount(selected.requested(), false))),
+                        x + ITEM_X, y + LIST_Y);
+            }
             for (int index = 0; index < itemPage.size(); index++) {
                 double row = itemPage.row(index);
                 if (row > -1 && row < rows) drawItem(context, font, withProcessing(itemPage.get(index)),
@@ -1541,19 +1557,53 @@ public final class ComputationCpuStatusPanel extends BindableValue<CompoundTag> 
         }
 
         private List<ComputationCpuItemEntry> selectedItems(@Nullable ICraftingCPU cpu) {
-            if (cpu instanceof ECOCraftingCPU eco) return selectedItems(eco);
-            // Native AE2 CPUs: the same per-key amounts AE2's CraftingStatus packet reports.
-            if (!(cpu instanceof CraftingCPUCluster cluster)) return List.of();
-            var logic = cluster.craftingLogic;
+            if (cpu instanceof ECOCraftingCPU eco) {
+                return selectedItems(eco);
+            }
+            if (cpu instanceof CraftingCPUCluster cluster) {
+                var logic = cluster.craftingLogic;
+                return statusItems(logic::getAllItems, logic::getAllWaitingFor, logic::getStored,
+                        logic::getWaitingFor, logic::getPendingOutputs);
+            }
+            if (cpu == null) {
+                return List.of();
+            }
+            // Resolve optional CPU classes only for instances supplied by the corresponding addon.
+            return switch (cpu.getClass().getName()) {
+                case "com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCPU" -> {
+                    var logic = ((TimeWheelCraftingCPU) cpu).getCraftingLogic();
+                    yield statusItems(logic::getAllItems, logic::getAllWaitingFor, logic::getStored,
+                            logic::getWaitingFor, logic::getPendingOutputs);
+                }
+                case "net.pedroksl.advanced_ae.common.cluster.AdvCraftingCPU" -> {
+                    var logic = ((AdvCraftingCPU) cpu).craftingLogic;
+                    yield statusItems(logic::getAllItems, logic::getAllWaitingFor, logic::getStored,
+                            logic::getWaitingFor, logic::getPendingOutputs);
+                }
+                case "com.moakiee.ae2lt.crafting.big.BigCraftingCpu" -> {
+                    var status = BigCraftingStatus.create((BigCraftingCpu) cpu);
+                    yield status.getEntries().stream().map(entry -> {
+                        var amounts = ((BigStatusEntry) entry).ae2lt$amounts();
+                        return new ComputationCpuItemEntry(entry.getWhat(), amounts.stored(), amounts.active(),
+                                amounts.pending(), false);
+                    }).sorted(order()).toList();
+                }
+                default -> List.of();
+            };
+        }
+
+        private List<ComputationCpuItemEntry> statusItems(Consumer<KeyCounter> collectItems,
+                Consumer<Set<AEKey>> collectWaiting, ToLongFunction<AEKey> stored,
+                ToLongFunction<AEKey> active, ToLongFunction<AEKey> pending) {
             Set<AEKey> keys = new HashSet<>();
-            appeng.api.stacks.KeyCounter all = new appeng.api.stacks.KeyCounter();
-            logic.getAllItems(all);
+            var all = new KeyCounter();
+            collectItems.accept(all);
             all.forEach(entry -> keys.add(entry.getKey()));
-            logic.getAllWaitingFor(keys);
+            collectWaiting.accept(keys);
             return keys.stream().map(key -> new ComputationCpuItemEntry(key,
-                    BigInteger.valueOf(Math.max(0L, logic.getStored(key))),
-                    BigInteger.valueOf(Math.max(0L, logic.getWaitingFor(key))),
-                    BigInteger.valueOf(Math.max(0L, logic.getPendingOutputs(key))), false))
+                    BigInteger.valueOf(Math.max(0L, stored.applyAsLong(key))),
+                    BigInteger.valueOf(Math.max(0L, active.applyAsLong(key))),
+                    BigInteger.valueOf(Math.max(0L, pending.applyAsLong(key))), false))
                 .filter(item -> item.stored().signum() != 0 || item.active().signum() != 0 || item.pending().signum() != 0)
                 .sorted(order())
                 .toList();
