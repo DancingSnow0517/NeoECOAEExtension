@@ -16,6 +16,7 @@ import appeng.core.definitions.AEItems;
 import appeng.helpers.patternprovider.PatternContainer;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
+import cn.dancingsnow.neoecoae.api.CraftingPatternMenuHost;
 import cn.dancingsnow.neoecoae.api.ECOPatternSourceSlot;
 import cn.dancingsnow.neoecoae.api.ECOPreparedPattern;
 import cn.dancingsnow.neoecoae.api.ECOPatternInsertionResult;
@@ -587,6 +588,16 @@ public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBl
             && patternPreviewSync.isViewer(player);
     }
 
+    private boolean isCurrentPatternBus(ECOCraftingPatternBusBlockEntity bus) {
+        if (level == null || !level.hasChunkAt(bus.getBlockPos()) || bus.isRemoved()) {
+            return false;
+        }
+        var owner = level.getBlockEntity(bus.getBlockPos());
+        // Compact F9 uses its current aggregate bus as the menu layout key.
+        return owner == bus || owner instanceof CraftingPatternMenuHost host
+                && host.getCraftingPatternMenuLayoutKey() == bus;
+    }
+
     public Slot createNativePatternSlot(Player viewer, long epoch, int index, BooleanSupplier visible) {
         boolean client = viewer.level().isClientSide;
         PatternSlotRef target = !client && index >= 0 && index < patternSlotRefs.size()
@@ -595,9 +606,7 @@ public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBl
             private boolean bound() {
                 if (target == null || !formed) return false;
                 ensurePatternInterfaceMapping();
-                return epoch == patternPreviewSync.epoch() && !target.bus().isRemoved()
-                    && level != null && level.hasChunkAt(target.bus().getBlockPos())
-                    && level.getBlockEntity(target.bus().getBlockPos()) == target.bus()
+                return epoch == patternPreviewSync.epoch() && isCurrentPatternBus(target.bus())
                     && target.bus().getGrid() == getMainNode().getGrid()
                     && target.slot() < target.bus().getPatternSlotInventory().size() && !holdsAuxiliaryDisk(target);
             }
