@@ -21,22 +21,6 @@ public record ECOCraftingDispatchRequest(
         Level level
 ) {
 
-    ECOCraftingDispatchRequest limitedTo(long limit) {
-        return allowedCrafts <= limit
-                ? this
-                : new ECOCraftingDispatchRequest(
-                        job,
-                        candidate,
-                        pattern,
-                        inputs,
-                        outputs,
-                        remainders,
-                        limit,
-                        inventory,
-                        level
-                );
-    }
-
     ECOCraftingDispatchRequest forPush(IPatternDetails executionPattern, ECOBatchDispatchRequest batch) {
         return new ECOCraftingDispatchRequest(
                 job,

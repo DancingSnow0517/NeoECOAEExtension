@@ -102,7 +102,6 @@ public final class ECOCraftingDispatchAccounting {
     void apply(
             ECOCraftingDispatchRequest request,
             ECOCraftingDispatchResult result,
-            Runnable beforeNotifications,
             ICraftingProvider provider
     ) {
         var job = request.job();
@@ -148,8 +147,6 @@ public final class ECOCraftingDispatchAccounting {
                             }
                         }
                     }
-
-                    beforeNotifications.run();
 
                     dispatchEvent.accept(
                             new ECOCraftingDispatchEvent(

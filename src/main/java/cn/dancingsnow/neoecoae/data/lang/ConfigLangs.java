@@ -88,14 +88,6 @@ public class ConfigLangs {
                 "Fast Path is enabled by default and falls back to single-craft execution when Post Crafting Event is enabled."
         );
 
-        provider.add("neoecoae.configuration.ecoCpuPushTickLimit", "CPU Push Tick Limit");
-        provider.add(
-            "neoecoae.configuration.ecoCpuPushTickLimit.tooltip",
-            "Maximum normal crafting pattern pushes a CPU may attempt per tick.\n" +
-                "Ordinary fallback is capped at 64 per CPU per tick; a lower limit can be configured.\n" +
-                "This is independent of co-processors and previous ticks.\n" +
-                "The configuration ceiling is 393216. Fast Path batches do not consume this limit."
-        );
         provider.add("neoecoae.configuration.ecoFastPathCacheSize", "Fast Path Cache Size");
         provider.add(
             "neoecoae.configuration.ecoFastPathCacheSize.tooltip",

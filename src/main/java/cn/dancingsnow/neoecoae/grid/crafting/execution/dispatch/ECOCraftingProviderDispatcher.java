@@ -47,27 +47,17 @@ public final class ECOCraftingProviderDispatcher {
         processing.reset();
     }
 
-    private long dispatchLimit() {
+    private boolean smartDoublingEnabled() {
         if (owner == null) {
-            return Long.MAX_VALUE;
+            return true;
         }
 
         var settings = ECOCraftingNetworkSettings.of(owner.cpu.getGrid());
-        return settings == null || settings.neoecoae$isSmartDoublingEnabled()
-                ? Long.MAX_VALUE
-                : Math.min(16_384L, Math.max(1L, owner.cpu.getCoProcessors()));
+        return settings == null || settings.neoecoae$isSmartDoublingEnabled();
     }
 
-    boolean isEligible(ICraftingProvider provider, IPatternDetails pattern, ECOCraftingDispatchBudget budget) {
-        if (ECOExternalProviderBlocking.isEnabled(provider)) {
-            return budget.canAttemptOrdinary() || ECOAe2LtDirectDispatch.supports(provider);
-        }
-
-        return budget.canAttemptOrdinary()
-                || fastPath.supportsBatch(provider)
-                || ECOParallelCraftingProviders.find(provider) != null
-                || ECOAe2LtDirectDispatch.supports(provider)
-                || processing.supportsBatch(provider, pattern);
+    boolean isPaused(ICraftingProvider provider, IPatternDetails pattern) {
+        return processing.isPaused(provider, pattern);
     }
 
     void observeProcessingTarget(ExecutingCraftingJob job, IPatternDetails pattern, ICraftingProvider provider) {
@@ -77,7 +67,7 @@ public final class ECOCraftingProviderDispatcher {
     }
 
     long dispatchCandidate(
-            ECOCraftingDispatchRequest originalRequest,
+            ECOCraftingDispatchRequest request,
             Iterator<ICraftingProvider> providers,
             ECOCraftingDispatchBudget budget,
             IEnergyService energyService,
@@ -86,15 +76,12 @@ public final class ECOCraftingProviderDispatcher {
             Runnable markNormalResume,
             ECOCraftingNormalPush normalPush
     ) {
-        long limit = dispatchLimit();
-        boolean smartDoubling = limit == Long.MAX_VALUE;
-        var request = originalRequest.limitedTo(limit);
+        boolean smartDoubling = smartDoublingEnabled();
         var pattern = request.pattern();
         double singlePower = CraftingCpuHelper.calculatePatternPower(request.inputs());
 
         Consumer<ICraftingProvider> markNormalAttempt = provider -> {
             markProviderAttempt.accept(provider);
-            budget.recordNormalProbe();
             diagnostics.probe();
             markNormalResume.run();
         };
@@ -109,8 +96,7 @@ public final class ECOCraftingProviderDispatcher {
                         provider,
                         singlePower,
                         energyService,
-                        markProviderAttempt,
-                        limit
+                        markProviderAttempt
                 );
 
                 if (accepted > 0 || request.job().suspended) {
@@ -129,14 +115,10 @@ public final class ECOCraftingProviderDispatcher {
                         markProviderAttempt
                 );
 
-                if (accepted > 0) {
+                if (accepted > 0 || request.job().suspended) {
                     return accepted;
                 }
 
-                continue;
-            }
-
-            if (processing.isPaused(provider, pattern)) {
                 continue;
             }
 
@@ -163,6 +145,7 @@ public final class ECOCraftingProviderDispatcher {
                         energyService,
                         markProviderAttempt,
                         normalPush,
+                        budget,
                         ae2LtSession,
                         mmcrSession
                 );
@@ -193,7 +176,6 @@ public final class ECOCraftingProviderDispatcher {
                         provider,
                         singlePower,
                         energyService,
-                        budget,
                         diagnostics,
                         markNormalAttempt
                 );
@@ -203,22 +185,16 @@ public final class ECOCraftingProviderDispatcher {
                 }
             }
 
-            if (!budget.canAttemptOrdinary()) {
-                diagnostics.budget();
-                continue;
-            }
-
             long accepted = tryDispatchSingle(
                     request,
                     provider,
                     singlePower,
                     energyService,
-                    budget,
                     diagnostics,
                     markNormalAttempt,
                     normalPush
             );
-            if (accepted > 0) {
+            if (accepted > 0 || request.job().suspended) {
                 return accepted;
             }
         }
@@ -235,7 +211,6 @@ public final class ECOCraftingProviderDispatcher {
             ICraftingProvider provider,
             double singlePower,
             IEnergyService energyService,
-            ECOCraftingDispatchBudget budget,
             ECODispatchStallDiagnostics diagnostics,
             Consumer<ICraftingProvider> markNormalAttempt
     ) {
@@ -259,7 +234,6 @@ public final class ECOCraftingProviderDispatcher {
 
         return prepared.executeOrdinary(
                 plan,
-                budget,
                 diagnostics,
                 batch -> {
                     markNormalAttempt.accept(provider);
@@ -282,7 +256,6 @@ public final class ECOCraftingProviderDispatcher {
             ICraftingProvider provider,
             double singlePower,
             IEnergyService energyService,
-            ECOCraftingDispatchBudget budget,
             ECODispatchStallDiagnostics diagnostics,
             Consumer<ICraftingProvider> markNormalAttempt,
             ECOCraftingNormalPush normalPush
@@ -295,7 +268,6 @@ public final class ECOCraftingProviderDispatcher {
 
         return prepared.executeOrdinary(
                 plan,
-                budget,
                 diagnostics,
                 batch -> {
                     markNormalAttempt.accept(provider);
@@ -304,9 +276,12 @@ public final class ECOCraftingProviderDispatcher {
                     }
 
                     var single = request.forPush(batch.identity().originalPattern(), batch);
-                    return normalPush.push(single, provider)
-                            ? ECOBatchAdmission.accepted(1L, false)
-                            : ECOBatchAdmission.rejected();
+                    if (normalPush.push(single, provider)) {
+                        return ECOBatchAdmission.accepted(1L, false);
+                    }
+
+                    processing.pause(provider, request.pattern());
+                    return ECOBatchAdmission.rejected();
                 }
         );
     }

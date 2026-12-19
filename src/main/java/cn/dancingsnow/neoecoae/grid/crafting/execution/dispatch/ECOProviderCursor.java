@@ -9,6 +9,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.function.Predicate;
 import java.util.function.BiConsumer;
@@ -36,11 +37,14 @@ public final class ECOProviderCursor {
         revision = currentRevision;
     }
 
-    /** Probes one candidate ahead; only an actual dispatch attempt advances the shared cursor. */
-    Iterator<ICraftingProvider> availableProviders(IPatternDetails pattern,
-            Supplier<Iterable<ICraftingProvider>> providers, Predicate<ICraftingProvider> eligible,
+    Iterator<ICraftingProvider> availableProviders(
+            IPatternDetails pattern,
+            Supplier<Iterable<ICraftingProvider>> providers,
+            BooleanSupplier hasTime,
+            Predicate<ICraftingProvider> eligible,
             BiConsumer<ICraftingProvider, Boolean> observer,
-            BiPredicate<ICraftingProvider, Boolean> availability) {
+            BiPredicate<ICraftingProvider, Boolean> availability
+    ) {
         Cursor previous = cursors.get(pattern);
         Cursor cursor = previous;
         if (cursor == null || cursor.revision != revision
@@ -55,8 +59,9 @@ public final class ECOProviderCursor {
             }
             cursors.put(pattern, cursor);
         }
-        var snapshot = cursor.providers;
-        int start = cursor.next;
+        var activeCursor = cursor;
+        var snapshot = activeCursor.providers;
+        int start = activeCursor.next;
         return new Iterator<>() {
             private int checked;
             private ICraftingProvider next;
@@ -64,11 +69,21 @@ public final class ECOProviderCursor {
             @Override
             public boolean hasNext() {
                 while (next == null && checked < snapshot.size()) {
+                    if (checked > 0 && !hasTime.getAsBoolean()) {
+                        activeCursor.next = (start + checked) % snapshot.size();
+                        return false;
+                    }
+
                     var provider = snapshot.get((start + checked++) % snapshot.size());
-                    if (!eligible.test(provider)) continue;
+                    if (!eligible.test(provider)) {
+                        continue;
+                    }
+
                     boolean busy = provider.isBusy();
                     observer.accept(provider, busy);
-                    if (availability.test(provider, busy)) next = provider;
+                    if (availability.test(provider, busy)) {
+                        next = provider;
+                    }
                 }
                 return next != null;
             }

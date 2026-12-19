@@ -14,6 +14,7 @@ public final class ECOProcessingExecutionPattern implements IPatternDetails, ECO
     private List<GenericStack> outputs;
     private long targetCopies;
     private long retryCopies;
+    private boolean machineRejected;
 
     public ECOProcessingExecutionPattern(IPatternDetails original, long copies) {
         if (copies < 1) throw new IllegalArgumentException("Non-positive batch");
@@ -43,8 +44,16 @@ public final class ECOProcessingExecutionPattern implements IPatternDetails, ECO
         return false;
     }
 
+    public void recordMachineRejection() {
+        machineRejected = true;
+    }
+
     public long retryCopies() {
-        return Math.max(1L, retryCopies);
+        if (retryCopies > 0) {
+            return retryCopies;
+        }
+
+        return machineRejected ? copies / 2 : 1L;
     }
 
     public IPatternDetails providerLookupPattern() { return original; }

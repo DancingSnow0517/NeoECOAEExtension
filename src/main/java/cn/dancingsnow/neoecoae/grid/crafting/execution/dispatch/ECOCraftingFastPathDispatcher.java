@@ -39,17 +39,12 @@ public final class ECOCraftingFastPathDispatcher {
         this.accounting = accounting;
     }
 
-    boolean supportsBatch(ICraftingProvider provider) {
-        return ECOFastPathFacade.supports(provider);
-    }
-
     long tryExactDispatch(
             ECOCraftingDispatchRequest request,
             ICraftingProvider provider,
             double singlePower,
             IEnergyService energyService,
-            Consumer<ICraftingProvider> recordAttempt,
-            long dispatchLimit
+            Consumer<ICraftingProvider> recordAttempt
     ) {
         if (!(request.inventory() instanceof ECOExactInventory inventory)) {
             return 0L;
@@ -61,9 +56,7 @@ public final class ECOCraftingFastPathDispatcher {
         }
 
         var initialRequest = request.job().tasks.get(request.pattern()).remainingQuantity();
-        var requested = dispatchLimit == Long.MAX_VALUE
-                ? initialRequest
-                : initialRequest.min(PlannerAmount.of(dispatchLimit));
+        var requested = initialRequest.min(PlannerAmount.of(request.allowedCrafts()));
         var runtime = request.job().executionRuntime;
         if (runtime != null) {
             requested = runtime.exactAllowance(request.candidate(), requested);
@@ -205,7 +198,7 @@ public final class ECOCraftingFastPathDispatcher {
         );
 
         try {
-            accounting.apply(request, result, () -> {}, provider);
+            accounting.apply(request, result, provider);
         } catch (RuntimeException failure) {
             request.job().failPermanently("POST_ACCEPT_FAST_PATH_ACCOUNTING_FAILURE");
             throw failure;

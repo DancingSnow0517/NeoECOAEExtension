@@ -32,8 +32,6 @@ import org.jetbrains.annotations.Nullable;
  * Processing batches use the current simulation, explicit capacity or a counted receipt.
  */
 final class ECOProcessingPatternDispatcher {
-    /** Bound a single provider visit when a transport accepts only one copy per call. */
-    private static final int MAX_ATTEMPTS_PER_VISIT = 32;
     private final ECOLinearBatchDispatch linear;
     private final Map<ICraftingProvider, Set<IPatternDetails>> paused = new Reference2ObjectOpenHashMap<>();
     private long tick = Long.MIN_VALUE;
@@ -56,10 +54,8 @@ final class ECOProcessingPatternDispatcher {
         tick = Long.MIN_VALUE;
     }
 
-    boolean supportsBatch(ICraftingProvider provider, IPatternDetails pattern) {
-        return processingBatch(provider) != null
-                || usesNativePush(provider)
-                || ECOMmcrPatternDispatch.open(provider, pattern) != null;
+    void pause(ICraftingProvider provider, IPatternDetails pattern) {
+        paused.computeIfAbsent(provider, ignored -> new ReferenceOpenHashSet<>()).add(pattern);
     }
 
     boolean isPaused(ICraftingProvider provider, IPatternDetails pattern) {
@@ -111,7 +107,6 @@ final class ECOProcessingPatternDispatcher {
             return 0L;
         }
 
-        // The counted queue takes one-copy inputs plus a count: its own capacity, not a craft budget, bounds it.
         long capacity = batchProvider.inspect(request.pattern(), request.inputs(), request.allowedCrafts());
         var prepared = linear.prepare(request, provider, onePower, service);
         var plan = prepared.plan(capacity, Long.MAX_VALUE);
@@ -143,6 +138,10 @@ final class ECOProcessingPatternDispatcher {
                             : ECOBatchAdmission.accepted(accepted, leftover == 0);
                 }
         );
+        if (!admission.canContinue()) {
+            pause(provider, request.pattern());
+        }
+
         return admission.acceptedCrafts();
     }
 
@@ -153,6 +152,7 @@ final class ECOProcessingPatternDispatcher {
             IEnergyService service,
             Consumer<ICraftingProvider> mark,
             ECOCraftingNormalPush normalPush,
+            ECOCraftingDispatchBudget budget,
             @Nullable ECOAe2LtDirectDispatch.Session direct,
             @Nullable ECOMmcrPatternDispatch.Session mmcr
     ) {
@@ -165,13 +165,13 @@ final class ECOProcessingPatternDispatcher {
         var prepared = linear.prepare(request, provider, onePower, service);
         long limit = request.allowedCrafts();
         long owned = 0L;
-        int visitAttempts = 0;
+        boolean allowOfferAfterDeadline = true;
         while (!request.job().suspended
                 && owned < limit
-                && visitAttempts < MAX_ATTEMPTS_PER_VISIT
+                && (allowOfferAfterDeadline || budget.hasTime())
                 && !provider.isBusy()
                 && (direct != null || !ECOExternalProviderBlocking.isEnabled(provider))) {
-            visitAttempts++;
+            allowOfferAfterDeadline = false;
             long remaining = limit - owned;
             var fundedPlan = prepared.plan(transportLimit, remaining);
             if (fundedPlan == null) {
@@ -216,7 +216,7 @@ final class ECOProcessingPatternDispatcher {
             );
 
             if (admission.status() == ECOBatchAdmission.Status.INDETERMINATE) {
-                return 0L;
+                return owned;
             }
 
             if (admission.status() == ECOBatchAdmission.Status.REJECTED) {
@@ -227,7 +227,17 @@ final class ECOProcessingPatternDispatcher {
                     break;
                 }
 
-                transportLimit = visitAttempts >= 3 ? 1L : scaled.retryCopies();
+                long retry = scaled.retryCopies();
+                if (retry >= offer) {
+                    break;
+                }
+
+                if (owned == 0 && !budget.hasTime()) {
+                    allowOfferAfterDeadline = true;
+                    transportLimit = transportLimit == Long.MAX_VALUE ? retry : 1L;
+                } else {
+                    transportLimit = retry;
+                }
                 continue;
             }
 
@@ -239,7 +249,7 @@ final class ECOProcessingPatternDispatcher {
 
         // Do not bypass a stopped batch with another push in this tick.
         if (owned < limit) {
-            paused.computeIfAbsent(provider, ignored -> new ReferenceOpenHashSet<>()).add(request.pattern());
+            pause(provider, request.pattern());
         }
 
         return owned;

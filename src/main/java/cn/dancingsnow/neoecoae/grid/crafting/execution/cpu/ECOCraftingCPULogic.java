@@ -38,12 +38,10 @@ import cn.dancingsnow.neoecoae.api.me.progress.ECOCraftingProgressView;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOJobAwareCraftingProvider;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProviders;
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingPatternBusBlockEntity;
-import cn.dancingsnow.neoecoae.config.NEConfig;
 import cn.dancingsnow.neoecoae.grid.crafting.display.processing.ECOProcessingProgress;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.bigorder.ECOBigOrderController;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOCraftingDispatchAccounting;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOCraftingDispatchRequest;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOCraftingDispatchStrategy;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOCraftingEnergyTransaction;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOCraftingFastPathDispatcher;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOCraftingProviderDispatcher;
@@ -121,9 +119,9 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
     @Getter
     private boolean markedForDeletion = false;
 
-    private final ECOCraftingDispatchStrategy dispatchStrategy = new ECOCraftingDispatchStrategy();
     private final ECOCraftingEnergyTransaction energyTransaction;
     private final ECOCraftingTaskScheduler taskScheduler;
+    private boolean dispatching;
     private final ECOCraftingOutputDelivery outputDelivery;
     private final ECOCraftingCpuView view;
     private final ECOCraftingCpuPersistence persistence;
@@ -244,23 +242,10 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
             return;
         }
 
-        int operationLimit = dispatchStrategy.beginTick(NEConfig.ecoCpuPushTickLimit);
-
-        // Thunderbolt 会包装此处的 executeCrafting 调用；快速路径的批量操作不消耗此慢速路径额度。
-        taskScheduler.beginSharedProbeBudget(operationLimit);
-
+        int parallelism = Math.max(1, cpu.getCoProcessors());
         try {
-            while (job != null) {
-                int pushed = executeCrafting(operationLimit, cc, eg, level);
-                var pass = taskScheduler.lastPass();
-                taskScheduler.consumeSharedProbeBudget(pass.normalProbes());
-                operationLimit = Math.max(0, operationLimit - pass.acceptedNormalPushes());
-                if (pushed == 0) {
-                    break;
-                }
-            }
+            executeCrafting(parallelism, cc, eg, level);
         } finally {
-            taskScheduler.endSharedProbeBudget();
             taskScheduler.finishResolveTick();
         }
 
@@ -274,12 +259,6 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
         outputDelivery.deliverStoredFinalOutput();
     }
 
-    static int calculateOperationLimit(int coProcessors, int configuredLimit) {
-        long baseLimit = 64L;
-        long safeConfiguredLimit = Math.min((long) NEConfig.MAX_ECO_CPU_PUSH_TICK_LIMIT, Math.max(0L, configuredLimit));
-        return (int) Math.min(Integer.MAX_VALUE, Math.min(baseLimit, safeConfiguredLimit));
-    }
-
     private Iterable<ICraftingProvider> collectAvailableProviders(
             CraftingService craftingService,
             IPatternDetails details
@@ -291,7 +270,7 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
     /**
      * 尝试将样板推送到可用接口中，即执行实际的合成操作。
      *
-     * @param maxPatterns 剩余可接受的普通推送次数；已验证的批量操作不消耗此额度。
+     * @param maxPatterns 本轮允许发配的配方份数。
      * @return 成功推送的样板数量。
      */
     public int executeCrafting(
@@ -323,24 +302,27 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
             Level level
     ) {
         var current = job;
-        if (current == null) {
+        if (current == null || dispatching) {
             return 0;
         }
 
-        var pass = taskScheduler.execute(
-                maxPatterns,
-                craftingService,
-                energyService,
-                level,
-                current,
-                inventory,
-                pattern -> collectAvailableProviders(craftingService, pattern),
-                () -> job == current,
-                createCpuContext(TickHandler.instance().getCurrentTick()),
-                this::invokeNormalProvider
-        );
-
-        return pass.totalPushed();
+        dispatching = true;
+        try {
+            return taskScheduler.execute(
+                    maxPatterns,
+                    craftingService,
+                    energyService,
+                    level,
+                    current,
+                    inventory,
+                    pattern -> collectAvailableProviders(craftingService, pattern),
+                    () -> job == current,
+                    createCpuContext(TickHandler.instance().getCurrentTick()),
+                    this::invokeNormalProvider
+            );
+        } finally {
+            dispatching = false;
+        }
     }
 
     /**

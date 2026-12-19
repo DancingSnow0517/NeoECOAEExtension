@@ -162,10 +162,17 @@ public abstract class PatternProviderDiagnosticsMixin implements ECOPatternPushD
     private boolean neoecoae$observeMachine(ICraftingMachine machine, IPatternDetails pattern,
             KeyCounter[] inputs, Direction side, Operation<Boolean> original) {
         boolean accepted = original.call(machine, pattern, inputs, side);
-        if (accepted) neoecoae$recordSide(side.getOpposite());
+        if (accepted) {
+            neoecoae$recordSide(side.getOpposite());
+        } else if (pattern instanceof ECOProcessingExecutionPattern scaled) {
+            scaled.recordMachineRejection();
+        }
+
         if (neoecoae$observingPush) {
             neoecoae$foundTarget = true;
-            if (!accepted) neoecoae$rejectReasons.add(Reason.MACHINE_REJECTED);
+            if (!accepted) {
+                neoecoae$rejectReasons.add(Reason.MACHINE_REJECTED);
+            }
         }
         return accepted;
     }

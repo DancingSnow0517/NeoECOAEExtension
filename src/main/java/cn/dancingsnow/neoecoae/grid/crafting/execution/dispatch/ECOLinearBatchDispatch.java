@@ -223,7 +223,6 @@ final class ECOLinearBatchDispatch {
 
         long executeOrdinary(
                 ECOBatchPlan plan,
-                ECOCraftingDispatchBudget budget,
                 ECODispatchStallDiagnostics diagnostics,
                 ECOBatchProvider submit
         ) {
@@ -237,7 +236,6 @@ final class ECOLinearBatchDispatch {
                     plan,
                     single ? Path.ORDINARY : Path.PARALLEL,
                     overload,
-                    budget::recordAcceptedNormalPush,
                     submit
             );
             if (admission.status() == ECOBatchAdmission.Status.ACCEPTED) {
@@ -255,14 +253,13 @@ final class ECOLinearBatchDispatch {
                 Registration overload,
                 ECOBatchProvider submit
         ) {
-            return execute(plan, path, overload, () -> {}, submit);
+            return execute(plan, path, overload, submit);
         }
 
         private ECOBatchAdmission execute(
                 ECOBatchPlan plan,
                 Path path,
                 @Nullable Registration overload,
-                Runnable beforeNotifications,
                 ECOBatchProvider submit
         ) {
             ECOBatchAdmission admission;
@@ -307,7 +304,7 @@ final class ECOLinearBatchDispatch {
                 var result = plan.mode() == ECOBatchMode.SINGLE
                         ? ECOCraftingDispatchResult.single(request.outputs(), request.remainders())
                         : ECOCraftingDispatchResult.linear(request, accepted);
-                accounting.apply(request, result, beforeNotifications, provider);
+                accounting.apply(request, result, provider);
             } catch (RuntimeException failure) {
                 var ledger = path == Path.SCALED ? Path.PROCESSING : path;
                 request.job().failPermanently("POST_ACCEPT_" + ledger + "_ACCOUNTING_FAILURE");
