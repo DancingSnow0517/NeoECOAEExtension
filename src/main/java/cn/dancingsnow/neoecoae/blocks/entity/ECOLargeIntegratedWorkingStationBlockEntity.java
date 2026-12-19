@@ -1744,41 +1744,55 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
     /** Fill from ready, equivalent owned work within the same job without replaying paid progress. */
     private void refillPendingBatch(PendingBatch batch) {
-        if (batch.segmented) return;
+        if (batch.segmented || pendingBatches.size() < 2) {
+            return;
+        }
+
         LargeWorkstationOverclock profile = getCurrentBatchProfile();
         int limit = penalizedParallelism(profile);
-        if (batch.recipeId == null || profile.coolingTier() < batch.coolingTier
-            || batch.craftCount >= limit || batch.progress >= batch.processingTicks) return;
+        if (batch.recipeId == null
+                || profile.coolingTier() < batch.coolingTier
+                || batch.craftCount >= limit
+                || batch.progress >= batch.processingTicks) {
+            return;
+        }
+
         KeyCounter inputsPerCraft = divideCounter(batch.inputTotal, batch.craftCount);
         KeyCounter outputsPerCraft = divideCounter(batch.outputTotal, batch.craftCount);
-        if (inputsPerCraft == null || outputsPerCraft == null) return;
+        if (inputsPerCraft == null || outputsPerCraft == null) {
+            return;
+        }
 
         var iterator = pendingBatches.iterator();
-        if (!iterator.hasNext() || iterator.next() != batch) return;
+        if (!iterator.hasNext() || iterator.next() != batch) {
+            return;
+        }
+
         boolean changed = false;
         boolean consecutive = true;
         while (iterator.hasNext() && batch.craftCount < limit) {
             PendingBatch next = iterator.next();
-            if (next.awaitingRecipeOutputs != null || next.returningInputs || next.segmented || next.progress != 0
-                || next.progressRemainder != 0 || next.feRemainder != 0
-                || !isCounterEmpty(next.pendingOutput)
-                || !Objects.equals(next.craftingJobId, batch.craftingJobId)) break;
+            if (next.awaitingRecipeOutputs != null || next.returningInputs || next.segmented
+                    || next.progress != 0 || next.progressRemainder != 0 || next.feRemainder != 0
+                    || !isCounterEmpty(next.pendingOutput)
+                    || !Objects.equals(next.craftingJobId, batch.craftingJobId)) {
+                break;
+            }
+
             // Only pass fully owned, unstarted tasks. Never borrow a later task's missing inputs
             // ahead of another recipe, or cross a task that may still depend on earlier output.
-            if (!consecutive && !isCounterEmpty(next.missingExtras)) break;
-            if (next.coolingTier > profile.coolingTier() || next.energyPerCraft != batch.energyPerCraft
-                || next.energyMultiplier != batch.energyMultiplier || next.thermalWorkMultiplier != batch.thermalWorkMultiplier
-                || next.processingTicks != batch.processingTicks || next.fePerCraft != batch.fePerCraft
-                || next.legacyTiming != batch.legacyTiming
-                || !Objects.equals(next.recipeId, batch.recipeId)
-                || !Objects.equals(next.unlockStack, batch.unlockStack)) {
-                if (!isCounterEmpty(next.missingExtras)) break;
+            if (!consecutive && !isCounterEmpty(next.missingExtras)) {
+                break;
+            }
+            if (!batch.canMerge(next, profile)) {
+                if (!isCounterEmpty(next.missingExtras)) {
+                    break;
+                }
                 consecutive = false;
                 continue;
             }
 
             long taken = Math.min(limit - batch.craftCount, next.craftCount);
-            if (!consecutive && !canPowerRefilledStep(batch, batch.craftCount + taken)) continue;
             KeyCounter ownedInputs;
             KeyCounter ownedOutputs;
             KeyCounter inputPortion;
@@ -1786,11 +1800,21 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             try {
                 KeyCounter expectedInputs = addCountersExact(next.inputTotal, next.missingExtras);
                 if (!sameCounter(inputsPerCraft, divideCounter(expectedInputs, next.craftCount))
-                    || !sameCounter(outputsPerCraft, divideCounter(next.outputTotal, next.craftCount))) {
-                    if (!isCounterEmpty(next.missingExtras)) break;
+                        || !sameCounter(outputsPerCraft, divideCounter(next.outputTotal, next.craftCount))) {
+                    if (!isCounterEmpty(next.missingExtras)) {
+                        break;
+                    }
                     consecutive = false;
                     continue;
                 }
+                // Check before extracting extras or taking ownership of any part of the next batch.
+                if (!canPowerRefilledStep(batch, batch.craftCount + taken)) {
+                    if (consecutive) {
+                        break;
+                    }
+                    continue;
+                }
+
                 inputPortion = scaleCounter(inputsPerCraft, taken);
                 outputPortion = scaleCounter(outputsPerCraft, taken);
                 ownedInputs = addCountersExact(batch.inputTotal, inputPortion);
@@ -1798,14 +1822,20 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             } catch (ArithmeticException overflow) {
                 break;
             }
+
             // Compatibility inputs must be fully owned before any of this task joins progressed work.
             // A partial withdrawal stays on its original queued task and is saved/refunded there.
-            if (!acquireExtraInputs(next)) break;
+            if (!acquireExtraInputs(next)) {
+                break;
+            }
+
             // Matrix substitution can change the physical input contract while acquiring extras.
             // Keep that task separate instead of merging the previously calculated EHV portion.
-            if (!sameCounter(inputsPerCraft, divideCounter(next.inputTotal, next.craftCount))) break;
+            if (!sameCounter(inputsPerCraft, divideCounter(next.inputTotal, next.craftCount))) {
+                break;
+            }
 
-            long completedWork = batch.progress * batch.craftCount + batch.progressRemainder;
+            long completedWork = batch.completedWork();
             batch.craftCount += taken;
             batch.coolingTier = profile.coolingTier();
             batch.progress = (int) (completedWork / batch.craftCount);
@@ -1814,15 +1844,21 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             batch.inputTotal.addAll(ownedInputs);
             batch.outputTotal.clear();
             batch.outputTotal.addAll(ownedOutputs);
+
             if (taken == next.craftCount) {
                 iterator.remove();
             } else {
                 next.craftCount -= taken;
-                for (var entry : inputPortion) next.inputTotal.remove(entry.getKey(), entry.getLongValue());
-                for (var entry : outputPortion) next.outputTotal.remove(entry.getKey(), entry.getLongValue());
+                for (var entry : inputPortion) {
+                    next.inputTotal.remove(entry.getKey(), entry.getLongValue());
+                }
+                for (var entry : outputPortion) {
+                    next.outputTotal.remove(entry.getKey(), entry.getLongValue());
+                }
             }
             changed = true;
         }
+
         if (changed) {
             cachedTask = null;
             taskPageRevision++;
@@ -2572,6 +2608,22 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             this.recipe = recipe;
             this.unlockStack = unlockStack == null ? null : new GenericStack(unlockStack.what(), unlockStack.amount());
             this.createdTick = createdTick;
+        }
+
+        private long completedWork() {
+            return progress * craftCount + progressRemainder;
+        }
+
+        private boolean canMerge(PendingBatch next, LargeWorkstationOverclock profile) {
+            return next.coolingTier <= profile.coolingTier()
+                    && next.energyPerCraft == energyPerCraft
+                    && next.energyMultiplier == energyMultiplier
+                    && next.thermalWorkMultiplier == thermalWorkMultiplier
+                    && next.processingTicks == processingTicks
+                    && next.fePerCraft == fePerCraft
+                    && next.legacyTiming == legacyTiming
+                    && Objects.equals(next.recipeId, recipeId)
+                    && Objects.equals(next.unlockStack, unlockStack);
         }
 
         private CompoundTag save(HolderLookup.Provider registries) {
