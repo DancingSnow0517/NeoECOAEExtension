@@ -118,6 +118,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     private static final int COOLANT_PER_PROCESSING_TICK = LargeWorkstationThermal.COOLANT_PER_TICK;
     public static final int SMART_COOLING_COOLANT_MULTIPLIER = 3;
     public static final int SMART_COOLING_AE_PER_TICK = 100_000;
+    private static final int SMART_COOLANT_PER_TICK = COOLANT_PER_PROCESSING_TICK * SMART_COOLING_COOLANT_MULTIPLIER;
     private static final int MAX_PENDING_BATCHES = 512;
     private static final long MAX_PENDING_OUTPUT_STACKS = 100_000L;
     private static final long MAX_SAVE_STACKS = 50_000L;
@@ -172,8 +173,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     @DescSynced
     private int outputBlockedReasonId;
     private double pendingPowerRefund;
-    private boolean smartCoolingPowerPaid;
-    private long smartCoolingPowerPaidTick;
+    private long legacyCoolingPaidTick = Long.MIN_VALUE;
     private int smartCoolingCoolantDemand;
     private LargeWorkstationEnergyUsage uiEnergyUsage = new LargeWorkstationEnergyUsage();
     private final LargeWorkstationEnergyUsage uiFluxUsage = new LargeWorkstationEnergyUsage();
@@ -527,9 +527,13 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     }
 
     public int getCoolantPerTick() {
-        if (!hasSmartCoolingModule()) return COOLANT_PER_PROCESSING_TICK;
-        int minimum = COOLANT_PER_PROCESSING_TICK * SMART_COOLING_COOLANT_MULTIPLIER;
-        if (newtonSmartCooling()) return smartCoolingCoolantDemand;
+        if (!hasSmartCoolingModule()) {
+            return COOLANT_PER_PROCESSING_TICK;
+        }
+        int minimum = SMART_COOLANT_PER_TICK;
+        if (newtonSmartCooling()) {
+            return smartCoolingCoolantDemand;
+        }
         return isTemperatureEnabled() ? Math.max(minimum, smartCoolingCoolantDemand) : minimum;
     }
 
@@ -539,12 +543,22 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     }
 
     public Component getSmartCoolingStatusText() {
-        if (coolingProblemId > 0) return Component.translatable(PauseReason.values()[coolingProblemId].translationKey);
-        if (overheated) return Component.translatable(PauseReason.OVERHEATED.translationKey);
-        double target = hasSmartCoolingModule() ? cluster.getSmartCoolingController().getTargetTemperature()
-            : ECOLargeIntegratedWorkingStationInputHatchBlockEntity.DEFAULT_TARGET_TEMPERATURE;
-        return Component.translatable(temperature < target ? "gui.neoecoae.smart_cooling.heating"
-            : temperature > target ? "gui.neoecoae.smart_cooling.cooling" : "gui.neoecoae.smart_cooling.holding");
+        if (coolingProblemId > 0) {
+            return Component.translatable(PauseReason.values()[coolingProblemId].translationKey);
+        }
+        if (overheated) {
+            return Component.translatable(PauseReason.OVERHEATED.translationKey);
+        }
+        double target = hasSmartCoolingModule()
+                ? cluster.getSmartCoolingController().getTargetTemperature()
+                : ECOLargeIntegratedWorkingStationInputHatchBlockEntity.DEFAULT_TARGET_TEMPERATURE;
+        if (temperature < target) {
+            return Component.translatable("gui.neoecoae.smart_cooling.heating");
+        }
+        if (temperature > target) {
+            return Component.translatable("gui.neoecoae.smart_cooling.cooling");
+        }
+        return Component.translatable("gui.neoecoae.smart_cooling.holding");
     }
 
     /** True while smart cooling is blocked by a supply problem or overheating; read-only for UI state. */
@@ -552,23 +566,22 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         return coolingProblemId > 0 || overheated;
     }
 
-    private double smartCoolingOperatingPower() {
-        if (!hasSmartCoolingModule() || smartCoolingPowerPaid && smartCoolingPowerPaidTick == level.getGameTime()) return 0;
-        return getSmartCoolingPower();
+    /** In temperature modes the thermostat pays for its own successful circulation. */
+    private double legacyCoolingOperatingPower() {
+        if (isTemperatureEnabled() || !hasSmartCoolingModule() || legacyCoolingPaidTick == level.getGameTime()) {
+            return 0;
+        }
+        return SMART_COOLING_AE_PER_TICK;
     }
 
     /** Smart-cooling operating power in AE per tick at the current circulation, excluding module preheating. */
     public double getSmartCoolingPower() {
-        if (!newtonSmartCooling()) return SMART_COOLING_AE_PER_TICK;
+        if (!newtonSmartCooling()) {
+            return SMART_COOLING_AE_PER_TICK;
+        }
         // Pump power grows with the square of the circulation relative to the standard smart flow.
-        double flow = (double) smartCoolingCoolantDemand / (COOLANT_PER_PROCESSING_TICK * SMART_COOLING_COOLANT_MULTIPLIER);
+        double flow = (double) smartCoolingCoolantDemand / SMART_COOLANT_PER_TICK;
         return SMART_COOLING_AE_PER_TICK * flow * flow;
-    }
-
-    private void recordSmartCoolingPayment(double amount) {
-        if (amount <= 0) return;
-        smartCoolingPowerPaid = true;
-        smartCoolingPowerPaidTick = level.getGameTime();
     }
 
     private void updateSmartCooling() {
@@ -1420,8 +1433,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         // is temporarily waiting for a destination. Keep the controller screen on until the batch
         // is actually removed from the queue.
         setWorking(batch.awaitingRecipeOutputs == null);
+
         boolean terminal = batch.craftingJobId != null
-            && ECOCraftingJobLifecycle.isTerminated(level, batch.craftingJobId);
+                && ECOCraftingJobLifecycle.isTerminated(level, batch.craftingJobId);
         if (terminal) {
             boolean incomplete = batch.progress < batch.processingTicks;
             boolean cleared = deliverBatchOutputs(batch);
@@ -1430,18 +1444,24 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 cleared = false;
             }
             if (cleared) {
-                if (incomplete) notifyPatternAborted(batch.unlockStack);
+                if (incomplete) {
+                    notifyPatternAborted(batch.unlockStack);
+                }
                 removeFirstBatch(batch);
+                setPauseReason(PauseReason.NONE);
             }
-            if (cleared) setPauseReason(PauseReason.NONE);
+
             setChanged();
             return cleared ? TickRateModulation.URGENT : TickRateModulation.SLOWER;
         }
 
         if (!isCounterEmpty(batch.pendingOutput)) {
             boolean delivered = deliverBatchOutputs(batch);
-            if (delivered && batch.progress >= batch.processingTicks) removeFirstBatch(batch);
-            if (delivered) setPauseReason(PauseReason.NONE);
+            if (delivered && batch.progress >= batch.processingTicks) {
+                removeFirstBatch(batch);
+                setPauseReason(PauseReason.NONE);
+            }
+
             setChanged();
             return delivered ? TickRateModulation.URGENT : TickRateModulation.SLOWER;
         }
@@ -1452,7 +1472,10 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 setInputReturnBlockedReason();
                 return TickRateModulation.SLOWER;
             }
-            if (batch.craftingJobId != null) ECOCraftingJobLifecycle.finish(level, batch.craftingJobId, false);
+
+            if (batch.craftingJobId != null) {
+                ECOCraftingJobLifecycle.finish(level, batch.craftingJobId, false);
+            }
             notifyPatternAborted(batch.unlockStack);
             removeFirstBatch(batch);
             setPauseReason(PauseReason.NONE);
@@ -1462,22 +1485,34 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
         if (batch.awaitingRecipeOutputs != null) {
             if (!activateWaitingBatch(batch)) {
-                if (batch.returningInputs) setInputReturnBlockedReason();
-                else setPauseReason(PauseReason.MODULE_MISMATCH);
+                if (batch.returningInputs) {
+                    setInputReturnBlockedReason();
+                } else {
+                    setPauseReason(PauseReason.MODULE_MISMATCH);
+                }
                 return TickRateModulation.SLOWER;
             }
             setWorking(true);
         }
 
         boolean thermal = isTemperatureEnabled();
-        if (thermal && overheated) {
-            setPauseReason(PauseReason.OVERHEATED);
+        if (!prepareBatchInputs(batch, thermal)) {
             return TickRateModulation.SLOWER;
         }
+        refillPendingBatch(batch);
+        return processBatchStep(batch, thermal);
+    }
+
+    private boolean prepareBatchInputs(PendingBatch batch, boolean thermal) {
+        if (thermal && overheated) {
+            setPauseReason(PauseReason.OVERHEATED);
+            return false;
+        }
+
         if (batch.coolingTier > 0 && !batch.segmented) {
             if (!overclocked) {
                 setPauseReason(PauseReason.OVERCLOCK_DISABLED);
-                return TickRateModulation.SLOWER;
+                return false;
             }
             LargeWorkstationOverclock locked = LargeWorkstationOverclock.forCoolingTier(batch.coolingTier);
             if (thermal && (locked == null || !locked.isTemperatureReady(temperature))) {
@@ -1488,27 +1523,30 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         }
 
         boolean restoreBatch = batch.segmented && batch.coolingTier > 0
-            && getCurrentBatchProfile().coolingTier() >= batch.coolingTier;
+                && getCurrentBatchProfile().coolingTier() >= batch.coolingTier;
         if (!acquireExtraInputs(batch, batch.segmented && !restoreBatch)) {
             setPauseReason(PauseReason.LIGHTNING_MISSING);
-            return TickRateModulation.SLOWER;
+            return false;
         }
+
         if (restoreBatch) {
             // Restore only after owning the full batch's extras, keeping interrupted saves valid.
             batch.segmented = false;
             setChanged();
         }
-        refillPendingBatch(batch);
+        return true;
+    }
 
+    private TickRateModulation processBatchStep(PendingBatch batch, boolean thermal) {
         int remainingProgress = batch.processingTicks - batch.progress;
         int advance = Math.min(batch.legacyTiming ? getParallelism() : 1, Math.max(0, remainingProgress));
         if (advance <= 0) {
-            batch.progress = batch.processingTicks;
-            batch.inputTotal.clear();
-            addBatchOutputs(batch, batch.outputTotal);
+            completeBatch(batch);
             boolean delivered = deliverBatchOutputs(batch);
-            if (delivered) removeFirstBatch(batch);
-            if (delivered) setPauseReason(PauseReason.NONE);
+            if (delivered) {
+                removeFirstBatch(batch);
+                setPauseReason(PauseReason.NONE);
+            }
             setChanged();
             return TickRateModulation.URGENT;
         }
@@ -1523,120 +1561,164 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         CoolingTickPlan legacyCooling = null;
         if (!thermal && batch.coolingTier > 0 && !batch.segmented) {
             legacyCooling = prepareLegacyCoolingTick(batch.coolingTier);
-            if (legacyCooling == null) return TickRateModulation.SLOWER;
+            if (legacyCooling == null) {
+                return TickRateModulation.SLOWER;
+            }
         }
 
-        long completedWork = batch.progress * batch.craftCount + batch.progressRemainder;
+        long completedWork = batch.completedWork();
         long portionCount = Math.min(LargeWorkstationOverclock.BASE_PARALLELISM, batch.craftCount);
         long portionWork = portionCount * batch.processingTicks;
         long work = batch.segmented
-            ? Math.min(Math.max(0L, portionWork - completedWork), (batch.legacyTiming ? (long) getParallelism() : 1L) * portionCount)
-            : (long) advance * batch.craftCount - batch.progressRemainder;
+                ? Math.min(
+                        Math.max(0L, portionWork - completedWork),
+                        (batch.legacyTiming ? (long) getParallelism() : 1L) * portionCount
+                )
+                : (long) advance * batch.craftCount - batch.progressRemainder;
+
         double energyPerCraft = batch.energyPerCraft * penaltyEnergyMultiplier();
-        double operatingPower = smartCoolingOperatingPower();
-        double required = energyPerCraft * work / batch.processingTicks + operatingPower;
-        IEnergySource source = processingEnergySource(required);
+        double operatingPower = legacyCoolingOperatingPower();
+        double recipePower = energyPerCraft * work / batch.processingTicks;
+        double required = recipePower + operatingPower;
 
-        double available = source.extractAEPower(required, Actionable.SIMULATE, PowerMultiplier.CONFIG);
-        if (required > 0.0D && available + 0.001D < required) {
-            available = Math.max(0, available - operatingPower);
-            if (batch.segmented) {
-                work = Math.min(work, Math.max(0L, (long) Math.floor(available * batch.processingTicks / energyPerCraft)));
-            } else {
-                advance = (int) Math.min(
-                    (long) advance,
-                    Math.max(0L, (long) Math.floor((available * batch.processingTicks / energyPerCraft
-                        + batch.progressRemainder) / batch.craftCount))
-                );
-                work = (long) advance * batch.craftCount - batch.progressRemainder;
+        // Only portions and multi-step legacy jobs can make progress on a partial AE budget.
+        // A one-tick batch can simulate its complete AE + FE price in a single request.
+        ProcessingEnergySource estimate = null;
+        if (energyPerCraft > 0 && required > 0 && (batch.segmented || advance > 1)) {
+            estimate = processingEnergySource(required);
+            double available = estimate.simulate();
+            if (!LargeWorkstationTickPayment.covers(available, required)) {
+                estimate = null;
+                double availableWork = Math.max(0, available - operatingPower)
+                        * batch.processingTicks / energyPerCraft;
+                if (batch.segmented) {
+                    work = Math.min(work, Math.max(0L, (long) Math.floor(availableWork)));
+                } else {
+                    double affordableSteps = (availableWork + batch.progressRemainder) / batch.craftCount;
+                    advance = (int) Math.min(advance, Math.max(0L, (long) Math.floor(affordableSteps)));
+                    work = (long) advance * batch.craftCount - batch.progressRemainder;
+                }
+                if (work <= 0) {
+                    setPauseReason(PauseReason.POWER_MISSING);
+                    return TickRateModulation.SLOWER;
+                }
+                recipePower = energyPerCraft * work / batch.processingTicks;
             }
-            if (work <= 0 || !batch.segmented && advance <= 0) {
-                setPauseReason(PauseReason.POWER_MISSING);
-                return TickRateModulation.SLOWER;
-            }
-            required = energyPerCraft * work / batch.processingTicks + operatingPower;
         }
 
-        LargeWorkstationProcessing.FluxPayment flux;
-        try {
-            flux = LargeWorkstationProcessing.fluxPayment(batch.fePerCraft, work, batch.processingTicks, batch.feRemainder);
-        } catch (ArithmeticException overflow) {
-            setPauseReason(PauseReason.FE_MISSING);
-            return TickRateModulation.SLOWER;
-        }
-        ProcessingEnergySource paymentSource;
-        long billedFlux;
-        try {
-            billedFlux = penalizedFlux(flux.amount());
-            paymentSource = processingEnergySource(required, billedFlux);
-            required = paymentSource.requiredAE;
-        } catch (IllegalArgumentException | ArithmeticException invalidConversion) {
-            setPauseReason(PauseReason.POWER_MISSING);
-            return TickRateModulation.SLOWER;
-        }
-        if (!Double.isFinite(required)
-            || paymentSource.extractAEPower(required, Actionable.SIMULATE, PowerMultiplier.CONFIG) + 0.001D < required) {
-            setPauseReason(PauseReason.POWER_MISSING);
-            return TickRateModulation.SLOWER;
-        }
-        CoolingTickPlan coolantPayment = legacyCooling;
-        LargeWorkstationTickPayment.Result payment = LargeWorkstationTickPayment.commit(
-            paymentSource,
-            required,
-            () -> coolantPayment == null || consumeCoolingTick(coolantPayment),
-            amount -> refundProcessingPower(paymentSource, amount)
-        );
-        if (payment != LargeWorkstationTickPayment.Result.PAID) {
-            setPauseReason(payment == LargeWorkstationTickPayment.Result.POWER_MISSING
-                ? PauseReason.POWER_MISSING : PauseReason.COOLANT_OUTPUT_BLOCKED);
+        if (!payForStep(batch, work, recipePower, operatingPower, estimate, legacyCooling)) {
             return TickRateModulation.SLOWER;
         }
 
-        DevWorkstationProbe.processing(this, temperature, batch.energyPerCraft * work / batch.processingTicks,
-            energyPerCraft * work / batch.processingTicks, operatingPower, smartCoolingCoolantDemand, flux.amount(), billedFlux,
-            required, paymentSource.networkPaid + paymentSource.localPaid, paymentSource.fluxPaid, batch.craftCount,
-            penalizedParallelism(getCurrentBatchProfile()), getCurrentBatchProfile().maxParallelism(), parallelPenaltyStep,
-            thermal && overclocked ? work : 0);
-        batch.feRemainder = flux.remainder();
-        if (thermal) spendSpeedCredit();
-        paymentSource.recordUsage();
-        recordUiEnergy(required);
-        recordSmartCoolingPayment(operatingPower);
+        if (thermal) {
+            spendSpeedCredit();
+        }
+        if (operatingPower > 0) {
+            legacyCoolingPaidTick = level.getGameTime();
+        }
         preheating = false;
 
         if (thermal && overclocked && work > 0) {
             // Every batch worked this tick adds its crafts; the thermal tick turns the sum into a heat load.
-            pendingProcessingCrafts = pendingProcessingCrafts > Long.MAX_VALUE - work ? Long.MAX_VALUE : pendingProcessingCrafts + work;
+            pendingProcessingCrafts = pendingProcessingCrafts > Long.MAX_VALUE - work
+                    ? Long.MAX_VALUE
+                    : pendingProcessingCrafts + work;
         }
+
         if (batch.segmented) {
-            completedWork += work;
-            if (completedWork >= portionWork) {
-                finishBatchPortion(batch, portionCount, completedWork - portionWork);
-            } else {
-                batch.progress = (int) (completedWork / batch.craftCount);
-                batch.progressRemainder = completedWork % batch.craftCount;
-            }
-            setPauseReason(PauseReason.NONE);
-            if (!isCounterEmpty(batch.pendingOutput) && deliverBatchOutputs(batch)
-                && batch.progress >= batch.processingTicks) removeFirstBatch(batch);
-            setChanged();
-            return TickRateModulation.URGENT;
-        }
-        batch.progress += advance;
-        batch.progressRemainder = 0;
-        setPauseReason(PauseReason.NONE);
-        if (batch.progress >= batch.processingTicks) {
-            batch.progress = batch.processingTicks;
-            // Inputs are already owned by this controller. Once the batch reaches completion, only the output
-            // ledger remains recoverable and the original input total must never be replayed.
-            batch.inputTotal.clear();
-            addBatchOutputs(batch, batch.outputTotal);
-            if (deliverBatchOutputs(batch)) removeFirstBatch(batch);
+            advanceBatchPortion(batch, portionCount, completedWork + work);
         } else {
-            setWorking(true);
+            batch.progress += advance;
+            batch.progressRemainder = 0;
+            if (batch.progress >= batch.processingTicks) {
+                completeBatch(batch);
+            } else {
+                setWorking(true);
+            }
+        }
+
+        setPauseReason(PauseReason.NONE);
+        if (!isCounterEmpty(batch.pendingOutput)
+                && deliverBatchOutputs(batch)
+                && batch.progress >= batch.processingTicks) {
+            removeFirstBatch(batch);
         }
         setChanged();
         return TickRateModulation.URGENT;
+    }
+
+    private boolean payForStep(
+            PendingBatch batch,
+            long work,
+            double recipePower,
+            double operatingPower,
+            @Nullable ProcessingEnergySource estimate,
+            @Nullable CoolingTickPlan legacyCooling
+    ) {
+        LargeWorkstationProcessing.FluxPayment flux;
+        try {
+            flux = LargeWorkstationProcessing.fluxPayment(
+                    batch.fePerCraft, work,
+                    batch.processingTicks, batch.feRemainder
+            );
+        } catch (ArithmeticException overflow) {
+            setPauseReason(PauseReason.FE_MISSING);
+            return false;
+        }
+
+        ProcessingEnergySource paymentSource = estimate;
+        long billedFlux;
+        try {
+            billedFlux = penalizedFlux(flux.amount());
+            if (paymentSource == null || billedFlux != 0) {
+                paymentSource = processingEnergySource(recipePower + operatingPower, billedFlux);
+            }
+        } catch (IllegalArgumentException | ArithmeticException invalidConversion) {
+            setPauseReason(PauseReason.POWER_MISSING);
+            return false;
+        }
+
+        if (paymentSource != estimate && !paymentSource.canPay()) {
+            setPauseReason(PauseReason.POWER_MISSING);
+            return false;
+        }
+
+        var payment = paymentSource.pay(legacyCooling);
+        if (payment != LargeWorkstationTickPayment.Result.PAID) {
+            setPauseReason(paymentFailure(payment));
+            return false;
+        }
+
+        var profile = getCurrentBatchProfile();
+        DevWorkstationProbe.processing(
+                this, temperature,
+                batch.energyPerCraft * work / batch.processingTicks,
+                recipePower,
+                operatingPower, smartCoolingCoolantDemand,
+                flux.amount(), billedFlux,
+                paymentSource.requiredAE,
+                paymentSource.networkPaid + paymentSource.localPaid, paymentSource.fluxPaid,
+                batch.craftCount,
+                penalizedParallelism(profile), profile.maxParallelism(), parallelPenaltyStep,
+                isTemperatureEnabled() && overclocked ? work : 0
+        );
+
+        batch.feRemainder = flux.remainder();
+        return true;
+    }
+
+    private void completeBatch(PendingBatch batch) {
+        // Only the output ledger remains recoverable after exchanging all owned inputs.
+        batch.progress = batch.processingTicks;
+        batch.progressRemainder = 0;
+        batch.inputTotal.clear();
+        addBatchOutputs(batch, batch.outputTotal);
+    }
+
+    private static PauseReason paymentFailure(LargeWorkstationTickPayment.Result payment) {
+        return payment == LargeWorkstationTickPayment.Result.POWER_MISSING
+                ? PauseReason.POWER_MISSING
+                : PauseReason.COOLANT_OUTPUT_BLOCKED;
     }
 
     private ProcessingEnergySource processingEnergySource(double ae) {
@@ -1661,58 +1743,112 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         private double fluxPaid;
 
         private ProcessingEnergySource(double ae, long fe) {
-            if (!Double.isFinite(ae) || ae < 0 || fe < 0) throw new IllegalArgumentException("Invalid energy budget");
+            if (!Double.isFinite(ae) || ae < 0 || fe < 0) {
+                throw new IllegalArgumentException("Invalid energy budget");
+            }
             double ratio = PowerUnit.AE.convertTo(PowerUnit.FE, PowerMultiplier.CONFIG.multiply(1));
-            if (!Double.isFinite(ratio) || ratio <= 0) throw new IllegalArgumentException("Invalid FE conversion");
+            if (!Double.isFinite(ratio) || ratio <= 0) {
+                throw new IllegalArgumentException("Invalid FE conversion");
+            }
             requiredFe = BigDecimal.valueOf(ae).multiply(BigDecimal.valueOf(ratio)).add(BigDecimal.valueOf(fe));
-            requiredAE = ae + WorkstationEnergy.aeEquivalent(fe).doubleValue();
+            requiredAE = fe == 0 ? ae : ae + WorkstationEnergy.aeEquivalent(fe).doubleValue();
             IGrid grid = getMainNode().getGrid();
             network = grid == null ? null : grid.getEnergyService();
-            storage = grid == null || !WorkstationFluxEnergy.available() ? null : grid.getStorageService().getInventory();
+            storage = grid == null || !WorkstationFluxEnergy.available()
+                    ? null
+                    : grid.getStorageService().getInventory();
+        }
+
+        private double simulate() {
+            return extractAEPower(requiredAE, Actionable.SIMULATE, PowerMultiplier.CONFIG);
+        }
+
+        private boolean canPay() {
+            return LargeWorkstationTickPayment.covers(simulate(), requiredAE);
+        }
+
+        private LargeWorkstationTickPayment.Result pay(@Nullable CoolingTickPlan coolant) {
+            var result = LargeWorkstationTickPayment.commit(
+                    this, requiredAE,
+                    () -> coolant == null || consumeCoolingTick(coolant),
+                    amount -> refund()
+            );
+            if (result == LargeWorkstationTickPayment.Result.PAID) {
+                recordUsage();
+                recordUiEnergy(requiredAE);
+            }
+            return result;
         }
 
         @Override
         public double extractAEPower(double amount, Actionable mode, PowerMultiplier multiplier) {
-            if (!Double.isFinite(amount) || amount <= 0) return 0;
+            if (!Double.isFinite(amount) || amount <= 0) {
+                return 0;
+            }
             // All workstation callers use CONFIG. Keep the source contract valid for other multipliers as well.
             BigDecimal ratio = BigDecimal.valueOf(PowerUnit.AE.convertTo(PowerUnit.FE, multiplier.multiply(1)));
             BigDecimal requested = multiplier == PowerMultiplier.CONFIG && amount == requiredAE
-                ? requiredFe : BigDecimal.valueOf(amount).multiply(ratio);
+                    ? requiredFe
+                    : BigDecimal.valueOf(amount).multiply(ratio);
             BigDecimal remaining = requested;
-            if (!preferFe) remaining = drawAe(network, remaining, ratio, mode, multiplier);
+            if (!preferFe) {
+                remaining = drawAe(network, remaining, ratio, mode, multiplier);
+            }
             remaining = drawFlux(remaining, mode);
             remaining = drawAe(ECOLargeIntegratedWorkingStationBlockEntity.this, remaining, ratio, mode, multiplier);
-            if (preferFe) remaining = drawAe(network, remaining, ratio, mode, multiplier);
-            if (remaining.signum() == 0) return amount;
+            if (preferFe) {
+                remaining = drawAe(network, remaining, ratio, mode, multiplier);
+            }
+            if (remaining.signum() == 0) {
+                return amount;
+            }
             return Math.min(amount, requested.subtract(remaining).divide(ratio, MathContext.DECIMAL128).doubleValue());
         }
 
-        private BigDecimal drawAe(@Nullable IEnergySource source, BigDecimal remaining, BigDecimal ratio,
-            Actionable mode, PowerMultiplier multiplier) {
-            if (source == null || remaining.signum() <= 0) return remaining;
+        private BigDecimal drawAe(
+                @Nullable IEnergySource source,
+                BigDecimal remaining,
+                BigDecimal ratio,
+                Actionable mode,
+                PowerMultiplier multiplier
+        ) {
+            if (source == null || remaining.signum() <= 0) {
+                return remaining;
+            }
             double wanted = remaining.divide(ratio, MathContext.DECIMAL128).doubleValue();
             double paid = source.extractAEPower(wanted, mode, multiplier);
-            if (!Double.isFinite(paid) || paid <= 0) return remaining;
+            if (!Double.isFinite(paid) || paid <= 0) {
+                return remaining;
+            }
             paid = Math.min(wanted, paid);
             if (mode == Actionable.MODULATE) {
                 // Keep raw AE here; the configured multiplier is applied exactly once by the source.
-                if (source == network) networkPaid += multiplier.multiply(paid);
-                else localPaid += multiplier.multiply(paid);
+                if (source == network) {
+                    networkPaid += multiplier.multiply(paid);
+                } else {
+                    localPaid += multiplier.multiply(paid);
+                }
                 setChanged();
             }
-            return paid >= wanted ? BigDecimal.ZERO
-                : remaining.subtract(BigDecimal.valueOf(paid).multiply(ratio)).max(BigDecimal.ZERO);
+            return paid >= wanted
+                    ? BigDecimal.ZERO
+                    : remaining.subtract(BigDecimal.valueOf(paid).multiply(ratio)).max(BigDecimal.ZERO);
         }
 
         private BigDecimal drawFlux(BigDecimal remaining, Actionable mode) {
-            if (remaining.signum() <= 0) return remaining;
+            if (remaining.signum() <= 0) {
+                return remaining;
+            }
             BigDecimal credit = BigDecimal.valueOf(processingFeCredit);
             long whole = remaining.subtract(credit).max(BigDecimal.ZERO).setScale(0, RoundingMode.CEILING)
-                .min(BigDecimal.valueOf(Long.MAX_VALUE)).longValueExact();
+                    .min(BigDecimal.valueOf(Long.MAX_VALUE)).longValueExact();
             long buffered = Math.min(whole, processingFeBuffer);
             long missing = whole - buffered;
-            long offered = missing == 0 || storage == null ? 0
-                : Math.clamp(WorkstationFluxEnergy.extract(storage, missing, mode, IActionSource.ofMachine(ECOLargeIntegratedWorkingStationBlockEntity.this)), 0, missing);
+            long offered = 0;
+            if (missing > 0 && storage != null) {
+                var actionSource = IActionSource.ofMachine(ECOLargeIntegratedWorkingStationBlockEntity.this);
+                offered = Math.clamp(WorkstationFluxEnergy.extract(storage, missing, mode, actionSource), 0, missing);
+            }
             long debit = buffered + offered;
             BigDecimal paid = remaining.min(credit.add(BigDecimal.valueOf(debit)));
             if (mode == Actionable.MODULATE && paid.signum() > 0) {
@@ -1730,15 +1866,22 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         private void refund() {
             processingFeBuffer += fluxDebited;
             processingFeCredit = previousCredit;
-            if (networkPaid > 0) refundRawPower(network, networkPaid);
-            if (localPaid > 0) refundRawPower(ECOLargeIntegratedWorkingStationBlockEntity.this, localPaid);
+            if (networkPaid > 0) {
+                refundRawPower(network, networkPaid);
+            }
+            if (localPaid > 0) {
+                refundRawPower(ECOLargeIntegratedWorkingStationBlockEntity.this, localPaid);
+            }
             networkPaid = localPaid = fluxPaid = 0;
             fluxDebited = 0;
             setChanged();
         }
 
         private void recordUsage() {
-            if (level != null) uiFluxUsage.record(level.getGameTime(), fluxPaid + PowerUnit.AE.convertTo(PowerUnit.FE, localPaid));
+            if (level != null) {
+                double localFlux = PowerUnit.AE.convertTo(PowerUnit.FE, localPaid);
+                uiFluxUsage.record(level.getGameTime(), fluxPaid + localFlux);
+            }
         }
     }
 
@@ -1866,52 +2009,55 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         }
     }
 
-    /** Read-only admission for out-of-order refills: preserve a runnable head when its larger step cannot be paid. */
+    /** Preserve a runnable head when the larger step cannot be paid, including adjacent batches. */
     private boolean canPowerRefilledStep(PendingBatch batch, long count) {
-        long paidWork = batch.progress * batch.craftCount + batch.progressRemainder;
+        long paidWork = batch.completedWork();
         int progress = (int) (paidWork / count);
         int advance = Math.min(batch.legacyTiming ? getParallelism() : 1, batch.processingTicks - progress);
         long work = (long) advance * count - paidWork % count;
         double required = batch.energyPerCraft * penaltyEnergyMultiplier() * work / batch.processingTicks
-            + smartCoolingOperatingPower();
+                + legacyCoolingOperatingPower();
+
         try {
-            long flux = penalizedFlux(LargeWorkstationProcessing.fluxPayment(batch.fePerCraft, work,
-                batch.processingTicks, batch.feRemainder).amount());
-            var source = processingEnergySource(required, flux);
-            return Double.isFinite(source.requiredAE) && source.extractAEPower(source.requiredAE,
-                Actionable.SIMULATE, PowerMultiplier.CONFIG) + 0.001D >= source.requiredAE;
+            var flux = LargeWorkstationProcessing.fluxPayment(
+                    batch.fePerCraft, work,
+                    batch.processingTicks, batch.feRemainder
+            );
+            return processingEnergySource(required, penalizedFlux(flux.amount())).canPay();
         } catch (ArithmeticException | IllegalArgumentException invalid) {
             return false;
         }
     }
 
     /** Finish just one portion; remaining inputs, outputs and paid craft steps stay on the same task. */
-    private void finishBatchPortion(PendingBatch batch, long count, long remainingPaidWork) {
-        if (count == batch.craftCount) {
-            batch.progress = batch.processingTicks;
-            batch.progressRemainder = 0;
-            batch.inputTotal.clear();
-            addBatchOutputs(batch, batch.outputTotal);
+    private void advanceBatchPortion(PendingBatch batch, long count, long completedWork) {
+        long portionWork = count * batch.processingTicks;
+        if (completedWork < portionWork) {
+            batch.progress = (int) (completedWork / batch.craftCount);
+            batch.progressRemainder = completedWork % batch.craftCount;
             return;
         }
-        KeyCounter inputs = counterPortion(addCountersExact(batch.inputTotal, batch.missingExtras), count, batch.craftCount);
+        if (count == batch.craftCount) {
+            completeBatch(batch);
+            return;
+        }
+
+        long remainingPaidWork = completedWork - portionWork;
+        var allInputs = addCountersExact(batch.inputTotal, batch.missingExtras);
+        var inputs = counterPortion(allInputs, count, batch.craftCount);
         KeyCounter outputs = counterPortion(batch.outputTotal, count, batch.craftCount);
-        for (var entry : inputs) batch.inputTotal.remove(entry.getKey(), entry.getLongValue());
-        for (var entry : outputs) batch.outputTotal.remove(entry.getKey(), entry.getLongValue());
+        for (var entry : inputs) {
+            batch.inputTotal.remove(entry.getKey(), entry.getLongValue());
+        }
+        for (var entry : outputs) {
+            batch.outputTotal.remove(entry.getKey(), entry.getLongValue());
+        }
         taskPageRevision++;
         addBatchOutputs(batch, outputs);
         batch.craftCount -= count;
         batch.progress = (int) (remainingPaidWork / batch.craftCount);
         batch.progressRemainder = remainingPaidWork % batch.craftCount;
         cachedTask = null;
-    }
-
-    private void refundProcessingPower(IEnergySource source, double amount) {
-        if (source instanceof ProcessingEnergySource payment) {
-            payment.refund();
-            return;
-        }
-        refundRawPower(source, PowerMultiplier.CONFIG.multiply(amount));
     }
 
     private void refundRawPower(IEnergySource source, double amount) {
@@ -1922,7 +2068,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             remaining = injectAEPower(remaining, Actionable.MODULATE);
         } else if (remaining > 0.0D) {
             IGrid grid = getMainNode().getGrid();
-            if (grid != null) remaining = grid.getEnergyService().injectPower(remaining, Actionable.MODULATE);
+            if (grid != null) {
+                remaining = grid.getEnergyService().injectPower(remaining, Actionable.MODULATE);
+            }
         }
         if (remaining > 0.0D) {
             pendingPowerRefund += remaining;
@@ -1931,11 +2079,15 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     }
 
     private void retryPendingPowerRefund() {
-        if (pendingPowerRefund <= 0.0D) return;
+        if (pendingPowerRefund <= 0.0D) {
+            return;
+        }
         double remaining = injectAEPower(pendingPowerRefund, Actionable.MODULATE);
         if (remaining > 0.0D) {
             IGrid grid = getMainNode().getGrid();
-            if (grid != null) remaining = grid.getEnergyService().injectPower(remaining, Actionable.MODULATE);
+            if (grid != null) {
+                remaining = grid.getEnergyService().injectPower(remaining, Actionable.MODULATE);
+            }
         }
         if (remaining != pendingPowerRefund) {
             pendingPowerRefund = remaining;
@@ -1954,14 +2106,22 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         overheated = next.overheated();
         recoveryTicks = next.recoveryTicks();
         parallelPenaltyStep = LargeWorkstationThermal.parallelStep(parallelPenaltyStep, temperature);
-        if (overheated) preheating = false;
-        if (changed) setChanged();
-        if (formed) updateParallelLimit();
+        if (overheated) {
+            preheating = false;
+        }
+        if (changed) {
+            setChanged();
+        }
+        if (formed) {
+            updateParallelLimit();
+        }
     }
 
     /** Runs independently of AE2's adaptive processing scheduler, including paused and idle machines. */
     public void tickThermal(Level tickLevel, BlockPos pos, BlockState state) {
-        if (tickLevel.isClientSide) return;
+        if (tickLevel.isClientSide) {
+            return;
+        }
         long probe = DevWorkstationProbe.start(this);
         tickThermalBody(tickLevel);
         DevWorkstationProbe.tickTime(this, true, probe);
@@ -1983,11 +2143,15 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             if (preheating || recoveryTicks > 0) {
                 preheating = false;
                 recoveryTicks = 0;
-                if (overheated) temperature = LargeWorkstationThermal.overheatTemperature();
+                if (overheated) {
+                    temperature = LargeWorkstationThermal.overheatTemperature();
+                }
                 setChanged();
             }
             coolingProblemId = 0;
-            if (formed) updateParallelLimit();
+            if (formed) {
+                updateParallelLimit();
+            }
             return;
         }
         if (!formed) {
@@ -2006,8 +2170,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 preheating = false;
                 setChanged();
             } else {
-                double fraction = Math.min(1, (target - temperature)
-                    * LargeWorkstationThermal.TICKS_PER_SECOND / LargeWorkstationThermal.preheatPerSecond(temperature));
+                double heatRate = LargeWorkstationThermal.preheatPerSecond(temperature);
+                double deficit = target - temperature;
+                double fraction = Math.min(1, deficit * LargeWorkstationThermal.TICKS_PER_SECOND / heatRate);
                 double required = LargeWorkstationThermal.PREHEAT_AE_PER_TICK * fraction;
                 ProcessingEnergySource source = processingEnergySource(required);
                 double paid = source.extractAEPower(required, Actionable.MODULATE, PowerMultiplier.CONFIG);
@@ -2022,9 +2187,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         if (activeCooling && !preheating && temperature > LargeWorkstationThermal.MIN_TEMPERATURE) {
             RecipeHolder<CoolingRecipe> holder = getCoolingRecipeForInput();
             // Only the real cryotheum fluid can clear the safety latch, even with custom cooling recipes.
-            boolean recoveryFluid = ResourceLocation.fromNamespaceAndPath("neoecoae", "cryotheum_solution")
-                .equals(BuiltInRegistries.FLUID.getKey(getInputTank().getFluid().getFluid()));
-            if (!overheated || recoveryFluid) {
+            if (!overheated || hasRecoveryFluid()) {
                 CoolingTickPlan plan = prepareCoolingTick(holder);
                 if (plan != null && consumeCoolingTick(plan)) {
                     coolingTier = overheated ? 9 : holder.value().maxOverclock();
@@ -2044,73 +2207,104 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
     private void tickSmartTemperature(double processingLoad) {
         var before = thermalState();
-        var result = LargeWorkstationThermal.step(before, processingLoad, 0, 0, false);
-        boolean regulated = false;
-        double regulatedTarget = Double.NaN;
-        int regulatedTier = 0;
-        int regulatedCoolant = -1;
-        preheating = false;
+        var holder = getCoolingRecipeForInput();
+        double target = cluster.getSmartCoolingController().getTargetTemperature();
+        smartCoolingCoolantDemand = 0;
         coolingProblemId = PauseReason.NONE.ordinal();
-        RecipeHolder<CoolingRecipe> holder = getCoolingRecipeForInput();
-        if (!getMainNode().isActive()) {
-            coolingProblemId = PauseReason.POWER_MISSING.ordinal();
-        } else if (holder == null) {
-            coolingProblemId = PauseReason.COOLANT_MISSING.ordinal();
-        } else if (LargeWorkstationOverclock.forCoolingTier(holder.value().maxOverclock()) == null) {
-            coolingProblemId = PauseReason.COOLANT_TIER_LOW.ordinal();
-        } else if (overheated && !ResourceLocation.fromNamespaceAndPath("neoecoae", "cryotheum_solution")
-            .equals(BuiltInRegistries.FLUID.getKey(getInputTank().getFluid().getFluid()))) {
-            coolingProblemId = PauseReason.COOLANT_TIER_LOW.ordinal();
-        } else {
-            var regulation = LargeWorkstationThermal.regulate(before, processingLoad,
-                cluster.getSmartCoolingController().getTargetTemperature(), holder.value().maxOverclock(),
-                COOLANT_PER_PROCESSING_TICK * SMART_COOLING_COOLANT_MULTIPLIER);
-            smartCoolingCoolantDemand = regulation.coolantAmount();
-            // MEDIUM holds and heats without circulating coolant; EASY always circulates its minimum.
-            boolean circulates = regulation.coolantAmount() > 0;
-            CoolingTickPlan coolant = circulates ? prepareCoolingTick(holder, regulation.coolantAmount()) : null;
-            if (!circulates || coolant != null) {
-                double required = smartCoolingOperatingPower() + smartPreheatPower(before, regulation.result());
-                ProcessingEnergySource source = processingEnergySource(required);
-                if (source.extractAEPower(required, Actionable.SIMULATE, PowerMultiplier.CONFIG) + 0.001D < required) {
-                    coolingProblemId = PauseReason.POWER_MISSING.ordinal();
-                } else {
-                    var payment = LargeWorkstationTickPayment.commit(source, required,
-                        () -> coolant == null || consumeCoolingTick(coolant), amount -> refundProcessingPower(source, amount));
-                    if (payment == LargeWorkstationTickPayment.Result.PAID) {
-                        source.recordUsage();
-                        recordUiEnergy(required);
-                        recordSmartCoolingPayment(required);
-                        result = regulation.result();
-                        preheating = result.preheatHeat() > 0;
-                        regulated = true;
-                        regulatedTarget = cluster.getSmartCoolingController().getTargetTemperature();
-                        regulatedTier = holder.value().maxOverclock();
-                        regulatedCoolant = regulation.coolantAmount();
-                    } else {
-                        coolingProblemId = (payment == LargeWorkstationTickPayment.Result.POWER_MISSING
-                            ? PauseReason.POWER_MISSING : PauseReason.COOLANT_OUTPUT_BLOCKED).ordinal();
-                    }
-                }
-            }
-        }
-        DevWorkstationProbe.smartThermal(this, before, processingLoad, regulated, regulatedTarget, regulatedTier,
-            regulatedCoolant, result.state());
+
+        var plan = tryRegulateTemperature(before, processingLoad, target, holder);
+        boolean regulated = plan != null;
+        var result = regulated
+                ? plan.result()
+                : LargeWorkstationThermal.step(before, processingLoad, 0, 0, false);
+        preheating = result.preheatHeat() > 0;
+
+        DevWorkstationProbe.smartThermal(
+                this, before, processingLoad,
+                regulated, regulated ? target : Double.NaN,
+                regulated ? holder.value().maxOverclock() : 0,
+                regulated ? plan.coolantAmount() : -1,
+                result.state()
+        );
         uiThermalUsage.record(level.getGameTime(), before, result);
         applyThermalState(result.state());
     }
 
-    /** MEDIUM smart preheating pays the manual preheat price; EASY's flat operating power already covers it. */
+    @Nullable
+    private LargeWorkstationThermal.RegulationPlan tryRegulateTemperature(
+            LargeWorkstationThermal.State before,
+            double processingLoad,
+            double target,
+            @Nullable RecipeHolder<CoolingRecipe> holder
+    ) {
+        if (!getMainNode().isActive()) {
+            coolingProblemId = PauseReason.POWER_MISSING.ordinal();
+            return null;
+        }
+        if (holder == null) {
+            coolingProblemId = PauseReason.COOLANT_MISSING.ordinal();
+            return null;
+        }
+        int tier = holder.value().maxOverclock();
+        if (LargeWorkstationOverclock.forCoolingTier(tier) == null || (overheated && !hasRecoveryFluid())) {
+            coolingProblemId = PauseReason.COOLANT_TIER_LOW.ordinal();
+            return null;
+        }
+
+        var plan = LargeWorkstationThermal.regulate(
+                before, processingLoad, target, tier,
+                SMART_COOLANT_PER_TICK
+        );
+        smartCoolingCoolantDemand = plan.coolantAmount();
+        var coolant = smartCoolingCoolantDemand > 0 ? prepareCoolingTick(holder, smartCoolingCoolantDemand) : null;
+        if (smartCoolingCoolantDemand > 0 && coolant == null) {
+            return null;
+        }
+
+        double required = getSmartCoolingPower() + smartPreheatPower(before, plan.result());
+        var source = processingEnergySource(required);
+        if (!source.canPay()) {
+            coolingProblemId = PauseReason.POWER_MISSING.ordinal();
+            return null;
+        }
+        var payment = source.pay(coolant);
+        if (payment != LargeWorkstationTickPayment.Result.PAID) {
+            coolingProblemId = paymentFailure(payment).ordinal();
+            return null;
+        }
+        return plan;
+    }
+
+    private boolean hasRecoveryFluid() {
+        return ResourceLocation.fromNamespaceAndPath("neoecoae", "cryotheum_solution")
+                .equals(BuiltInRegistries.FLUID.getKey(getInputTank().getFluid().getFluid()));
+    }
+
+    /** MEDIUM smart preheating pays the manual preheat price. EASY's flat operating power already covers it. */
     private double smartPreheatPower(LargeWorkstationThermal.State before, LargeWorkstationThermal.TickResult result) {
-        if (!newtonSmartCooling() || result.preheatHeat() <= 0) return 0;
-        double fullTick = LargeWorkstationThermal.preheatPerSecond(before.temperature()) / LargeWorkstationThermal.TICKS_PER_SECOND;
+        if (!newtonSmartCooling() || result.preheatHeat() <= 0) {
+            return 0;
+        }
+        double fullTick = LargeWorkstationThermal.preheatPerSecond(before.temperature())
+                / LargeWorkstationThermal.TICKS_PER_SECOND;
         return LargeWorkstationThermal.PREHEAT_AE_PER_TICK * Math.min(1, result.preheatHeat() / fullTick);
     }
 
-    private void settleThermalTick(long tick, double processingLoad, double preheatFraction, int coolingTier, boolean consumed) {
+    private void settleThermalTick(
+            long tick,
+            double processingLoad,
+            double preheatFraction,
+            int coolingTier,
+            boolean consumed
+    ) {
         var before = thermalState();
         var result = LargeWorkstationThermal.step(before, processingLoad, preheatFraction, coolingTier, consumed);
-        DevWorkstationProbe.manualThermal(this, before, processingLoad, preheatFraction, coolingTier, consumed, result.state());
+        DevWorkstationProbe.manualThermal(
+                this, before,
+                processingLoad, preheatFraction,
+                coolingTier, consumed,
+                result.state()
+        );
         uiThermalUsage.record(tick, before, result);
         applyThermalState(result.state());
     }
@@ -2176,7 +2370,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         FluidStack drained = getInputTank().drain(coolantPerTick, IFluidHandler.FluidAction.EXECUTE);
         if (drained.getAmount() != coolantPerTick
             || !FluidStack.isSameFluidSameComponents(drained, plan.input)) {
-            if (!drained.isEmpty()) getInputTank().fill(drained, IFluidHandler.FluidAction.EXECUTE);
+            if (!drained.isEmpty()) {
+                getInputTank().fill(drained, IFluidHandler.FluidAction.EXECUTE);
+            }
             return false;
         }
 
@@ -2184,7 +2380,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         if (!byproduct.isEmpty()) {
             int filled = getOutputTank().fill(byproduct, IFluidHandler.FluidAction.EXECUTE);
             if (filled != byproduct.getAmount()) {
-                if (filled > 0) getOutputTank().drain(filled, IFluidHandler.FluidAction.EXECUTE);
+                if (filled > 0) {
+                    getOutputTank().drain(filled, IFluidHandler.FluidAction.EXECUTE);
+                }
                 getInputTank().fill(drained, IFluidHandler.FluidAction.EXECUTE);
                 return false;
             }
