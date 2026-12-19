@@ -1,26 +1,27 @@
 package cn.dancingsnow.neoecoae.gui.workstation;
 
-import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
-
-import cn.dancingsnow.neoecoae.crafting.display.format.DisplayNumbers;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.GenericStack;
+import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.blocks.entity.ECOLargeIntegratedWorkingStationBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.ECOLargeIntegratedWorkingStationInputHatchBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.LargeWorkstationThermal;
 import cn.dancingsnow.neoecoae.config.NEClientConfig;
+import cn.dancingsnow.neoecoae.crafting.display.format.DisplayNumbers;
 import cn.dancingsnow.neoecoae.gui.common.AE2TextButton;
 import cn.dancingsnow.neoecoae.gui.common.AE2TextField;
 import cn.dancingsnow.neoecoae.gui.common.ECOModularUI;
 import cn.dancingsnow.neoecoae.gui.common.FluidHatchInterfaceConfig;
+import cn.dancingsnow.neoecoae.gui.common.HostElements;
 import cn.dancingsnow.neoecoae.gui.theme.AETextures;
 import cn.dancingsnow.neoecoae.gui.theme.ECOIcon;
-import cn.dancingsnow.neoecoae.gui.theme.NETextures;
+import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 import com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
 import com.lowdragmc.lowdraglib2.gui.sync.rpc.RPCEmitter;
 import com.lowdragmc.lowdraglib2.gui.sync.rpc.RPCEventBuilder;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
@@ -29,65 +30,64 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.BindableValue;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.FluidSlot;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.inventory.InventorySlots;
 import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
-import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
-import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.ui.rendering.IGUIContext;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.DoubleSupplier;
-import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
 
-/**
- * Smart cooling module panel laid out as header, target control, status/buffer, parameters and notes.
- * Artwork comes from the bundled AE2 panel, inset, button, text-field and state-icon sprites.
- */
+/** The panel and all movable sprites share the 256 x 256 cooling atlas. */
 public final class SmartCoolingModuleUI {
-    static final int WIDTH = 236;
-    static final int HEIGHT = 236;
+    static final int WIDTH = 176;
+    static final int HEIGHT = 178;
+    private static final Identifier ATLAS =
+            NeoECOAE.id("textures/guis/workstation/temperature_coolant.png");
     private static final String PREFIX = "gui.neoecoae.smart_cooling.";
     private static final int TEXT = 0xFF413F54;
     private static final int MUTED = 0xFF5E6278;
     private static final int ACCENT = 0xFF2F5E8E;
-    private static final int SUCCESS = 0xFF226B58;
-    private static final int PENDING = 0xFF8A5A12;
-    private static final int WARNING = 0xFF9B4438;
 
-    /** Panel phase shown by the badge and status color; ordinal is synchronized. */
     enum Phase {
-        OFFLINE(PENDING, 0xFFE4D6BC),
-        DISABLED(PENDING, 0xFFE4D6BC),
-        ACTIVE(SUCCESS, 0xFFCFE3D8),
-        ALERT(WARNING, 0xFFEBD0CB);
+        OFFLINE(0xFF8A5A12),
+        DISABLED(0xFF8A5A12),
+        ACTIVE(0xFF226B58),
+        ALERT(0xFF9B4438);
 
         final int color;
-        final int fill;
 
-        Phase(int color, int fill) {
+        Phase(int color) {
             this.color = color;
-            this.fill = fill;
         }
 
-        Component badge() {
+        MutableComponent badge() {
             return Component.translatable(PREFIX + "badge." + name().toLowerCase(Locale.ROOT));
         }
     }
 
     private SmartCoolingModuleUI() {}
 
-    public static ModularUI create(BlockUIMenuType.BlockUIHolder holder,
-        ECOLargeIntegratedWorkingStationInputHatchBlockEntity host) {
+    private static SpriteTexture sprite(int u, int v, int width, int height) {
+        return SpriteTexture.of(ATLAS).setSprite(u, v, width, height);
+    }
+
+    public static ModularUI create(
+            BlockUIMenuType.BlockUIHolder holder,
+            ECOLargeIntegratedWorkingStationInputHatchBlockEntity host
+    ) {
         return ECOModularUI.create(createRoot(host, holder.player), holder.player);
     }
 
@@ -97,52 +97,36 @@ public final class SmartCoolingModuleUI {
 
     static UIElement createRoot(ECOLargeIntegratedWorkingStationInputHatchBlockEntity host, Player player) {
         View view = new View();
-        view.read(snapshot(host));
-
+        Tag initial = snapshot(host);
+        view.read(initial);
         UIElement root = new UIElement();
         root.setId("smart-cooling-root");
         root.layout(layout -> layout.width(WIDTH).height(HEIGHT).paddingAll(0));
-        root.style(style -> style.backgroundTexture(NETextures.BACKGROUND));
+        root.style(style -> style.backgroundTexture(sprite(0, 0, WIDTH, HEIGHT)));
+        root.addChild(text("temperature-title", tr("temperature_info"), 8, 9, 76, 9, 9, TEXT, Horizontal.LEFT));
+        root.addChild(text("coolant-title", tr("coolant_info"), 91, 9, 77, 9, 9, TEXT, Horizontal.LEFT));
 
-        // Header: module item in an AE2 slot, title, subtitle and phase badge.
-        UIElement moduleIcon = new UIElement() {
-            @Override
-            public void drawBackgroundAdditional(com.lowdragmc.lowdraglib2.gui.ui.rendering.IGUIContext ctx) {
-        if (!(ctx instanceof GUIContext context)) return;
-                super.drawBackgroundAdditional(context);
-                ItemStack stack = new ItemStack(host.getBlockState().getBlock());
-                if (!stack.isEmpty()) context.graphics.item(stack,
-                    Math.round(getPositionX()) + 1, Math.round(getPositionY()) + 1);
-            }
-        };
-        moduleIcon.setId("module-icon");
-        moduleIcon.style(style -> style.backgroundTexture(NETextures.ITEM_SLOT));
-        root.addChild(place(moduleIcon, 7, 5, 18, 18));
-        root.addChild(text("title", tr("title"), 29, 5, 154, 9, 9, TEXT, Horizontal.LEFT));
-        root.addChild(text("subtitle", tr("subtitle"), 29, 15, 154, 9, 7, MUTED, Horizontal.LEFT));
-        root.addChild(place(new Badge(() -> view.phase), 185, 7, 44, 12));
-        root.addChild(place(new Separator(), 7, 26, 222, 2));
-
-        // Target temperature: large value, AE2 step buttons and text field, thermometer bar.
-        // The server stores kelvin; every conversion to the player's display unit happens on the client.
-        WorkstationTemperatureUnit unit = NEClientConfig.temperatureUnit();
+        var unit = NEClientConfig.temperatureUnit();
         RPCEmitter adjust = root.addRPCEvent(RPCEventBuilder.simple(Double.class, delta -> {
             if (delta != null && !host.isRemoved()) {
                 host.setTargetTemperature(host.getTargetTemperature() + Math.clamp(delta, -10, 10));
             }
         }));
         RPCEmitter assign = root.addRPCEvent(RPCEventBuilder.simple(Double.class, kelvin -> {
-            if (kelvin != null && !host.isRemoved()) host.setTargetTemperature(kelvin);
+            if (kelvin != null && !host.isRemoved()) {
+                host.setTargetTemperature(kelvin);
+            }
         }));
-        UIElement settings = card("settings", 7, 30, 222, 54);
-        settings.addChild(text("target-label", tr("target_label"), 6, 5, 100, 9, 8, TEXT, Horizontal.LEFT));
-        settings.addChild(text("target-range", tr("target_range",
-            unit.format(LargeWorkstationThermal.MIN_TEMPERATURE, 0), unit.format(LargeWorkstationThermal.maxTargetTemperature(), 0)),
-            110, 6, 106, 8, 7, MUTED, Horizontal.RIGHT));
-        TextElement targetValue = text("target-value", Component.literal(unit.format(view.target, 1)),
-            6, 16, 112, 16, 16, ACCENT, Horizontal.LEFT);
-        settings.addChild(targetValue);
-        settings.addChild(stepButton("target-decrease", "-", -1, adjust, unit, 122, 17));
+
+        root.addChild(text("current-label", tr("current_label"), 37, 24, 45, 8, 8, TEXT, Horizontal.LEFT));
+        var current = text(
+                "current-value",
+                Component.literal(unit.format(view.temperature, 1)),
+                37, 34, 45, 8,
+                7, ACCENT, Horizontal.LEFT
+        );
+        root.addChild(current);
+        root.addChild(text("target-label", tr("target_short"), 37, 44, 45, 8, 8, TEXT, Horizontal.LEFT));
         TextField target = new AE2TextField();
         target.setId("target");
         target.setTextRegexValidator("-?\\d{0,4}(\\.\\d{0,2})?");
@@ -151,72 +135,38 @@ public final class SmartCoolingModuleUI {
             try {
                 assign.send(unit.toKelvin(Double.parseDouble(value)));
             } catch (NumberFormatException ignored) {
-                // Partial edits keep the last valid server-side setting.
+                // Partial edits stay local.
             }
         });
-        target.textFieldStyle(style -> style.textColor(0xF2F2F2).textShadow(false).focusOverlay(IGuiTexture.EMPTY));
-        // Wide enough for the longest accepted input, seven characters such as "1234.56", in any unit.
-        settings.addChild(place(target, 143, 19, 48, 12));
-        settings.addChild(stepButton("target-increase", "+", 1, adjust, unit, 194, 17));
-        Bar temperatureBar = new Bar(() -> span(view.temperature),
-            () -> temperatureColor(view.temperature), () -> span(view.target));
-        temperatureBar.setId("temperature-bar");
-        tooltip(temperatureBar, () -> List.of(
-            tr("current", unit.format(view.temperature, 2)).withStyle(ChatFormatting.YELLOW),
-            tr("target_value", unit.format(view.target, 2)).withStyle(ChatFormatting.GRAY),
-            tr("bar_hint").withStyle(ChatFormatting.DARK_GRAY)));
-        // Click or drag along the bar to move the target marker, snapped to whole display units.
-        double[] lastSent = {Double.NaN};
-        temperatureBar.addEventListener(UIEvents.MOUSE_DOWN, event -> {
-            if (event.button != 0) return;
-            lastSent[0] = Double.NaN;
-            dragTarget(temperatureBar, event.x, unit, view, assign, lastSent);
-            if (temperatureBar.getModularUI() != null) {
-                temperatureBar.getModularUI().getDragHandler().startDrag(0f, null, temperatureBar);
-            }
-            event.hasHandler = true;
-            event.stopImmediatePropagation();
-        });
-        temperatureBar.addEventListener(UIEvents.DRAG_SOURCE_UPDATE, event -> {
-            dragTarget(temperatureBar, event.x, unit, view, assign, lastSent);
-            event.stopImmediatePropagation();
-        });
-        settings.addChild(place(temperatureBar, 6, 36, 210, 6));
-        settings.addChild(text("target-min", tr("range_min", unit.format(LargeWorkstationThermal.MIN_TEMPERATURE, 0)),
-            6, 45, 100, 8, 7, MUTED, Horizontal.LEFT));
-        settings.addChild(text("target-max", tr("range_max", unit.format(LargeWorkstationThermal.maxTargetTemperature(), 0)),
-            110, 45, 106, 8, 7, MUTED, Horizontal.RIGHT));
-        root.addChild(settings);
+        target.textFieldStyle(style -> style.textColor(0xFFF2F2F2).textShadow(false).focusOverlay(IGuiTexture.EMPTY));
+        tooltip(target, () -> List.of(
+                tr("target_value", unit.format(view.target, 2)).withStyle(ChatFormatting.YELLOW),
+                tr(
+                        "target_range",
+                        unit.format(LargeWorkstationThermal.MIN_TEMPERATURE, 0),
+                        unit.format(LargeWorkstationThermal.maxTargetTemperature(), 0)
+                ).withStyle(ChatFormatting.GRAY)
+        ));
+        target.layout(layout -> layout.paddingAll(1));
+        root.addChild(HostElements.absolute(target, 37, 53, 45, 12));
+        root.addChild(stepButton("target-decrease", "-", -1, adjust, unit, 37, 66));
+        root.addChild(stepButton("target-increase", "+", 1, adjust, unit, 60, 66));
+        var control = new TemperatureControl(view, unit, assign, target);
+        root.addChild(place(control, 10, 26, 24, 48));
+        target.addEventListener(UIEvents.BLUR, event -> control.refreshTarget());
 
-        // Operating status: headline plus a short detail line.
-        UIElement statusCard = card("status-card", 7, 88, 109, 58);
-        statusCard.addChild(icon("status-icon", ECOIcon.COG, 4, 3, 16));
-        statusCard.addChild(text("status-label", tr("status_title"), 22, 7, 82, 9, 8, TEXT, Horizontal.LEFT));
-        TextElement status = text("status", status(host), 5, 21, 99, 19, 8, view.phase.color, Horizontal.LEFT);
-        Component[] serverHint = {statusHint(host)};
-        TextElement statusHint = text("status-hint", hintText(serverHint[0], unit, view), 5, 41, 99, 15, 7, MUTED, Horizontal.LEFT);
-        statusCard.addChild(status);
-        statusCard.addChild(statusHint);
-        root.addChild(syncedComponent("status-sync", () -> status(host), status::setText));
-        root.addChild(syncedComponent("status-hint-sync", () -> statusHint(host), hint -> {
-            serverHint[0] = hint;
-            statusHint.setText(hintText(hint, unit, view));
-        }));
-        root.addChild(statusCard);
-
-        // Coolant buffer and a separate ghost slot for the player's fluid selection.
-        UIElement buffer = card("buffer", 120, 88, 109, 58);
-        buffer.addChild(icon("buffer-icon", ECOIcon.LEVEL_GAUGE, 4, 3, 16));
-        buffer.addChild(text("buffer-label", tr("buffer_title"), 22, 7, 62, 9, 8, TEXT, Horizontal.LEFT));
-        buffer.addChild(place(new MarkedCoolantSlot(host, player), 86, 3, 18, 18));
-        TextElement amount = text("buffer-amount", Component.empty(), 27, 22, 77, 9, 7, TEXT, Horizontal.LEFT);
+        root.addChild(HostElements.absolute(new MarkedCoolantSlot(host, player), 93, 26, 18, 18));
+        var arrow = new UIElement();
+        arrow.setAllowHitTest(false);
+        arrow.style(style -> style.backgroundTexture(sprite(200, 46, 6, 7)));
+        root.addChild(place(arrow, 99, 46, 6, 7));
+        root.addChild(text("buffer-label", tr("buffer_label"), 116, 26, 50, 8, 8, TEXT, Horizontal.LEFT));
+        var amount = text("buffer-amount", Component.empty(), 116, 36, 50, 8, 7, ACCENT, Horizontal.LEFT);
         var handler = host.getFluidResourceHandler();
         long capacity = handler.getCapacityAsLong(0, FluidResource.EMPTY);
-        TextElement bufferTarget = text("buffer-target", tr("buffer_target", number(capacity)),
-            27, 32, 77, 8, 7, MUTED, Horizontal.LEFT);
         FluidSlot coolant = new FluidSlot() {
             @Override
-            public FluidSlot setValue(net.neoforged.neoforge.fluids.FluidStack value, boolean notify) {
+            public FluidSlot setValue(FluidStack value, boolean notify) {
                 super.setValue(value, notify);
                 // Server synchronization is silent; value listeners only run for notified edits.
                 amount.setText(tr("buffer_amount", number(getValue().getAmount())));
@@ -226,57 +176,79 @@ public final class SmartCoolingModuleUI {
             .setAllowClickFilled(false).setAllowClickDrained(true);
         coolant.setId("coolant");
         coolant.amountLabel.setDisplay(false);
-        // The card already uses the inset sprite; AE2's framed slot keeps the tank distinguishable.
-        coolant.style(style -> style.backgroundTexture(AETextures.slotWithFrame()));
+        coolant.style(style -> style.backgroundTexture(IGuiTexture.EMPTY));
         amount.setText(tr("buffer_amount", number(coolant.getValue().getAmount())));
-        buffer.addChild(place(coolant, 5, 21, 18, 18));
-        buffer.addChild(amount);
-        buffer.addChild(bufferTarget);
-        Bar bufferBar = new Bar(() -> coolant.getValue().getAmount() / (double) capacity,
-            () -> 0xFF4F8CC9, () -> Double.NaN);
-        bufferBar.setId("buffer-bar");
-        tooltip(bufferBar, () -> List.of(
-            tr("buffer_amount", number(coolant.getValue().getAmount())).withStyle(ChatFormatting.YELLOW),
-            tr("buffer_hint", number(capacity)).withStyle(ChatFormatting.GRAY)));
-        buffer.addChild(place(bufferBar, 5, 46, 99, 6));
-        root.addChild(buffer);
+        tooltip(amount, () -> List.of(
+                tr("buffer_amount", DisplayNumbers.grouped(coolant.getValue().getAmount()))
+                        .withStyle(ChatFormatting.YELLOW),
+                tr("buffer_target", DisplayNumbers.grouped(capacity)),
+                tr("buffer_hint", DisplayNumbers.grouped(capacity)).withStyle(ChatFormatting.GRAY)
+        ));
+        coolant.layout(layout -> layout.paddingAll(1));
+        root.addChild(HostElements.absolute(coolant, 93, 56, 18, 18));
+        root.addChild(amount);
+        root.addChild(text("coolant-use-label", tr("use_label"), 116, 56, 50, 8, 8, TEXT, Horizontal.LEFT));
+        var usage = text(
+                "coolant-use-value",
+                tr("coolant_value", number(view.coolantPerTick)),
+                116, 66, 50, 8,
+                7, ACCENT, Horizontal.LEFT
+        );
+        tooltip(usage, () -> List.of(
+                tr("coolant_use"), tr("coolant_value", DisplayNumbers.grouped(view.coolantPerTick))
+        ));
+        root.addChild(usage);
 
-        // Operating parameters.
-        UIElement energy = card("energy", 7, 150, 109, 26);
-        energy.addChild(icon("energy-icon", ECOIcon.POWER_UNIT_AE, 4, 5, 16));
-        energy.addChild(text("energy-label", tr("energy"), 23, 4, 82, 8, 7, MUTED, Horizontal.LEFT));
-        TextElement energyValue = text("energy-value", tr("energy_value", number(Math.round(view.power))),
-            23, 13, 82, 9, 9, TEXT, Horizontal.LEFT);
-        energy.addChild(energyValue);
+        var status = text("status", status(host), 8, 82, 102, 9, 7, view.phase.color, Horizontal.LEFT);
+        var energy = text(
+                "energy-value",
+                tr("energy_value", number(Math.round(view.power))),
+                111,
+                82,
+                57,
+                9,
+                7,
+                MUTED,
+                Horizontal.RIGHT
+        );
+        view.hint = statusHint(host);
+        tooltip(status, () -> List.of(
+                view.phase.badge().withStyle(ChatFormatting.YELLOW),
+                status.getText(),
+                hintText(view.hint, unit, view),
+                tr("notes_desc").withStyle(ChatFormatting.GRAY),
+                tr("notes_warning").withStyle(ChatFormatting.GOLD)
+        ));
+        tooltip(energy, () -> List.of(
+                tr("energy"), tr("energy_value", DisplayNumbers.grouped(Math.round(view.power)))
+        ));
+        root.addChild(status);
         root.addChild(energy);
-        UIElement coolantUse = card("coolant-use", 120, 150, 109, 26);
-        coolantUse.addChild(icon("coolant-use-icon", ECOIcon.FLUID_CELL, 4, 5, 16));
-        coolantUse.addChild(text("coolant-use-label", tr("coolant_use"), 23, 4, 82, 8, 7, MUTED, Horizontal.LEFT));
-        TextElement coolantValue = text("coolant-use-value", tr("coolant_value", number(view.coolantPerTick)),
-            23, 13, 82, 9, 9, TEXT, Horizontal.LEFT);
-        coolantUse.addChild(coolantValue);
-        root.addChild(coolantUse);
+        root.addChild(syncedComponent("status-sync", () -> status(host), status::setText));
+        root.addChild(syncedComponent(
+                "status-hint-sync",
+                () -> statusHint(host),
+                hint -> view.hint = hint
+        ));
 
-        // Notes: what the module does and what it needs.
-        UIElement notes = card("notes", 7, 180, 222, 50);
-        notes.addChild(icon("help-icon", ECOIcon.HELP, 4, 3, 16));
-        notes.addChild(text("help", tr("notes_desc"), 22, 4, 195, 23, 7, TEXT, Horizontal.LEFT));
-        notes.addChild(icon("warning-icon", ECOIcon.BLOCKED, 6, 31, 12));
-        notes.addChild(text("help-warning", tr("notes_warning"), 22, 32, 195, 15, 7, WARNING, Horizontal.LEFT));
-        root.addChild(notes);
+        var inventory = new InventorySlots();
+        inventory.hotbar.layout(layout -> layout.marginTop(4));
+        inventory.apply(slot -> slot.style(style -> style.backgroundTexture(IGuiTexture.EMPTY)));
+        inventory.getChildren().forEach(child -> child.style(style -> style.backgroundTexture(IGuiTexture.EMPTY)));
+        root.addChild(place(inventory, 7, 93, 162, 76));
 
-        // Numeric state shared by the badge, bars and value labels.
-        BindableValue<Tag> state = new BindableValue<>(snapshot(host));
+        BindableValue<Tag> state = new BindableValue<>(initial);
         state.setId("state-sync");
         state.setDisplay(false);
         state.registerValueListener(value -> {
             view.read(value);
-            targetValue.setText(Component.literal(unit.format(view.target, 1)));
-            if (!target.isFocused()) target.setText(targetText(unit, view.target), false);
-            statusHint.setText(hintText(serverHint[0], unit, view));
+            current.setText(Component.literal(unit.format(view.temperature, 1)));
+            if (!target.isFocused() && !control.dragging()) {
+                control.refreshTarget();
+            }
             status.textStyle(style -> style.textColor(view.phase.color));
-            coolantValue.setText(tr("coolant_value", number(view.coolantPerTick)));
-            energyValue.setText(tr("energy_value", number(Math.round(view.power))));
+            usage.setText(tr("coolant_value", number(view.coolantPerTick)));
+            energy.setText(tr("energy_value", number(Math.round(view.power))));
         });
         state.bind(DataBindingBuilder.tagS2C(() -> snapshot(host)).build());
         root.addChild(state);
@@ -292,22 +264,30 @@ public final class SmartCoolingModuleUI {
             setAllowClickDrained(false);
             amountLabel.setDisplay(false);
             slotStyle(style -> style.slotOverlay(AETextures.icon(ECOIcon.FLUID_CELL)).showSlotOverlayOnlyEmpty(true));
-            style(style -> style.backgroundTexture(AETextures.slotWithFrame()));
+            style(style -> style.backgroundTexture(IGuiTexture.EMPTY));
             bind(DataBindingBuilder.fluidStack(host::getMarkedCoolant, fluid -> {
-                if (canEdit(host, player, this)) host.setMarkedCoolant(fluid);
+                if (canEdit(host, player, this)) {
+                    host.setMarkedCoolant(fluid);
+                }
             }).build());
             click = addRPCEvent(RPCEventBuilder.simple(Integer.class, button -> {
-                if (button == null || button < 0 || button > 1 || !canEdit(host, player, this)) return;
+                if (button == null || button < 0 || button > 1 || !canEdit(host, player, this)) {
+                    return;
+                }
                 markCoolant(host, player, button);
             }));
-            if (player != null && player.level().isClientSide()) xeiPhantom();
+            if (player != null && player.level().isClientSide()) {
+                xeiPhantom();
+            }
         }
 
         @Override
         public List<Component> getFullTooltipTexts(boolean withFluidName) {
             var lines = new java.util.ArrayList<Component>();
             lines.add(tr("marked_coolant").withStyle(ChatFormatting.YELLOW));
-            if (!getValue().isEmpty()) lines.add(ECOKeyFactory.fluid(getValue()).getDisplayName());
+            if (!getValue().isEmpty()) {
+                lines.add(ECOKeyFactory.fluid(getValue()).getDisplayName());
+            }
             lines.add(tr("mark_hint").withStyle(ChatFormatting.GRAY));
             return lines;
         }
@@ -316,7 +296,9 @@ public final class SmartCoolingModuleUI {
         protected void onMouseDown(UIEvent event) {
             event.hasHandler = true;
             event.stopImmediatePropagation();
-            if (event.button == 0 || event.button == 1) click.send(event.button);
+            if (event.button == 0 || event.button == 1) {
+                click.send(event.button);
+            }
         }
     }
 
@@ -324,14 +306,19 @@ public final class SmartCoolingModuleUI {
         FluidStack marked = host.getMarkedCoolant();
         GenericStack current = marked.isEmpty() ? null : new GenericStack(ECOKeyFactory.fluid(marked), 1);
         ItemStack carried = player.containerMenu.getCarried();
-        // This compact panel has no player inventory: a held container must also be usable.
-        if (carried.isEmpty() && button == 1) carried = player.getMainHandItem();
+        // A right-click can also use the container held before the panel was opened.
+        if (carried.isEmpty() && button == 1) {
+            carried = player.getMainHandItem();
+        }
         var updated = FluidHatchInterfaceConfig.click(current, carried, button);
         host.setMarkedCoolant(updated == null ? FluidStack.EMPTY : ((AEFluidKey) updated.what()).toStack(1));
     }
 
-    private static boolean canEdit(ECOLargeIntegratedWorkingStationInputHatchBlockEntity host, Player player,
-        UIElement element) {
+    private static boolean canEdit(
+            ECOLargeIntegratedWorkingStationInputHatchBlockEntity host,
+            Player player,
+            UIElement element
+    ) {
         var ui = element.getModularUI();
         return player != null && host.getLevel() != null && !host.getLevel().isClientSide() && !host.isRemoved()
             && player.level() == host.getLevel() && host.getLevel().getBlockEntity(host.getBlockPos()) == host
@@ -339,15 +326,22 @@ public final class SmartCoolingModuleUI {
             && ui.getMenu() == player.containerMenu && player.containerMenu.stillValid(player);
     }
 
-    private static UIElement stepButton(String id, String label, int sign, RPCEmitter adjust,
-        WorkstationTemperatureUnit unit, int x, int y) {
+    private static UIElement stepButton(
+            String id,
+            String label,
+            int sign,
+            RPCEmitter adjust,
+            WorkstationTemperatureUnit unit,
+            int x,
+            int y
+    ) {
         AE2TextButton button = new AE2TextButton(label);
         button.setId(id);
         button.setOnClick(event -> adjust.send(unit.differenceToKelvin(sign * (event.isShiftDown() ? 10 : 1))));
         tooltip(button, () -> List.of(
             tr(sign < 0 ? "decrease" : "increase").withStyle(ChatFormatting.YELLOW),
             tr("step_hint").withStyle(ChatFormatting.GRAY)));
-        return place(button, x, y, 18, 16);
+        return place(button, x, y, 22, 11);
     }
 
     private static BindableValue<Component> syncedComponent(String id, Supplier<Component> source,
@@ -360,29 +354,21 @@ public final class SmartCoolingModuleUI {
         return value;
     }
 
-    private static UIElement card(String id, int x, int y, int width, int height) {
-        UIElement card = new UIElement();
-        card.setId(id);
-        card.style(style -> style.backgroundTexture(NETextures.ITEM_SLOT));
-        return place(card, x, y, width, height);
-    }
-
-    private static UIElement icon(String id, ECOIcon icon, int x, int y, int size) {
-        UIElement element = new UIElement();
-        element.setId(id);
-        element.setAllowHitTest(false);
-        element.style(style -> style.backgroundTexture(AETextures.icon(icon)));
-        return place(element, x, y, size, size);
-    }
-
-    private static TextElement text(String id, Component value, int x, int y, int width, int height,
-        float fontSize, int color, Horizontal align) {
+    private static TextElement text(
+            String id,
+            Component value,
+            int x,
+            int y,
+            int width,
+            int height,
+            float fontSize,
+            int color,
+            Horizontal align
+    ) {
         TextElement text = new TextElement();
         text.setId(id);
-        // TextElement does not reserve its rendered height by default. Bound both axes and wrap
-        // translations inside their own region so a status update cannot overlap another control.
         text.textStyle(style -> style.adaptiveWidth(false).adaptiveHeight(false)
-            .textWrap(TextWrap.WRAP).fontSize(fontSize).lineSpacing(1)
+            .textWrap(TextWrap.HOVER_ROLL).fontSize(fontSize).lineSpacing(1)
             .textAlignHorizontal(align).textColor(color).textShadow(false));
         place(text, x, y, width, height);
         text.setText(value);
@@ -408,9 +394,15 @@ public final class SmartCoolingModuleUI {
 
     static Phase phase(ECOLargeIntegratedWorkingStationInputHatchBlockEntity host) {
         var controller = controller(host);
-        if (controller == null) return Phase.OFFLINE;
-        if (host.getMarkedCoolant().isEmpty() && host.getFluidResourceHandler().getAmountAsLong(0) == 0) return Phase.ALERT;
-        if (!controller.isTemperatureEnabled()) return Phase.DISABLED;
+        if (controller == null) {
+            return Phase.OFFLINE;
+        }
+        if (host.getMarkedCoolant().isEmpty() && host.getFluidResourceHandler().getAmountAsLong(0) == 0) {
+            return Phase.ALERT;
+        }
+        if (!controller.isTemperatureEnabled()) {
+            return Phase.DISABLED;
+        }
         return controller.hasSmartCoolingProblem() ? Phase.ALERT : Phase.ACTIVE;
     }
 
@@ -419,7 +411,8 @@ public final class SmartCoolingModuleUI {
         CompoundTag tag = new CompoundTag();
         tag.putByte("phase", (byte) phase(host).ordinal());
         tag.putDouble("target", host.getTargetTemperature());
-        tag.putDouble("temperature", controller == null ? LargeWorkstationThermal.MIN_TEMPERATURE : controller.getTemperatureKelvin());
+        tag.putDouble("temperature", controller == null
+                ? LargeWorkstationThermal.MIN_TEMPERATURE : controller.getTemperatureKelvin());
         tag.putInt("coolant", controller == null
             ? LargeWorkstationThermal.COOLANT_PER_TICK * ECOLargeIntegratedWorkingStationBlockEntity.SMART_COOLING_COOLANT_MULTIPLIER
             : controller.getCoolantPerTick());
@@ -430,17 +423,27 @@ public final class SmartCoolingModuleUI {
 
     static Component status(ECOLargeIntegratedWorkingStationInputHatchBlockEntity host) {
         var controller = controller(host);
-        if (controller == null) return tr("unformed");
-        if (host.getMarkedCoolant().isEmpty() && host.getFluidResourceHandler().getAmountAsLong(0) == 0) return tr("unmarked");
-        if (!controller.isTemperatureEnabled()) return tr("disabled");
+        if (controller == null) {
+            return tr("unformed");
+        }
+        if (host.getMarkedCoolant().isEmpty() && host.getFluidResourceHandler().getAmountAsLong(0) == 0) {
+            return tr("unmarked");
+        }
+        if (!controller.isTemperatureEnabled()) {
+            return tr("disabled");
+        }
         return controller.getSmartCoolingStatusText();
     }
 
     /** Server-side hint; empty while the client should show the current temperature in its own unit. */
     static Component statusHint(ECOLargeIntegratedWorkingStationInputHatchBlockEntity host) {
         var controller = controller(host);
-        if (controller == null) return tr("unformed_hint");
-        if (!controller.isTemperatureEnabled()) return tr("coolant_mode");
+        if (controller == null) {
+            return tr("unformed_hint");
+        }
+        if (!controller.isTemperatureEnabled()) {
+            return tr("coolant_mode");
+        }
         return Component.empty();
     }
 
@@ -448,43 +451,134 @@ public final class SmartCoolingModuleUI {
         return serverHint.getString().isEmpty() ? tr("current", unit.format(view.temperature, 2)) : serverHint;
     }
 
-    /** Sends a target only when the snapped value changes, so a drag costs one packet per display unit crossed. */
-    private static void dragTarget(UIElement bar, float mouseX, WorkstationTemperatureUnit unit, View view,
-        RPCEmitter assign, double[] lastSent) {
-        double inner = bar.getSizeWidth() - 2;
-        if (!(inner > 0)) return;
-        double ratio = Math.clamp((mouseX - bar.getPositionX() - 1) / inner, 0, 1);
-        double raw = LargeWorkstationThermal.MIN_TEMPERATURE + ratio * LargeWorkstationThermal.temperatureSpan();
-        double kelvin = Math.clamp(unit.toKelvin(Math.round(unit.fromKelvin(raw))),
-            LargeWorkstationThermal.MIN_TEMPERATURE, LargeWorkstationThermal.maxTargetTemperature());
-        if (kelvin == lastSent[0]) return;
-        lastSent[0] = kelvin;
-        // Move the marker at once; the next server snapshot confirms the stored value.
-        view.target = kelvin;
-        assign.send(kelvin);
+    /** A 9-pixel handle has 39 pixels of travel on the 48-pixel track. */
+    private static final class TemperatureControl extends UIElement {
+        private static final int HANDLE_HEIGHT = 9;
+        private static final int TRAVEL = 48 - HANDLE_HEIGHT;
+        private final View view;
+        private final WorkstationTemperatureUnit unit;
+        private final RPCEmitter assign;
+        private final TextField target;
+        private double grabOffset;
+        private double selection;
+
+        TemperatureControl(View view, WorkstationTemperatureUnit unit, RPCEmitter assign, TextField target) {
+            this.view = view;
+            this.unit = unit;
+            this.assign = assign;
+            this.target = target;
+            setId("temperature-bar");
+            tooltip(this, () -> List.of(
+                    tr("current", unit.format(view.temperature, 2)).withStyle(ChatFormatting.YELLOW),
+                    tr("target_value", unit.format(selectedTarget(), 2)).withStyle(ChatFormatting.AQUA),
+                    tr("bar_hint").withStyle(ChatFormatting.DARK_GRAY)
+            ));
+            addEventListener(UIEvents.MOUSE_DOWN, this::startDrag);
+            addEventListener(UIEvents.DRAG_SOURCE_UPDATE, event -> {
+                var mouse = getLocalMouse(event.x, event.y);
+                select(mouse.y - getPositionY() - grabOffset);
+                event.stopImmediatePropagation();
+            });
+        }
+
+        private void startDrag(UIEvent event) {
+            if (event.button != 0 || getModularUI() == null) {
+                return;
+            }
+            selection = view.target;
+            var mouse = getLocalMouse(event.x, event.y);
+            double y = mouse.y - getPositionY();
+            double offset = y - handleTop(selection);
+            float x = mouse.x - getPositionX();
+            if (x >= 12 && offset >= 0 && offset < HANDLE_HEIGHT) {
+                grabOffset = offset;
+            } else {
+                grabOffset = HANDLE_HEIGHT / 2.0;
+                select(y - grabOffset);
+            }
+            getModularUI().getDragHandler().startDrag(this, null, this);
+            event.hasHandler = true;
+            event.stopImmediatePropagation();
+        }
+
+        private boolean dragging() {
+            return isMouseDown(0) && getModularUI().getDragHandler().draggingObject == this;
+        }
+
+        private double selectedTarget() {
+            return dragging() ? selection : view.target;
+        }
+
+        private void refreshTarget() {
+            double kelvin = selectedTarget();
+            target.setText(targetText(unit, kelvin), false);
+        }
+
+        private void select(double top) {
+            long position = Math.round(top);
+            if (position == handleTop(selection) && top >= 0 && top <= TRAVEL) {
+                return;
+            }
+            double kelvin = targetAt(position, unit);
+            if (kelvin == selection) {
+                return;
+            }
+            selection = kelvin;
+            view.target = kelvin;
+            refreshTarget();
+            assign.send(kelvin);
+        }
+
+        private static int handleTop(double kelvin) {
+            double minimum = LargeWorkstationThermal.MIN_TEMPERATURE;
+            double maximum = LargeWorkstationThermal.maxTargetTemperature();
+            double fraction = Math.clamp((maximum - kelvin) / (maximum - minimum), 0, 1);
+            return (int) Math.round(TRAVEL * fraction);
+        }
+
+        private static double targetAt(double top, WorkstationTemperatureUnit unit) {
+            double minimum = LargeWorkstationThermal.MIN_TEMPERATURE;
+            double maximum = LargeWorkstationThermal.maxTargetTemperature();
+            if (top <= 0) {
+                return maximum;
+            }
+            if (top >= TRAVEL) {
+                return minimum;
+            }
+            double raw = maximum - top / TRAVEL * (maximum - minimum);
+            double snapped = unit.toKelvin(Math.round(unit.fromKelvin(raw)));
+            return Math.clamp(snapped, minimum, maximum);
+        }
+
+        @Override
+        public void drawBackgroundAdditional(IGUIContext context) {
+            float x = getPositionX();
+            float y = getPositionY();
+            // The fill follows actual heat. The handle follows the requested target.
+            double percent = LargeWorkstationThermal.toPercent(view.temperature);
+            int height = 7 + (int) Math.round(39 * Math.clamp(percent / 100, 0, 1));
+            context.drawTexture(sprite(184, 73 - height, 10, height), x + 1, y + 47 - height, 10, height);
+            int u = 200;
+            if (dragging()) {
+                u = 232;
+            } else if (isHover()) {
+                u = 216;
+            }
+            context.drawTexture(
+                    sprite(u, 26, 12, HANDLE_HEIGHT),
+                    x + 12,
+                    y + handleTop(selectedTarget()),
+                    12,
+                    HANDLE_HEIGHT
+            );
+        }
     }
 
     private static String targetText(WorkstationTemperatureUnit unit, double kelvin) {
         return DisplayNumbers.decimal(unit.fromKelvin(kelvin), 2);
     }
 
-    private static double span(double kelvin) {
-        return (kelvin - LargeWorkstationThermal.MIN_TEMPERATURE) / LargeWorkstationThermal.temperatureSpan();
-    }
-
-    /** Same bands as the workstation thermometer: cold, tier 4, 6, 9 thresholds and overheated. */
-    private static int temperatureColor(double value) {
-        if (value >= LargeWorkstationThermal.overheatTemperature()) return 0xFFE34D4D;
-        if (LargeWorkstationThermal.penaltyProgress(value) > 0) return 0xFFE36A4D;
-        return switch (WorkstationTextures.temperatureBand(value)) {
-            case 9 -> 0xFFE79843;
-            case 6 -> 0xFFE4C85A;
-            case 4 -> 0xFF79B369;
-            default -> 0xFF7E9FC5;
-        };
-    }
-
-    private static net.minecraft.network.chat.MutableComponent tr(String key, Object... args) {
+    private static MutableComponent tr(String key, Object... args) {
         return Component.translatable(PREFIX + key, args);
     }
 
@@ -495,100 +589,22 @@ public final class SmartCoolingModuleUI {
     /** Client-side copy of the synchronized numeric state. */
     private static final class View {
         Phase phase = Phase.OFFLINE;
+        Component hint = Component.empty();
         double target = ECOLargeIntegratedWorkingStationInputHatchBlockEntity.DEFAULT_TARGET_TEMPERATURE;
         double temperature = LargeWorkstationThermal.MIN_TEMPERATURE;
         int coolantPerTick;
         double power = ECOLargeIntegratedWorkingStationBlockEntity.SMART_COOLING_AE_PER_TICK;
 
         void read(Tag value) {
-            if (!(value instanceof CompoundTag tag)) return;
+            if (!(value instanceof CompoundTag tag)) {
+                return;
+            }
             Phase[] phases = Phase.values();
             phase = phases[Math.clamp(tag.getByteOr("phase", (byte) 0), 0, phases.length - 1)];
             target = tag.getDoubleOr("target", 0.0);
             temperature = tag.getDoubleOr("temperature", 0.0);
             coolantPerTick = Math.max(0, tag.getIntOr("coolant", 0));
             power = Math.max(0, tag.getDoubleOr("power", 0.0));
-        }
-    }
-
-    /** AE2-style inset bar with an optional target marker. */
-    private static final class Bar extends UIElement {
-        private final DoubleSupplier ratio;
-        private final IntSupplier color;
-        private final DoubleSupplier marker;
-
-        private Bar(DoubleSupplier ratio, IntSupplier color, DoubleSupplier marker) {
-            this.ratio = ratio;
-            this.color = color;
-            this.marker = marker;
-        }
-
-        @Override
-        public void drawBackgroundAdditional(com.lowdragmc.lowdraglib2.gui.ui.rendering.IGUIContext ctx) {
-        if (!(ctx instanceof GUIContext context)) return;
-            int x = Math.round(getPositionX());
-            int y = Math.round(getPositionY());
-            int width = Math.round(getSizeWidth());
-            int height = Math.round(getSizeHeight());
-            context.graphics.fill(x, y, x + width, y + height, 0xFF413F54);
-            context.graphics.fill(x + 1, y + 1, x + width - 1, y + height - 1, 0xFF8B8FA6);
-            int inner = width - 2;
-            int filled = (int) Math.round(inner * clamp01(ratio.getAsDouble()));
-            if (filled > 0) {
-                int fill = color.getAsInt();
-                context.graphics.fill(x + 1, y + 1, x + 1 + filled, y + height - 1, fill);
-                context.graphics.fill(x + 1, y + 1, x + 1 + filled, y + 2, 0x55FFFFFF);
-            }
-            double mark = marker.getAsDouble();
-            if (Double.isFinite(mark)) {
-                int markerX = x + 1 + (int) Math.round(inner * clamp01(mark));
-                context.graphics.fill(markerX - 1, y - 2, markerX + 1, y + height + 2, 0xFF413F54);
-                context.graphics.fill(markerX, y - 1, markerX + 1, y + height + 1, 0xFFF2F2F2);
-            }
-        }
-
-        private static double clamp01(double value) {
-            return Double.isFinite(value) ? Math.clamp(value, 0, 1) : 0;
-        }
-    }
-
-    /** Phase pill in the header, colored like the status headline. */
-    private static final class Badge extends UIElement {
-        private final Supplier<Phase> phase;
-
-        private Badge(Supplier<Phase> phase) {
-            this.phase = phase;
-            setId("badge");
-        }
-
-        @Override
-        public void drawBackgroundAdditional(com.lowdragmc.lowdraglib2.gui.ui.rendering.IGUIContext ctx) {
-        if (!(ctx instanceof GUIContext context)) return;
-            Phase current = phase.get();
-            int x = Math.round(getPositionX());
-            int y = Math.round(getPositionY());
-            int width = Math.round(getSizeWidth());
-            int height = Math.round(getSizeHeight());
-            context.graphics.fill(x + 1, y, x + width - 1, y + height, current.color);
-            context.graphics.fill(x, y + 1, x + width, y + height - 1, current.color);
-            context.graphics.fill(x + 1, y + 1, x + width - 1, y + height - 1, current.fill);
-            var font = Minecraft.getInstance().font;
-            String label = current.badge().getString();
-            if (font.width(label) > width - 4) label = font.plainSubstrByWidth(label, width - 4);
-            cn.dancingsnow.neoecoae.gui.common.GuiDraw.text(context.graphics, font, label, x + (width - font.width(label)) / 2, y + 2, current.color, false);
-        }
-    }
-
-    /** AE2 panels separate header areas with an engraved line. */
-    private static final class Separator extends UIElement {
-        @Override
-        public void drawBackgroundAdditional(com.lowdragmc.lowdraglib2.gui.ui.rendering.IGUIContext ctx) {
-        if (!(ctx instanceof GUIContext context)) return;
-            int x = Math.round(getPositionX());
-            int y = Math.round(getPositionY());
-            int width = Math.round(getSizeWidth());
-            context.graphics.fill(x, y, x + width, y + 1, 0xFF9A9FB4);
-            context.graphics.fill(x, y + 1, x + width, y + 2, 0xFFF2F2F2);
         }
     }
 }
