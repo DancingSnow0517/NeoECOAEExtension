@@ -214,10 +214,7 @@ public final class SmartCoolingModuleUI {
         view.hint = statusHint(host);
         tooltip(status, () -> List.of(
                 view.phase.badge().withStyle(ChatFormatting.YELLOW),
-                status.getText(),
-                hintText(view.hint, unit, view),
-                tr("notes_desc").withStyle(ChatFormatting.GRAY),
-                tr("notes_warning").withStyle(ChatFormatting.GOLD)
+                status.getText()
         ));
         tooltip(energy, () -> List.of(
                 tr("energy"), tr("energy_value", DisplayNumbers.grouped(Math.round(view.power)))
@@ -288,7 +285,6 @@ public final class SmartCoolingModuleUI {
             if (!getValue().isEmpty()) {
                 lines.add(ECOKeyFactory.fluid(getValue()).getDisplayName());
             }
-            lines.add(tr("mark_hint").withStyle(ChatFormatting.GRAY));
             return lines;
         }
 
