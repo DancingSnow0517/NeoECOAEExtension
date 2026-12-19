@@ -1,8 +1,6 @@
 package cn.dancingsnow.neoecoae.crafting.execution;
 
 import cn.dancingsnow.neoecoae.api.me.provider.ECOCraftingProviderRevision;
-import cn.dancingsnow.neoecoae.storage.StoragePerformance;
-import cn.dancingsnow.neoecoae.storage.StoragePerformance.Counter;
 
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import java.util.ArrayList;
@@ -11,6 +9,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.function.Predicate;
 import java.util.function.BiConsumer;
@@ -21,13 +20,13 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.me.service.CraftingService;
 
 /** Transient provider traversal only; contains no job progress or material state. */
-final class ECOProviderCursor {
+public final class ECOProviderCursor {
     private final Map<IPatternDetails, Cursor> cursors = new Object2ObjectOpenHashMap<>();
     private CraftingService service;
     private long revision;
     private long tick;
 
-    void beginPass(CraftingService currentService, long tick) {
+    public void beginPass(CraftingService currentService, long tick) {
         this.tick = tick;
         long currentRevision = currentService instanceof ECOCraftingProviderRevision source
             ? source.neoecoae$getProviderRevision() : 0;
@@ -38,19 +37,20 @@ final class ECOProviderCursor {
         revision = currentRevision;
     }
 
-    /** Probes one candidate ahead; only an actual dispatch attempt advances the shared cursor. */
-    Iterator<ICraftingProvider> availableProviders(IPatternDetails pattern,
-            Supplier<Iterable<ICraftingProvider>> providers, Predicate<ICraftingProvider> eligible,
+    Iterator<ICraftingProvider> availableProviders(
+            IPatternDetails pattern,
+            Supplier<Iterable<ICraftingProvider>> providers,
+            BooleanSupplier hasTime,
+            Predicate<ICraftingProvider> eligible,
             BiConsumer<ICraftingProvider, Boolean> observer,
-            BiPredicate<ICraftingProvider, Boolean> availability) {
+            BiPredicate<ICraftingProvider, Boolean> availability
+    ) {
         Cursor previous = cursors.get(pattern);
         Cursor cursor = previous;
         if (cursor == null || cursor.revision != revision
                 || (!(service instanceof ECOCraftingProviderRevision) && cursor.tick != tick)) {
             var snapshot = new ArrayList<ICraftingProvider>();
             providers.get().forEach(snapshot::add);
-
-
             cursor = new Cursor(snapshot, tick, revision);
             if (previous != null && !previous.providers.isEmpty()) {
                 var nextProvider = previous.providers.get(previous.next);
@@ -59,8 +59,9 @@ final class ECOProviderCursor {
             }
             cursors.put(pattern, cursor);
         }
-        var snapshot = cursor.providers;
-        int start = cursor.next;
+        var activeCursor = cursor;
+        var snapshot = activeCursor.providers;
+        int start = activeCursor.next;
         return new Iterator<>() {
             private int checked;
             private ICraftingProvider next;
@@ -68,12 +69,21 @@ final class ECOProviderCursor {
             @Override
             public boolean hasNext() {
                 while (next == null && checked < snapshot.size()) {
+                    if (checked > 0 && !hasTime.getAsBoolean()) {
+                        activeCursor.next = (start + checked) % snapshot.size();
+                        return false;
+                    }
 
                     var provider = snapshot.get((start + checked++) % snapshot.size());
-                    if (!eligible.test(provider)) continue;
+                    if (!eligible.test(provider)) {
+                        continue;
+                    }
+
                     boolean busy = provider.isBusy();
                     observer.accept(provider, busy);
-                    if (availability.test(provider, busy)) next = provider;
+                    if (availability.test(provider, busy)) {
+                        next = provider;
+                    }
                 }
                 return next != null;
             }
@@ -89,7 +99,7 @@ final class ECOProviderCursor {
     }
 
     /** Records the provider currently being attempted so the next pass starts after it. */
-    void advanceAfter(IPatternDetails pattern, ICraftingProvider provider) {
+    public void advanceAfter(IPatternDetails pattern, ICraftingProvider provider) {
         Cursor cursor = cursors.get(pattern);
         if (cursor == null || cursor.providers.isEmpty()) {
             return;
@@ -100,11 +110,11 @@ final class ECOProviderCursor {
         }
     }
 
-    void forget(IPatternDetails pattern) {
+    public void forget(IPatternDetails pattern) {
         cursors.remove(pattern);
     }
 
-    void clear() {
+    public void clear() {
         cursors.clear();
         service = null;
     }

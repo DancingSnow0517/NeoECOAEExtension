@@ -234,10 +234,10 @@ Final output is offered to the requester first. Explicitly rejected remainders a
 
 Output claims also retain same-key cycle feedback and deliver at most the remaining requested final amount. Surplus stays in the CPU for ordinary inventory return after completion; substituted-output delivery markers do not keep an overproducing job busy indefinitely.
 
+Workers and large integrated workstations return outputs through ME storage. Each machine retains the rejected portion and retries delivery later.
+
 | Entry point | Responsibility |
 | --- | --- |
-| [ECOCraftingOutputRouter](../src/main/java/cn/dancingsnow/neoecoae/api/me/output/ECOCraftingOutputRouter.java) | Route output to a CPU by job ID |
-| [ECOJobOutputReceiver](../src/main/java/cn/dancingsnow/neoecoae/api/me/output/ECOJobOutputReceiver.java) | Accept Worker outputs and surplus |
 | [ECOVirtualCraftingCompletionSink](../src/main/java/cn/dancingsnow/neoecoae/api/me/completion/ECOVirtualCraftingCompletionSink.java) | Accept virtual completion counts, not necessarily finish the whole job |
 | [ECOCraftingProgressSink](../src/main/java/cn/dancingsnow/neoecoae/api/me/progress/ECOCraftingProgressSink.java) | Report completed work without delivering resources |
 | [ECOCraftingProgressView](../src/main/java/cn/dancingsnow/neoecoae/api/me/progress/ECOCraftingProgressView.java) | Read progress, elapsed time, key-type work and optional parent progress |

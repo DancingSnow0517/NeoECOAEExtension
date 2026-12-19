@@ -29,7 +29,7 @@ public final class LargeWorkstationThermal {
     /** MEDIUM energy curve: Arrhenius ratio, exactly ×8 at the 125 °C latch. */
     private static final double ENERGY_ACTIVATION = 7413;
     private static final double MIN_SPEED = 0.4;
-    /** MEDIUM: crafts worked in one tick that would count as full processing heat; a full 9-tier batch heats at 90%. */
+    /** In MEDIUM a full tier 9 batch produces 90% of the full processing heat. */
     private static final double FULL_HEAT_CRAFTS = 262_144 / 0.9;
     /**
      * MEDIUM parallel curve: the energy multiplier raised to {@code -2/3}, the same Arrhenius form with the opposite
@@ -83,7 +83,10 @@ public final class LargeWorkstationThermal {
             overheated = overheated || temperature >= latch;
             recoveryTicks = overheated ? Math.clamp(recoveryTicks, 0, RECOVERY_TICKS - 1) : 0;
             // A saved low temperature is never sufficient to bypass a latched overheat.
-            if (overheated) temperature = MIN_TEMPERATURE + (latch - MIN_TEMPERATURE) * (RECOVERY_TICKS - recoveryTicks) / RECOVERY_TICKS;
+            if (overheated) {
+                temperature = MIN_TEMPERATURE
+                        + (latch - MIN_TEMPERATURE) * (RECOVERY_TICKS - recoveryTicks) / RECOVERY_TICKS;
+            }
         }
     }
 
@@ -103,13 +106,18 @@ public final class LargeWorkstationThermal {
 
     /** MEDIUM penalty progress: 0 at or below 85 °C, 1 at the latch. Always 0 on EASY. */
     public static double penaltyProgress(double temperature) {
-        if (!mediumRules() || !(temperature > PENALTY_START_TEMPERATURE)) return 0;
-        return Math.min(1, (temperature - PENALTY_START_TEMPERATURE) / (overheatTemperature() - PENALTY_START_TEMPERATURE));
+        if (!mediumRules() || !(temperature > PENALTY_START_TEMPERATURE)) {
+            return 0;
+        }
+        double span = overheatTemperature() - PENALTY_START_TEMPERATURE;
+        return Math.min(1, (temperature - PENALTY_START_TEMPERATURE) / span);
     }
 
     /** Recipe energy multiplier (AE and FE). */
     public static double energyMultiplier(double temperature) {
-        if (penaltyProgress(temperature) <= 0) return 1;
+        if (penaltyProgress(temperature) <= 0) {
+            return 1;
+        }
         double bounded = Math.min(temperature, overheatTemperature());
         return Math.exp(ENERGY_ACTIVATION * (1 / PENALTY_START_TEMPERATURE - 1 / bounded));
     }
@@ -136,11 +144,16 @@ public final class LargeWorkstationThermal {
      */
     public static int parallelStep(int current, double temperature) {
         int candidate = rawParallelStep(temperature);
-        if (candidate == current) return current;
-        if (Math.abs(candidate - current) > 1) return candidate;
-        return candidate > current
-            ? rawParallelStep(temperature - PARALLEL_HYSTERESIS) >= candidate ? candidate : current
-            : rawParallelStep(temperature + PARALLEL_HYSTERESIS) <= candidate ? candidate : current;
+        if (candidate == current) {
+            return current;
+        }
+        if (Math.abs(candidate - current) > 1) {
+            return candidate;
+        }
+        if (candidate > current) {
+            return rawParallelStep(temperature - PARALLEL_HYSTERESIS) >= candidate ? candidate : current;
+        }
+        return rawParallelStep(temperature + PARALLEL_HYSTERESIS) <= candidate ? candidate : current;
     }
 
     public static double parallelMultiplier(int step) {
@@ -150,7 +163,9 @@ public final class LargeWorkstationThermal {
     /** MEDIUM: irregular heat factor in the penalty zone; affects temperature only, never the energy bill. */
     static double heatRipple(double temperature) {
         double x = penaltyProgress(temperature);
-        if (x <= 0) return 1;
+        if (x <= 0) {
+            return 1;
+        }
         double oscillation = 0.6 * Math.sin(3 / (1.08 - x)) + 0.4 * Math.sin(temperature * INVERSE_GOLDEN_RATIO);
         return (1 + 2.5 * x * x) * (1 + 0.15 * Math.sqrt(x) * oscillation);
     }
@@ -160,8 +175,12 @@ public final class LargeWorkstationThermal {
      * work, so small batches barely heat and a full 9-tier batch heats at 90%; EASY keeps any work at full load.
      */
     public static double processingLoad(long crafts) {
-        if (crafts <= 0) return 0;
-        if (!mediumRules()) return 1;
+        if (crafts <= 0) {
+            return 0;
+        }
+        if (!mediumRules()) {
+            return 1;
+        }
         return Math.min(1, crafts / FULL_HEAT_CRAFTS);
     }
 
@@ -177,19 +196,28 @@ public final class LargeWorkstationThermal {
 
     /** Fixed EASY rate of one standard coolant circulation, in kelvin per second. */
     public static double coolingPerSecond(int tier) {
-        return switch (tier) { case 2 -> 0.1; case 6 -> 0.3; case 9 -> 0.6; default -> 0; };
+        return switch (tier) {
+            case 2 -> 0.1;
+            case 6 -> 0.3;
+            case 9 -> 0.6;
+            default -> 0;
+        };
     }
 
     /** Kelvin per second removed by one standard coolant circulation at the given temperature. */
     public static double coolingPerSecond(int tier, double temperature) {
         double rate = coolingPerSecond(tier);
-        if (!mediumRules()) return rate;
+        if (!mediumRules()) {
+            return rate;
+        }
         return rate * Math.max(0, temperature - MIN_TEMPERATURE) / NEWTON_REFERENCE_DELTA;
     }
 
     /** Load represents paid overclocked working time, independent of batch size or parallel capacity. */
     public static State process(State state, double load) {
-        if (state.overheated || !Double.isFinite(load) || load <= 0) return state;
+        if (state.overheated || !Double.isFinite(load) || load <= 0) {
+            return state;
+        }
         return new State(state.temperature + heatingPerSecond(state.temperature) * load / TICKS_PER_SECOND, false, 0);
     }
 
@@ -199,104 +227,108 @@ public final class LargeWorkstationThermal {
     }
 
     /** Settle processing heat and cooling together, so only the net change can trigger overheating. */
-    public static State tick(State state, double processingLoad, double preheatFraction, int coolantTier, boolean consumedCoolant) {
+    public static State tick(
+            State state,
+            double processingLoad,
+            double preheatFraction,
+            int coolantTier,
+            boolean consumedCoolant
+    ) {
         return step(state, processingLoad, preheatFraction, coolantTier, consumedCoolant).state;
     }
 
     /** Applied heat and cooling in kelvin for one server tick, before averaging for the UI. */
-    public record TickResult(State state, double processingHeat, double preheatHeat, double cooling, double naturalCooling) {}
+    public record TickResult(
+            State state,
+            double processingHeat,
+            double preheatHeat,
+            double cooling,
+            double naturalCooling
+    ) {}
 
-    /** A fully paid thermostat tick circulates coolant even when holding or heating its target. */
     record RegulationPlan(int coolantAmount, TickResult result) {}
 
-    static RegulationPlan regulate(State state, double processingLoad, double target, int coolantTier, int minimumCoolant) {
-        if (mediumRules()) {
-            return regulateNewton(state, processingLoad, target, coolantTier, minimumCoolant);
-        }
-        double coolingPerTick = coolingPerSecond(coolantTier) / TICKS_PER_SECOND;
-        if (coolingPerTick <= 0 || minimumCoolant <= 0) {
-            throw new IllegalArgumentException("Regulation requires a supported coolant and positive circulation");
-        }
-        if (state.overheated) {
-            return new RegulationPlan(minimumCoolant, step(state, 0, 0, coolantTier, true));
-        }
-        double load = Double.isFinite(processingLoad) ? Math.max(0, processingLoad) : 0;
-        double processing = heatingPerSecond(state.temperature) * load / TICKS_PER_SECOND;
-        double natural = load == 0
-            ? Math.min(state.temperature - MIN_TEMPERATURE, IDLE_COOLING_PER_SECOND / TICKS_PER_SECOND) : 0;
-        double baseline = state.temperature + processing - natural;
-        double boundedTarget = Math.clamp(target, MIN_TEMPERATURE, maxTargetTemperature());
-        double heating = 0;
-        double cooling = 0;
-        double next;
-        if (baseline <= boundedTarget) {
-            heating = Math.min(boundedTarget - baseline, preheatPerSecond(state.temperature) / TICKS_PER_SECOND);
-            next = Math.min(boundedTarget, baseline + heating);
-        } else {
-            // Remove paid processing heat as well as lowering the temperature at the circulation rate.
-            cooling = Math.min(baseline - boundedTarget,
-                processing + coolingPerTick * minimumCoolant / COOLANT_PER_TICK);
-            next = Math.max(boundedTarget, baseline - cooling);
-        }
-        double needed = Math.ceil(cooling / coolingPerTick * COOLANT_PER_TICK);
-        int coolant = (int) Math.min(Integer.MAX_VALUE, Math.max(minimumCoolant, needed));
-        return new RegulationPlan(coolant, new TickResult(new State(next, false, 0), processing, heating, cooling, natural));
-    }
-
-    /**
-     * MEDIUM thermostat. Coolant is billed only for heat actually removed, at the Newton rate of the current
-     * temperature and with the circulation overhead of {@code circulation / 100 mB}: the closer the target sits to the
-     * idle floor, the more coolant every kelvin costs. Holding or heating needs no coolant at all.
-     */
-    private static RegulationPlan regulateNewton(State state, double processingLoad, double target, int coolantTier, int circulation) {
+    static RegulationPlan regulate(
+            State state,
+            double processingLoad,
+            double target,
+            int coolantTier,
+            int circulation
+    ) {
         if (coolingPerSecond(coolantTier) <= 0 || circulation <= 0) {
             throw new IllegalArgumentException("Regulation requires a supported coolant and positive circulation");
         }
         if (state.overheated) {
             return new RegulationPlan(circulation, step(state, 0, 0, coolantTier, true));
         }
+
+        boolean medium = mediumRules();
         double coolingPerTick = coolingPerSecond(coolantTier, state.temperature) / TICKS_PER_SECOND;
-        double overhead = (double) circulation / COOLANT_PER_TICK;
         double load = Double.isFinite(processingLoad) ? Math.max(0, processingLoad) : 0;
         double processing = heatingPerSecond(state.temperature) * load / TICKS_PER_SECOND;
         double natural = load == 0
-            ? Math.min(state.temperature - MIN_TEMPERATURE, IDLE_COOLING_PER_SECOND / TICKS_PER_SECOND) : 0;
+                ? Math.min(state.temperature - MIN_TEMPERATURE, IDLE_COOLING_PER_SECOND / TICKS_PER_SECOND)
+                : 0;
         double baseline = state.temperature + processing - natural;
         double boundedTarget = Math.clamp(target, MIN_TEMPERATURE, maxTargetTemperature());
         double heating = 0;
         double cooling = 0;
-        double next;
+        double next = baseline;
+
+        double overhead = (double) circulation / COOLANT_PER_TICK;
         if (baseline <= boundedTarget) {
             heating = Math.min(boundedTarget - baseline, preheatPerSecond(state.temperature) / TICKS_PER_SECOND);
             next = Math.min(boundedTarget, baseline + heating);
         } else if (coolingPerTick > 0) {
-            cooling = Math.min(baseline - boundedTarget, processing + coolingPerTick * overhead);
+            // Keep each mode's rounding order at the integer mB boundary.
+            double capacity = medium
+                    ? coolingPerTick * overhead
+                    : coolingPerTick * circulation / COOLANT_PER_TICK;
+            cooling = Math.min(baseline - boundedTarget, processing + capacity);
             next = Math.max(boundedTarget, baseline - cooling);
-        } else {
-            next = baseline;
         }
-        double needed = cooling > 0 ? Math.ceil(overhead * cooling / coolingPerTick * COOLANT_PER_TICK) : 0;
+
+        // EASY circulates its minimum even when idle. MEDIUM bills only heat actually removed.
+        double needed;
+        if (medium) {
+            needed = cooling > 0 ? Math.ceil(overhead * cooling / coolingPerTick * COOLANT_PER_TICK) : 0;
+        } else {
+            needed = Math.max(circulation, Math.ceil(cooling / coolingPerTick * COOLANT_PER_TICK));
+        }
         int coolant = (int) Math.min(Integer.MAX_VALUE, needed);
-        return new RegulationPlan(coolant, new TickResult(new State(next, false, 0), processing, heating, cooling, natural));
+        var result = new TickResult(new State(next, false, 0), processing, heating, cooling, natural);
+        return new RegulationPlan(coolant, result);
     }
 
-    public static TickResult step(State state, double processingLoad, double preheatFraction, int coolantTier, boolean consumedCoolant) {
+    public static TickResult step(
+            State state,
+            double processingLoad,
+            double preheatFraction,
+            int coolantTier,
+            boolean consumedCoolant
+    ) {
         if (state.overheated) {
-            if (!consumedCoolant || coolantTier != 9) return new TickResult(new State(overheatTemperature(), true, 0), 0, 0, 0, 0);
+            if (!consumedCoolant || coolantTier != 9) {
+                return new TickResult(new State(overheatTemperature(), true, 0), 0, 0, 0, 0);
+            }
             int next = state.recoveryTicks + 1;
-            State recovered = next >= RECOVERY_TICKS ? new State(MIN_TEMPERATURE, false, 0)
-                : new State(0, true, next);
+            State recovered = next >= RECOVERY_TICKS
+                    ? new State(MIN_TEMPERATURE, false, 0)
+                    : new State(0, true, next);
             return new TickResult(recovered, 0, 0, state.temperature - recovered.temperature, 0);
         }
         double preheat = Double.isFinite(preheatFraction)
-            ? preheatPerSecond(state.temperature) * Math.clamp(preheatFraction, 0, 1) / TICKS_PER_SECOND : 0;
+                ? preheatPerSecond(state.temperature) * Math.clamp(preheatFraction, 0, 1) / TICKS_PER_SECOND
+                : 0;
         double load = Double.isFinite(processingLoad) ? Math.max(0, processingLoad) : 0;
         double processing = heatingPerSecond(state.temperature) * load / TICKS_PER_SECOND;
         double availableHeat = state.temperature + processing + preheat - MIN_TEMPERATURE;
         double cooling = consumedCoolant
-            ? Math.min(availableHeat, coolingPerSecond(coolantTier, state.temperature) / TICKS_PER_SECOND) : 0;
+                ? Math.min(availableHeat, coolingPerSecond(coolantTier, state.temperature) / TICKS_PER_SECOND)
+                : 0;
         double naturalCooling = load == 0 && preheat == 0
-            ? Math.min(availableHeat - cooling, IDLE_COOLING_PER_SECOND / TICKS_PER_SECOND) : 0;
+                ? Math.min(availableHeat - cooling, IDLE_COOLING_PER_SECOND / TICKS_PER_SECOND)
+                : 0;
         State next = new State(MIN_TEMPERATURE + availableHeat - cooling - naturalCooling, false, 0);
         return new TickResult(next, processing, preheat, cooling, naturalCooling);
     }

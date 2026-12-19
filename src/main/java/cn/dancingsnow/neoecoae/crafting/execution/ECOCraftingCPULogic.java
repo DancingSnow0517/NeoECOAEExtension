@@ -1,47 +1,5 @@
 package cn.dancingsnow.neoecoae.crafting.execution;
 
-import cn.dancingsnow.neoecoae.crafting.display.processing.ECOProcessingProgress;
-
-import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
-
-import cn.dancingsnow.neoecoae.api.me.attachment.ECOCraftingJobAttachments;
-import cn.dancingsnow.neoecoae.api.me.completion.ECOVirtualCraftingCompletionSink;
-import cn.dancingsnow.neoecoae.api.me.dispatch.ECOCraftingCpuContext;
-import cn.dancingsnow.neoecoae.api.me.dispatch.ECOCraftingDispatchPolicyRegistry;
-import cn.dancingsnow.neoecoae.api.me.lifecycle.ECOCraftingJobContext;
-import cn.dancingsnow.neoecoae.api.me.lifecycle.ECOCraftingJobResult;
-import cn.dancingsnow.neoecoae.api.me.lifecycle.ECOCraftingLifecycle;
-import cn.dancingsnow.neoecoae.api.me.output.ECOCraftingOutputClaimRequest;
-import cn.dancingsnow.neoecoae.api.me.output.ECOCraftingOutputClaimResult;
-import cn.dancingsnow.neoecoae.api.me.output.ECOCraftingOutputClaimSink;
-import cn.dancingsnow.neoecoae.api.me.planning.ECOPlanningResultRegistry;
-import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOCraftingPlanDiagnostics;
-import cn.dancingsnow.neoecoae.api.me.progress.ECOCraftingProgressSink;
-import cn.dancingsnow.neoecoae.api.me.progress.ECOCraftingProgressSnapshot;
-import cn.dancingsnow.neoecoae.api.me.progress.ECOCraftingProgressView;
-import cn.dancingsnow.neoecoae.crafting.execution.worker.ECOCraftingJobLifecycle;
-
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
-import java.util.function.Consumer;
-
-import com.google.common.base.Preconditions;
-import lombok.Getter;
-import org.jetbrains.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.Level;
-
 import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.features.IPlayerRegistry;
@@ -57,42 +15,74 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
-import appeng.core.AELog;
 import appeng.core.network.ClientboundPacket;
 import appeng.core.network.clientbound.CraftingJobStatusPacket;
-import appeng.crafting.CraftingLink;
-import appeng.crafting.execution.CraftingCpuHelper;
-import appeng.crafting.execution.CraftingSubmitResult;
 import appeng.crafting.inv.ListCraftingInventory;
 import appeng.hooks.ticking.TickHandler;
 import appeng.me.service.CraftingService;
 import cn.dancingsnow.neoecoae.NeoECOAE;
-import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingPatternBusBlockEntity;
-import cn.dancingsnow.neoecoae.config.NEConfig;
-import cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOSingleCraftingExecutor;
+import cn.dancingsnow.neoecoae.api.me.attachment.ECOCraftingJobAttachments;
+import cn.dancingsnow.neoecoae.api.me.bigorder.ECOBigOrderProgress;
+import cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory;
+import cn.dancingsnow.neoecoae.api.me.completion.ECOVirtualCraftingCompletionSink;
+import cn.dancingsnow.neoecoae.api.me.dispatch.ECOCraftingCpuContext;
+import cn.dancingsnow.neoecoae.api.me.dispatch.ECOCraftingDispatchPolicyRegistry;
+import cn.dancingsnow.neoecoae.api.me.lifecycle.ECOCraftingJobContext;
+import cn.dancingsnow.neoecoae.api.me.lifecycle.ECOCraftingLifecycle;
+import cn.dancingsnow.neoecoae.api.me.network.ECOCraftingNetworkSettings;
+import cn.dancingsnow.neoecoae.api.me.output.ECOCraftingOutputClaimRequest;
+import cn.dancingsnow.neoecoae.api.me.output.ECOCraftingOutputClaimResult;
+import cn.dancingsnow.neoecoae.api.me.output.ECOCraftingOutputClaimSink;
+import cn.dancingsnow.neoecoae.api.me.progress.ECOCraftingProgressSink;
+import cn.dancingsnow.neoecoae.api.me.progress.ECOCraftingProgressView;
+import cn.dancingsnow.neoecoae.api.me.provider.ECOJobAwareCraftingProvider;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProviders;
+import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingPatternBusBlockEntity;
+import cn.dancingsnow.neoecoae.crafting.display.processing.ECOProcessingProgress;
+import cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOSingleCraftingExecutor;
+import cn.dancingsnow.neoecoae.crafting.execution.worker.ECOCraftingJobLifecycle;
 import cn.dancingsnow.neoecoae.crafting.planner.result.ECOPhaseScheduler;
+import cn.dancingsnow.neoecoae.storage.ECOCreativeSupply;
+import cn.dancingsnow.neoecoae.integration.thunderbolt.ECOOverloadCpuAccountingBridge;
+import cn.dancingsnow.neoecoae.network.ECOCraftingJobNetworkS2CPacket;
+import com.google.common.base.Preconditions;
 import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
-import cn.dancingsnow.neoecoae.crafting.amount.NEMath;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import java.math.BigInteger;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
+import lombok.Getter;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraftingCPULogic
-        implements ECOCraftingProgressSink,
-        ECOCraftingOutputClaimSink, ECOVirtualCraftingCompletionSink {
+        implements ECOCraftingProgressSink, ECOCraftingOutputClaimSink, ECOVirtualCraftingCompletionSink {
     private static final Logger LOGGER = LoggerFactory.getLogger(NeoECOAE.MOD_ID);
 
-    final ECOCraftingCPU cpu;
+    public final ECOCraftingCPU cpu;
 
     /**
      * 当前合成任务。
      */
     @Getter
     private ExecutingCraftingJob job = null;
-    @Nullable private ECOExactRefillSchedule exactRefill;
+    @Nullable
+    private ECOExactRefillSchedule exactRefill;
     /**
      * 库存。
      */
     @Getter
-    private final ListCraftingInventory inventory = new cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory(ECOCraftingCPULogic.this::postChange);
+    private final ListCraftingInventory inventory = new ECOExactInventory(ECOCraftingCPULogic.this::postChange);
     private final Set<Consumer<AEKey>> listeners = new HashSet<>();
     private final ECOProcessingMonitor processingMonitor = new ECOProcessingMonitor();
     private final ECOCraftingJobAttachments jobAttachments = new ECOCraftingJobAttachments();
@@ -105,8 +95,7 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
     private final ECOCpuInventoryReturn inventoryReturn = new ECOCpuInventoryReturn(this);
     private int changeBatchDepth;
     private boolean batchDirty;
-    private final it.unimi.dsi.fastutil.objects.ObjectOpenHashSet<AEKey> batchChanges =
-            new it.unimi.dsi.fastutil.objects.ObjectOpenHashSet<>();
+    private final ObjectOpenHashSet<AEKey> batchChanges = new ObjectOpenHashSet<>();
 
     @Getter
     private long lastModifiedOnTick = TickHandler.instance().getCurrentTick();
@@ -116,32 +105,41 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
     @Getter
     private boolean markedForDeletion = false;
 
-    private final ECOCraftingDispatchStrategy dispatchStrategy = new ECOCraftingDispatchStrategy();
     private final ECOCraftingEnergyTransaction energyTransaction;
-    private final ECOCraftingDispatchAccounting dispatchAccounting;
-    private final ECOCraftingFastPathDispatcher fastPathDispatcher;
-    private final ECOCraftingProviderDispatcher providerDispatcher;
     private final ECOCraftingTaskScheduler taskScheduler;
+    private boolean dispatching;
     private final ECOCraftingOutputDelivery outputDelivery;
     private final ECOCraftingCpuView view;
     private final ECOCraftingCpuPersistence persistence;
     private final ECOCraftingJobLifecycleController lifecycle;
     private final ECOCraftingPlanUpdater planUpdater;
-    final ECOBigOrderController bigOrder = new ECOBigOrderController(this);
+    public final ECOBigOrderController bigOrder = new ECOBigOrderController(this);
 
     public ECOCraftingCPULogic(ECOCraftingCPU cpu) {
         this.cpu = cpu;
         this.energyTransaction = new ECOCraftingEnergyTransaction(
-                this::markCpuDirty, TickHandler.instance()::getCurrentTick);
-        this.dispatchAccounting = new ECOCraftingDispatchAccounting(
-                this::postChange, this::markCpuDirty, this::createJobContext,
+                this::markCpuDirty,
+                TickHandler.instance()::getCurrentTick
+        );
+
+        var dispatchAccounting = new ECOCraftingDispatchAccounting(
+                this::postChange,
+                this::markCpuDirty,
+                this::createJobContext,
                 event -> {
                     processingMonitor.dispatched(event);
                     ECOCraftingLifecycle.firePatternDispatched(event);
-                });
-        this.fastPathDispatcher = new ECOCraftingFastPathDispatcher(energyTransaction, dispatchAccounting);
-        this.providerDispatcher = new ECOCraftingProviderDispatcher(
-                this, fastPathDispatcher, energyTransaction, dispatchAccounting);
+                }
+        );
+
+        var fastPathDispatcher = new ECOCraftingFastPathDispatcher(energyTransaction, dispatchAccounting);
+        var providerDispatcher = new ECOCraftingProviderDispatcher(
+                this,
+                fastPathDispatcher,
+                energyTransaction,
+                dispatchAccounting
+        );
+
         this.taskScheduler = new ECOCraftingTaskScheduler(providerDispatcher);
         this.outputDelivery = new ECOCraftingOutputDelivery(this);
         this.view = new ECOCraftingCpuView(this);
@@ -151,10 +149,17 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
     }
 
     public ICraftingSubmitResult trySubmitJob(
-            IGrid grid, ICraftingPlan plan, IActionSource src, @Nullable ICraftingRequester requester) {
+            IGrid grid,
+            ICraftingPlan plan,
+            IActionSource src,
+            @Nullable ICraftingRequester requester
+    ) {
         beginChanges();
-        try { return lifecycle.submit(grid, plan, src, requester); }
-        finally { endChanges(); }
+        try {
+            return lifecycle.submit(grid, plan, src, requester);
+        } finally {
+            endChanges();
+        }
     }
 
     public void tickCraftingLogic(IEnergyService eg, CraftingService cc) {
@@ -162,10 +167,15 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
             cancel();
             return;
         }
+
         if (!cpu.isActive()) {
             return;
         }
-        if (bigOrder.tick()) return;
+
+        if (bigOrder.tick()) {
+            return;
+        }
+
         cantStoreItems = false;
         if (this.job == null) {
             energyTransaction.returnIdleCredit(eg);
@@ -177,26 +187,36 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
                     cpu.deactivate();
                 }
             }
+
             return;
         }
+
         if (job.link.isCanceled()) {
             cancel();
             return;
         }
 
-        if (!job.suspended) refillExactMaterials(TickHandler.instance().getCurrentTick());
-
         long currentTick = TickHandler.instance().getCurrentTick();
+        if (!job.suspended) {
+            refillExactMaterials(currentTick);
+        }
+
+        if (job == null) {
+            return;
+        }
+
         taskScheduler.bindDiagnostics(job.link.getCraftingID(), currentTick);
         taskScheduler.beginResolveTick(currentTick);
         deliverStoredFinalOutput();
         if (job == null || job.suspended) {
             return;
         }
+
         inventoryReturn.returnReleasedSeeds(job, currentTick);
         if (job.suspended) {
             return;
         }
+
         planUpdater.tick(currentTick);
         Level level = cpu.getLevel();
         if (level == null) {
@@ -208,21 +228,13 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
             return;
         }
 
-        int operationLimit = dispatchStrategy.beginTick(NEConfig.ecoCpuPushTickLimit);
-        // Thunderbolt 会包装此处的 executeCrafting 调用；快速路径的批量操作不消耗此慢速路径额度。
-        taskScheduler.beginSharedProbeBudget(operationLimit);
+        int parallelism = Math.max(1, cpu.getCoProcessors());
         try {
-            while (job != null) {
-                int pushed = executeCrafting(operationLimit, cc, eg, level);
-                var pass = taskScheduler.lastPass();
-                taskScheduler.consumeSharedProbeBudget(pass.normalProbes());
-                operationLimit = Math.max(0, operationLimit - pass.acceptedNormalPushes());
-                if (pushed == 0) break;
-            }
+            executeCrafting(parallelism, cc, eg, level);
         } finally {
-            taskScheduler.endSharedProbeBudget();
             taskScheduler.finishResolveTick();
         }
+
         if (job != null) {
             taskScheduler.check(job);
         }
@@ -233,17 +245,10 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
         outputDelivery.deliverStoredFinalOutput();
     }
 
-    static int calculateOperationLimit(int coProcessors, int configuredLimit) {
-        long baseLimit = 64L;
-        long safeConfiguredLimit = Math.min(
-            (long) NEConfig.MAX_ECO_CPU_PUSH_TICK_LIMIT,
-            Math.max(0L, configuredLimit)
-        );
-        return (int) Math.min(Integer.MAX_VALUE, Math.min(baseLimit, safeConfiguredLimit));
-    }
-
-    private Iterable<ICraftingProvider> collectAvailableProviders(CraftingService craftingService,
-            IPatternDetails details) {
+    private Iterable<ICraftingProvider> collectAvailableProviders(
+            CraftingService craftingService,
+            IPatternDetails details
+    ) {
         // 此处必须且只能保留一次 getProviders 调用；仅在 CPU 中提供转发桩方法不足以满足兼容要求。
         return craftingService.getProviders(details);
     }
@@ -251,11 +256,15 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
     /**
      * 尝试将样板推送到可用接口中，即执行实际的合成操作。
      *
-     * @param maxPatterns 剩余可接受的普通推送次数；已验证的批量操作不消耗此额度。
+     * @param maxPatterns 本轮允许发配的配方份数。
      * @return 成功推送的样板数量。
      */
     public int executeCrafting(
-            int maxPatterns, CraftingService craftingService, IEnergyService energyService, Level level) {
+            int maxPatterns,
+            CraftingService craftingService,
+            IEnergyService energyService,
+            Level level
+    ) {
         // Mixin 二进制兼容锚点：Thunderbolt 会包装本方法中的这一调用，必须保留其调用位置。
         // 实际调度实现拆分到下方各策略对应的方法中；此处的守卫条件在运行时刻意保持为假。
         // 这里仅用于提供兼容锚点，绝不会访问合成提供者。
@@ -263,6 +272,7 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
             ICraftingProvider anchorProvider = null;
             anchorProvider.pushPattern(null, null);
         }
+
         return executeNormalCrafting(maxPatterns, craftingService, energyService, level);
     }
 
@@ -272,26 +282,38 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
 
     /** 执行一轮调度。 */
     public int executeNormalCrafting(
-            int maxPatterns, CraftingService craftingService, IEnergyService energyService, Level level) {
+            int maxPatterns,
+            CraftingService craftingService,
+            IEnergyService energyService,
+            Level level
+    ) {
         var current = job;
-        if (current == null) return 0;
-        var pass = taskScheduler.execute(
-                maxPatterns,
-                craftingService,
-                energyService,
-                level,
-                current,
-                inventory,
-                pattern -> collectAvailableProviders(craftingService, pattern),
-                () -> job == current,
-                createCpuContext(TickHandler.instance().getCurrentTick()),
-                this::invokeNormalProvider);
-        return pass.totalPushed();
+        if (current == null || dispatching) {
+            return 0;
+        }
+
+        dispatching = true;
+        try {
+            return taskScheduler.execute(
+                    maxPatterns,
+                    craftingService,
+                    energyService,
+                    level,
+                    current,
+                    inventory,
+                    pattern -> collectAvailableProviders(craftingService, pattern),
+                    () -> job == current,
+                    createCpuContext(TickHandler.instance().getCurrentTick()),
+                    this::invokeNormalProvider
+            );
+        } finally {
+            dispatching = false;
+        }
     }
 
     /**
      * 普通合成提供者调用的兼容适配器。候选项和提供者的顺序由调度器管理；
-     * 此处将 AE2 与 Thunderbolt 的提供者调用保留在所属 CPU 中。
+     * 此处将各提供者特有的 AE2 和 Thunderbolt 调用行为保留在所属 CPU 中。
      */
     private boolean invokeNormalProvider(ECOCraftingDispatchRequest request, ICraftingProvider provider) {
         if (provider instanceof ECOCraftingPatternBusBlockEntity) {
@@ -302,20 +324,33 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
                     request.outputs(),
                     request.remainders(),
                     request.level(),
-                    request.job().link.getCraftingID());
+                    request.job().link.getCraftingID()
+            );
         }
 
         var parallelProvider = ECOParallelCraftingProviders.find(provider);
         if (parallelProvider != null) {
-            return parallelProvider.eco$pushPatternBatch(
-                    request.pattern(), request.inputs(), 1L, request.job().link.getCraftingID());
+            return parallelProvider
+                    .eco$pushPatternBatch(request.pattern(), request.inputs(), 1L, request.job().link.getCraftingID());
         }
 
         // 兼容性约定：
         // 必须在 ECOCraftingCPULogic 中原样保留此 ICraftingProvider.pushPattern 调用。
         // Thunderbolt 的集成可能针对其所属类、方法描述符或调用点进行包装。
-        var registered = ECOParallelCraftingProviders.pushForJob(provider, request.pattern(), request.inputs(), request.job().link.getCraftingID());
-        if (registered != null) return registered;
+        var registered = ECOParallelCraftingProviders.pushForJob(
+                provider,
+                request.pattern(),
+                request.inputs(),
+                request.job().link.getCraftingID()
+        );
+        if (registered != null) {
+            return registered;
+        }
+
+        if (provider instanceof ECOJobAwareCraftingProvider aware) {
+            return aware.pushPattern(request.pattern(), request.inputs(), request.job().link.getCraftingID());
+        }
+
         return provider.pushPattern(request.pattern(), request.inputs());
     }
 
@@ -329,14 +364,29 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
         // AE2 Utility 通过此方法中的真实调用点重定向带 NBT 物品的等待库存匹配；
         // 结果继续交给输出交付组件，避免破坏当前的任务校验、记账和完成流程。
         long accepted = current.waitingFor.extract(what, amount, Actionable.SIMULATE);
-        accepted = cn.dancingsnow.neoecoae.integration.thunderbolt.ECOOverloadCpuAccountingBridge
-                .strictMatch(this, what, accepted, current.waitingFor.list.get(what));
+        accepted = ECOOverloadCpuAccountingBridge.strictMatch(this, what, accepted, current.waitingFor.list.get(what));
+
         // AE2 Utility 还会重定向此方法中的真实 matches 调用，用于判断最终产物交付阶段。
         boolean matchesFinalOutput = current.finalOutput != null && what.matches(current.finalOutput);
-        long strict = outputDelivery.insert(what, amount, type, accepted, matchesFinalOutput);
-        if (job != current || strict >= amount) return strict;
-        return strict + cn.dancingsnow.neoecoae.integration.thunderbolt.ECOOverloadCpuAccountingBridge
-                .claim(this, current.link.getCraftingID(), what, amount - strict, type);
+        long strict = outputDelivery.insert(
+                what,
+                amount,
+                type,
+                accepted,
+                matchesFinalOutput
+        );
+        if (job != current || strict >= amount) {
+            return strict;
+        }
+
+        return strict
+                + ECOOverloadCpuAccountingBridge.claim(
+                        this,
+                        current.link.getCraftingID(),
+                        what,
+                        amount - strict,
+                        type
+                );
     }
 
     /**
@@ -345,15 +395,6 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
      * <p>工作单元的产物携带任务标识，但 AE2 的旧版 {@code insertIntoCpus} 接口不携带该信息。
      * 在 CPU 边界保留此检查，可防止产物被分配给恰好也在等待相同资源键的其他 CPU。</p>
      */
-    public long insertForJob(UUID craftingJobId, AEKey what, long amount, Actionable type) {
-        return outputDelivery.insertForJob(craftingJobId, what, amount, type);
-    }
-
-    public java.math.BigInteger insertExactForJob(UUID jobId, AEKey key,
-            java.math.BigInteger amount, Actionable mode) {
-        return outputDelivery.insertExactForJob(jobId, key, amount, mode);
-    }
-
     /**
      * Claims an output when the machine's actual key is not necessarily the key reserved by the plan.
      * The waiting ledger is consumed only after the request has been validated; all un-delivered output is retained
@@ -370,29 +411,31 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
     @Override
     public boolean tryCompleteVirtualCrafting(IPatternDetails pattern, long completedCrafts) {
         var current = job;
-        if (current == null || pattern == null || completedCrafts <= 0L
+        if (current == null
+                || pattern == null
+                || completedCrafts <= 0L
                 || ECOCraftingJobLifecycle.isTerminated(cpu.getLevel(), current.link.getCraftingID())) {
             return false;
         }
 
         // samePattern is exception-safe for third-party patterns; the rest is internal state.
         Map.Entry<IPatternDetails, ExecutingCraftingJob.TaskProgress> taskEntry = current.tasks.entrySet().stream()
-                .filter(entry -> entry.getKey() == pattern
-                        || ECOPhaseScheduler.samePattern(entry.getKey(), pattern))
-                .findFirst()
-                .orElse(null);
+                .filter(
+                        entry -> entry.getKey() == pattern
+                                || ECOPhaseScheduler.samePattern(entry.getKey(), pattern)
+                )
+                .findFirst().orElse(null);
         if (taskEntry == null || taskEntry.getValue().value < completedCrafts) {
             return false;
         }
 
         if (current.executionRuntime != null) {
             ECOExecutionRuntime.DispatchCandidate candidate = current.executionRuntime.candidates().stream()
-                    .filter(value -> ECOPhaseScheduler.samePattern(value.pattern(), pattern))
-                    .findFirst()
-                    .orElse(null);
+                    .filter(value -> ECOPhaseScheduler.samePattern(value.pattern(), pattern)).findFirst().orElse(null);
             if (candidate == null || completedCrafts > candidate.maxDispatchCount()) {
                 return false;
             }
+
             current.executionRuntime.onVirtualAccepted(candidate, completedCrafts);
         } else {
             taskEntry.getValue().accept(completedCrafts);
@@ -409,6 +452,7 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
             current.remainingAmount = 0L;
             finishJob(true);
         }
+
         return true;
     }
 
@@ -422,10 +466,13 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
      * @param success 任务完成则为 true，取消则为 false。
      */
     @Override
-    protected void finishJob(boolean success) {
+    public void finishJob(boolean success) {
         beginChanges();
-        try { lifecycle.finish(success); }
-        finally { endChanges(); }
+        try {
+            lifecycle.finish(success);
+        } finally {
+            endChanges();
+        }
     }
 
     /**
@@ -433,8 +480,11 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
      */
     public void cancel() {
         beginChanges();
-        try { lifecycle.cancel(); }
-        finally { endChanges(); }
+        try {
+            lifecycle.cancel();
+        } finally {
+            endChanges();
+        }
     }
 
     /**
@@ -451,7 +501,10 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
 
     private void storeItems(boolean completePass) {
         Preconditions.checkState(job == null, "CPU should not have a job to prevent re-insertion when dumping items");
-        if (returningItemsToNetwork) return;
+        if (returningItemsToNetwork) {
+            return;
+        }
+
         returningItemsToNetwork = true;
         beginChanges();
         try {
@@ -462,48 +515,93 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
         }
     }
 
-    ECOCpuInventoryReturn inventoryReturnForPersistence() { return inventoryReturn; }
+    public ECOCpuInventoryReturn inventoryReturnForPersistence() {
+        return inventoryReturn;
+    }
 
     /** Initial extraction remains synchronous; a failed submission retains every unreturned input. */
-    @Nullable GenericStack extractInitialItems(ICraftingPlan plan, IGrid grid, IActionSource source) {
+    public @Nullable GenericStack extractInitialItems(ICraftingPlan plan, IGrid grid, IActionSource source) {
         var storage = grid.getStorageService().getInventory();
+
         for (var entry : plan.usedItems()) {
             long wanted = entry.getLongValue();
-            if (wanted < 0) throw new IllegalArgumentException("Negative initial material requirement");
-            if (wanted == 0) continue;
+            if (wanted < 0) {
+                throw new IllegalArgumentException("Negative initial material requirement");
+            }
+
+            if (wanted == 0) {
+                continue;
+            }
+
             long taken = storage.extract(entry.getKey(), wanted, Actionable.MODULATE, source);
-            if (taken < 0 || taken > wanted) throw new IllegalStateException("Invalid initial material extraction");
+            if (taken < 0 || taken > wanted) {
+                throw new IllegalStateException("Invalid initial material extraction");
+            }
+
             if (taken > 0) {
                 inventory.insert(entry.getKey(), taken, Actionable.MODULATE);
                 markCpuDirty();
             }
+
             if (taken < wanted) {
                 storeItems();
                 return new GenericStack(entry.getKey(), wanted - taken);
             }
         }
+
         return null;
     }
 
-    private void beginChanges() { changeBatchDepth++; }
-
-    private void endChanges() {
-        if (--changeBatchDepth != 0) return;
-        boolean dirty = batchDirty;
-        batchDirty = false;
-        if (dirty) cpu.markDirty();
-        if (batchChanges.isEmpty()) return;
-        taskScheduler.invalidateInputTemplates(null);
-        lastModifiedOnTick = TickHandler.instance().getCurrentTick();
-        viewRevision++;
-        if (listeners.isEmpty()) { batchChanges.clear(); return; }
-        AEKey[] changes = batchChanges.toArray(AEKey[]::new);
-        batchChanges.clear();
-        for (AEKey key : changes) notifyListeners(key);
+    private void beginChanges() {
+        changeBatchDepth++;
     }
 
-    void postChange(@Nullable AEKey what) {
-        if (changeBatchDepth > 0) { batchChanges.add(what); return; }
+    private void endChanges() {
+        endChanges(false);
+    }
+
+    private void endChanges(boolean targeted) {
+        if (--changeBatchDepth != 0) {
+            return;
+        }
+
+        boolean dirty = batchDirty;
+        batchDirty = false;
+        if (dirty) {
+            cpu.markDirty();
+        }
+
+        if (batchChanges.isEmpty()) {
+            return;
+        }
+
+        if (targeted) {
+            batchChanges.forEach(taskScheduler::invalidateInputTemplates);
+        } else {
+            taskScheduler.invalidateInputTemplates(null);
+        }
+
+        lastModifiedOnTick = TickHandler.instance().getCurrentTick();
+        viewRevision++;
+        if (listeners.isEmpty()) {
+            batchChanges.clear();
+            return;
+        }
+
+        AEKey[] changes = batchChanges.toArray(AEKey[]::new);
+        batchChanges.clear();
+
+        for (AEKey key : changes) {
+            notifyListeners(key);
+        }
+    }
+
+    public void postChange(@Nullable AEKey what) {
+        if (changeBatchDepth > 0) {
+            batchChanges.add(what);
+            return;
+        }
+
         taskScheduler.invalidateInputTemplates(what);
         lastModifiedOnTick = TickHandler.instance().getCurrentTick();
         viewRevision++;
@@ -511,15 +609,21 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
     }
 
     private void notifyListeners(@Nullable AEKey what) {
-        for (var listener : listeners) listener.accept(what);
+        for (var listener : listeners) {
+            listener.accept(what);
+        }
     }
 
-    void markCpuDirty() {
-        if (changeBatchDepth > 0) { batchDirty = true; return; }
+    public void markCpuDirty() {
+        if (changeBatchDepth > 0) {
+            batchDirty = true;
+            return;
+        }
+
         cpu.markDirty();
     }
 
-    ECOCraftingTaskScheduler taskSchedulerForOutput() {
+    public ECOCraftingTaskScheduler taskSchedulerForOutput() {
         return taskScheduler;
     }
 
@@ -527,7 +631,7 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
         return taskScheduler;
     }
 
-    ECOCraftingTaskScheduler taskSchedulerForLifecycle() {
+    public ECOCraftingTaskScheduler taskSchedulerForLifecycle() {
         return taskScheduler;
     }
 
@@ -535,22 +639,26 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
         return jobAttachments;
     }
 
-    ECOCraftingJobAttachments jobAttachmentsForLifecycle() {
+    public ECOCraftingJobAttachments jobAttachmentsForLifecycle() {
         return jobAttachments;
     }
 
-    public ECOProcessingMonitor getProcessingMonitor() { return processingMonitor; }
+    public ECOProcessingMonitor getProcessingMonitor() {
+        return processingMonitor;
+    }
 
     public void refreshProcessingProgress() {
         Level level = cpu.getLevel();
-        if (job != null && level != null) processingMonitor.advance(level, level.getGameTime());
+        if (job != null && level != null) {
+            processingMonitor.advance(level, level.getGameTime());
+        }
     }
 
     public ECOProcessingProgress getProcessingProgress(AEKey key) {
         Level level = cpu.getLevel();
         return job == null || (getWaitingFor(key) <= 0 && getPendingOutputs(key) <= 0) || level == null
-            ? ECOProcessingProgress.EMPTY
-            : processingMonitor.sample(level, key, level.getGameTime());
+                ? ECOProcessingProgress.EMPTY
+                : processingMonitor.sample(level, key, level.getGameTime());
     }
 
     @Nullable
@@ -560,40 +668,47 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
 
     /** Patterns belonging to this job that produce the selected status entry. */
     public List<IPatternDetails> getProcessingPatterns(AEKey output) {
-        if (job == null) return List.of();
-        return job.tasks.keySet().stream().filter(pattern -> pattern.getOutputs().stream()
-            .anyMatch(stack -> output.equals(stack.what()))).toList();
+        if (job == null) {
+            return List.of();
+        }
+
+        return job.tasks.keySet().stream()
+                .filter(pattern -> pattern.getOutputs().stream().anyMatch(stack -> output.equals(stack.what())))
+                .toList();
     }
 
     ECOCraftingEnergyTransaction energyTransactionForPersistence() {
         return energyTransaction;
     }
 
-    ECOCraftingOutputDelivery outputDeliveryForPersistence() {
+    public ECOCraftingOutputDelivery outputDeliveryForPersistence() {
         return outputDelivery;
     }
 
     void setJobFromPersistence(@Nullable ExecutingCraftingJob restoredJob) {
-        planUpdater.reset();
         releaseExactRefillSchedule();
+        planUpdater.reset();
         this.job = restoredJob;
         viewRevision++;
         super.job = restoredJob;
         exactInventory().setEnabled(restoredJob != null && restoredJob.exactOrder);
     }
 
-    void setJobFromLifecycle(@Nullable ExecutingCraftingJob nextJob) {
-        planUpdater.reset();
-        if (nextJob != null && this.job != null) nextJob.inheritCraftingGraph(this.job);
+    public void setJobFromLifecycle(@Nullable ExecutingCraftingJob nextJob) {
         releaseExactRefillSchedule();
+        planUpdater.reset();
+        if (nextJob != null && this.job != null) {
+            nextJob.inheritCraftingGraph(this.job);
+        }
+
         this.job = nextJob;
         viewRevision++;
         super.job = nextJob;
         exactInventory().setEnabled(nextJob != null && nextJob.exactOrder);
     }
 
-    public cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory exactInventory() {
-        return (cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory) inventory;
+    public ECOExactInventory exactInventory() {
+        return (ECOExactInventory) inventory;
     }
 
     public boolean hasJob() {
@@ -621,14 +736,29 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
     public ECOCraftingProgressView getProgressView() {
         var base = view.getProgressView();
         var parent = bigOrder.progress();
-        if (parent == null) return base;
+        if (parent == null) {
+            return base;
+        }
+
         return new ECOCraftingProgressView() {
-            public float progress() { return base.progress(); }
-            public long elapsedTimeNanos() { return base.elapsedTimeNanos(); }
-            public long startedWork(AEKeyType type) { return base.startedWork(type); }
-            public long completedWork(AEKeyType type) { return base.completedWork(type); }
-            public java.util.Optional<cn.dancingsnow.neoecoae.api.me.bigorder.ECOBigOrderProgress> bigOrder() {
-                return java.util.Optional.of(parent);
+            public float progress() {
+                return base.progress();
+            }
+
+            public long elapsedTimeNanos() {
+                return base.elapsedTimeNanos();
+            }
+
+            public long startedWork(AEKeyType type) {
+                return base.startedWork(type);
+            }
+
+            public long completedWork(AEKeyType type) {
+                return base.completedWork(type);
+            }
+
+            public Optional<ECOBigOrderProgress> bigOrder() {
+                return Optional.of(parent);
             }
         };
     }
@@ -651,17 +781,22 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
     }
 
     void loadJobAttachments(CompoundTag jobData, HolderLookup.Provider registries) {
-        if (job != null) jobAttachments.load(jobData, registries, createJobContext(job));
+        if (job != null) {
+            jobAttachments.load(jobData, registries, createJobContext(job));
+        }
     }
 
     void writeJobAttachments(CompoundTag jobData, HolderLookup.Provider registries) {
-        if (job != null) jobAttachments.save(jobData, registries, createJobContext(job));
+        if (job != null) {
+            jobAttachments.save(jobData, registries, createJobContext(job));
+        }
     }
 
     public ICraftingLink getLastLink() {
         if (this.job != null) {
             return this.job.link;
         }
+
         return null;
     }
 
@@ -702,77 +837,103 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
         return viewRevision;
     }
 
-    public java.util.Map<AEKey, java.math.BigInteger> getExactPendingPreview() {
+    public Map<AEKey, BigInteger> getExactPendingPreview() {
         if (job != null && job.exactOrder) {
-            var amounts = new java.util.HashMap<AEKey, PlannerAmount>();
-            job.tasks.forEach((pattern, progress) -> pattern.getOutputs().forEach(output ->
-                amounts.merge(output.what(), progress.remainingQuantity().multiply(output.amount()), PlannerAmount::add)));
+            var amounts = new HashMap<AEKey, PlannerAmount>();
+            job.tasks.forEach(
+                    (pattern, progress) -> pattern.getOutputs().forEach(
+                            output -> amounts.merge(
+                                    output.what(),
+                                    progress.remainingQuantity().multiply(output.amount()),
+                                    PlannerAmount::add
+                            )
+                    )
+            );
             job.deferredEmitted.forEach((key, amount) -> amounts.merge(key, amount, PlannerAmount::add));
-            return cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory.toBigIntegers(amounts);
+            return ECOExactInventory.toBigIntegers(amounts);
         }
+
         return bigOrder.exactPendingPreview();
     }
 
-    public java.util.Map<AEKey, java.math.BigInteger> getExactStoredPreview() {
-        return job != null && job.exactOrder
-            ? ((cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory) inventory).snapshot() : java.util.Map.of();
+    public Map<AEKey, BigInteger> getExactStoredPreview() {
+        return job != null && job.exactOrder ? ((ECOExactInventory) inventory).snapshot() : Map.of();
     }
 
-    public java.util.Map<AEKey, java.math.BigInteger> getExactActivePreview() {
-        return job != null && job.exactOrder
-            ? ((cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory) job.waitingFor).snapshot() : java.util.Map.of();
+    public Map<AEKey, BigInteger> getExactActivePreview() {
+        return job != null && job.exactOrder ? ((ECOExactInventory) job.waitingFor).snapshot() : Map.of();
     }
 
     /** Refill physical buffers within one job, without creating or replanning child orders. */
     private void refillExactMaterials(long now) {
         var current = job;
-        if (!current.exactOrder || current.deferredStock.isEmpty() && current.deferredEmitted.isEmpty()) return;
+        if (!current.exactOrder || current.deferredStock.isEmpty() && current.deferredEmitted.isEmpty()) {
+            return;
+        }
+
         var grid = cpu.getGrid();
-        if (grid == null) return;
+        if (grid == null) {
+            return;
+        }
+
         var storage = grid.getStorageService().getInventory();
         if (!current.deferredStock.isEmpty() && (exactRefill == null || !exactRefill.isBoundTo(storage))) {
             releaseExactRefillSchedule();
             exactRefill = new ECOExactRefillSchedule(storage, current.deferredStock.keySet(), now);
         }
+
         var schedule = exactRefill;
-        if ((schedule == null || !schedule.hasDue(now)) && current.deferredEmitted.isEmpty()) return;
+        if ((schedule == null || !schedule.hasDue(now)) && current.deferredEmitted.isEmpty()) {
+            return;
+        }
+
         var source = cpu.getActionSource();
         if (current.playerId != null) {
             var level = cpu.getLevel();
-            var player = level == null ? null : appeng.api.features.IPlayerRegistry.getConnected(
-                level.getServer(), current.playerId);
-            if (player == null) return;
+            var player = level == null ? null : IPlayerRegistry.getConnected(level.getServer(), current.playerId);
+            if (player == null) {
+                return;
+            }
+
             source = IActionSource.ofPlayer(player, source.machine().orElse(null));
         }
+
         beginChanges();
         try {
             for (int attempt = 0; schedule != null && attempt < ECOExactRefillSchedule.ATTEMPTS_PER_TICK; attempt++) {
                 AEKey key = schedule.poll(now);
-                if (key == null) break;
+                if (key == null) {
+                    break;
+                }
+
                 PlannerAmount missing = current.deferredStock.get(key);
                 PlannerAmount taken;
                 try {
-                    taken = PlannerAmount.of(cn.dancingsnow.neoecoae.storage.ECOCreativeSupply.extract(grid, key, missing.toBigInteger(), source));
+                    taken = PlannerAmount.of(ECOCreativeSupply.extract(grid, key, missing.toBigInteger(), source));
                     if (taken.signum() == 0) {
                         long wanted = missing.longValueSaturated();
                         long extracted = storage.extract(key, wanted, Actionable.MODULATE, source);
                         if (extracted < 0 || extracted > wanted) {
                             throw new IllegalStateException("Invalid exact material extraction");
                         }
+
                         taken = PlannerAmount.of(extracted);
                     }
                 } catch (RuntimeException failure) {
                     schedule.retry(key, now, false);
                     throw failure;
                 }
+
                 if (taken.signum() > 0) {
                     exactInventory().restoreQuantities(Map.of(key, taken));
                     var remaining = missing.subtract(taken);
-                    if (remaining.signum() == 0) current.deferredStock.remove(key);
-                    else {
+                    if (remaining.signum() == 0) {
+                        current.deferredStock.remove(key);
+                    } else {
                         current.deferredStock.put(key, remaining);
                         schedule.retry(key, now, true);
                     }
+
                     taskScheduler.recordPhysicalInsert(key);
                     postChange(key);
                     markCpuDirty();
@@ -780,23 +941,29 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
                     schedule.retry(key, now, false);
                 }
             }
-            if (current.deferredStock.isEmpty()) releaseExactRefillSchedule();
+
+            if (current.deferredStock.isEmpty()) {
+                releaseExactRefillSchedule();
+            }
+
             for (var iterator = current.deferredEmitted.entrySet().iterator(); iterator.hasNext();) {
                 var entry = iterator.next();
                 AEKey key = entry.getKey();
-                ((cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory) current.waitingFor)
-                    .restoreQuantities(Map.of(key, entry.getValue()));
+                ((ECOExactInventory) current.waitingFor).restoreQuantities(Map.of(key, entry.getValue()));
                 iterator.remove();
                 postChange(key);
                 markCpuDirty();
             }
         } finally {
-            endChanges();
+            endChanges(true);
         }
     }
 
     public void releaseExactRefillSchedule() {
-        if (exactRefill == null) return;
+        if (exactRefill == null) {
+            return;
+        }
+
         exactRefill.release();
         exactRefill = null;
     }
@@ -831,6 +998,7 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
         if (!suspended && job != null && job.permanentExecutionError != null) {
             return;
         }
+
         if (job != null && job.suspended != suspended) {
             job.suspended = suspended;
             taskScheduler.progress(TickHandler.instance().getCurrentTick());
@@ -856,9 +1024,10 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
         if (connectedPlayer != null) {
             var jobId = job.link.getCraftingID();
             if (status == CraftingJobStatusPacket.Status.STARTED) {
-                long networkId = cn.dancingsnow.neoecoae.api.me.network.ECOCraftingNetworkSettings.networkId(cpu.getGrid());
-                if (networkId > 0L) connectedPlayer.connection.send(
-                    new cn.dancingsnow.neoecoae.network.ECOCraftingJobNetworkS2CPacket(jobId, networkId));
+                long networkId = ECOCraftingNetworkSettings.networkId(cpu.getGrid());
+                if (networkId > 0L) {
+                    connectedPlayer.connection.send(new ECOCraftingJobNetworkS2CPacket(jobId, networkId));
+                }
             }
             ClientboundPacket message = new CraftingJobStatusPacket(
                     jobId, job.finalOutput.what(), job.finalOutput.amount(), job.remainingAmount, status);

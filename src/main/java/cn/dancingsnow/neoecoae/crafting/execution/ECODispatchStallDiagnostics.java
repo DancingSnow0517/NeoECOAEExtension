@@ -34,6 +34,7 @@ final class ECODispatchStallDiagnostics {
         NO_CANDIDATES,
         PHASE_BARRIER,
         BUDGET,
+        PROVIDER_PAUSED,
         PROVIDER_BUSY,
         NO_READY_PROVIDER,
         MISSING_INPUTS,
@@ -55,7 +56,6 @@ final class ECODispatchStallDiagnostics {
     private long eligibleProviders;
     private int candidates;
     private int operationLimit;
-    private int probeLimit;
     private long resolveStatsTick = Long.MIN_VALUE;
     private long resolveAttempts;
     private long resolveFailures;
@@ -107,10 +107,9 @@ final class ECODispatchStallDiagnostics {
         clearObservations();
     }
 
-    void beginDispatch(int operationLimit, int probeLimit) {
+    void beginDispatch(int operationLimit) {
         if (jobId == null) return;
         this.operationLimit = operationLimit;
-        this.probeLimit = probeLimit;
     }
 
     void beginResolveTick(long tick) {
@@ -162,8 +161,11 @@ final class ECODispatchStallDiagnostics {
     void providerConsidered(boolean eligible) {
         if (jobId == null) return;
         providers = saturatingIncrement(providers);
-        if (eligible) eligibleProviders = saturatingIncrement(eligibleProviders);
-        else cause(Cause.BUDGET);
+        if (eligible) {
+            eligibleProviders = saturatingIncrement(eligibleProviders);
+        } else {
+            cause(Cause.PROVIDER_PAUSED);
+        }
     }
 
     void provider(IPatternDetails pattern, ICraftingProvider provider, boolean isBusy) {
@@ -302,12 +304,12 @@ final class ECODispatchStallDiagnostics {
         }
 
         LOGGER.warn("[ECO Dispatch Stall]\njob={}\nstalledTicks={}\npendingTasks={}\nwaitingTypes={}"
-                + "\nremainingOutput={}\nruntime={}\ncandidates={}\noperationLimit={}\nprobeLimit={}"
+                + "\nremainingOutput={}\nruntime={}\ncandidates={}\ncraftAllowance={}"
                 + "\nproviders={}\neligible={}\nprobes={}\naccepted=0\nrejects={}\nbusy={}\ncauses={}"
                 + "\npushReasons={}\nwaiting={}\nlastMissing=[{}]\nlastReject=[{}]\nlastBusy=[{}]"
                 + "\nlastPower=[{}]\nlastFinalDelivery=[{}]\nruntimeState=[{}]",
             jobId, stalledTicks, pendingTasks, waitingTypes, job.remainingAmount,
-            job.executionRuntime != null, candidates, operationLimit, probeLimit,
+            job.executionRuntime != null, candidates, operationLimit,
             providers, eligibleProviders, probes, rejects, busy, causes,
             pushReasons, waitingText, lastMissing, lastRejection, lastBusy, lastPower, lastFinalDelivery,
             runtimeState);
@@ -370,7 +372,6 @@ final class ECODispatchStallDiagnostics {
         eligibleProviders = 0L;
         candidates = 0;
         operationLimit = 0;
-        probeLimit = 0;
         causes.clear();
         pushReasons.clear();
         lastRejection = "none";

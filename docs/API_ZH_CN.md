@@ -234,10 +234,10 @@ FastPath true 表示整批接收；false 或普通异常保证未接收，可由
 
 产物认领也遵守同键循环回流预留，只交付尚欠的最终产物数量。超产部分保留在 CPU，任务结束后按普通库存返还；替代产物的交付标记不会因超产而永久阻止任务结束。
 
+Worker 和大型集成工作站通过 ME 网络返还产物。网络拒收的余量由设备保留，待后续重试。
+
 | 入口 | 责任 |
 | --- | --- |
-| [ECOCraftingOutputRouter](../src/main/java/cn/dancingsnow/neoecoae/api/me/output/ECOCraftingOutputRouter.java) | 按任务 ID 向 CPU 路由产物 |
-| [ECOJobOutputReceiver](../src/main/java/cn/dancingsnow/neoecoae/api/me/output/ECOJobOutputReceiver.java) | 接收 Worker 产物与多余产物 |
 | [ECOVirtualCraftingCompletionSink](../src/main/java/cn/dancingsnow/neoecoae/api/me/completion/ECOVirtualCraftingCompletionSink.java) | 接受虚拟完成次数，不等于整个任务结束 |
 | [ECOCraftingProgressSink](../src/main/java/cn/dancingsnow/neoecoae/api/me/progress/ECOCraftingProgressSink.java) | 报告已完成工作，不交付资源 |
 | [ECOCraftingProgressView](../src/main/java/cn/dancingsnow/neoecoae/api/me/progress/ECOCraftingProgressView.java) | 读取进度、耗时、各 Key 类型工作量及可选父订单进度 |

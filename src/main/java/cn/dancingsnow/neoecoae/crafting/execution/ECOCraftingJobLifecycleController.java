@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.crafting.execution;
 
+import cn.dancingsnow.neoecoae.integration.thunderbolt.ThunderboltApi;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.networking.crafting.ICraftingRequester;
@@ -7,7 +8,6 @@ import appeng.api.networking.crafting.ICraftingSubmitResult;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.features.IPlayerRegistry;
 import appeng.crafting.CraftingLink;
-import appeng.crafting.execution.CraftingCpuHelper;
 import appeng.crafting.execution.CraftingSubmitResult;
 import appeng.me.service.CraftingService;
 import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOCraftingPlanDiagnostics;
@@ -15,13 +15,9 @@ import cn.dancingsnow.neoecoae.api.me.planning.ECOPlanningResultRegistry;
 import cn.dancingsnow.neoecoae.crafting.execution.worker.ECOCraftingJobLifecycle;
 import cn.dancingsnow.neoecoae.api.me.lifecycle.ECOCraftingJobResult;
 import cn.dancingsnow.neoecoae.api.me.lifecycle.ECOCraftingLifecycle;
-import cn.dancingsnow.neoecoae.NeoECOAE;
-import cn.dancingsnow.neoecoae.crafting.execution.ECOCraftingWorkerRecovery;
-import cn.dancingsnow.neoecoae.config.NEConfig;
 import appeng.core.AELog;
 import appeng.core.network.clientbound.CraftingJobStatusPacket;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
@@ -56,13 +52,19 @@ final class ECOCraftingJobLifecycleController {
             executionPlan = exact.execution();
 
         // Imported automatic wrappers must be validated before taking network materials.
+        var patterns = plan.patternTimes().keySet();
         if (executionPlan == null && !(plan instanceof cn.dancingsnow.neoecoae.crafting.adapter.ae2.ECOExactCraftingPlan)) {
             try {
-                cn.dancingsnow.neoecoae.integration.extendedaeplus.ECOExternalPatternNormalization.normalize(plan.patternTimes());
+                patterns = cn.dancingsnow.neoecoae.integration.extendedaeplus.ECOExternalPatternNormalization
+                        .normalizeQuantities(plan.patternTimes()).keySet();
             } catch (RuntimeException invalidWrapper) {
                 AELog.warn("Cannot normalize imported crafting plan: %s", invalidWrapper.getMessage());
                 return CraftingSubmitResult.INCOMPLETE_PLAN;
             }
+        }
+
+        if (ThunderboltApi.containsTianshuLoop(patterns)) {
+            return CraftingSubmitResult.NO_CPU_FOUND;
         }
 
         host.exactInventory().setEnabled(plan instanceof cn.dancingsnow.neoecoae.crafting.adapter.ae2.ECOExactCraftingPlan);

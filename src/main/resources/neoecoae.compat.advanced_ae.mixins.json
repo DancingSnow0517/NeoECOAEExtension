@@ -8,8 +8,7 @@
     "accessor.AdvancedAeCraftingJobAccessor",
     "accessor.AdvancedAeElapsedTimeTrackerInvoker",
     "accessor.AdvancedAeTaskProgressAccessor",
-    "crafting.AdvancedAeCraftingCpuLogicMixin",
-    "crafting.AdvancedAeCraftingServiceMixin"
+    "crafting.AdvancedAeCraftingCpuLogicMixin"
   ],
   "client": [],
   "server": [],

@@ -1,6 +1,5 @@
 package cn.dancingsnow.neoecoae.mixins.ae2.crafting;
 
-import cn.dancingsnow.neoecoae.api.me.ECOExternalCrafting;
 import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
@@ -24,8 +23,6 @@ import cn.dancingsnow.neoecoae.crafting.execution.ECOCraftingCPU;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOCraftingProviderRevision;
 import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOCraftingPlanDiagnostics;
 import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOCraftingServiceDiagnostics;
-import cn.dancingsnow.neoecoae.api.me.output.ECOAdvancedAeCraftingOutputRouter;
-import cn.dancingsnow.neoecoae.api.me.output.ECOCraftingOutputRouter;
 import cn.dancingsnow.neoecoae.api.me.network.ECOCraftingNetworkSettings;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlanningResultRegistry;
 import cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity;
@@ -40,10 +37,8 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.sugar.Local;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.resources.Identifier;
 import org.apache.commons.lang3.mutable.MutableObject;
-import org.jetbrains.annotations.Nullable;
 import org.objectweb.asm.Opcodes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -58,16 +53,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import cn.dancingsnow.neoecoae.grid.NEMachineLookup;
+import cn.dancingsnow.neoecoae.integration.thunderbolt.ThunderboltApi;
 
 @Mixin(CraftingService.class)
-public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings, ECOCraftingOutputRouter,
+public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings,
         IGridServiceProvider, ECOCraftingProviderRevision, ECOCraftingServiceDiagnostics {
     @Unique private static final java.util.concurrent.atomic.AtomicLong NEOECOAE_NEXT_NETWORK_ID = new java.util.concurrent.atomic.AtomicLong(1L);
     @Unique private final long neoecoae$networkId = NEOECOAE_NEXT_NETWORK_ID.getAndIncrement();
@@ -157,8 +150,6 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
 
     @Unique
     private final Set<NEComputationCluster> neoecoae$computationClusters = new HashSet<>();
-    @Unique
-    private final Map<UUID, ECOCraftingCPU> neoecoae$cpusByJob = new HashMap<>();
 
     @Override
     public String neoecoae$describeCpuSelection(ICraftingPlan plan, IActionSource source) {
@@ -509,15 +500,12 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
     )
     private void onUpdateCPUClusters(CallbackInfo ci) {
         this.neoecoae$computationClusters.clear();
-        this.neoecoae$cpusByJob.clear();
 
         for (ECOComputationSystemBlockEntity blockEntity : NEMachineLookup.getMachines(grid, ECOComputationSystemBlockEntity.class)) {
             NEComputationCluster cluster = blockEntity.getCluster();
             if (cluster != null && neoecoae$ownsCluster(cluster)) {
                 this.neoecoae$computationClusters.add(cluster);
                 for (ECOCraftingCPU cpu : cluster.getActiveCPUs()) {
-                    UUID jobId = cpu.getLogic().getProcessingJobId();
-                    if (jobId != null) this.neoecoae$cpusByJob.put(jobId, cpu);
                     ICraftingLink maybeLink = cpu.getLogic().getLastLink();
                     if (maybeLink != null) {
                         this.addLink((CraftingLink) maybeLink);
@@ -563,93 +551,6 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
             }
         }
         return inserted;
-    }
-
-    /**
-     * Routes an ECO worker's output to the CPU that owns its job. The normal AE2 insertion API is intentionally
-     * key-only and can therefore assign a shared intermediate output to the wrong CPU when several jobs wait for
-     * the same key.
-     */
-    @Override
-    public long neoecoae$insertIntoCpuForJob(UUID craftingJobId, AEKey what, long amount, Actionable type) {
-        if (craftingJobId == null || what == null || amount <= 0L) {
-            return 0L;
-        }
-        var registered = ECOExternalCrafting.insert(getCpus(), craftingJobId, what, java.math.BigInteger.valueOf(amount), type);
-        if (registered != null) return registered.longValueExact();
-        ECOCraftingCPU owner = neoecoae$findCpuForJob(craftingJobId);
-        if (owner != null) return owner.getLogic().insertForJob(craftingJobId, what, amount, type);
-        if (this instanceof ECOAdvancedAeCraftingOutputRouter advancedRouter) {
-            long advanced = advancedRouter.neoecoae$insertIntoAdvancedAeCpuForJob(craftingJobId, what, amount, type);
-            if (advanced > 0) return advanced;
-        }
-        for (var cpu : getCpus()) {
-            long external = cn.dancingsnow.neoecoae.api.me.output.ECOExternalCpuOutputRouter
-                    .insert(cpu, craftingJobId, what, amount, type);
-            if (external > 0) return external;
-        }
-        return 0L;
-    }
-
-    @Override
-    public java.math.BigInteger neoecoae$insertExactIntoCpuForJob(UUID jobId, AEKey key,
-            java.math.BigInteger amount, Actionable mode) {
-        if (jobId == null || key == null || amount.signum() <= 0) return java.math.BigInteger.ZERO;
-        if (amount.bitLength() <= 63)
-            return ECOCraftingOutputRouter.super.neoecoae$insertExactIntoCpuForJob(jobId, key, amount, mode);
-        var registered = ECOExternalCrafting.insert(getCpus(), jobId, key, amount, mode);
-        if (registered != null) return registered;
-        ECOCraftingCPU owner = neoecoae$findCpuForJob(jobId);
-        if (owner != null) return owner.getLogic().insertExactForJob(jobId, key, amount, mode);
-        for (var cpu : getCpus()) {
-            var accepted = cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtCraftingAdapter
-                    .insertExactCpuOutput(cpu, jobId, key, amount, mode);
-            if (accepted.signum() > 0) return accepted;
-        }
-        return ECOCraftingOutputRouter.super.neoecoae$insertExactIntoCpuForJob(jobId, key, amount, mode);
-    }
-
-    @Unique
-    @Nullable
-    private ECOCraftingCPU neoecoae$findCpuForJob(UUID jobId) {
-        ECOCraftingCPU cached = this.neoecoae$cpusByJob.get(jobId);
-        if (cached != null) {
-            if (cached.getLogic().hasCraftingJob(jobId) && neoecoae$isRegisteredCpu(cached)) return cached;
-            this.neoecoae$cpusByJob.remove(jobId);
-        }
-        for (NEComputationCluster cluster : this.neoecoae$computationClusters) {
-            ECOCraftingCPU owner = neoecoae$findCpuForJob(cluster, jobId);
-            if (owner != null) return owner;
-        }
-
-        // Submission and NBT recovery can precede AE2's next CPU-cache refresh. Do not cache misses.
-        Set<NEComputationCluster> visited = new HashSet<>(this.neoecoae$computationClusters);
-        for (ECOComputationSystemBlockEntity host : NEMachineLookup.getMachines(grid, ECOComputationSystemBlockEntity.class)) {
-            NEComputationCluster cluster = host.getCluster();
-            if (cluster == null || !visited.add(cluster)) continue;
-            ECOCraftingCPU owner = neoecoae$findCpuForJob(cluster, jobId);
-            if (owner != null) return owner;
-        }
-        return null;
-    }
-
-    @Unique
-    @Nullable
-    private ECOCraftingCPU neoecoae$findCpuForJob(@Nullable NEComputationCluster cluster, UUID jobId) {
-        if (cluster == null) return null;
-        for (ECOCraftingCPU cpu : cluster.getAllocatedCPUs()) {
-            if (cpu.getLogic().hasCraftingJob(jobId) && neoecoae$isRegisteredCpu(cpu)) {
-                this.neoecoae$cpusByJob.put(jobId, cpu);
-                return cpu;
-            }
-        }
-        return null;
-    }
-
-    @Unique
-    private boolean neoecoae$isRegisteredCpu(ECOCraftingCPU cpu) {
-        NEComputationCluster cluster = cpu.getCluster();
-        return !cluster.isDestroyed() && cluster.isCpuRegistered(cpu) && cpu.getGrid() == grid;
     }
 
     @Inject(method = "submitJob", at = @At("HEAD"))
@@ -790,6 +691,9 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
         }
 
         // Run before AE2's null-candidate return, even when the network contains only ECO CPUs.
+        if (ThunderboltApi.containsTianshuLoop(job.patternTimes().keySet())) {
+            return;
+        }
         var cluster = neoecoae$findSuitableAdvCraftingCPU(job, src, unsuitableCpusResult);
         if (cluster != null) {
             updateList = true;

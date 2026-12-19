@@ -46,7 +46,7 @@ public final class ECOBatchExecutor {
                         || admission.acceptedCrafts() > plan.craftCount()) {
                     throw new IllegalStateException("Provider returned an invalid or indeterminate admission");
                 }
-            } catch (RuntimeException failure) {
+            } catch (RuntimeException | LinkageError failure) {
                 retained = true;
                 batch.commit();
                 energy.commit();

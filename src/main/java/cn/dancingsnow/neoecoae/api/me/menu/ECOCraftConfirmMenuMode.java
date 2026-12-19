@@ -19,7 +19,12 @@ public interface ECOCraftConfirmMenuMode {
     @Nullable
     default ECOCpuTierGlyph neoecoae$getSelectedCpuTierGlyph() { return null; }
 
-    default boolean neoecoae$bigOrderCpuAvailable() { return false; }
+    default String neoecoae$cpuRejection() {
+        return "";
+    }
+    default boolean neoecoae$bigOrderCpuAvailable() {
+        return false;
+    }
     default void neoecoae$startBigOrder(boolean forced) {}
     default int neoecoae$getOptimizationState() { return 0; }
     default boolean neoecoae$exactPlanReady() { return false; }

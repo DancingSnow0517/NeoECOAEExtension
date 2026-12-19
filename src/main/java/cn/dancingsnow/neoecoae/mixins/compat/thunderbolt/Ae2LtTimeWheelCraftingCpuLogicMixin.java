@@ -1,7 +1,9 @@
 package cn.dancingsnow.neoecoae.mixins.compat.thunderbolt;
 
-import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtCancellationBridge;
-import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtJobDispatch;
+import cn.dancingsnow.neoecoae.api.me.provider.ECOJobAwareCraftingProvider;
+import cn.dancingsnow.neoecoae.crafting.execution.worker.ECOCraftingJobLifecycle;
+import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCPU;
+import appeng.api.networking.crafting.ICraftingLink;
 import cn.dancingsnow.neoecoae.crafting.execution.ECOExternalCpuSupport;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;
@@ -17,6 +19,8 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import java.util.UUID;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -27,6 +31,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Pseudo
 @Mixin(targets = "com.moakiee.ae2lt.crafting.timewheel.Ae2LtTimeWheelCraftingCpuLogic", remap = false)
 public abstract class Ae2LtTimeWheelCraftingCpuLogicMixin {
+    @Shadow @Final private TimeWheelCraftingCPU cpu;
+
+    @Shadow public abstract ICraftingLink getLastLink();
+
     @Inject(method = "trySubmitJob", at = @At("HEAD"), cancellable = true)
     private void neoecoae$requireCompatiblePlan(IGrid grid, ICraftingPlan plan, IActionSource source,
             ICraftingRequester requester, CallbackInfoReturnable<ICraftingSubmitResult> cir) {
@@ -39,22 +47,30 @@ public abstract class Ae2LtTimeWheelCraftingCpuLogicMixin {
         target = "Lappeng/api/networking/crafting/ICraftingProvider;pushPattern(Lappeng/api/crafting/IPatternDetails;[Lappeng/api/stacks/KeyCounter;)Z"))
     private boolean neoecoae$preserveJobOnReleasedEngine(ICraftingProvider provider, IPatternDetails pattern,
             KeyCounter[] inputs, Operation<Boolean> ordinary) {
-        return ECOAe2LtJobDispatch.push(this, provider, pattern, inputs, () -> ordinary.call(provider, pattern, inputs));
+        var link = getLastLink();
+        if (link != null && provider instanceof ECOJobAwareCraftingProvider aware) {
+            return aware.pushPattern(pattern, inputs, link.getCraftingID());
+        }
+        return ordinary.call(provider, pattern, inputs);
     }
 
     @ModifyExpressionValue(method = "trySubmitJob", at = @At(value = "INVOKE",
-        target = "Ljava/util/UUID;randomUUID()Ljava/util/UUID;"), remap = false, require = 0)
+        target = "Ljava/util/UUID;randomUUID()Ljava/util/UUID;"), remap = false)
     private UUID neoecoae$trackNewJob(UUID jobId) {
-        ECOAe2LtCancellationBridge.start(this, jobId);
+        ECOCraftingJobLifecycle.startNewJob(cpu.getLevel(), jobId);
         return jobId;
     }
 
     @Inject(method = "finishJob", at = @At("HEAD"))
-    private void neoecoae$recoverCancelledWorkers(boolean success, CallbackInfo ci) {
-        if (success) {
-            ECOAe2LtCancellationBridge.complete(this);
-        } else {
-            ECOAe2LtCancellationBridge.cancel(this);
+    private void neoecoae$finishJob(boolean success, CallbackInfo ci) {
+        var link = getLastLink();
+        if (link != null) {
+            ECOCraftingJobLifecycle.finishOwner(
+                    cpu.getLevel(),
+                    link.getCraftingID(),
+                    success,
+                    () -> getLastLink() == link
+            );
         }
     }
 }

@@ -144,10 +144,16 @@ dependencies {
     // Kotlin for Forge nests kotlin-reflect, but the dev launcher does not pick it up next to LDLib2's Kotlin.
     integrationRuntime("org.jetbrains.kotlin:kotlin-reflect:2.4.21")
 
-    compileOnly files(providers.gradleProperty('ae2lt_local_jar').getOrElse(
-        '../AE2LT-26.1.2/build/libs/ae2lt-2.1.5+26.1.2.jar'))
-    compileOnly files(providers.gradleProperty('thunderbolt_local_jar').getOrElse(
-        '../Thunderbolt-26.1.2/build/libs/thunderbolt-2.0.3+26.1.2.jar'))
+    def lightning = file('../AE2LT-26.1.2/build/libs/ae2lt-2.1.6-beta+26.1.2.jar')
+    def thunderbolt = file('../Thunderbolt-26.1.2/build/libs/thunderbolt-2.0.5-beta+26.1.2.jar')
+    def useBeta = lightning.isFile() && thunderbolt.isFile()
+    def lightningMods = files(
+        providers.gradleProperty('ae2lt_local_jar').getOrElse(useBeta
+            ? lightning.path : '../AE2LT-26.1.2/build/libs/ae2lt-2.1.5+26.1.2.jar'),
+        providers.gradleProperty('thunderbolt_local_jar').getOrElse(useBeta
+            ? thunderbolt.path : '../Thunderbolt-26.1.2/build/libs/thunderbolt-2.0.3+26.1.2.jar')
+    )
+    integrationApi lightningMods
 
     jarJar(implementation("com.y271727uy:computatio:0.1.5")) {
         version { strictly '[0.1.5,0.2.0)'; prefer '0.1.5' }

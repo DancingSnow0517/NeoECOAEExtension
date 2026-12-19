@@ -62,12 +62,15 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
 
         if (mixin.startsWith(THUNDERBOLT_MIXINS)) {
             return switch (mixin.substring(THUNDERBOLT_MIXINS.length())) {
-                case "Ae2LtIOPortBlockEntityMixin" ->
-                    hasClassResource("com/moakiee/ae2lt/blockentity/OverloadedIOPortBlockEntity.class");
-                case "Ae2LtIOPortMenuMixin" ->
-                    hasClassResource("com/moakiee/ae2lt/menu/OverloadedIOPortMenu.class");
-                case "Ae2LtTimeWheelCraftingCpuLogicMixin" ->
-                    hasClassResource("com/moakiee/ae2lt/crafting/timewheel/Ae2LtTimeWheelCraftingCpuLogic.class");
+                case "Ae2LtIOPortBlockEntityMixin", "Ae2LtIOPortMenuMixin",
+                        "Ae2LtTimeWheelCraftingCpuLogicMixin", "Ae2LtWorkstationWirelessMixin",
+                        "BulkLightningListingMixin", "FixedInfiniteListingMixin" ->
+                    hasVersion("ae2lt", "2.1.5+26.1.2") && isModLoaded("thunderbolt")
+                            && !hasClassResource("com/moakiee/ae2lt/integration/neoeco/NeoEcoIntegration.class")
+                            && hasClassResource(targetClassName.replace('.', '/') + ".class");
+                case "IndexedCellListingMixin" ->
+                    hasVersion("thunderbolt", "2.0.3+26.1.2", "2.0.5-beta+26.1.2")
+                            && hasClassResource(targetClassName.replace('.', '/') + ".class");
                 case "ThunderboltPlanningEngineMixin" -> isModLoaded("thunderbolt")
                     && hasClassResource("com/moakiee/thunderbolt/api/crafting/PlanningRequest.class")
                     && hasClassResource(targetClassName.replace('.', '/') + ".class");
@@ -88,6 +91,16 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
     private static boolean isModLoaded(String modId) {
         var mods = LoadingModList.get();
         return mods != null && mods.getMods().stream().anyMatch(mod -> mod.getModId().equals(modId));
+    }
+
+    private static boolean hasVersion(String modId, String... versions) {
+        var mods = LoadingModList.get();
+        if (mods == null) {
+            return false;
+        }
+        var supported = List.of(versions);
+        return mods.getMods().stream().anyMatch(mod -> mod.getModId().equals(modId)
+                && supported.contains(mod.getVersion().toString()));
     }
 
     private static boolean hasClassResource(String resource) {

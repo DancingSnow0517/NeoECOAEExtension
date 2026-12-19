@@ -34,15 +34,12 @@ import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -543,13 +540,6 @@ public class ECOCraftingWorkerBlockEntity extends cn.dancingsnow.neoecoae.blocks
 
     private void trackCurrentJobs(boolean holding) {
         for (UUID jobId : threadsByJob.keySet()) ECOCraftingJobLifecycle.trackWorker(level, jobId, this, holding);
-    }
-
-    public void releaseCompletedJobOutputs(UUID craftingJobId) {
-        var threads = threadsByJob.get(craftingJobId);
-        if (threads == null) return;
-        for (var thread : threads) thread.releaseCompletedJobOutputs(craftingJobId);
-        wakeTickingDevice();
     }
 
     public boolean recoverJobToNetwork(UUID craftingJobId, MEStorage storage) {

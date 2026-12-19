@@ -12,11 +12,52 @@ public final class ECOProcessingExecutionPattern implements IPatternDetails, ECO
     private final IPatternDetails original;
     private final long copies;
     private List<GenericStack> outputs;
+    private long targetCopies;
+    private long retryCopies;
+    private boolean machineRejected;
 
     public ECOProcessingExecutionPattern(IPatternDetails original, long copies) {
         if (copies < 1) throw new IllegalArgumentException("Non-positive batch");
         this.original = original;
         this.copies = copies;
+        this.targetCopies = copies;
+    }
+
+    /** Each AE2 adapter simulates every input independently. Only retain whole copies for this side. */
+    public void observeSimulation(long requested, long inserted) {
+        if (inserted >= requested) {
+            return;
+        }
+        long available = requested % copies == 0 && requested >= copies
+                ? Math.max(0L, inserted) / (requested / copies) : 0L;
+        targetCopies = Math.min(targetCopies, available);
+    }
+
+    /** Never combine capacities from different sides. A retry goes through AE2 again. */
+    public boolean finishTarget(boolean accepted) {
+        long capacity = targetCopies;
+        targetCopies = copies;
+        if (!accepted) {
+            return false;
+        }
+        if (capacity == copies) {
+            retryCopies = 0;
+            return true;
+        }
+        retryCopies = Math.max(retryCopies, capacity);
+        return false;
+    }
+
+    public void recordMachineRejection() {
+        machineRejected = true;
+    }
+
+    public long retryCopies() {
+        if (retryCopies > 0) {
+            return retryCopies;
+        }
+
+        return machineRejected ? copies / 2 : 1L;
     }
 
     public IPatternDetails providerLookupPattern() { return original; }
