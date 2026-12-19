@@ -131,7 +131,8 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     @com.lowdragmc.lowdraglib2.syncdata.annotation.RequireRerender
     @lombok.Getter
     private ResourceLocation moduleAppearanceId = ResourceLocation.parse("neoecoae:regular");
-    private final LargeWorkstationModuleInventory moduleInventory = new LargeWorkstationModuleInventory(this::moduleChanged);
+    private final LargeWorkstationModuleInventory moduleInventory =
+            new LargeWorkstationModuleInventory(this::moduleChanged);
     /** Accepted ordinary-path batches, bounded by MAX_PENDING_BATCHES backpressure. */
     private final Deque<PendingBatch> pendingBatches = new ArrayDeque<>();
     private long taskPageRevision;
@@ -196,15 +197,17 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
     @Override
     public Set<Direction> getGridConnectableSides(BlockOrientation orientation) {
-        if (!formed) return EnumSet.allOf(Direction.class);
+        if (!formed) {
+            return EnumSet.allOf(Direction.class);
+        }
         return cluster == null ? EnumSet.noneOf(Direction.class) : cluster.getInternalConnections(this);
     }
 
     @Override
     public AECableType getCableConnectionType(Direction direction) {
         // Client block state is available before the managed formation field is synchronized.
-        boolean formedState = getBlockState().hasProperty(cn.dancingsnow.neoecoae.blocks.ECOIntegratedWorkingStation.FORMED)
-            && getBlockState().getValue(cn.dancingsnow.neoecoae.blocks.ECOIntegratedWorkingStation.FORMED);
+        boolean formedState = getBlockState().hasProperty(ECOIntegratedWorkingStation.FORMED)
+            && getBlockState().getValue(ECOIntegratedWorkingStation.FORMED);
         return formed || formedState ? AECableType.NONE : super.getCableConnectionType(direction);
     }
 
@@ -258,12 +261,14 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     }
 
     public void updateState(boolean updateExposed) {
-        if (!canUpdateMultiblock()) return;
+        if (!canUpdateMultiblock()) {
+            return;
+        }
         BlockState state = level.getBlockState(worldPosition);
         if (state.getBlock() instanceof ECOIntegratedWorkingStation) {
             BlockState next = state
-                .setValue(cn.dancingsnow.neoecoae.blocks.ECOIntegratedWorkingStation.WORKING, isWorking())
-                .setValue(cn.dancingsnow.neoecoae.blocks.ECOIntegratedWorkingStation.FORMED, formed)
+                .setValue(ECOIntegratedWorkingStation.WORKING, isWorking())
+                .setValue(ECOIntegratedWorkingStation.FORMED, formed)
                 .setValue(ECOIntegratedWorkingStation.SMART_COOLING, formed && hasSmartCoolingModule())
                 .setValue(cn.dancingsnow.neoecoae.blocks.ECOIntegratedWorkingStation.MODULE, getInstalledModule());
             if (next != state) {
@@ -290,7 +295,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             setPowerSides(value ? EnumSet.noneOf(Direction.class) : EnumSet.allOf(Direction.class));
             // Unload still detaches the cluster, but must not query chunks or reconnect grid nodes.
             // Accepted batches and their inputs/outputs remain owned by this controller for reload.
-            if (!canUpdateMultiblock()) return;
+            if (!canUpdateMultiblock()) {
+                return;
+            }
             if (!wasFormed && value && level instanceof ServerLevel serverLevel) {
                 ECOAdvancementService.awardNearest(
                     serverLevel,
@@ -306,7 +313,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             if (getMainNode().isReady()) {
                 onGridConnectableSidesChanged();
             }
-            if (level != null) level.invalidateCapabilities(worldPosition);
+            if (level != null) {
+                level.invalidateCapabilities(worldPosition);
+            }
             markForUpdate();
         }
     }
@@ -320,15 +329,21 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     public void updateCluster(@Nullable NEIntegratedWorkingStationCluster next) {
         cluster = next;
         setFormed(next != null);
-        if (canUpdateMultiblock()) updateParallelLimit();
+        if (canUpdateMultiblock()) {
+            updateParallelLimit();
+        }
         // Rebuilding an already formed cluster can replace its cooling component.
         updateState(false);
     }
 
     private void transferStoredFluid(FluidTank source, FluidTank destination) {
-        if (source == destination || source.getFluid().isEmpty()) return;
+        if (source == destination || source.getFluid().isEmpty()) {
+            return;
+        }
         int inserted = destination.fill(source.getFluid().copy(), IFluidHandler.FluidAction.EXECUTE);
-        if (inserted > 0) source.drain(inserted, IFluidHandler.FluidAction.EXECUTE);
+        if (inserted > 0) {
+            source.drain(inserted, IFluidHandler.FluidAction.EXECUTE);
+        }
     }
 
     @Override
@@ -337,7 +352,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             cluster.destroy();
             cluster = null;
             setFormed(false);
-            if (update) updateState(true);
+            if (update) {
+                updateState(true);
+            }
         }
     }
 
@@ -347,14 +364,18 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     }
 
     public void updateMultiBlock(BlockPos changedPos) {
-        if (!canUpdateMultiblock()) return;
+        if (!canUpdateMultiblock()) {
+            return;
+        }
         if (level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
             calculator.updateMultiblockAfterNeighborUpdate(serverLevel, worldPosition, changedPos);
         }
     }
 
     public void rebuildMultiblock() {
-        if (!canUpdateMultiblock()) return;
+        if (!canUpdateMultiblock()) {
+            return;
+        }
         if (level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
             calculator.calculateMultiblock(serverLevel, worldPosition);
         }
@@ -376,38 +397,53 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     }
 
     public void breakCluster() {
-        if (cluster != null) cluster.breakCluster();
+        if (cluster != null) {
+            cluster.breakCluster();
+        }
     }
 
     private java.util.Iterator<IGridNode> getMultiblockNodes() {
-        if (cluster == null) return java.util.Collections.emptyIterator();
+        if (cluster == null) {
+            return java.util.Collections.emptyIterator();
+        }
         List<IGridNode> nodes = new ArrayList<>();
-        java.util.Iterator<? extends net.minecraft.world.level.block.entity.BlockEntity> iterator = cluster.getBlockEntities();
+        var iterator = cluster.getBlockEntities();
         while (iterator.hasNext()) {
             net.minecraft.world.level.block.entity.BlockEntity blockEntity = iterator.next();
             IGridNode node = null;
-            if (blockEntity instanceof NEBlockEntity<?, ?> member) node = member.getGridNode();
-            else if (blockEntity instanceof ECOLargeIntegratedWorkingStationBlockEntity member) node = member.getMainNode().getNode();
-            if (node != null) nodes.add(node);
+            if (blockEntity instanceof NEBlockEntity<?, ?> member) {
+                node = member.getGridNode();
+            } else if (blockEntity instanceof ECOLargeIntegratedWorkingStationBlockEntity member) {
+                node = member.getMainNode().getNode();
+            }
+            if (node != null) {
+                nodes.add(node);
+            }
         }
         return nodes.iterator();
     }
 
     @Override
     public int getProcessingTime() {
-        if (!formed) return super.getProcessingTime();
+        if (!formed) {
+            return super.getProcessingTime();
+        }
         var batch = pendingBatches.peekFirst();
         return batch == null ? 0 : batch.progress;
     }
 
     @Override
     public void setProcessingTime(int value) {
-        if (!formed) super.setProcessingTime(value);
+        if (!formed) {
+            super.setProcessingTime(value);
+        }
     }
 
     @Override
     public int getMaxProcessingTime() {
-        if (!formed) return super.getMaxProcessingTime();
+        if (!formed) {
+            return super.getMaxProcessingTime();
+        }
         var batch = pendingBatches.peekFirst();
         return batch == null ? MAX_PROCESSING_STEPS : batch.processingTicks;
     }
@@ -418,13 +454,19 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
     @Override
     protected FluidTank getInputTank() {
-        if (hasSmartCoolingModule()) return cluster.getSmartCoolingController().tank;
-        return cluster == null || cluster.getInputHatch() == null ? super.getInputTank() : cluster.getInputHatch().tank;
+        if (hasSmartCoolingModule()) {
+            return cluster.getSmartCoolingController().tank;
+        }
+        return cluster == null || cluster.getInputHatch() == null
+                ? super.getInputTank()
+                : cluster.getInputHatch().tank;
     }
 
     @Override
     protected FluidTank getOutputTank() {
-        return cluster == null || cluster.getOutputHatch() == null ? super.getOutputTank() : cluster.getOutputHatch().tank;
+        return cluster == null || cluster.getOutputHatch() == null
+                ? super.getOutputTank()
+                : cluster.getOutputHatch().tank;
     }
 
     @Nullable
@@ -433,9 +475,13 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     }
 
     private LargeWorkstationOverclock getCurrentBatchProfile() {
-        if (!overclocked) return LargeWorkstationOverclock.NORMAL;
+        if (!overclocked) {
+            return LargeWorkstationOverclock.NORMAL;
+        }
         if (!isTemperatureEnabled()) {
-            if (!activeCooling) return LargeWorkstationOverclock.NORMAL;
+            if (!activeCooling) {
+                return LargeWorkstationOverclock.NORMAL;
+            }
             RecipeHolder<CoolingRecipe> holder = getCoolingRecipeForInput();
             return LargeWorkstationOverclock.forCoolant(overclocked, activeCooling,
                 holder == null ? 0 : holder.value().maxOverclock());
@@ -454,8 +500,11 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
     /** MEDIUM overheat penalty on the parallel cap; stepped so AE2 is only woken when a step changes. */
     private int penalizedParallelism(LargeWorkstationOverclock profile) {
-        if (!isTemperatureEnabled()) return profile.maxParallelism();
-        return Math.max(1, (int) Math.floor(profile.maxParallelism() * LargeWorkstationThermal.parallelMultiplier(parallelPenaltyStep)));
+        if (!isTemperatureEnabled()) {
+            return profile.maxParallelism();
+        }
+        double multiplier = LargeWorkstationThermal.parallelMultiplier(parallelPenaltyStep);
+        return Math.max(1, (int) Math.floor(profile.maxParallelism() * multiplier));
     }
 
     private double penaltyEnergyMultiplier() {
@@ -465,9 +514,13 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     /** Overheat FE surcharge on top of the exact base ledger, rounded up; the ledger remainder is untouched. */
     private long penalizedFlux(long base) {
         double multiplier = penaltyEnergyMultiplier();
-        if (multiplier <= 1 || base == 0) return base;
+        if (multiplier <= 1 || base == 0) {
+            return base;
+        }
         double charged = Math.ceil(base * multiplier);
-        if (!(charged < Long.MAX_VALUE)) throw new ArithmeticException("FE surcharge overflow");
+        if (!(charged < Long.MAX_VALUE)) {
+            throw new ArithmeticException("FE surcharge overflow");
+        }
         return (long) charged;
     }
 
@@ -485,7 +538,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             speedCredit = 0;
             return true;
         }
-        if (speedCredit + speed >= 1) return true;
+        if (speedCredit + speed >= 1) {
+            return true;
+        }
         speedCredit += speed;
         return false;
     }
@@ -585,7 +640,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     }
 
     private void updateSmartCooling() {
-        if (!formed || !hasSmartCoolingModule()) return;
+        if (!formed || !hasSmartCoolingModule()) {
+            return;
+        }
         if (!activeCooling) {
             activeCooling = true;
             settingsChanged();
@@ -594,20 +651,30 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
     public void toggleOverclocked() {
         overclocked = !overclocked;
-        if (!overclocked) preheating = false;
+        if (!overclocked) {
+            preheating = false;
+        }
         settingsChanged();
     }
 
     public void toggleActiveCooling() {
-        if (hasSmartCoolingModule()) return;
+        if (hasSmartCoolingModule()) {
+            return;
+        }
         activeCooling = !activeCooling;
-        if (activeCooling) preheating = false;
+        if (activeCooling) {
+            preheating = false;
+        }
         settingsChanged();
     }
 
     public void togglePreheating() {
-        if (hasSmartCoolingModule()) return;
-        if (!isTemperatureEnabled() || overheated) return;
+        if (hasSmartCoolingModule()) {
+            return;
+        }
+        if (!isTemperatureEnabled() || overheated) {
+            return;
+        }
         preheating = !preheating;
         if (preheating) {
             preheatTargetTier = LargeWorkstationOverclock.nextPreheatTier(temperature);
@@ -624,17 +691,21 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     @Deprecated(since = "21.3.1", forRemoval = false)
     public double getTemperature() { return LargeWorkstationThermal.toPercent(temperature); }
 
-    /** @deprecated Legacy display formatter retained for addon binaries; read {@link #getCoolingTierText()} instead. */
+    /** @deprecated Kept for addon binaries. Use {@link #getCoolingTierText()}. */
     @Deprecated(since = "21.2.15", forRemoval = false)
     public Component getSelectedTierText() {
-        if (!isTemperatureEnabled()) return coolantModeText();
+        if (!isTemperatureEnabled()) {
+            return coolantModeText();
+        }
         int tier = LargeWorkstationOverclock.forTemperature(true, temperature).coolingTier();
         int displayBand = tier == 2 ? 4 : tier;
         return Component.translatable("gui.neoecoae.large_integrated_working_station.selected_tier", displayBand);
     }
 
     public Component getPreheatText() {
-        if (!isTemperatureEnabled()) return coolantModeText();
+        if (!isTemperatureEnabled()) {
+            return coolantModeText();
+        }
         return Component.translatable(preheating
             ? "gui.neoecoae.large_integrated_working_station.preheat.on"
             : "gui.neoecoae.large_integrated_working_station.preheat.off");
@@ -643,7 +714,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     /** @deprecated Legacy display formatter; use {@link #getTemperatureKelvin()} and thermal status for new panels. */
     @Deprecated(since = "21.2.15", forRemoval = false)
     public Component getTemperatureText() {
-        if (!isTemperatureEnabled()) return coolantModeText();
+        if (!isTemperatureEnabled()) {
+            return coolantModeText();
+        }
         String heat = DisplayNumbers.decimal(getTemperature(), 2);
         return overheated ? Component.translatable("gui.neoecoae.large_integrated_working_station.recovery",
             heat, DisplayNumbers.decimal(recoveryTicks / 20.0, 1))
@@ -671,7 +744,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
     private void moduleChanged() {
         cachedTask = null;
-        if (level == null || level.isClientSide) return;
+        if (level == null || level.isClientSide) {
+            return;
+        }
         refreshModuleAppearance();
         settingsChanged();
     }
@@ -705,11 +780,17 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
     public Component getBatchSettingsText() {
         PendingBatch batch = pendingBatches.peekFirst();
-        LargeWorkstationOverclock profile = batch != null && batch.segmented
-            ? LargeWorkstationOverclock.NORMAL : batch != null
-            ? LargeWorkstationOverclock.fromPersisted(batch.coolingTier, batch.energyMultiplier)
-            : getCurrentBatchProfile();
-        if (profile == null) profile = LargeWorkstationOverclock.NORMAL;
+        LargeWorkstationOverclock profile;
+        if (batch == null) {
+            profile = getCurrentBatchProfile();
+        } else if (batch.segmented) {
+            profile = LargeWorkstationOverclock.NORMAL;
+        } else {
+            profile = LargeWorkstationOverclock.fromPersisted(batch.coolingTier, batch.energyMultiplier);
+        }
+        if (profile == null) {
+            profile = LargeWorkstationOverclock.NORMAL;
+        }
         return Component.translatable(
             "gui.neoecoae.large_integrated_working_station.parallel_and_energy",
             profile.maxParallelism(), profile.energyMultiplier());
@@ -724,10 +805,16 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 : Component.translatable(PauseReason.MODULE_MISMATCH.translationKey);
         }
         boolean thermal = isTemperatureEnabled();
-        if (thermal && overheated) return Component.translatable(PauseReason.OVERHEATED.translationKey);
-        if (thermal && preheating) return getPreheatText();
+        if (thermal && overheated) {
+            return Component.translatable(PauseReason.OVERHEATED.translationKey);
+        }
+        if (thermal && preheating) {
+            return getPreheatText();
+        }
         if (batch != null && !batch.segmented && batch.progress < batch.processingTicks && batch.coolingTier > 0) {
-            if (!overclocked) return Component.translatable(PauseReason.OVERCLOCK_DISABLED.translationKey);
+            if (!overclocked) {
+                return Component.translatable(PauseReason.OVERCLOCK_DISABLED.translationKey);
+            }
             LargeWorkstationOverclock locked = LargeWorkstationOverclock.forCoolingTier(batch.coolingTier);
             if (thermal && locked != null && !locked.isTemperatureReady(temperature)) {
                 return Component.translatable(PauseReason.TEMPERATURE_LOW.translationKey);
@@ -735,7 +822,8 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         }
         PauseReason[] reasons = PauseReason.values();
         int status = thermal && activeCooling && coolingProblemId > 0 ? coolingProblemId : pauseReasonId;
-        if (!thermal && (status == PauseReason.TEMPERATURE_LOW.ordinal() || status == PauseReason.OVERHEATED.ordinal())) {
+        if (!thermal && (status == PauseReason.TEMPERATURE_LOW.ordinal()
+                || status == PauseReason.OVERHEATED.ordinal())) {
             status = PauseReason.NONE.ordinal();
         }
         int index = Math.max(0, Math.min(status, reasons.length - 1));
@@ -775,27 +863,36 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         } else if (matches) {
             if (!getMainNode().isActive()) {
                 state = State.WAITING;
-                reason = Component.translatable("gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.network_unavailable");
+                reason = Component.translatable(OutputBlockedReason.NETWORK_UNAVAILABLE.translationKey);
             } else {
                 int pause = pauseReasonId;
                 if (!isTemperatureEnabled() && (pause == PauseReason.OVERHEATED.ordinal()
-                    || pause == PauseReason.TEMPERATURE_LOW.ordinal())) pause = PauseReason.NONE.ordinal();
+                    || pause == PauseReason.TEMPERATURE_LOW.ordinal())) {
+                    pause = PauseReason.NONE.ordinal();
+                }
                 boolean blocked = pause != PauseReason.NONE.ordinal() || isTemperatureEnabled() && overheated;
                 state = blocked ? State.WAITING : State.RUNNING;
-                if (blocked) reason = getPauseReasonText();
+                if (blocked) {
+                    reason = getPauseReasonText();
+                }
             }
         }
-        long parallel = matches && batch.awaitingRecipeOutputs == null ? batch.segmented
-            ? Math.min(LargeWorkstationOverclock.BASE_PARALLELISM, batch.craftCount) : batch.craftCount : 0;
+        long parallel = matches ? batch.activeCrafts() : 0;
         int duration = matches ? batch.processingTicks : 0;
-        // Fallback batches pay work for one 256-craft portion at a time, retaining fractional work.
-        int progress = matches ? batch.segmented
-            ? (int) Math.min(duration, ((long) batch.progress * batch.craftCount + batch.progressRemainder) / parallel)
-            : batch.progress : 0;
+        int progress = matches ? batch.progress : 0;
+        if (matches && batch.segmented && parallel > 0) {
+            // Fallback batches retain fractional work across 256-craft portions.
+            progress = (int) Math.min(duration, batch.completedWork() / parallel);
+        }
+
+        String dimension = level == null ? "unknown" : level.dimension().location().toString();
+        String location = dimension + " [" + getBlockPos().toShortString() + "]";
+        String recipe = matches && batch.recipeId != null ? batch.recipeId.toString() : "";
         return new Machine(
-            getBlockState().getBlock().getName(),
-            (level == null ? "unknown" : level.dimension().location().toString()) + " [" + getBlockPos().toShortString() + "]",
-            matches && batch.recipeId != null ? batch.recipeId.toString() : "", progress, duration, parallel, state, reason);
+                getBlockState().getBlock().getName(), location, recipe,
+                progress, duration, parallel,
+                state, reason
+        );
     }
 
     /** Returns the concrete materials accepted for the batch currently at the head of the work queue. */
@@ -827,18 +924,51 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
     public IFluidHandler getFluidCombined() {
         return new IFluidHandler() {
-            public int getTanks() { return 2; }
-            public FluidStack getFluidInTank(int tank) { return tank == 0 ? getInputTank().getFluid() : getOutputTank().getFluid(); }
-            public int getTankCapacity(int tank) { return tank == 0 ? getInputTank().getCapacity() : getOutputTank().getCapacity(); }
-            public boolean isFluidValid(int tank, FluidStack stack) { return tank == 0 ? getInputTank().isFluidValid(stack) : getOutputTank().isFluidValid(stack); }
-            public int fill(FluidStack stack, FluidAction action) { return getInputTank().fill(stack, action); }
-            public FluidStack drain(FluidStack stack, FluidAction action) { return getOutputTank().drain(stack, action); }
-            public FluidStack drain(int amount, FluidAction action) { return getOutputTank().drain(amount, action); }
+            private FluidTank tank(int slot) {
+                return slot == 0 ? getInputTank() : getOutputTank();
+            }
+
+            @Override
+            public int getTanks() {
+                return 2;
+            }
+
+            @Override
+            public FluidStack getFluidInTank(int slot) {
+                return tank(slot).getFluid();
+            }
+
+            @Override
+            public int getTankCapacity(int slot) {
+                return tank(slot).getCapacity();
+            }
+
+            @Override
+            public boolean isFluidValid(int slot, FluidStack stack) {
+                return tank(slot).isFluidValid(stack);
+            }
+
+            @Override
+            public int fill(FluidStack stack, FluidAction action) {
+                return getInputTank().fill(stack, action);
+            }
+
+            @Override
+            public FluidStack drain(FluidStack stack, FluidAction action) {
+                return getOutputTank().drain(stack, action);
+            }
+
+            @Override
+            public FluidStack drain(int amount, FluidAction action) {
+                return getOutputTank().drain(amount, action);
+            }
         };
     }
 
     public void onChangeTankFromHatch() {
-        if (!isTemperatureEnabled()) updateParallelLimit();
+        if (!isTemperatureEnabled()) {
+            updateParallelLimit();
+        }
         onOutputTankChanged();
     }
 
@@ -863,20 +993,27 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
     /** The installed card selects the screen and formed-controller theme, including while idle. */
     private void refreshModuleAppearance() {
-        if (level != null && !level.isClientSide) moduleAppearanceId = getInstalledModuleId();
+        if (level != null && !level.isClientSide) {
+            moduleAppearanceId = getInstalledModuleId();
+        }
         if (level == null || level.isClientSide || !formed
-            || !(getBlockState().getBlock() instanceof ECOIntegratedWorkingStation)) return;
+            || !(getBlockState().getBlock() instanceof ECOIntegratedWorkingStation)) {
+            return;
+        }
         LargeWorkstationModule module = getInstalledModule();
         BlockState current = getBlockState();
         if (current.hasProperty(ECOIntegratedWorkingStation.MODULE)
             && current.getValue(ECOIntegratedWorkingStation.MODULE) != module) {
-            level.setBlock(worldPosition, current.setValue(ECOIntegratedWorkingStation.MODULE, module), Block.UPDATE_CLIENTS);
+            var next = current.setValue(ECOIntegratedWorkingStation.MODULE, module);
+            level.setBlock(worldPosition, next, Block.UPDATE_CLIENTS);
         }
     }
 
     /** Returns one queued row's owned inputs after validating the menu's stable row identity. */
     private void returnTaskInputs(UUID interactionId) {
-        if (level == null || level.isClientSide || interactionId == null) return;
+        if (level == null || level.isClientSide || interactionId == null) {
+            return;
+        }
         PendingBatch selected = null;
         for (PendingBatch batch : pendingBatches) {
             if (batch.interactionId.equals(interactionId)) {
@@ -884,7 +1021,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 break;
             }
         }
-        if (selected == null || selected.progress >= selected.processingTicks) return;
+        if (selected == null || selected.progress >= selected.processingTicks) {
+            return;
+        }
         if (!deliverBatchOutputs(selected)) {
             setChanged();
             return;
@@ -914,30 +1053,35 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         snapshot.putBoolean("activeCooling", activeCooling);
         snapshot.putBoolean("smartCooling", hasSmartCoolingModule());
         snapshot.putBoolean("fePreferred", fePreferred);
-        if (hasSmartCoolingModule()) snapshot.putDouble("coolingTarget", cluster.getSmartCoolingController().getTargetTemperature());
-        snapshot.putBoolean("temperatureEnabled", isTemperatureEnabled());
-        snapshot.putBoolean("preheating", isTemperatureEnabled() && preheating);
-        snapshot.putBoolean("overheated", isTemperatureEnabled() && overheated);
-        snapshot.putInt("recoveryTicks", isTemperatureEnabled() ? recoveryTicks : 0);
+        if (hasSmartCoolingModule()) {
+            snapshot.putDouble("coolingTarget", cluster.getSmartCoolingController().getTargetTemperature());
+        }
+        boolean thermal = isTemperatureEnabled();
+        var profile = thermal ? LargeWorkstationOverclock.forTemperature(true, temperature) : getCurrentBatchProfile();
+        double parallel = thermal ? LargeWorkstationThermal.parallelMultiplier(parallelPenaltyStep) : 1;
+        snapshot.putBoolean("temperatureEnabled", thermal);
+        snapshot.putBoolean("preheating", thermal && preheating);
+        snapshot.putBoolean("overheated", thermal && overheated);
+        snapshot.putInt("recoveryTicks", thermal ? recoveryTicks : 0);
         snapshot.putBoolean("ignoreUpgradeCards", NEConfig.largeWorkstationIgnoreUpgradeCards);
-        snapshot.putInt("currentTier", isTemperatureEnabled()
-            ? LargeWorkstationOverclock.forTemperature(true, temperature).coolingTier() : getCurrentBatchProfile().coolingTier());
+        snapshot.putInt("currentTier", profile.coolingTier());
         snapshot.putInt("coolantTier", getCoolingTierId());
         snapshot.putInt("coolantPerTick", getCoolantPerTick());
-        snapshot.putDouble("temperature", isTemperatureEnabled() ? temperature : LargeWorkstationThermal.MIN_TEMPERATURE);
+        snapshot.putDouble("temperature", thermal ? temperature : LargeWorkstationThermal.MIN_TEMPERATURE);
         snapshot.putDouble("energyMultiplier", penaltyEnergyMultiplier());
         snapshot.putDouble("speedMultiplier", penaltySpeed());
-        snapshot.putDouble("parallelMultiplier", isTemperatureEnabled() ? LargeWorkstationThermal.parallelMultiplier(parallelPenaltyStep) : 1);
-        var thermalRates = isTemperatureEnabled()
-            ? uiThermalUsage.rates(level == null ? 0 : level.getGameTime()) : LargeWorkstationThermalUsage.Rates.ZERO;
+        snapshot.putDouble("parallelMultiplier", parallel);
+
+        long tick = level == null ? 0 : level.getGameTime();
+        var thermalRates = thermal ? uiThermalUsage.rates(tick) : LargeWorkstationThermalUsage.Rates.ZERO;
         snapshot.putDouble("processingHeatPerSecond", thermalRates.processing());
         snapshot.putDouble("preheatPerSecond", thermalRates.preheat());
         snapshot.putDouble("coolingPerSecond", thermalRates.cooling());
         snapshot.putDouble("naturalCoolingPerSecond", thermalRates.naturalCooling());
         snapshot.putDouble("temperatureChangePerSecond", thermalRates.net());
-        snapshot.putDouble("energyUsage", uiEnergyUsage.average(level == null ? 0 : level.getGameTime()));
-        snapshot.putDouble("energyPeak", uiEnergyUsage.peak(level == null ? 0 : level.getGameTime()));
-        snapshot.putDouble("feUsage", uiFluxUsage.average(level == null ? 0 : level.getGameTime()));
+        snapshot.putDouble("energyUsage", uiEnergyUsage.average(tick));
+        snapshot.putDouble("energyPeak", uiEnergyUsage.peak(tick));
+        snapshot.putDouble("feUsage", uiFluxUsage.average(tick));
         snapshot.putLong("feBuffer", processingFeBuffer);
         snapshot.putBoolean("appliedFlux", WorkstationFluxEnergy.available());
         snapshot.putDouble("energyStored", getAECurrentPower());
@@ -951,20 +1095,16 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             }
         }
         PendingBatch head = pendingBatches.peekFirst();
-        snapshot.putLong("parallelUsed", head == null || head.awaitingRecipeOutputs != null ? 0 : head.segmented
-            ? Math.min(LargeWorkstationOverclock.BASE_PARALLELISM, head.craftCount) : head.craftCount);
+        snapshot.putLong("parallelUsed", head == null ? 0 : head.activeCrafts());
         snapshot.putLong("parallelCapacity", getMaxBatchParallelism());
-        var recipe = head == null || head.recipeId == null || level == null ? null
-            : LargeWorkstationRecipes.getById(level, head.recipeId);
-        var module = recipe == null ? LargeWorkstationModule.REGULAR : LargeWorkstationModule.fromSourceType(recipe.sourceType());
-        snapshot.putString("recipeModule", module.getSerializedName());
-        if (recipe != null) snapshot.putString("recipeModuleId",
-            ECOWorkstationModules.fromSourceType(recipe.sourceType()).id().toString());
+        writeRecipeModule(snapshot, head, "recipeModule", "recipeModuleId");
         snapshot.putString("module", getInstalledModule().getSerializedName());
         snapshot.putString("moduleId", getInstalledModuleId().toString());
         snapshot.putBoolean("moduleInstalled", !moduleInventory.getStackInSlot(0).isEmpty());
         snapshot.putString("pause", pauseTranslationKey());
-        snapshot.putString("coolingProblem", PauseReason.values()[Math.clamp(coolingProblemId, 0, PauseReason.values().length - 1)].translationKey);
+        var reasons = PauseReason.values();
+        int problem = Math.clamp(coolingProblemId, 0, reasons.length - 1);
+        snapshot.putString("coolingProblem", reasons[problem].translationKey);
         return snapshot;
     }
 
@@ -987,19 +1127,27 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             int headDetail = head == null ? 0 : outputBlockedReasonId;
             long generation = AE2PatternIntrospection.reloadGeneration();
             boolean rebuild = revision != taskPageRevision || recipeGeneration != generation || first != taskOffset;
-            if (!rebuild && progress == headProgress && status.equals(headStatus) && detail == headDetail) return snapshot;
+            if (!rebuild && progress == headProgress && status.equals(headStatus) && detail == headDetail) {
+                return snapshot;
+            }
 
             var entries = new ListTag();
             if (rebuild) {
                 int index = 0;
                 for (PendingBatch batch : pendingBatches) {
-                    if (index++ < taskOffset) continue;
-                    if (entries.size() >= LargeWorkstationUI.SNAPSHOT_SIZE) break;
+                    if (index++ < taskOffset) {
+                        continue;
+                    }
+                    if (entries.size() >= LargeWorkstationUI.SNAPSHOT_SIZE) {
+                        break;
+                    }
                     entries.add(encodeUiTask(batch, batch == head));
                 }
             } else {
                 entries.addAll(snapshot.getList("tasks", Tag.TAG_COMPOUND));
-                if (head != null) entries.set(0, encodeUiTask(head, true));
+                if (head != null) {
+                    entries.set(0, encodeUiTask(head, true));
+                }
             }
             revision = taskPageRevision;
             recipeGeneration = generation;
@@ -1018,29 +1166,35 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     private CompoundTag encodeUiTask(PendingBatch batch, boolean current) {
         CompoundTag entry = new CompoundTag();
         entry.putUUID("id", batch.interactionId);
-        if (batch.recipeId != null) entry.putString("recipeId", batch.recipeId.toString());
+        if (batch.recipeId != null) {
+            entry.putString("recipeId", batch.recipeId.toString());
+        }
         entry.putInt("progress", (int) ((long) batch.progress * 200 / batch.processingTicks));
         entry.putInt("elapsedTicks", batch.progress);
         entry.putInt("processingTicks", batch.processingTicks);
         entry.putBoolean("returnable", batch.progress < batch.processingTicks);
         entry.putBoolean("current", current);
-        String status = !current ? "gui.neoecoae.workstation.task_queued"
-            : batch.progress >= batch.processingTicks ? "gui.neoecoae.workstation.task_output"
-            : pauseTranslationKey();
-        if (!current && (batch.returningInputs || batch.awaitingRecipeOutputs != null)) {
-            status = (batch.returningInputs ? PauseReason.INPUT_RETURN_BLOCKED : PauseReason.MODULE_MISMATCH).translationKey;
+        String status;
+        if (current) {
+            status = batch.progress >= batch.processingTicks
+                    ? "gui.neoecoae.workstation.task_output"
+                    : pauseTranslationKey();
+        } else if (batch.returningInputs) {
+            status = PauseReason.INPUT_RETURN_BLOCKED.translationKey;
+        } else if (batch.awaitingRecipeOutputs != null) {
+            status = PauseReason.MODULE_MISMATCH.translationKey;
+        } else {
+            status = "gui.neoecoae.workstation.task_queued";
         }
         entry.putString("status", status);
         if (current && (pauseReasonId == PauseReason.OUTPUT_BLOCKED.ordinal()
-            || pauseReasonId == PauseReason.INPUT_RETURN_BLOCKED.ordinal())) {
-            entry.putString("detail", OutputBlockedReason.values()[Math.clamp(outputBlockedReasonId,
-                0, OutputBlockedReason.values().length - 1)].translationKey);
+                || pauseReasonId == PauseReason.INPUT_RETURN_BLOCKED.ordinal())) {
+            var reasons = OutputBlockedReason.values();
+            int detail = Math.clamp(outputBlockedReasonId, 0, reasons.length - 1);
+            entry.putString("detail", reasons[detail].translationKey);
         }
-        var source = batch.recipeId == null || level == null ? null : LargeWorkstationRecipes.getById(level, batch.recipeId);
-        entry.putString("module", (source == null ? LargeWorkstationModule.REGULAR
-            : LargeWorkstationModule.fromSourceType(source.sourceType())).getSerializedName());
-        if (source != null) entry.putString("moduleId",
-            ECOWorkstationModules.fromSourceType(source.sourceType()).id().toString());
+        writeRecipeModule(entry, batch, "module", "moduleId");
+
         GenericStack output = firstPositive(batch.outputTotal);
         if (output != null) {
             entry.putLong("amount", output.amount());
@@ -1048,19 +1202,38 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 // The icon is one stack; the batch's exact long count is synchronized separately.
                 // ItemStack's codec rejects counts above 99 even when a recipe batch is much larger.
                 Tag saved = item.toStack(1).saveOptional(level.registryAccess());
-                if (saved instanceof CompoundTag compound) entry.put("item", compound);
+                if (saved instanceof CompoundTag compound) {
+                    entry.put("item", compound);
+                }
             } else if (output.what() instanceof AEFluidKey fluid && level != null) {
                 Tag saved = fluid.toStack(1).saveOptional(level.registryAccess());
-                if (saved instanceof CompoundTag compound) entry.put("fluid", compound);
+                if (saved instanceof CompoundTag compound) {
+                    entry.put("fluid", compound);
+                }
             }
         }
         return entry;
     }
 
+    private void writeRecipeModule(CompoundTag tag, @Nullable PendingBatch batch, String nameKey, String idKey) {
+        var recipe = batch == null || batch.recipeId == null || level == null
+                ? null
+                : LargeWorkstationRecipes.getById(level, batch.recipeId);
+        if (recipe == null) {
+            tag.putString(nameKey, LargeWorkstationModule.REGULAR.getSerializedName());
+            return;
+        }
+        var type = recipe.sourceType();
+        tag.putString(nameKey, LargeWorkstationModule.fromSourceType(type).getSerializedName());
+        tag.putString(idKey, ECOWorkstationModules.fromSourceType(type).id().toString());
+    }
+
     @Nullable
     private static GenericStack firstPositive(KeyCounter counter) {
-        for (var entry : counter) if (entry.getLongValue() > 0) {
-            return new GenericStack(entry.getKey(), entry.getLongValue());
+        for (var entry : counter) {
+            if (entry.getLongValue() > 0) {
+                return new GenericStack(entry.getKey(), entry.getLongValue());
+            }
         }
         return null;
     }
@@ -1077,14 +1250,18 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
     @Nullable
     public IntegratedWorkingStationRecipe getTask() {
-        if (!formed) return super.getTask();
+        if (!formed) {
+            return super.getTask();
+        }
         PendingBatch batch = pendingBatches.peekFirst();
         return batch == null ? null : resolveRecipe(batch);
     }
 
     @Nullable
     private IntegratedWorkingStationRecipe resolveRecipe(PendingBatch batch) {
-        if (batch.recipe != null || level == null) return batch.recipe;
+        if (batch.recipe != null || level == null) {
+            return batch.recipe;
+        }
 
         if (batch.recipeId != null) {
             var adapted = LargeWorkstationRecipes.getById(level, batch.recipeId);
@@ -1122,18 +1299,27 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 }
             }
         }
-        if (holder == null) return null;
+        if (holder == null) {
+            return null;
+        }
         batch.recipeId = holder.id();
         taskPageRevision++;
         batch.recipe = holder.value();
-        if (!level.isClientSide) setChanged();
+        if (!level.isClientSide) {
+            setChanged();
+        }
         return batch.recipe;
     }
 
     private static boolean recipeOutputMatches(IntegratedWorkingStationRecipe recipe, GenericStack expected) {
-        GenericStack output = recipe.hasItemOutput()
-            ? ECOKeyFactory.fromItemStack(recipe.itemOutput())
-            : recipe.hasFluidOutput() ? ECOKeyFactory.fromFluidStack(recipe.fluidOutput()) : null;
+        GenericStack output;
+        if (recipe.hasItemOutput()) {
+            output = ECOKeyFactory.fromItemStack(recipe.itemOutput());
+        } else if (recipe.hasFluidOutput()) {
+            output = ECOKeyFactory.fromFluidStack(recipe.fluidOutput());
+        } else {
+            return false;
+        }
         return output != null && output.what().equals(expected.what()) && output.amount() == expected.amount();
     }
 
@@ -1147,7 +1333,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         CompoundTag thermal = new CompoundTag();
         LargeWorkstationThermal.save(thermalState(), thermal);
         data.put("largeWorkstationThermal", thermal);
-        if (pendingPowerRefund > 0.0D) data.putDouble("pendingPowerRefund", pendingPowerRefund);
+        if (pendingPowerRefund > 0.0D) {
+            data.putDouble("pendingPowerRefund", pendingPowerRefund);
+        }
         coolingOutput.save(data, registries);
         ListTag batches = new ListTag();
         for (PendingBatch batch : pendingBatches) {
@@ -1171,7 +1359,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         recoveryTicks = thermal.recoveryTicks();
         pendingProcessingCrafts = 0;
         preheatTargetTier = LargeWorkstationOverclock.nextPreheatTier(temperature);
-        if (overheated) preheating = false;
+        if (overheated) {
+            preheating = false;
+        }
         double restoredRefund = data.getDouble("pendingPowerRefund");
         pendingPowerRefund = Double.isFinite(restoredRefund) && restoredRefund > 0.0D ? restoredRefund : 0.0D;
         coolingOutput.load(data, registries);
@@ -1210,7 +1400,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     @Deprecated(since = "21.2.15", forRemoval = false)
     public Component getRecipeText() {
         IntegratedWorkingStationRecipe task = getTask();
-        if (task == null) return Component.translatable("gui.neoecoae.large_integrated_working_station.recipe_empty");
+        if (task == null) {
+            return Component.translatable("gui.neoecoae.large_integrated_working_station.recipe_empty");
+        }
         long itemCount = task.inputItems().stream().mapToLong(it -> it.count()).sum();
         int fluidAmount = task.inputFluid().ingredient().isEmpty() ? 0 : task.inputFluid().amount();
         return Component.translatable("gui.neoecoae.large_integrated_working_station.recipe",
@@ -1248,7 +1440,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
     private TickRateModulation tickingRequestBody(IGridNode node, int ticksSinceLastCall) {
         retryPendingPowerRefund();
-        if (!formed) return super.tickingRequest(node, ticksSinceLastCall);
+        if (!formed) {
+            return super.tickingRequest(node, ticksSinceLastCall);
+        }
         refreshModuleAppearance();
         transferStoredFluid(inputTank, getInputTank());
         transferStoredFluid(outputTank, getOutputTank());
@@ -1264,19 +1458,29 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
     private void chargePowerBuffer(IEnergyService energy) {
         double requested = getAEMaxPower() - getAECurrentPower();
-        if (requested <= 0.0D) return;
+        if (requested <= 0.0D) {
+            return;
+        }
 
         double idlePower = PowerMultiplier.CONFIG.multiply(energy.getIdlePowerUsage());
         double reserve = Math.max(0.1D, idlePower * GRID_IDLE_RESERVE_TICKS);
         double available = energy.extractAEPower(requested + reserve, Actionable.SIMULATE, PowerMultiplier.ONE);
         double charge = Math.min(requested, available - reserve);
-        if (charge <= 0.0D) return;
+        if (charge <= 0.0D) {
+            return;
+        }
 
         double extracted = energy.extractAEPower(charge, Actionable.MODULATE, PowerMultiplier.ONE);
-        if (extracted <= 0.0D) return;
+        if (extracted <= 0.0D) {
+            return;
+        }
         double remainder = injectAEPower(extracted, Actionable.MODULATE);
-        if (remainder > 0.0D) refundRawPower(energy, remainder);
-        if (extracted > remainder) setChanged();
+        if (remainder > 0.0D) {
+            refundRawPower(energy, remainder);
+        }
+        if (extracted > remainder) {
+            setChanged();
+        }
     }
 
     public boolean canAcceptPattern() {
@@ -1292,14 +1496,18 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             AEKey key = entry.getKey();
             boolean wasPresent = batch.pendingOutput.get(key) > 0;
             batch.pendingOutput.add(key, entry.getLongValue());
-            if (wasPresent != (batch.pendingOutput.get(key) > 0)) pendingOutputStackCount += wasPresent ? -1 : 1;
+            if (wasPresent != (batch.pendingOutput.get(key) > 0)) {
+                pendingOutputStackCount += wasPresent ? -1 : 1;
+            }
         }
     }
 
     private void removeBatchOutput(PendingBatch batch, AEKey key, long amount) {
         boolean wasPresent = batch.pendingOutput.get(key) > 0;
         batch.pendingOutput.remove(key, amount);
-        if (wasPresent && batch.pendingOutput.get(key) <= 0) pendingOutputStackCount--;
+        if (wasPresent && batch.pendingOutput.get(key) <= 0) {
+            pendingOutputStackCount--;
+        }
     }
 
     /** Applies AE2 pattern-provider blocking semantics to the controller's owned, pending input ledger. */
@@ -2393,7 +2601,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     }
 
     private void removeFirstBatch(PendingBatch batch) {
-        if (pendingBatches.peekFirst() != batch) return;
+        if (pendingBatches.peekFirst() != batch) {
+            return;
+        }
         pendingBatches.removeFirst();
         taskPageRevision++;
         if (!pendingBatches.isEmpty()) {
@@ -2403,7 +2613,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     }
 
     private boolean deliverBatchOutputs(PendingBatch batch) {
-        if (isCounterEmpty(batch.pendingOutput)) return true;
+        if (isCounterEmpty(batch.pendingOutput)) {
+            return true;
+        }
         IGrid grid = getMainNode().getGrid();
         if (grid == null) {
             setOutputBlockedReason(OutputBlockedReason.NETWORK_UNAVAILABLE);
@@ -2415,31 +2627,42 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         MEStorage storage = grid.getStorageService().getInventory();
         for (GenericStack stack : counterEntries(batch.pendingOutput)) {
             long requested = stack.amount();
-            long inserted = storage.insert(stack.what(), requested, Actionable.MODULATE, IActionSource.ofMachine(this));
+            long inserted = storage.insert(
+                    stack.what(), requested,
+                    Actionable.MODULATE, IActionSource.ofMachine(this)
+            );
             if (inserted < 0L || inserted > requested) {
                 throw new IllegalStateException(
                     "Invalid large workstation output insertion amount: " + inserted + " for " + requested);
             }
-            if (inserted > 0L) removeBatchOutput(batch, stack.what(), inserted);
+            if (inserted > 0L) {
+                removeBatchOutput(batch, stack.what(), inserted);
+            }
             if (inserted < requested) {
                 setOutputBlockedReason(OutputBlockedReason.NETWORK_INSERT);
                 return false;
             }
         }
         boolean complete = isCounterEmpty(batch.pendingOutput);
-        if (complete && batch.progress >= batch.processingTicks) notifyPatternResult(batch.unlockStack);
+        if (complete && batch.progress >= batch.processingTicks) {
+            notifyPatternResult(batch.unlockStack);
+        }
         return complete;
     }
 
     private void notifyPatternResult(@Nullable GenericStack result) {
-        if (result == null || cluster == null) return;
+        if (result == null || cluster == null) {
+            return;
+        }
         if (cluster.getCommunication() instanceof ECOLargeIntegratedWorkingStationInterfaceBlockEntity communication) {
             communication.getWorkstationProvider().onPatternResult(result);
         }
     }
 
     private void notifyPatternAborted(@Nullable GenericStack expectedResult) {
-        if (expectedResult == null || cluster == null) return;
+        if (expectedResult == null || cluster == null) {
+            return;
+        }
         if (cluster.getCommunication() instanceof ECOLargeIntegratedWorkingStationInterfaceBlockEntity communication) {
             communication.getWorkstationProvider().onPatternAborted(expectedResult);
         }
@@ -2584,13 +2807,20 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     }
 
     private void flushOutputs() {
-        if (!getMainNode().isActive()) return;
+        if (!getMainNode().isActive()) {
+            return;
+        }
         getMainNode().ifPresent((grid, node) -> {
             MEStorage storage = grid.getStorageService().getInventory();
             GenericStack item = ECOKeyFactory.fromItemStack(outputInv.getStackInSlot(0));
             if (item != null) {
-                long inserted = storage.insert(item.what(), item.amount(), Actionable.MODULATE, IActionSource.ofMachine(this));
-                if (inserted > 0) outputInv.extractItem(0, (int) inserted, false);
+                long inserted = storage.insert(
+                        item.what(), item.amount(),
+                        Actionable.MODULATE, IActionSource.ofMachine(this)
+                );
+                if (inserted > 0) {
+                    outputInv.extractItem(0, (int) inserted, false);
+                }
             }
         });
     }
@@ -2598,7 +2828,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     public ModularUI createUI(BlockUIMenuType.BlockUIHolder holder) {
         // The open-menu state can arrive before the client world's block update.
         BlockState state = holder != null && holder.blockState != null ? holder.blockState : getBlockState();
-        if (!state.getValue(cn.dancingsnow.neoecoae.blocks.ECOIntegratedWorkingStation.FORMED)) {
+        if (!state.getValue(ECOIntegratedWorkingStation.FORMED)) {
             return super.createUI(holder);
         }
         return LargeWorkstationUI.create(new LargeWorkstationUI.Config(
@@ -2620,10 +2850,14 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
      */
     @Deprecated(since = "21.2.15", forRemoval = false)
     public void returnStoredInputs() {
-        if (level == null || level.isClientSide) return;
+        if (level == null || level.isClientSide) {
+            return;
+        }
         var batches = new ArrayList<>(pendingBatches);
         for (PendingBatch batch : batches) {
-            if (batch.progress >= batch.processingTicks) continue;
+            if (batch.progress >= batch.processingTicks) {
+                continue;
+            }
             if (!deliverBatchOutputs(batch)) {
                 setChanged();
                 return;
@@ -2646,7 +2880,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     }
 
     private void refreshAfterBatchReturn() {
-        if (!formed) return;
+        if (!formed) {
+            return;
+        }
         setWorking(!pendingBatches.isEmpty());
         cachedTask = null;
     }
@@ -2654,27 +2890,37 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     private void autoBuild(Player player) {
         if (!(level instanceof ServerLevel serverLevel) || !(player instanceof ServerPlayer serverPlayer)
             || player.level() != level || player.distanceToSqr(worldPosition.getCenter()) > 64
-            || isRemoved() || formed || !player.mayBuild() || !level.mayInteract(player, worldPosition)) return;
+            || isRemoved() || formed || !player.mayBuild() || !level.mayInteract(player, worldPosition)) {
+            return;
+        }
         var plan = MultiBlockPlacementService.preview(level, worldPosition, getBlockState(),
             NEMultiBlocks.LARGE_INTEGRATED_WORKING_STATION, 1, false);
         if (!plan.getConflictPositions().isEmpty()) {
-            player.displayClientMessage(Component.translatable("gui.neoecoae.multiblock.status.conflicts_detected"), true);
+            var message = Component.translatable("gui.neoecoae.multiblock.status.conflicts_detected");
+            player.displayClientMessage(message, true);
             return;
         }
         if (!player.isCreative() && !MultiBlockPlacementService.hasRequiredItems(player, plan.getRequiredItems())) {
-            player.displayClientMessage(Component.translatable("gui.neoecoae.multiblock.status.not_enough_items"), true);
+            var message = Component.translatable("gui.neoecoae.multiblock.status.not_enough_items");
+            player.displayClientMessage(message, true);
             return;
         }
-        if (!MultiBlockPlacementService.buildInstant(serverLevel, plan, serverPlayer)) return;
+        if (!MultiBlockPlacementService.buildInstant(serverLevel, plan, serverPlayer)) {
+            return;
+        }
         rebuildMultiblock();
-        if (formed) BlockUIMenuType.openUI(serverPlayer, worldPosition);
+        if (formed) {
+            BlockUIMenuType.openUI(serverPlayer, worldPosition);
+        }
     }
 
     @Override
     public void addAdditionalDrops(Level level, BlockPos pos, List<ItemStack> drops) {
         super.addAdditionalDrops(level, pos, drops);
         ItemStack card = moduleInventory.getStackInSlot(0);
-        if (!card.isEmpty()) drops.add(card.copy());
+        if (!card.isEmpty()) {
+            drops.add(card.copy());
+        }
         for (PendingBatch batch : pendingBatches) {
             if (batch.craftingJobId != null) {
                 ECOCraftingJobLifecycle.finish(level, batch.craftingJobId, false);
@@ -2733,7 +2979,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     private enum OutputBlockedReason {
         NONE(null),
         UNKNOWN("gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.unknown"),
-        NETWORK_UNAVAILABLE("gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.network_unavailable"),
+        NETWORK_UNAVAILABLE(
+                "gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.network_unavailable"
+        ),
         NETWORK_INSERT("gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.network_insert"),
         INPUT_RETURN("gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.input_return");
 
@@ -2783,17 +3031,17 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         private boolean segmented;
 
         private PendingBatch(
-            long craftCount,
-            long energyPerCraft,
-            int coolingTier,
-            int energyMultiplier,
-            KeyCounter inputTotal,
-            KeyCounter outputTotal,
-            @Nullable UUID craftingJobId,
-            @Nullable ResourceLocation recipeId,
-            @Nullable IntegratedWorkingStationRecipe recipe,
-            @Nullable GenericStack unlockStack,
-            long createdTick
+                long craftCount,
+                long energyPerCraft,
+                int coolingTier,
+                int energyMultiplier,
+                KeyCounter inputTotal,
+                KeyCounter outputTotal,
+                @Nullable UUID craftingJobId,
+                @Nullable ResourceLocation recipeId,
+                @Nullable IntegratedWorkingStationRecipe recipe,
+                @Nullable GenericStack unlockStack,
+                long createdTick
         ) {
             this.craftCount = craftCount;
             this.energyPerCraft = energyPerCraft;
@@ -2810,6 +3058,13 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
         private long completedWork() {
             return progress * craftCount + progressRemainder;
+        }
+
+        private long activeCrafts() {
+            if (awaitingRecipeOutputs != null) {
+                return 0;
+            }
+            return segmented ? Math.min(LargeWorkstationOverclock.BASE_PARALLELISM, craftCount) : craftCount;
         }
 
         private boolean canMerge(PendingBatch next, LargeWorkstationOverclock profile) {
@@ -2835,12 +3090,20 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             tag.putInt("coolingTier", coolingTier);
             tag.putInt("energyMultiplier", energyMultiplier);
             tag.putInt("progress", progress);
-            if (progressRemainder > 0) tag.putLong("progressRemainder", progressRemainder);
-            if (segmented) tag.putBoolean("segmented", true);
+            if (progressRemainder > 0) {
+                tag.putLong("progressRemainder", progressRemainder);
+            }
+            if (segmented) {
+                tag.putBoolean("segmented", true);
+            }
             tag.putLong("thermalWorkMultiplier", thermalWorkMultiplier);
             tag.putLong("createdTick", createdTick);
-            if (craftingJobId != null) tag.putUUID("craftingJobId", craftingJobId);
-            if (recipeId != null) tag.putString("recipeId", recipeId.toString());
+            if (craftingJobId != null) {
+                tag.putUUID("craftingJobId", craftingJobId);
+            }
+            if (recipeId != null) {
+                tag.putString("recipeId", recipeId.toString());
+            }
             long saveStackCount = countStackEntries(inputTotal)
                 + countStackEntries(outputTotal)
                 + countStackEntries(pendingOutput)
@@ -2848,33 +3111,44 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 + (awaitingRecipeOutputs == null ? 0L : countStackEntries(awaitingRecipeOutputs))
                 + (unlockStack == null ? 0L : 1L);
             if (saveStackCount > MAX_SAVE_STACKS) {
-                if (NEConfig.ecoDispatchWatchdogDebug) LOGGER.error("Skipping oversized large workstation batch save at {}: {} stack entries",
-                    createdTick, saveStackCount);
+                if (NEConfig.ecoDispatchWatchdogDebug) {
+                    LOGGER.error(
+                            "Skipping oversized large workstation batch save at {}: {} stack entries",
+                            createdTick, saveStackCount
+                    );
+                }
                 tag.putBoolean("pendingStateTooLarge", true);
                 return tag;
             }
-            tag.put("inputTotal", ECOFastPathStacks.writeGenericStacks(registries, ECOFastPathStacks.copyCounter(inputTotal)));
-            tag.put("missingExtras", ECOFastPathStacks.writeGenericStacks(registries, ECOFastPathStacks.copyCounter(missingExtras)));
-            tag.put("outputTotal", ECOFastPathStacks.writeGenericStacks(registries, ECOFastPathStacks.copyCounter(outputTotal)));
-            tag.put("pendingOutput", ECOFastPathStacks.writeGenericStacks(registries, ECOFastPathStacks.copyCounter(pendingOutput)));
+            tag.put("inputTotal", writeCounter(registries, inputTotal));
+            tag.put("missingExtras", writeCounter(registries, missingExtras));
+            tag.put("outputTotal", writeCounter(registries, outputTotal));
+            tag.put("pendingOutput", writeCounter(registries, pendingOutput));
             if (awaitingRecipeOutputs != null) {
-                tag.put("awaitingRecipeOutputs", ECOFastPathStacks.writeGenericStacks(registries,
-                    ECOFastPathStacks.copyCounter(awaitingRecipeOutputs)));
+                tag.put("awaitingRecipeOutputs", writeCounter(registries, awaitingRecipeOutputs));
             }
-            if (returningInputs) tag.putBoolean("returningInputs", true);
-            if (unlockStack != null) tag.put("unlockStack", GenericStack.writeTag(registries, unlockStack));
+            if (returningInputs) {
+                tag.putBoolean("returningInputs", true);
+            }
+            if (unlockStack != null) {
+                tag.put("unlockStack", GenericStack.writeTag(registries, unlockStack));
+            }
             return tag;
         }
 
         @Nullable
         private static PendingBatch load(CompoundTag tag, HolderLookup.Provider registries, long currentTick) {
             if (tag.getBoolean("pendingStateTooLarge")) {
-                if (NEConfig.ecoDispatchWatchdogDebug) LOGGER.error("Discarding a large workstation batch whose persisted state exceeded the save limit");
+                if (NEConfig.ecoDispatchWatchdogDebug) {
+                    LOGGER.error("Discarding a large workstation batch whose persisted state exceeded the save limit");
+                }
                 return null;
             }
             long craftCount = tag.getLong("craftCount");
             long energyPerCraft = tag.getLong("energyPerCraft");
-            int processingTicks = tag.contains("processingTicks") ? tag.getInt("processingTicks") : MAX_PROCESSING_STEPS;
+            int processingTicks = tag.contains("processingTicks")
+                    ? tag.getInt("processingTicks")
+                    : MAX_PROCESSING_STEPS;
             long fePerCraft = tag.getLong("fePerCraft");
             long feRemainder = tag.getLong("feRemainder");
             boolean legacyTiming = !tag.contains("processingTicks") || tag.getBoolean("legacyTiming");
@@ -2885,10 +3159,13 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             boolean segmented = tag.getBoolean("segmented");
             LargeWorkstationOverclock profile = LargeWorkstationOverclock.fromPersisted(coolingTier, energyMultiplier);
             // Grandfather already-owned normal batches accepted under the old 1,024 limit.
-            long savedLimit = coolingTier == 0 ? 1_024 : profile == null ? 0 : profile.maxParallelism();
+            if (profile == null) {
+                return null;
+            }
+            long savedLimit = coolingTier == 0 ? 1_024 : profile.maxParallelism();
             if (processingTicks <= 0 || fePerCraft < 0 || feRemainder < 0 || feRemainder >= processingTicks
                 || fePerCraft == 0 && feRemainder != 0 || progress == processingTicks && feRemainder != 0
-                || profile == null || craftCount <= 0 || craftCount > savedLimit || energyPerCraft < 0
+                || craftCount <= 0 || craftCount > savedLimit || energyPerCraft < 0
                 || progress < 0 || progress > processingTicks
                 || progressRemainder < 0 || progressRemainder >= craftCount
                 || progress == processingTicks && progressRemainder != 0) {
@@ -2918,8 +3195,10 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             long createdTick = tag.contains("createdTick", Tag.TAG_LONG)
                 ? tag.getLong("createdTick") : currentTick;
             PendingBatch batch = new PendingBatch(
-                craftCount, energyPerCraft, profile.coolingTier(), profile.energyMultiplier(), inputTotal, outputTotal,
-                craftingJobId, recipeId, null, unlockStack, createdTick);
+                    craftCount, energyPerCraft, profile.coolingTier(), profile.energyMultiplier(),
+                    inputTotal, outputTotal,
+                    craftingJobId, recipeId, null, unlockStack, createdTick
+            );
             batch.pendingOutput.addAll(pendingOutput);
             batch.missingExtras.addAll(missingExtras);
             batch.awaitingRecipeOutputs = awaitingRecipeOutputs;
@@ -2939,29 +3218,41 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         private static long countStackEntries(KeyCounter counter) {
             long count = 0L;
             for (var entry : counter) {
-                if (entry.getLongValue() > 0L) count++;
+                if (entry.getLongValue() > 0L) {
+                    count++;
+                }
             }
             return count;
         }
 
+        private static ListTag writeCounter(HolderLookup.Provider registries, KeyCounter counter) {
+            return ECOFastPathStacks.writeGenericStacks(registries, ECOFastPathStacks.copyCounter(counter));
+        }
+
         @Nullable
         private static KeyCounter readCounter(
-            HolderLookup.Provider registries,
-            CompoundTag tag,
-            String name,
-            boolean requireNonEmpty
+                HolderLookup.Provider registries,
+                CompoundTag tag,
+                String name,
+                boolean requireNonEmpty
         ) {
             ListTag entries = tag.getList(name, Tag.TAG_COMPOUND);
             if (entries.size() > ECOBatchCraftingHelper.MAX_BATCH_STACK_ENTRIES
-                || requireNonEmpty && entries.isEmpty()) return null;
+                || requireNonEmpty && entries.isEmpty()) {
+                return null;
+            }
             try {
                 KeyCounter result = new KeyCounter();
                 for (int i = 0; i < entries.size(); i++) {
                     GenericStack stack = ECOKeyFactory.readTag(registries, entries.getCompound(i));
                     if (stack == null || stack.amount() <= 0
-                        || stack.amount() > ECOBatchCraftingHelper.MAX_BATCH_STACK_AMOUNT) return null;
+                        || stack.amount() > ECOBatchCraftingHelper.MAX_BATCH_STACK_AMOUNT) {
+                        return null;
+                    }
                     long total = result.get(stack.what());
-                    if (total > ECOBatchCraftingHelper.MAX_BATCH_STACK_AMOUNT - stack.amount()) return null;
+                    if (total > ECOBatchCraftingHelper.MAX_BATCH_STACK_AMOUNT - stack.amount()) {
+                        return null;
+                    }
                     result.add(stack.what(), stack.amount());
                 }
                 return result;
