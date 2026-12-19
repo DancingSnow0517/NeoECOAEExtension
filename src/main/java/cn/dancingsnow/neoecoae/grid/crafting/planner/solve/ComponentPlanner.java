@@ -23,6 +23,8 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolveStatu
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolver;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.graph.scc.CondensationGraph;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ComponentPlanningResult;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.ExecutionProvenance;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.MaterialDemand;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CycleDiagnostic;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CyclePlanningStatus;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CycleExternalDemandStatus;
@@ -296,6 +298,7 @@ public final class ComponentPlanner {
         List<CycleDiagnostic> cycleDiagnostics = new ArrayList<>();
         Map<Integer, Map<AEKey, PlannerAmount>> delegatedCycleDemands = new LinkedHashMap<>();
         Map<AEKey, PlannerAmount> attributedCycleReservations = new Object2ObjectLinkedOpenHashMap<>();
+        Map<AEKey, PlannerAmount> cycleInputs = new Object2ObjectLinkedOpenHashMap<>();
         boolean unresolvedCycle = false;
 
         if (!activeSelection.acyclic()) {
@@ -538,6 +541,9 @@ public final class ComponentPlanner {
                                 diagnostic = "Cycle/external-DAG transaction validation failed";
                                 unresolvedCycle = true;
                             } else {
+                                if (hasFirings) {
+                                    addCycleInputs(cycleInputs, cycle, cycleResult, cancellation);
+                                }
                                 recordBorrowedSeeds(floors, inventory, borrowedSeeds, acyclic.state());
                                 external.delegatedCycleDemands().forEach((key, demand) -> {
                                     CycleComponent supplier = cyclicSupplier(network, resolvedCondensation,
@@ -548,8 +554,7 @@ public final class ComponentPlanner {
                                     delegatedCycleDemands
                                             .computeIfAbsent(supplier.componentId(), ignored -> new LinkedHashMap<>())
                                             .merge(key, demand, PlannerAmount::add);
-                                    var boundary = cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.MaterialDemand
-                                            .boundary(cycle.componentId(), key, demand);
+                                    var boundary = MaterialDemand.boundary(cycle.componentId(), key, demand);
                                     acyclic.state().provenance.register(boundary);
                                     acyclic.state().provenance.allocate(boundary, key,
                                             new cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.MaterialSource.CycleOutput(
@@ -655,11 +660,51 @@ public final class ComponentPlanner {
             if (stopAtFirstFailure && unresolvedCycle) break;
         }
 
+        var provenance = acyclic.state().executionProvenance();
+        if (!cycleInputs.isEmpty()) {
+            for (MaterialDemand demand : provenance.demands().values()) {
+                cancellation.checkpoint();
+                if (demand.kind() != MaterialDemand.Kind.CYCLE_BOUNDARY) {
+                    cycleInputs.merge(demand.key(), demand.amount(), PlannerAmount::add);
+                }
+            }
+
+            acyclic.state().recalculateBytes(cycleInputs);
+        }
+
         PlanningStatus status = routeStatus(acyclic, amountUnrepresentable, unresolvedCycle, componentResults);
-        validateProvenanceCoverage(network, acyclic.state(), componentResults, trace);
+        validateProvenanceCoverage(
+                network,
+                acyclic.state(),
+                provenance,
+                componentResults,
+                trace
+        );
+
         return new Outcome(status, acyclic.state(), trace, cycleDiagnostics,
                 componentResults, activeCondensation.executionOrder().stream()
                 .map(c -> c.componentId()).toList());
+    }
+
+    private static void addCycleInputs(
+            Map<AEKey, PlannerAmount> inputs,
+            CycleComponent cycle,
+            CycleSolveResult result,
+            ECOCancellation cancellation
+    ) throws InterruptedException {
+        Set<IPatternDetails> counted = new ObjectOpenHashSet<>();
+
+        for (CompiledPattern pattern : cycle.patterns()) {
+            cancellation.checkpoint();
+            PlannerAmount times = result.exactPatternTimes().get(pattern.details());
+            if (times == null || times.isZero() || !counted.add(pattern.details())) {
+                continue;
+            }
+
+            for (CompiledInput input : pattern.inputs()) {
+                inputs.merge(input.key(), input.amountPerPattern().multiply(times), PlannerAmount::add);
+            }
+        }
     }
 
     private record StartupRecovery(CycleSolveResult result, Map<AEKey, PlannerAmount> targets,
@@ -1365,14 +1410,18 @@ public final class ComponentPlanner {
         return -1;
     }
 
-    private static void validateProvenanceCoverage(CompiledNetwork network, SolveState state,
-                                                   List<ComponentPlanningResult> components, ECOPlanTrace trace) {
+    private static void validateProvenanceCoverage(
+            CompiledNetwork network,
+            SolveState state,
+            ExecutionProvenance provenance,
+            List<ComponentPlanningResult> components,
+            ECOPlanTrace trace
+    ) {
         Set<String> reported = new LinkedHashSet<>();
         Set<IPatternDetails> cyclePatterns = components.stream()
                 .filter(component -> component.type() == ComponentPlanningResult.Type.CYCLIC)
                 .flatMap(component -> component.executionPatterns().stream())
                 .collect(java.util.stream.Collectors.toSet());
-        var provenance = state.executionProvenance();
         for (List<CompiledPattern> candidates : network.producers().values()) {
             for (CompiledPattern pattern : candidates) {
                 if (state.patternTimes.getOrDefault(pattern.details(), PlannerAmount.ZERO).signum() <= 0
@@ -1633,8 +1682,8 @@ public final class ComponentPlanner {
     }
 
     public static boolean hasPositiveFirings(CycleSolveResult result) {
-        return result != null && result.patternTimes().values().stream()
-                .anyMatch(count -> count != null && count > 0L);
+        return result != null && result.exactPatternTimes().values().stream()
+                .anyMatch(count -> count.signum() > 0);
     }
 
     private static ComponentPlanningResult.Status componentStatus(Map<AEKey, PlannerAmount> requiredOutputs,
