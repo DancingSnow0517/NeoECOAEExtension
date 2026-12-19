@@ -94,7 +94,7 @@ public class NEItems {
     public static final ItemEntry<Item> INTEGRATED_WORKING_STATION_MODULE_AE2CS = workstationModule(
         "ae2cs", "AE2 Crystal Science Integrated Working Station Upgrade Card");
     public static final ItemEntry<Item> INTEGRATED_WORKING_STATION_MODULE_AELT = workstationModule(
-        "aelt", "AE2 Lightning Tech Integrated Working Station Upgrade Card");
+        "aelt", "AE2 Lightning Technologies Integrated Working Station Upgrade Card");
     public static final ItemEntry<Item> INTEGRATED_WORKING_STATION_MODULE_DATA_ENERGISTICS = workstationModule(
         "data_energistics", "Data Energistics Integrated Working Station Upgrade Card");
     public static final ItemEntry<Item> INTEGRATED_WORKING_STATION_MODULE_APPGEN = workstationModule(

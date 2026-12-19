@@ -14,8 +14,6 @@ import cn.dancingsnow.neoecoae.storage.StorageInterfaceFilter;
 import cn.dancingsnow.neoecoae.storage.StorageListingDelta;
 import cn.dancingsnow.neoecoae.storage.StorageListingVersion;
 import cn.dancingsnow.neoecoae.storage.NetworkInventoryCache;
-import cn.dancingsnow.neoecoae.storage.StoragePerformance;
-import cn.dancingsnow.neoecoae.storage.StoragePerformance.Counter;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2LongMaps;
 import cn.dancingsnow.neoecoae.crafting.display.terminal.ExactAmountCollector;
@@ -229,7 +227,7 @@ public final class ECOIOPortTransfer {
 
     private boolean refreshOutputListing(MEStorage source, boolean discoverChanges, Predicate<AEKey> filter) {
         StorageListingVersion versioned = source instanceof StorageListingVersion value ? value : null;
-        long version = versioned == null ? StorageListingVersion.UNKNOWN : versioned.neoecoae$listingVersion();
+        long version = StorageListingVersion.revision(source);
         Object identity = versioned == null ? source : versioned.neoecoae$listingIdentity();
         boolean busScope = StorageBusTransferFilter.isActive();
         boolean sameView = source == listedSource && identity == listedIdentity && busScope == listedBusScope

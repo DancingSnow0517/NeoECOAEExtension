@@ -428,7 +428,6 @@ public class NELangGenerator {
 
         provider.add("upgrade.neoecoae.aluminum_alloy_upgrade", "Aluminum Alloy Upgrade");
         provider.add("upgrade.neoecoae.black_tungsten_alloy_upgrade", "Black Tungsten Alloy Upgrade");
-        provider.add("item.neoecoae.integrated_working_station_module_aelt", "AE2 Lightning Technologies Integrated Working Station Upgrade Card");
         provider.add("item.neoecoae.integrated_working_station_module_data_energistics", "Data Energistics Integrated Working Station Upgrade Card");
         provider.add("item.neoecoae.eco_bulk_item_cell_housing", "ECO Bulk Item Storage Matrix Housing");
         provider.add("item.neoecoae.eco_mega_upgrade_card", "ECO Bulk Expansion Card");

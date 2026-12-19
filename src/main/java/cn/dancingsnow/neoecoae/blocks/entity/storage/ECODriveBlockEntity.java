@@ -438,7 +438,7 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
         if (server.isSameThread()) {
             CellState previous = cellState;
             if (!server.isStopped()) updateCellState();
-            setChanged();
+            serverLevel.blockEntityChanged(getBlockPos());
             if (!server.isStopped() && previous != cellState) markForUpdate();
             return;
         }

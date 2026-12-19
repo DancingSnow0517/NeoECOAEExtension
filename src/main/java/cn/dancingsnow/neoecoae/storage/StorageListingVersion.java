@@ -10,6 +10,11 @@ public interface StorageListingVersion {
 
     long neoecoae$listingVersion();
 
+    static long revision(appeng.api.storage.MEStorage storage) {
+        return storage instanceof StorageListingVersion versioned ? versioned.neoecoae$listingVersion()
+                : cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtCallbacks.listingRevision(storage);
+    }
+
     /** A changed view identity is a full-list barrier, even if the underlying content version is unchanged. */
     default Object neoecoae$listingIdentity() { return this; }
 }

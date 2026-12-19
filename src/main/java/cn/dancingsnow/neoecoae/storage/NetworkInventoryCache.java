@@ -88,7 +88,7 @@ public final class NetworkInventoryCache {
 
     private static final class Mount {
         private Object2LongOpenHashMap<AEKey> content = new Object2LongOpenHashMap<>();
-        private final StorageListingVersion versioned;
+        private final MEStorage inventory;
         private final StorageListingDelta delta;
         private long version;
         private Object identity;
@@ -100,12 +100,16 @@ public final class NetworkInventoryCache {
         private boolean subnetPublished;
 
         Mount(MEStorage inventory) {
-            versioned = inventory instanceof StorageListingVersion value ? value : null;
+            this.inventory = inventory;
             delta = inventory instanceof StorageListingDelta value ? value : null;
         }
 
-        long currentVersion() { return versioned == null ? StorageListingVersion.UNKNOWN : versioned.neoecoae$listingVersion(); }
-        Object currentIdentity() { return versioned == null ? this : versioned.neoecoae$listingIdentity(); }
+        long currentVersion() {
+            return StorageListingVersion.revision(inventory);
+        }
+        Object currentIdentity() {
+            return inventory instanceof StorageListingVersion value ? value.neoecoae$listingIdentity() : this;
+        }
     }
 
     private final Reference2ObjectOpenHashMap<MEStorage, Mount> mounts = new Reference2ObjectOpenHashMap<>();
