@@ -60,7 +60,7 @@ public final class ECOBatchMaterializer {
         }
     }
 
-    private static KeyCounter scaleCounter(KeyCounter counter, long count) {
+    public static KeyCounter scaleCounter(KeyCounter counter, long count) {
         KeyCounter result = new KeyCounter();
         for (var entry : counter) result.set(entry.getKey(), Math.multiplyExact(entry.getLongValue(), count));
         return result;

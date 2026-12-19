@@ -4,6 +4,8 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
+import appeng.api.config.Actionable;
+import cn.dancingsnow.neoecoae.integration.ae2.ECOProcessingExecutionPattern;
 import appeng.api.config.LockCraftingMode;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.implementations.blockentities.ICraftingMachine;
@@ -34,7 +36,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Observes existing calls only: no extra target probes, insertion, or changes to AE2's return value. */
+/** Records successful targets and limits scaled offers to whole crafts on one side. */
 // INVOKE injectors must have a strictly higher priority than MAE2 1.x's
 // priority-1000 overwrite. Injection runs after method merging, against that transport.
 @Mixin(value = PatternProviderLogic.class, remap = false, priority = 1100)
@@ -50,6 +52,7 @@ public abstract class PatternProviderDiagnosticsMixin implements ECOPatternPushD
     @Unique private boolean neoecoae$machineAccepted;
     @Unique private Direction neoecoae$inventorySide;
     @Unique private Target neoecoae$processingTarget;
+    @Unique private ECOProcessingExecutionPattern neoecoae$batch;
 
     @Override
     public Target neoecoae$getProcessingTarget() { return neoecoae$processingTarget; }
@@ -76,6 +79,8 @@ public abstract class PatternProviderDiagnosticsMixin implements ECOPatternPushD
     @WrapMethod(method = "pushPattern")
     private boolean neoecoae$observePush(IPatternDetails pattern, KeyCounter[] inputs,
             Operation<Boolean> original) {
+        var previousBatch = neoecoae$batch;
+        neoecoae$batch = pattern instanceof ECOProcessingExecutionPattern scaled ? scaled : null;
         neoecoae$processingTarget = null;
         neoecoae$machineAccepted = false;
         neoecoae$observingPush = NEConfig.ecoDispatchWatchdogDebug;
@@ -89,6 +94,7 @@ public abstract class PatternProviderDiagnosticsMixin implements ECOPatternPushD
             }
             return accepted;
         } finally {
+            neoecoae$batch = previousBatch;
             neoecoae$observingPush = false;
             neoecoae$machinePos = null;
             neoecoae$inventorySide = null;
@@ -175,20 +181,37 @@ public abstract class PatternProviderDiagnosticsMixin implements ECOPatternPushD
         return pos;
     }
 
-    @Inject(method = "adapterAcceptsAll", at = @At("RETURN"))
+    @WrapOperation(method = "adapterAcceptsAll", at = @At(value = "INVOKE", target =
+        "Lappeng/helpers/patternprovider/PatternProviderTarget;insert(Lappeng/api/stacks/AEKey;JLappeng/api/config/Actionable;)J"))
+    private long neoecoae$observeSimulation(PatternProviderTarget target, AEKey key, long amount,
+            Actionable mode, Operation<Long> original) {
+        long inserted = original.call(target, key, amount, mode);
+        if (neoecoae$batch != null && mode == Actionable.SIMULATE) {
+            neoecoae$batch.observeSimulation(amount, inserted);
+        }
+        return inserted;
+    }
+
+    @Inject(method = "adapterAcceptsAll", at = @At("RETURN"), cancellable = true)
     private void neoecoae$observeInputRejection(PatternProviderTarget target, KeyCounter[] inputs,
             CallbackInfoReturnable<Boolean> cir) {
+        if (neoecoae$batch != null && !neoecoae$batch.finishTarget(cir.getReturnValueZ())) {
+            cir.setReturnValue(false);
+        }
         if (neoecoae$observingPush && !cir.getReturnValue()) {
             neoecoae$rejectReasons.add(Reason.TARGET_REJECTED_INPUT);
         }
     }
 
-    @WrapOperation(method = "pushPattern", at = @At(value = "INVOKE", target =
+    @WrapOperation(method = "pushPattern", require = 0, at = @At(value = "INVOKE", target =
         "Lappeng/api/implementations/blockentities/ICraftingMachine;pushPattern(Lappeng/api/crafting/IPatternDetails;[Lappeng/api/stacks/KeyCounter;Lnet/minecraft/core/Direction;)Z"))
     private boolean neoecoae$observeMachine(ICraftingMachine machine, IPatternDetails pattern,
             KeyCounter[] inputs, Direction side, Operation<Boolean> original) {
         boolean accepted = original.call(machine, pattern, inputs, side);
         neoecoae$machineAccepted = accepted;
+        if (!accepted && neoecoae$batch != null) {
+            neoecoae$batch.recordMachineRejection();
+        }
         if (neoecoae$observingPush) {
             neoecoae$foundTarget = true;
             if (!accepted) neoecoae$rejectReasons.add(Reason.MACHINE_REJECTED);

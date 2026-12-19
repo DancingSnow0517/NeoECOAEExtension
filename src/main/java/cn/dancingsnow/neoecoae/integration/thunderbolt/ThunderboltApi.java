@@ -3,7 +3,7 @@ package cn.dancingsnow.neoecoae.integration.thunderbolt;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 
-/** Public Thunderbolt 2.0.5 contracts, resolved only when this optional mod is present. */
+/** Public Thunderbolt contracts, resolved only when this optional mod is present. */
 public final class ThunderboltApi {
     public static final Class<?> OVERLOAD = findType(
             "com.moakiee.thunderbolt.core.crafting.overload.OverloadedPatternDetails");
@@ -11,15 +11,15 @@ public final class ThunderboltApi {
             "com.moakiee.thunderbolt.core.crafting.pattern.IWrappedPatternDetails");
     public static final Class<?> PROVIDER_LOOKUP = findType(
             "com.moakiee.thunderbolt.core.crafting.pattern.IProviderLookupPattern");
-    public static final Class<?> BATCH_PROVIDER = findType(
-            "com.moakiee.thunderbolt.api.crafting.batch.IBatchCraftingProvider");
 
     private ThunderboltApi() {}
 
-    public static void registerPlanningEngine() {
+    public static void registerIntegrations() {
         var mods = net.minecraftforge.fml.ModList.get();
-        if (mods.isLoaded("ae2lt") && mods.isLoaded("thunderbolt")
-                && findType("com.moakiee.thunderbolt.api.crafting.CraftingPlanningEngine") != null) {
+        if (mods.isLoaded("thunderbolt")) {
+            ECOThunderboltRegisteredProvider.register();
+        }
+        if (mods.isLoaded("ae2lt") && mods.isLoaded("thunderbolt")) {
             ECOThunderboltPlanningEngine.register();
         }
     }

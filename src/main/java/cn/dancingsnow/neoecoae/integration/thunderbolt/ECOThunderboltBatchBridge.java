@@ -15,6 +15,14 @@ import org.jetbrains.annotations.Nullable;
  * accounting; this only reports how many of those copies the F-series host actually accepted.
  */
 public final class ECOThunderboltBatchBridge {
+    static final ECOFastPathFacade.EnergyAccount ALLOCATED_ENERGY = amount -> new ECOFastPathFacade.Reservation() {
+        @Override
+        public void commit() {}
+
+        @Override
+        public void refund() {}
+    };
+
     private ECOThunderboltBatchBridge() {}
 
     public static long capacity(ECOCraftingPatternBusBlockEntity bus, IPatternDetails pattern) {
@@ -47,10 +55,7 @@ public final class ECOThunderboltBatchBridge {
             if (batch == null) break;
             long accepted = batch.craftCount();
             if (accepted <= 0L || accepted > leftover) break;
-            if (!batch.submit(amount -> new ECOFastPathFacade.Reservation() {
-                @Override public void commit() {}
-                @Override public void refund() {}
-            })) {
+            if (!batch.submit(ALLOCATED_ENERGY)) {
                 break;
             }
             leftover -= accepted;

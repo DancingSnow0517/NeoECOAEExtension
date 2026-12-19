@@ -1,25 +1,27 @@
 package cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch;
 
-import cn.dancingsnow.neoecoae.config.NEConfig;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
-
-import cn.dancingsnow.neoecoae.api.me.ECOFastPathFacade;
-
-import cn.dancingsnow.neoecoae.api.me.provider.ECOIndeterminateBatchException;
-
-import java.util.function.Consumer;
-import java.util.Set;
-import java.util.HashSet;
-
-import org.jetbrains.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
+import appeng.api.config.Actionable;
+import appeng.api.config.PowerMultiplier;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
+import appeng.api.stacks.AEKey;
 import appeng.hooks.ticking.TickHandler;
 import cn.dancingsnow.neoecoae.NeoECOAE;
+import cn.dancingsnow.neoecoae.api.me.ECOFastPathFacade;
+import cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory;
+import cn.dancingsnow.neoecoae.api.me.provider.ECOBatchDispatchContext;
+import cn.dancingsnow.neoecoae.api.me.provider.ECOIndeterminateBatchException;
+import cn.dancingsnow.neoecoae.config.NEConfig;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.plan.ECOExactBatchPlanner;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.ECOBatchCraftingHelper;
+import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Consumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Optional batch dispatch boundary. It owns FastPath preparation, energy reservation, physical push, and rollback;
@@ -32,74 +34,70 @@ public final class ECOCraftingFastPathDispatcher {
     private java.util.UUID diagnosticJob;
     private record ExactDiagnosticKey(Object provider, Object pattern, String reason) {}
 
-    private final Object dynamicOutputOwner;
     private final ECOCraftingEnergyTransaction energyTransaction;
     private final ECOCraftingDispatchAccounting accounting;
 
-    public ECOCraftingFastPathDispatcher(Object dynamicOutputOwner, ECOCraftingEnergyTransaction energyTransaction,
-                                  ECOCraftingDispatchAccounting accounting) {
-        this.dynamicOutputOwner = dynamicOutputOwner;
+    public ECOCraftingFastPathDispatcher(
+            ECOCraftingEnergyTransaction energyTransaction,
+            ECOCraftingDispatchAccounting accounting
+    ) {
         this.energyTransaction = energyTransaction;
         this.accounting = accounting;
     }
 
-    public boolean supportsBatch(ICraftingProvider provider) {
-        return ECOFastPathFacade.supports(provider);
-    }
-
-    @Nullable
-    public java.math.BigInteger tryExactDispatch(ECOCraftingDispatchRequest request, ICraftingProvider provider,
-            double singlePower, IEnergyService energyService, Consumer<ICraftingProvider> recordAttempt) {
-        return tryExactDispatch(request, provider, singlePower, energyService, recordAttempt, null);
-    }
-
-    @Nullable
-    public java.math.BigInteger tryExactDispatch(ECOCraftingDispatchRequest request, ICraftingProvider provider,
-            double singlePower, IEnergyService energyService, Consumer<ICraftingProvider> recordAttempt,
-            @Nullable Long dispatchLimit) {
+    long tryExactDispatch(
+            ECOCraftingDispatchRequest request,
+            ICraftingProvider provider,
+            double singlePower,
+            IEnergyService energyService,
+            Consumer<ICraftingProvider> recordAttempt
+    ) {
         if (!request.job().exactOrder
-                || !(request.inventory() instanceof cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory inventory)) {
+                || !(request.inventory() instanceof ECOExactInventory inventory)) {
             exactDiagnostic(request, provider, "not-an-exact-inventory", null);
-            return null;
+            return 0L;
         }
         var target = ECOFastPathFacade.resolveProvider(provider);
         if (target == null) {
             exactDiagnostic(request, provider, "no-fast-path-adapter", null);
-            return null;
+            return 0L;
         }
         var initialRequest = request.job().tasks.get(request.pattern()).remainingQuantity();
-        var requested = dispatchLimit == null ? initialRequest
-            : initialRequest.min(PlannerAmount.of(dispatchLimit));
+        var requested = initialRequest.min(PlannerAmount.of(request.allowedCrafts()));
         exactDiagnostic(request, provider, "requested", requested);
         var runtime = request.job().executionRuntime;
-        if (runtime != null) requested = runtime.exactAllowance(request.candidate(), requested);
+        if (runtime != null) {
+            requested = runtime.exactAllowance(request.candidate(), requested);
+        }
         exactDiagnostic(request, provider, "after-runtime-allowance", requested);
         var runtimeAllowance = requested;
-        if (!Double.isFinite(singlePower) || singlePower < 0) return null;
+        if (!Double.isFinite(singlePower) || singlePower < 0) {
+            return 0L;
+        }
         if (singlePower > 0) {
             requested = PlannerAmount.of(ECOBatchCraftingHelper.maxAffordableCrafts(singlePower, requested.toBigInteger(),
-                offer -> energyService.extractAEPower(offer, appeng.api.config.Actionable.SIMULATE,
-                    appeng.api.config.PowerMultiplier.CONFIG)));
+                offer -> energyService.extractAEPower(offer, Actionable.SIMULATE,
+                    PowerMultiplier.CONFIG)));
             if (requested.signum() <= 0) {
                 exactDiagnostic(request, provider, "energy-limit", requested);
-                return null;
+                return 0L;
             }
         }
         exactDiagnostic(request, provider, "after-energy-allowance", requested);
-        var context = cn.dancingsnow.neoecoae.api.me.provider.ECOBatchDispatchContext.create(request.pattern(),
+        var context = ECOBatchDispatchContext.create(request.pattern(),
             request.inputs(), request.outputs(), request.remainders(), request.level(), request.job().link.getCraftingID());
         var energyAllowance = requested;
         var materialAllowance = new PlannerAmount[1];
-        var batch = cn.dancingsnow.neoecoae.grid.crafting.execution.batch.plan.ECOExactBatchPlanner.prepare(
+        var batch = ECOExactBatchPlanner.prepare(
             target, context, inventory, requested,
-            runtime == null ? java.util.Map.of() : runtime.protectedStartupSeed(request.candidate()),
+            runtime == null ? Map.of() : runtime.protectedStartupSeed(request.candidate()),
             amount -> {
                 materialAllowance[0] = amount;
                 exactDiagnostic(request, provider, "after-material-allowance", amount);
             });
         if (batch == null) {
             exactDiagnostic(request, provider, "provider-rejected-or-long-only", requested);
-            return null;
+            return 0L;
         }
         exactDiagnostic(request, provider, "provider-admitted", batch.craftQuantity(),
             () -> "initial=" + initialRequest + " runtime=" + runtimeAllowance
@@ -107,25 +105,25 @@ public final class ECOCraftingFastPathDispatcher {
         var energy = energyTransaction.reserve(energyService, singlePower, batch.craftCount());
         if (energy == null) {
             exactDiagnostic(request, provider, "exact-energy-reservation-failed", batch.craftQuantity());
-            return null;
+            return 0L;
         }
         recordAttempt.accept(provider);
         try {
             if (!batch.submit(energy)) {
                 exactDiagnostic(request, provider, "provider-commit-rejected", batch.craftQuantity());
-                return null;
+                return 0L;
             }
         } catch (ECOIndeterminateBatchException failure) {
             request.job().failPermanently("INDETERMINATE_EXACT_BATCH_ACCEPTANCE");
             throw failure;
         }
         try {
-            accounting.applyExact(request, batch, () -> {}, provider);
+            accounting.applyExact(request, batch, provider);
         } catch (RuntimeException failure) {
             request.job().failPermanently("POST_ACCEPT_EXACT_BATCH_ACCOUNTING_FAILURE");
             throw failure;
         }
-        return batch.craftCount();
+        return batch.craftQuantity().longValueExact();
     }
 
     private void exactDiagnostic(ECOCraftingDispatchRequest request, ICraftingProvider provider,
@@ -148,13 +146,14 @@ public final class ECOCraftingFastPathDispatcher {
         }
     }
 
-    /**
-     * Attempts only the optional batch path. {@code null} means ordinary one-copy fallback remains available.
-     */
-    @Nullable
-    public ECOCraftingDispatchResult tryDispatch(ECOCraftingDispatchRequest request, ICraftingProvider provider,
-                                          double singlePower, IEnergyService energyService, ECODispatchStallDiagnostics diagnostics,
-                                          Consumer<ICraftingProvider> recordProviderAttempt) {
+    long tryDispatch(
+            ECOCraftingDispatchRequest request,
+            ICraftingProvider provider,
+            double singlePower,
+            IEnergyService energyService,
+            ECODispatchStallDiagnostics diagnostics,
+            Consumer<ICraftingProvider> recordProviderAttempt
+    ) {
         ECOFastPathFacade.PreparedBatch batch = ECOFastPathFacade.prepare(
                 provider,
                 request.pattern(),
@@ -166,16 +165,30 @@ public final class ECOCraftingFastPathDispatcher {
                 singlePower,
                 energyService,
                 request.level(),
-                request.job().link.getCraftingID(), request.job().exactOrder);
-        if (batch != null && request.job().executionRuntime != null
+                request.job().link.getCraftingID(),
+                request.job().exactOrder
+        );
+        if (batch != null
+                && request.job().executionRuntime != null
                 && !(request.job().exactOrder
-                    ? request.job().executionRuntime.preservesStartupSeeds(request.candidate(), batch.exactInputTotal(), request.inventory())
-                    : request.job().executionRuntime.preservesStartupSeeds(request.candidate(), batch.inputTotal(), request.inventory()))) {
+                        ? request.job().executionRuntime.preservesStartupSeeds(
+                                request.candidate(),
+                                batch.exactInputTotal(),
+                                request.inventory()
+                        )
+                        : request.job().executionRuntime.preservesStartupSeeds(
+                                request.candidate(),
+                                batch.inputTotal(),
+                                request.inventory()
+                        ))) {
             // The batch calculator sees the physical CPU inventory. Do not cross another phase's seed lease;
             // ordinary fallback still uses the protected input preview selected by the scheduler.
             batch = null;
         }
-        if (batch == null) return null;
+
+        if (batch == null) {
+            return 0L;
+        }
 
         long batchCount = batch.craftCount();
         boolean accepted = false;
@@ -186,38 +199,63 @@ public final class ECOCraftingFastPathDispatcher {
             request.job().failPermanently("INDETERMINATE_FAST_PATH_ACCEPTANCE");
             throw failure;
         } catch (RuntimeException failure) {
-            if (NEConfig.ecoDispatchWatchdogDebug) LOGGER.warn("Atomic batch rejected; inputs restored, trying ordinary provider push", failure);
+            if (NEConfig.ecoDispatchWatchdogDebug) {
+                LOGGER.warn("Atomic batch rejected; inputs restored, trying ordinary provider push", failure);
+            }
         }
+
         if (!accepted) {
             diagnostics.batchRejected(request.pattern(), provider);
-            return null;
+            return 0L;
         }
 
         ECOCraftingDispatchResult result = ECOCraftingDispatchResult.batch(
-                batch.craftCount(), batch.outputs(), batch.remainders());
+                batch.craftCount(),
+                batch.outputs(),
+                batch.remainders()
+        );
+
         try {
-            accounting.apply(request, result, () -> {}, provider);
+            accounting.apply(request, result, provider);
         } catch (RuntimeException failure) {
             request.job().failPermanently("POST_ACCEPT_FAST_PATH_ACCOUNTING_FAILURE");
             throw failure;
         }
+
         diagnostics.progress(TickHandler.instance().getCurrentTick());
-        return result;
+        return result.acceptedCrafts();
     }
 
-    public static long safeWaitingBatch(ECOCraftingDispatchRequest request, double singlePower) {
+    static long safeWaitingBatch(ECOCraftingDispatchRequest request, double singlePower) {
         long limit = Math.min(request.allowedCrafts(), ECOCraftingEnergyTransaction.maxSafeCrafts(singlePower));
-        if (request.job().exactOrder) return limit;
-        var perCraft = new java.util.HashMap<appeng.api.stacks.AEKey, Long>();
+        if (request.job().exactOrder) {
+            return limit;
+        }
+
+        var perCraft = new HashMap<AEKey, Long>();
+
         try {
-            for (var entry : request.outputs()) perCraft.merge(entry.getKey(), entry.getLongValue(), Math::addExact);
-            for (var entry : request.remainders()) perCraft.merge(entry.getKey(), entry.getLongValue(), Math::addExact);
+            for (var entry : request.outputs()) {
+                perCraft.merge(entry.getKey(), entry.getLongValue(), Math::addExact);
+            }
+
+            for (var entry : request.remainders()) {
+                perCraft.merge(entry.getKey(), entry.getLongValue(), Math::addExact);
+            }
+
             for (var entry : perCraft.entrySet()) {
-                if (entry.getValue() <= 0L) return 0L;
+                if (entry.getValue() <= 0L) {
+                    return 0L;
+                }
+
                 long waiting = request.job().waitingFor.list.get(entry.getKey());
-                if (waiting < 0L) return 0L;
+                if (waiting < 0L) {
+                    return 0L;
+                }
+
                 limit = Math.min(limit, (Long.MAX_VALUE - waiting) / entry.getValue());
             }
+
             return limit;
         } catch (ArithmeticException overflow) {
             return 0L;

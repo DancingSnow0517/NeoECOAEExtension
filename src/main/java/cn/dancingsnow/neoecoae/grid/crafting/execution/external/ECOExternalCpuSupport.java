@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.grid.crafting.execution.external;
 
+import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtCallbacks;
 import cn.dancingsnow.neoecoae.platform.JdkCompat;
 
 import appeng.api.networking.crafting.ICraftingCPU;
@@ -24,9 +25,9 @@ public final class ECOExternalCpuSupport {
         if (cpu instanceof CraftingCPUCluster) return true;
         if (cpu == null) return false;
         return switch (cpu.getClass().getName()) {
-            case "net.pedroksl.advanced_ae.common.cluster.AdvCraftingCPU",
-                 "com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCpuPool",
-                 "com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCPU" -> true;
+            case "net.pedroksl.advanced_ae.common.cluster.AdvCraftingCPU" -> true;
+            case "com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCpuPool",
+                 "com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCPU" -> ECOAe2LtCallbacks.registered();
             default -> false;
         };
     }

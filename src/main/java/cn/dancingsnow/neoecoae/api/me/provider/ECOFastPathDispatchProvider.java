@@ -51,6 +51,14 @@ public interface ECOFastPathDispatchProvider {
             this(capacity, calculator, calculatorRequired, dispatch, false);
         }
 
+        public static Preparation stateless(long capacity, Predicate<Batch> dispatch) {
+            return new Preparation(capacity, null, false, dispatch);
+        }
+
+        public static Preparation exactInputs(long capacity, Predicate<Batch> dispatch) {
+            return new Preparation(capacity, null, false, dispatch, true);
+        }
+
         public Preparation {
             if (capacity <= 0L) throw new IllegalArgumentException("capacity must be positive");
             Objects.requireNonNull(dispatch, "dispatch");

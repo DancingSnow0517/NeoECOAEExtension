@@ -1,36 +1,42 @@
 package cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch;
 
-/** Mutable per-pass ordinary-path accounting; verified batches deliberately do not consume it. */
+import net.minecraft.Util;
+
 final class ECOCraftingDispatchBudget {
-    private final int ordinaryLimit;
-    private final int probeLimit;
-    private int normalProbes;
-    private int acceptedNormalPushes;
+    private long tick = Long.MIN_VALUE;
+    private long deadlineMillis;
+    private int remaining;
+    private boolean started;
 
-    ECOCraftingDispatchBudget(int ordinaryLimit, int probeLimit) {
-        this.ordinaryLimit = Math.max(0, ordinaryLimit);
-        this.probeLimit = Math.max(0, probeLimit);
+    int beginPass(long currentTick, int parallelism, int requested, long nextTickTime) {
+        if (tick != currentTick) {
+            tick = currentTick;
+            remaining = Math.max(1, parallelism);
+            deadlineMillis = nextTickTime;
+            started = false;
+        }
+
+        return Math.min(remaining, Math.max(0, requested));
     }
 
-    boolean canAttemptOrdinary() {
-        return ordinaryLimit > 0
-                && acceptedNormalPushes < ordinaryLimit
-                && normalProbes < probeLimit;
+    boolean startCandidate() {
+        if (remaining <= 0 || started && !hasTime()) {
+            return false;
+        }
+
+        started = true;
+        return true;
     }
 
-    void recordNormalProbe() {
-        normalProbes++;
+    boolean hasTime() {
+        return deadlineMillis == Long.MAX_VALUE || Util.getMillis() < deadlineMillis;
     }
 
-    void recordAcceptedNormalPush() {
-        acceptedNormalPushes++;
-    }
+    void accept(long crafts) {
+        if (crafts <= 0 || crafts > remaining) {
+            throw new IllegalStateException("Invalid accepted craft count: " + crafts);
+        }
 
-    int normalProbes() {
-        return normalProbes;
-    }
-
-    int acceptedNormalPushes() {
-        return acceptedNormalPushes;
+        remaining -= (int) crafts;
     }
 }

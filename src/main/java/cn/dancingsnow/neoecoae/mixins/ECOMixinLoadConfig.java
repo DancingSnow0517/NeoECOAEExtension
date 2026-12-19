@@ -17,8 +17,6 @@ import org.spongepowered.asm.service.MixinService;
 
 public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
     private static final String MIXIN_PACKAGE = "cn.dancingsnow.neoecoae.mixins";
-    private static final String THUNDERBOLT_MIXINS = "thunderbolt.";
-    private static final String THUNDERBOLT_BATCH = "com/moakiee/thunderbolt/api/crafting/batch/";
     private static final Map<String, String> ADDON_ANCHORS = Map.of(
         "advanced_ae.", "net/pedroksl/advanced_ae/common/logic/AdvCraftingCPULogic.class",
         "ae2omnicells.", "com/wintercogs/ae2omnicells/common/me/IAEUniversalCell.class",
@@ -54,18 +52,6 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
             var mods = LoadingModList.get();
             return mods != null && mods.getMods().stream().anyMatch(mod -> mod.getModId().equals("extendedae_plus")
                 && Set.of("1.6.3", "1.6.4").contains(mod.getVersion().toString())) && hasTarget(targetClassName);
-        }
-        if (mixin.startsWith(THUNDERBOLT_MIXINS)) {
-            return switch (mixin.substring(THUNDERBOLT_MIXINS.length())) {
-                case "Ae2LtIOPortBlockEntityMixin", "Ae2LtIOPortMenuMixin", "Ae2LtTimeWheelCraftingCpuLogicMixin" ->
-                    // Native callbacks own the entire job lifecycle and both IO port paths on newer LT.
-                    !hasTarget(cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtCallbacks.API)
-                        && hasTarget(targetClassName) && hasClassResource(THUNDERBOLT_BATCH + "IBatchCraftingProvider.class");
-                case "ECOThunderboltWorkstationProviderMixin" ->
-                    hasClassResource(THUNDERBOLT_BATCH + "IBatchCraftingProvider.class")
-                        && hasClassResource(THUNDERBOLT_BATCH + "BatchJobView.class");
-                default -> false;
-            };
         }
         if (mixin.startsWith("jei.client.") || mixin.startsWith("merequester.")
                 || mixin.startsWith("ae2wtlib.")) {

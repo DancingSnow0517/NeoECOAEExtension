@@ -16,8 +16,6 @@ public class NEConfig {
     public static final int PATTERN_BUS_MIN_PAGES = 1;
     public static final int PATTERN_BUS_MAX_PAGES = 8;
     public static final int CRAFTING_WORKER_BASE_CRAFTS = 32;
-    /** Temporary ordinary-path parallel dispatch ceiling until adaptive scheduling is wired in. */
-    public static final int MAX_ECO_CPU_PUSH_TICK_LIMIT = 393_216;
 
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
 
@@ -171,18 +169,6 @@ public class NEConfig {
             .push("fastPath");
     }
 
-    private static final ForgeConfigSpec.IntValue ECO_CPU_PUSH_TICK_LIMIT = BUILDER
-        .comment(
-            "每个 CPU 每 tick 最多尝试推送的普通合成 pattern 数量。",
-            "普通回退路径每 CPU 每 tick 最多 64 次；可配置更低额度，不受协处理器数和历史 tick 限制。",
-            "当前上限为 393216；FastPath 批量发配不消耗此额度。",
-            "Maximum number of regular crafting patterns each CPU attempts to push per tick.",
-            "Verified FastPath batches do not consume this limit.",
-            "Ordinary fallback is capped at 64 per CPU per tick, independent of co-processors and previous ticks.",
-            "The hard ceiling is 393216 to keep ordinary dispatch bounded.")
-        .translation("neoecoae.configuration.ecoCpuPushTickLimit")
-        .defineInRange("ecoCpuPushTickLimit", 200_000, 1, MAX_ECO_CPU_PUSH_TICK_LIMIT);
-
     private static final ForgeConfigSpec.IntValue ECO_FAST_PATH_CACHE_SIZE = BUILDER
         .comment(
             "每个 ECO 快速路径缓存最多保留的配方条目数量。",
@@ -303,7 +289,6 @@ public class NEConfig {
     public static boolean largeWorkstationIgnoreUpgradeCards = false;
     public static LargeWorkstationThermalDifficulty largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.MEDIUM;
     public static int craftingPatternBusPages = 1;
-    public static int ecoCpuPushTickLimit = MAX_ECO_CPU_PUSH_TICK_LIMIT;
     public static int ecoFastPathCacheSize = 512;
     public static int ecoPlanningMaxMillis = 120_000;
     public static int ecoPlanningMaxWork = 50_000_000;
@@ -346,7 +331,6 @@ public class NEConfig {
         largeWorkstationIgnoreUpgradeCards = LARGE_WORKSTATION_IGNORE_UPGRADE_CARDS.get();
         largeWorkstationThermalDifficulty = LARGE_WORKSTATION_THERMAL_DIFFICULTY.get();
         craftingPatternBusPages = CRAFTING_PATTERN_BUS_PAGES.get();
-        ecoCpuPushTickLimit = JdkCompat.clamp(ECO_CPU_PUSH_TICK_LIMIT.get(), 1, MAX_ECO_CPU_PUSH_TICK_LIMIT);
         ecoFastPathCacheSize = ECO_FAST_PATH_CACHE_SIZE.get();
         ecoPlanningMaxMillis = ECO_PLANNING_MAX_MILLIS.get();
         ecoPlanningMaxWork = ECO_PLANNING_MAX_WORK.get();

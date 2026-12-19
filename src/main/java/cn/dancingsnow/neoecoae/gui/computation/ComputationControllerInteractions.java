@@ -26,8 +26,7 @@ import net.minecraft.world.item.ItemStack;
 /** CPU selection and network-frequency controls for the computation controller. */
 final class ComputationControllerInteractions {
     private static final int CPU_MODE_BUTTON_SIZE = 18;
-    /** Mirrors the dispatcher's per-submission cap while smart doubling is off. */
-    static final long SMART_DOUBLING_DISABLED_CAP = 16_384L;
+
     private ComputationControllerInteractions() {}
     public static Button createCpuSelectionButton(ComputationControllerUI.Config config) {
         Button button = HostSideButtonBar.createButton().noText();
@@ -98,21 +97,27 @@ final class ComputationControllerInteractions {
             style.backgroundTexture(smartDoublingIcon(Boolean.TRUE.equals(value)))));
         synced.setDisplay(false);
         button.addChild(synced);
+
+        var parallel = new BindableValue<Integer>(config.parallelCount().getAsInt());
+        parallel.bind(DataBindingBuilder.intValS2C(config.parallelCount()::getAsInt).build());
+        parallel.setDisplay(false);
+        button.addChild(parallel);
         button.setOnServerClick(event -> config.toggleSmartDoubling().run());
-        button.addEventListener(UIEvents.HOVER_TOOLTIPS, event ->
-            event.hoverTooltips = CraftingListCard.hover(smartDoublingCard(Boolean.TRUE.equals(synced.getValue())).build()));
+        button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
+            var card = smartDoublingCard(Boolean.TRUE.equals(synced.getValue()), Math.max(1, parallel.getValue()));
+            event.hoverTooltips = CraftingListCard.hover(card.build());
+        });
         return button;
     }
 
-    /** Smart-doubling card: switch state, the per-dispatch cap while disabled and the blocking-mode precedence. */
-    static CraftingListCard.Builder smartDoublingCard(boolean enabled) {
+    private static CraftingListCard.Builder smartDoublingCard(boolean enabled, int parallelism) {
         String key = "gui.neoecoae.computation.ui.switch.smart_doubling.";
         return CraftingListCard.builder()
             .header(CraftingListCard.Glyph.BOLT, Component.translatable("gui.neoecoae.crafting.smart_doubling"),
                 Component.translatable("gui.neoecoae.computation.ui.switch." + (enabled ? "on" : "off")),
                 enabled ? CraftingTooltipCard.OK : CraftingTooltipCard.MUTED)
             .row(null, CraftingTooltipCard.MUTED, Component.translatable(key + "limit"),
-                Component.translatable(key + "limit_value", CraftingTooltipCard.group(SMART_DOUBLING_DISABLED_CAP)),
+                Component.translatable(key + "limit_value", CraftingTooltipCard.group(parallelism)),
                 CraftingTooltipCard.PRIMARY)
             .hint(null, Component.translatable(key + "limit_note"))
             .divider()

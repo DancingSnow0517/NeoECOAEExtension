@@ -5,7 +5,6 @@ import appeng.api.stacks.*;
 import cn.dancingsnow.neoecoae.api.me.pattern.ECOPatternWrappers;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.ECOBatchCraftingHelper;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.ECOBatchInputScaling;
-import java.util.List;
 import net.minecraft.world.level.Level;
 
 /** An execution-only view. The multiplier is chosen by ECO, never by provider settings. */
@@ -13,6 +12,9 @@ public final class ECOProcessingExecutionPattern implements IPatternDetails, ECO
     private final IPatternDetails original;
     private final long copies;
     private final ECOBatchInputScaling inputScaling;
+    private long targetCopies;
+    private long retryCopies;
+    private boolean machineRejected;
 
     public ECOProcessingExecutionPattern(IPatternDetails original, long copies) {
         this(original, copies, ECOBatchInputScaling.LINEAR);
@@ -23,6 +25,44 @@ public final class ECOProcessingExecutionPattern implements IPatternDetails, ECO
         this.original = original;
         this.copies = copies;
         this.inputScaling = inputScaling;
+        this.targetCopies = copies;
+    }
+
+    /** Each AE2 adapter simulates every input independently. Only retain whole copies for this side. */
+    public void observeSimulation(long requested, long inserted) {
+        if (inserted >= requested) {
+            return;
+        }
+        long available = requested % copies == 0 && requested >= copies
+                ? Math.max(0L, inserted) / (requested / copies) : 0L;
+        targetCopies = Math.min(targetCopies, available);
+    }
+
+    /** Never combine capacities from different sides. A retry goes through AE2 again. */
+    public boolean finishTarget(boolean accepted) {
+        long capacity = targetCopies;
+        targetCopies = copies;
+        if (!accepted) {
+            return false;
+        }
+        if (capacity == copies) {
+            retryCopies = 0;
+            return true;
+        }
+        retryCopies = Math.max(retryCopies, capacity);
+        return false;
+    }
+
+    public void recordMachineRejection() {
+        machineRejected = true;
+    }
+
+    public long retryCopies() {
+        if (retryCopies > 0) {
+            return retryCopies;
+        }
+
+        return machineRejected ? copies / 2 : 1L;
     }
 
     public IPatternDetails providerLookupPattern() { return original; }

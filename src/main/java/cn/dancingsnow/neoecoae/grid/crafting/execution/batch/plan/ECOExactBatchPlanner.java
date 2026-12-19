@@ -1,15 +1,16 @@
 package cn.dancingsnow.neoecoae.grid.crafting.execution.batch.plan;
 
 import appeng.api.stacks.AEKey;
+import appeng.crafting.inv.ListCraftingInventory;
 import cn.dancingsnow.neoecoae.api.me.ECOFastPathFacade;
 import cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOBatchDispatchContext;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOFastPathDispatchProvider;
-import java.math.BigInteger;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.ECOBatchExecutor;
 import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import java.math.BigInteger;
 import java.util.Map;
 import org.jetbrains.annotations.Nullable;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.ECOBatchExecutor;
 
 /** Exact-order transaction; provider admission fixes the quantity before any resource is debited. */
 public final class ECOExactBatchPlanner {
@@ -34,28 +35,48 @@ public final class ECOExactBatchPlanner {
     public static @Nullable PreparedBatch prepare(ECOFastPathDispatchProvider provider,
             ECOBatchDispatchContext context, ECOExactInventory inventory, PlannerAmount requested,
             Map<AEKey, PlannerAmount> protectedSeeds, java.util.function.Consumer<PlannerAmount> materialAllowance) {
-        if (!inventory.isEnabled() || requested.signum() <= 0) return null;
-        var initialRequest = requested;
-        var unitInputs = ECOExactInventory.totalsQuantities(context.inputItems(), PlannerAmount.ONE);
-        for (var input : unitInputs.entrySet()) {
-            var available = inventory.quantity(input.getKey()).subtract(
-                protectedSeeds.getOrDefault(input.getKey(), PlannerAmount.ZERO)).max(PlannerAmount.ZERO);
-            requested = requested.min(available.divide(input.getValue()));
+        if (!inventory.isEnabled() || requested.signum() <= 0) {
+            return null;
         }
-        requested = new ECOBatchPlanner().planExact(initialRequest, requested, initialRequest, initialRequest);
-        materialAllowance.accept(requested);
-        if (requested.signum() <= 0) return null;
-        var admission = provider.eco$prepareExactFastPath(context, requested.toBigInteger());
-        if (admission == null) return null;
-        PlannerAmount admitted = PlannerAmount.of(admission.craftCount());
-        if (admitted.compareTo(requested) > 0)
+
+        var available = limitByInventory(context, inventory, requested, protectedSeeds);
+        materialAllowance.accept(available);
+        if (available.signum() <= 0) {
+            return null;
+        }
+
+        var admission = provider.eco$prepareExactFastPath(context, available.toBigInteger());
+        if (admission == null) {
+            return null;
+        }
+
+        var admitted = PlannerAmount.of(admission.craftCount());
+        if (admitted.compareTo(available) > 0) {
             throw new IllegalArgumentException("Provider exceeded exact allowance");
-        var count = new ECOBatchPlanner().planExact(initialRequest, requested, admitted, requested);
-        if (!count.equals(admitted)) throw new IllegalArgumentException("Exact admission exceeds plan");
-        return new PreparedBatch(inventory, admission,
-            ECOExactInventory.totalsQuantities(context.inputItems(), admitted),
-            ECOExactInventory.totalsQuantities(context.outputs(), admitted),
-            ECOExactInventory.totalsQuantities(context.containerItems(), admitted));
+        }
+
+        return new PreparedBatch(
+                inventory,
+                admission,
+                ECOExactInventory.totalsQuantities(context.inputItems(), admitted),
+                ECOExactInventory.totalsQuantities(context.outputs(), admitted),
+                ECOExactInventory.totalsQuantities(context.containerItems(), admitted)
+        );
+    }
+
+    static PlannerAmount limitByInventory(
+            ECOBatchDispatchContext context,
+            ListCraftingInventory inventory,
+            PlannerAmount requested,
+            Map<AEKey, PlannerAmount> protectedSeeds
+    ) {
+        for (var input : context.inputItems()) {
+            var stock = ECOExactInventory.quantity(inventory, input.what());
+            var seed = protectedSeeds.getOrDefault(input.what(), PlannerAmount.ZERO);
+            var available = stock.subtract(seed).max(PlannerAmount.ZERO);
+            requested = requested.min(available.divide(PlannerAmount.of(input.amount())));
+        }
+        return requested;
     }
 
     public static final class PreparedBatch {

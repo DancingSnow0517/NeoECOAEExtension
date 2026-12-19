@@ -69,7 +69,6 @@ import appeng.me.service.CraftingService;
 import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingPatternBusBlockEntity;
 import cn.dancingsnow.neoecoae.api.me.network.ECOCraftingNetworkSettings;
-import cn.dancingsnow.neoecoae.config.NEConfig;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.ECOSingleCraftingExecutor;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProviders;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOPhaseScheduler;
@@ -80,7 +79,6 @@ import cn.dancingsnow.neoecoae.grid.storage.StoragePerformance;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.bigorder.ECOBigOrderController;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOCraftingDispatchAccounting;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOCraftingDispatchRequest;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOCraftingDispatchStrategy;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOCraftingEnergyTransaction;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOCraftingFastPathDispatcher;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.job.ECOCraftingJobLifecycleController;
@@ -126,11 +124,7 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
     @Getter
     private boolean markedForDeletion = false;
 
-    private final ECOCraftingDispatchStrategy dispatchStrategy = new ECOCraftingDispatchStrategy();
     private final ECOCraftingEnergyTransaction energyTransaction;
-    private final ECOCraftingDispatchAccounting dispatchAccounting;
-    private final ECOCraftingFastPathDispatcher fastPathDispatcher;
-    private final ECOCraftingProviderDispatcher providerDispatcher;
     private final ECOCraftingTaskScheduler taskScheduler;
     private final ECOCraftingOutputDelivery outputDelivery;
     private final ECOCraftingCpuView view;
@@ -142,14 +136,14 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
         this.cpu = cpu;
         this.energyTransaction = new ECOCraftingEnergyTransaction(
                 this::markCpuDirty, TickHandler.instance()::getCurrentTick);
-        this.dispatchAccounting = new ECOCraftingDispatchAccounting(
+        var dispatchAccounting = new ECOCraftingDispatchAccounting(
                 this::postChange, this::markCpuDirty, this::createJobContext,
                 event -> {
                     processingMonitor.dispatched(event);
                     ECOCraftingLifecycle.firePatternDispatched(event);
                 });
-        this.fastPathDispatcher = new ECOCraftingFastPathDispatcher(this, energyTransaction, dispatchAccounting);
-        this.providerDispatcher = new ECOCraftingProviderDispatcher(
+        var fastPathDispatcher = new ECOCraftingFastPathDispatcher(energyTransaction, dispatchAccounting);
+        var providerDispatcher = new ECOCraftingProviderDispatcher(
                 this, fastPathDispatcher, energyTransaction, dispatchAccounting);
         this.taskScheduler = new ECOCraftingTaskScheduler(providerDispatcher);
         this.outputDelivery = new ECOCraftingOutputDelivery(this);
@@ -194,7 +188,6 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
         if (!job.suspended) refillExactMaterials(currentTick);
         if (job == null) return;
         taskScheduler.bindDiagnostics(job.link.getCraftingID(), currentTick);
-        taskScheduler.beginResolveTick(currentTick);
         deliverStoredFinalOutput();
         if (job == null || job.suspended) {
             return;
@@ -204,31 +197,18 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
             return;
         }
 
-        if (!ECOCraftingDispatchPolicyRegistry.mayTick(createCpuContext(currentTick))) {
-            dispatchStrategy.finishTick(0);
-            taskScheduler.finishResolveTick();
-            return;
-        }
-
-        int operationLimit = dispatchStrategy.beginTick(cpu.getCoProcessors(), NEConfig.ecoCpuPushTickLimit);
-        int acceptedNormalPushes = 0;
-        // Thunderbolt 会包装此处的 executeCrafting 调用；快速路径的批量操作不消耗此慢速路径额度。
-        taskScheduler.beginSharedProbeBudget(operationLimit);
+        taskScheduler.beginResolveTick(currentTick);
         try {
-            while (job != null) {
-                int pushed = executeCrafting(operationLimit, cc, eg, level);
-                var pass = taskScheduler.lastPass();
-                taskScheduler.consumeSharedProbeBudget(pass.normalProbes());
-                operationLimit = Math.max(0, operationLimit - pass.acceptedNormalPushes());
-                acceptedNormalPushes += pass.acceptedNormalPushes();
-                if (pushed == 0) break;
+            if (!ECOCraftingDispatchPolicyRegistry.mayTick(createCpuContext(currentTick))) {
+                return;
             }
+
+            // Thunderbolt wraps this call. Every invocation shares the CPU's remaining tick allowance.
+            int parallelism = Math.max(1, cpu.getCoProcessors());
+            executeCrafting(parallelism, cc, eg, level);
         } finally {
-            taskScheduler.endSharedProbeBudget();
             taskScheduler.finishResolveTick();
         }
-        // 只有普通推送计入滚动操作窗口。
-        dispatchStrategy.finishTick(acceptedNormalPushes);
         if (job != null) {
             taskScheduler.check(job);
         }
@@ -237,15 +217,6 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
     /** 从所有配方输入共用的实际库存中重试交付产物。 */
     private void deliverStoredFinalOutput() {
         outputDelivery.deliverStoredFinalOutput();
-    }
-
-    static int calculateOperationLimit(int coProcessors, int configuredLimit) {
-        long baseLimit = 64L;
-        long safeConfiguredLimit = Math.min(
-            (long) NEConfig.MAX_ECO_CPU_PUSH_TICK_LIMIT,
-            Math.max(0L, configuredLimit)
-        );
-        return (int) Math.min(Integer.MAX_VALUE, Math.min(baseLimit, safeConfiguredLimit));
     }
 
     private Iterable<ICraftingProvider> collectAvailableProviders(CraftingService craftingService,
@@ -257,8 +228,8 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
     /**
      * 尝试将样板推送到可用接口中，即执行实际的合成操作。
      *
-     * @param maxPatterns 剩余可接受的普通推送次数；已验证的批量操作不消耗此额度。
-     * @return 成功推送的样板数量。
+     * @param maxPatterns 本轮可发配的配方份数上限。
+     * @return 供应器实际接收的配方份数。
      */
     public int executeCrafting(
             int maxPatterns, CraftingService craftingService, IEnergyService energyService, Level level) {
@@ -280,8 +251,10 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
     public int executeNormalCrafting(
             int maxPatterns, CraftingService craftingService, IEnergyService energyService, Level level) {
         var current = job;
-        if (current == null) return 0;
-        var pass = taskScheduler.execute(
+        if (current == null || current.suspended) {
+            return 0;
+        }
+        return taskScheduler.execute(
                 maxPatterns,
                 craftingService,
                 energyService,
@@ -292,7 +265,6 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
                 () -> job == current,
                 createCpuContext(TickHandler.instance().getCurrentTick()),
                 this::invokeNormalProvider);
-        return pass.totalPushed();
     }
 
     /**
@@ -530,10 +502,6 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
 
     public ECOCraftingTaskScheduler taskSchedulerForLifecycle() {
         return taskScheduler;
-    }
-
-    ECOCraftingDispatchStrategy dispatchStrategyForPersistence() {
-        return dispatchStrategy;
     }
 
     ECOCraftingJobAttachments jobAttachmentsForPersistence() {
