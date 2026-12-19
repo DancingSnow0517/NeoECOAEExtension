@@ -243,15 +243,13 @@ dependencies {
     implementation("curse.maven:omni-cells-1359517:8050965")
 
     // Compile and install the same Lightning/Thunderbolt pair in the development client.
-    def localAe2LtJar = file(providers.gradleProperty("ae2lt_local_jar")
-            .getOrElse("../AE2-Lightning-Tech-Reborn-${minecraft_version}/build/libs/ae2lt-${ae2lt_version}.jar"))
-    if (localAe2LtJar.isFile()) {
+    def localAe2LtJar = providers.gradleProperty("ae2lt_local_jar").map { file(it) }.orNull
+    if (localAe2LtJar != null) {
         compileOnly(files(localAe2LtJar))
         devMods(files(localAe2LtJar))
     } else {
-        // 2.1.6-alpha is not on Modrinth yet. Keep CI compilable without installing an incompatible runtime.
-        compileOnly("maven.modrinth:ae2-lightning-tech:phRkpLot") { transitive = false } // 2.1.5 API only
-        logger.warn("AE2LT ${ae2lt_version} not found. Set -Pae2lt_local_jar=<path> to enable it in the dev client.")
+        compileOnly("maven.modrinth:ae2-lightning-tech:phRkpLot") { transitive = false } // 2.1.5
+        devMods("maven.modrinth:ae2-lightning-tech:phRkpLot") { transitive = false }
     }
     compileOnly("maven.modrinth:thunderbolt-core:zzGMQNC0") { transitive = false } // 2.0.4
     devMods("maven.modrinth:thunderbolt-core:zzGMQNC0") { transitive = false }

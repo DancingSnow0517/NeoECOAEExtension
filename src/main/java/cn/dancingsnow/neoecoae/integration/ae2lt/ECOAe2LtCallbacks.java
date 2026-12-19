@@ -31,6 +31,7 @@ import java.util.function.ToLongFunction;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.neoforged.fml.ModList;
 import org.jetbrains.annotations.Nullable;
 
 /** Resolve the optional public registration API once. Older Lightning releases lack these entry points. */
@@ -55,6 +56,13 @@ public final class ECOAe2LtCallbacks {
 
     @SuppressWarnings("unchecked")
     static void register() {
+        var mods = ModList.get();
+        if (mods.isLoaded("thunderbolt") && mods.getModContainerById("ae2lt")
+                .map(mod -> mod.getModInfo().getVersion().toString().equals("2.1.5")).orElse(false)) {
+            // The 2.1.5 time-wheel hooks are installed by ECOMixinLoadConfig.
+            registered = true;
+            return;
+        }
         try {
             var api = Class.forName("com.moakiee.ae2lt.integration.neoeco.NeoEcoIntegration");
             var crafting = api.getMethod("registerCrafting", Predicate.class, BiConsumer.class,

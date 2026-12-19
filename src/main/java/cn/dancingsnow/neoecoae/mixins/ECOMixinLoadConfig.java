@@ -51,7 +51,10 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
         }
         if (mixin.equals("extendedae.InfinityCellListingMixin")) return hasVersion("extendedae", "1.21-2.2.36-neoforge");
         if (mixin.equals("thunderbolt.IndexedCellListingMixin")) return hasVersion("thunderbolt", "2.0.3", "2.0.4");
-        if (mixin.equals("ae2_gvt.GravityFactoryPatternMixin")) {
+        if (mixin.startsWith("ae2lt.") && (!hasVersion("ae2lt", "2.1.5") || !isModLoaded("thunderbolt"))) {
+            return false;
+        }
+        if (mixin.equals("ae2_gvt.GravityFactoryPatternMixin") || mixin.equals("ae2lt.Ae2LtGravityFactoryMixin")) {
             var mods = LoadingModList.get();
             if (mods == null || mods.getMods().stream().noneMatch(mod -> mod.getModId().equals("ae2_gvt")
                     && GRAVITY_ORDER_VERSIONS.contains(mod.getVersion().toString()))) return false;
