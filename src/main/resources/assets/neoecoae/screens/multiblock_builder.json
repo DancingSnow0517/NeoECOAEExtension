@@ -12,7 +12,7 @@
     },
     "children": [
       {
-        "type": "container",
+        "type": "custom",
         "name": "multiblock_artwork",
         "id": "multiblock-artwork",
         "layout": {
@@ -31,7 +31,7 @@
               "position": "absolute",
               "left": 2,
               "top": 2,
-              "width": 172,
+              "width": 148,
               "height": 11
             },
             "children": [
@@ -45,20 +45,7 @@
                   "position": "absolute",
                   "left": 3,
                   "top": 0,
-                  "width": 148,
-                  "height": 11
-                }
-              },
-              {
-                "type": "button",
-                "name": "multiblock_close",
-                "id": "multiblock-close",
-                "text": "X",
-                "layout": {
-                  "position": "absolute",
-                  "left": 161,
-                  "top": 0,
-                  "width": 11,
+                  "width": 145,
                   "height": 11
                 }
               }
@@ -98,6 +85,18 @@
               "top": 109,
               "width": 90,
               "height": 36
+            }
+          },
+          {
+            "type": "custom",
+            "name": "multiblock_close",
+            "id": "multiblock-close",
+            "layout": {
+              "position": "absolute",
+              "left": 152,
+              "top": -8,
+              "width": 20,
+              "height": 20
             }
           }
         ]

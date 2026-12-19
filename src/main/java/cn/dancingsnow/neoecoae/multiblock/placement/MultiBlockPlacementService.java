@@ -1,36 +1,40 @@
 package cn.dancingsnow.neoecoae.multiblock.placement;
 
+import cn.dancingsnow.neoecoae.all.NEBlocks;
+import cn.dancingsnow.neoecoae.all.NEMultiBlocks;
 import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockParts;
 import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockRequirements;
-
 import cn.dancingsnow.neoecoae.multiblock.definition.MultiBlockDefinition;
+import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
+import it.unimi.dsi.fastutil.objects.ReferenceSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
-import net.minecraft.core.Direction;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundSource;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.access.ItemAccess;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 
-import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
-import it.unimi.dsi.fastutil.objects.ReferenceSet;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public final class MultiBlockPlacementService {
@@ -53,48 +57,123 @@ public final class MultiBlockPlacementService {
         int repeats,
         boolean mirrored
     ) {
-        Direction facing = controllerState.getOptionalValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING)
-            .orElse(Direction.NORTH);
         MultiBlockPlanContext context = new MultiBlockPlanContext(repeats);
         definition.createLevel(context);
+        return plan(level, controllerPos, controllerState, definition, context.getPlannedBlocks(), Map.of(), mirrored);
+    }
 
+    /** Preserve unchanged formed parts and place the old end cap replacements last. */
+    public static MultiBlockPlacementPlan previewExtension(
+        Level level,
+        BlockPos controllerPos,
+        BlockState controllerState,
+        MultiBlockDefinition definition,
+        int currentRepeats,
+        int repeats,
+        boolean mirrored
+    ) {
+        Map<BlockPos, PlannedBlock> current = new HashMap<>();
+        for (PlannedBlock plannedBlock : definition.requirements(currentRepeats)) {
+            current.put(plannedBlock.relativePos(), plannedBlock);
+        }
+
+        return plan(
+                level, controllerPos, controllerState,
+                definition, definition.requirements(repeats),
+                current, mirrored
+        );
+    }
+
+    private static MultiBlockPlacementPlan plan(
+            Level level,
+            BlockPos controllerPos,
+            BlockState controllerState,
+            MultiBlockDefinition definition,
+            List<PlannedBlock> target,
+            Map<BlockPos, PlannedBlock> current,
+            boolean mirrored
+    ) {
+        Direction facing = controllerState.getOptionalValue(BlockStateProperties.HORIZONTAL_FACING)
+                .orElse(Direction.NORTH);
         List<WorldPlannedBlock> allBlocks = new ArrayList<>();
         List<WorldPlannedBlock> missingBlocks = new ArrayList<>();
+        List<WorldPlannedBlock> replacedBlocks = new ArrayList<>();
         List<BlockPos> conflictPositions = new ArrayList<>();
         List<RequiredItem> requiredItems = new ArrayList<>();
         int reusedBlockCount = 0;
 
-        for (PlannedBlock plannedBlock : context.getPlannedBlocks()) {
+        BlockPos switchPos = MultiBlockRotation.CONTROLLER_ANCHOR.east();
+        boolean hasSwitch = definition == NEMultiBlocks.CRAFTING_L9_NORMAL
+                || definition == NEMultiBlocks.CRAFTING_L9_HIGH_ENERGY
+                || definition == NEMultiBlocks.COMPUTATION_L9_NORMAL
+                || definition == NEMultiBlocks.COMPUTATION_L9_HIGH_ENERGY;
+        for (PlannedBlock plannedBlock : target) {
             if (plannedBlock.relativePos().equals(MultiBlockRotation.CONTROLLER_ANCHOR)) {
                 continue;
             }
-            BlockPos worldPos = MultiBlockRotation.localToWorld(plannedBlock.relativePos(), controllerPos, facing, mirrored);
-            BlockState targetState = MultiBlockRotation.rotateState(plannedBlock.targetState(), facing, mirrored);
-            WorldPlannedBlock worldBlock = new WorldPlannedBlock(worldPos, targetState, plannedBlock.requiredItem().copy(),
-                plannedBlock.requirement().transform(state -> MultiBlockRotation.rotateState(state, facing, mirrored)));
+            WorldPlannedBlock worldBlock = toWorld(plannedBlock, controllerPos, facing, mirrored);
             allBlocks.add(worldBlock);
+            PlannedBlock old = current.get(plannedBlock.relativePos());
+            boolean switchSlot = hasSwitch && plannedBlock.relativePos().equals(switchPos);
+            if (!switchSlot && old != null && old.requirement().equals(plannedBlock.requirement())) {
+                reusedBlockCount++;
+                continue;
+            }
 
-            BlockState existingState = level.getBlockState(worldPos);
+            BlockState existingState = level.getBlockState(worldBlock.worldPos());
+            if (switchSlot && canUpgradeSwitch(existingState, worldBlock.targetState())) {
+                missingBlocks.add(worldBlock.replacingExisting(existingState));
+                mergeItem(requiredItems, worldBlock.requiredItem());
+                continue;
+            }
             if (acceptsExisting(level, worldBlock, existingState)) {
                 reusedBlockCount++;
                 continue;
             }
-            if (existingState.isAir() || existingState.canBeReplaced()) {
+            if (old != null && !switchSlot) {
+                WorldPlannedBlock oldBlock = toWorld(old, controllerPos, facing, mirrored);
+                if (acceptsExisting(level, oldBlock, existingState)) {
+                    replacedBlocks.add(worldBlock.replacingExisting(existingState));
+                    mergeItem(requiredItems, worldBlock.requiredItem());
+                    continue;
+                }
+            } else if (existingState.isAir() || existingState.canBeReplaced()) {
                 missingBlocks.add(worldBlock);
                 mergeItem(requiredItems, worldBlock.requiredItem());
                 continue;
             }
-            conflictPositions.add(worldPos);
+            conflictPositions.add(worldBlock.worldPos());
         }
+        missingBlocks.addAll(replacedBlocks);
 
         return new MultiBlockPlacementPlan(allBlocks, missingBlocks, conflictPositions, requiredItems, reusedBlockCount);
     }
 
-    public static boolean buildInstant(ServerLevel level, MultiBlockPlacementPlan plan, ServerPlayer player) {
-        if (!plan.getConflictPositions().isEmpty()
-            || (!player.isCreative() && !hasRequiredItems(player, plan.getRequiredItems()))) {
-            return false;
+    private static boolean canUpgradeSwitch(BlockState existing, BlockState target) {
+        if (target.is(NEBlocks.CRAFTING_HIGH_ENERGY_NETWORK_SWITCH)) {
+            return existing.is(NEBlocks.CRAFTING_CASING) || existing.is(NEBlocks.CRAFTING_NETWORK_SWITCH);
         }
+        if (target.is(NEBlocks.COMPUTATION_HIGH_ENERGY_NETWORK_SWITCH)) {
+            return existing.is(NEBlocks.COMPUTATION_CASING) || existing.is(NEBlocks.COMPUTATION_NETWORK_SWITCH);
+        }
+        return (target.is(NEBlocks.CRAFTING_NETWORK_SWITCH) && existing.is(NEBlocks.CRAFTING_CASING))
+            || (target.is(NEBlocks.COMPUTATION_NETWORK_SWITCH) && existing.is(NEBlocks.COMPUTATION_CASING));
+    }
+
+    private static WorldPlannedBlock toWorld(
+            PlannedBlock plannedBlock,
+            BlockPos controllerPos,
+            Direction facing,
+            boolean mirrored
+    ) {
+        return new WorldPlannedBlock(
+            MultiBlockRotation.localToWorld(plannedBlock.relativePos(), controllerPos, facing, mirrored),
+            MultiBlockRotation.rotateState(plannedBlock.targetState(), facing, mirrored),
+            plannedBlock.requiredItem().copy(),
+            plannedBlock.requirement().transform(state -> MultiBlockRotation.rotateState(state, facing, mirrored)));
+    }
+
+    public static boolean buildInstant(ServerLevel level, MultiBlockPlacementPlan plan, ServerPlayer player) {
         for (WorldPlannedBlock worldBlock : plan.getMissingBlocks()) {
             if (!placeBuildBlock(level, worldBlock, player)) return false;
         }
@@ -125,12 +204,49 @@ public final class MultiBlockPlacementService {
             || !level.getWorldBorder().isWithinBounds(worldBlock.worldPos())
             || !level.mayInteract(player, worldBlock.worldPos())) return false;
         BlockState existingState = level.getBlockState(worldBlock.worldPos());
-        if (acceptsExisting(level, worldBlock, existingState)) return true;
-        if (!(existingState.isAir() || existingState.canBeReplaced())) return false;
-        if (!placeWithPermissionCheck(level, worldBlock, player)) return false;
-        if (!player.isCreative() && !consumeRequiredItem(player, worldBlock.requiredItem())) {
-            level.setBlock(worldBlock.worldPos(), existingState, Block.UPDATE_ALL);
+        // Occupied or unavailable slots are left for the next incremental build.
+        boolean replacing = worldBlock.replaces() != null
+            && existingState.is(worldBlock.replaces().targetState().getBlock())
+            && worldBlock.replaces().requirement().accepts(existingState);
+        if (!replacing && acceptsExisting(level, worldBlock, existingState)) {
+            return true;
+        }
+        if (!replacing && !existingState.isAir() && !existingState.canBeReplaced()) {
+            return true;
+        }
+        if (!player.isCreative()
+                && countMatchingItems(player, worldBlock.requiredItem()) < worldBlock.requiredItem().getCount()) {
+            return true;
+        }
+        List<ItemStack> refunds = List.of();
+        if (replacing) {
+            var breakEvent = new BreakBlockEvent(level, worldBlock.worldPos(), existingState, player);
+            if (NeoForge.EVENT_BUS.post(breakEvent).isCanceled()) {
+                return false;
+            }
+            // Captured before the overwrite removes the block entity; creative placement consumes nothing either.
+            if (!player.isCreative()) {
+                refunds = Block.getDrops(
+                        existingState, level, worldBlock.worldPos(),
+                        level.getBlockEntity(worldBlock.worldPos()), player, ItemStack.EMPTY
+                );
+            }
+        }
+        if (level.getBlockState(worldBlock.worldPos()) != existingState) {
+            return true;
+        }
+        BlockSnapshot snapshot = BlockSnapshot.create(
+                level.dimension(), level, worldBlock.worldPos(), Block.UPDATE_ALL
+        );
+        if (!placeWithPermissionCheck(level, worldBlock, player, snapshot)) {
             return false;
+        }
+        if (!player.isCreative() && !consumeRequiredItem(player, worldBlock.requiredItem())) {
+            snapshot.restore();
+            return false;
+        }
+        for (ItemStack refund : refunds) {
+            player.getInventory().placeItemBackInInventory(refund);
         }
         playPlacementSound(level, worldBlock);
         return true;
@@ -140,8 +256,7 @@ public final class MultiBlockPlacementService {
         var role = ECOMultiblockParts.acceptsExpected(
             ECOMultiblockParts.context(level, planned.worldPos()), planned.targetState());
         return ECOMultiblockRequirements.accepts(
-            new ECOMultiblockRequirements.Context(
-                level, planned.worldPos(), planned.targetState(), actual),
+            new ECOMultiblockRequirements.Context(level, planned.worldPos(), planned.targetState(), actual),
             role == null ? planned.requirement().accepts(actual) : role);
     }
 
@@ -284,9 +399,13 @@ public final class MultiBlockPlacementService {
         requiredItems.add(new RequiredItem(toAdd, toAdd.getCount()));
     }
 
-    private static boolean placeWithPermissionCheck(ServerLevel level, WorldPlannedBlock worldBlock, ServerPlayer player) {
+    private static boolean placeWithPermissionCheck(
+            ServerLevel level,
+            WorldPlannedBlock worldBlock,
+            ServerPlayer player,
+            BlockSnapshot snapshot
+    ) {
         BlockPos pos = worldBlock.worldPos();
-        BlockSnapshot snapshot = BlockSnapshot.create(level.dimension(), level, pos, Block.UPDATE_ALL);
         BlockState placedAgainst = level.getBlockState(pos.below());
         if (!level.setBlock(pos, worldBlock.targetState(), Block.UPDATE_ALL)) {
             return false;

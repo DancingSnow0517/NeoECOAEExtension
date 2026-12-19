@@ -3,8 +3,9 @@ package cn.dancingsnow.neoecoae.gui.storage;
 import cn.dancingsnow.neoecoae.gui.json.NeoUiJsonContext;
 import cn.dancingsnow.neoecoae.gui.json.NeoUiJsonLoader;
 import cn.dancingsnow.neoecoae.gui.theme.ECOIcon;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import cn.dancingsnow.neoecoae.gui.common.AE2BackButton;
 import cn.dancingsnow.neoecoae.gui.common.AE2TextButton;
-import cn.dancingsnow.neoecoae.gui.common.ElementRenderHooks;
 import cn.dancingsnow.neoecoae.gui.common.AE2TextField;
 import cn.dancingsnow.neoecoae.gui.common.HostSideButtonBar;
 import cn.dancingsnow.neoecoae.gui.theme.AETextures;
@@ -12,12 +13,10 @@ import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.util.WindowDragHelper;
 import com.google.gson.JsonObject;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
@@ -75,7 +74,7 @@ public final class StoragePriorityUI {
                 case "title" -> new TextElement()
                     .setText(config.title().get())
                     .textStyle(StoragePriorityUI::titleTextStyle);
-                case "back" -> new PriorityBackButton()
+                case "back" -> new AE2BackButton()
                     .setOnClick(event -> window.layout(layout -> layout.display(TaffyDisplay.NONE)))
                     .addEventListener(UIEvents.HOVER_TOOLTIPS,
                         event -> event.hoverTooltips = tooltip("gui.neoecoae.storage_priority.close"));
@@ -182,33 +181,5 @@ public final class StoragePriorityUI {
 
     private static void helpTextStyle(TextElement.TextStyle style) {
         style.adaptiveHeight(true).adaptiveWidth(false).textWrap(TextWrap.NONE).textColor(0x413f54).textShadow(false);
-    }
-
-    private static final class PriorityBackButton extends Button implements ElementRenderHooks.Background, ElementRenderHooks.Contents {
-        static { ElementRenderHooks.register(PriorityBackButton.class); }
-        private PriorityBackButton() {
-            noText();
-        }
-
-        @Override
-        public void drawBackgroundAdditional(com.lowdragmc.lowdraglib2.gui.ui.rendering.IGUIContext ctx, Runnable drawParent) {
-        if (!(ctx instanceof GUIContext guiContext)) return;
-            IGuiTexture texture = isFocused()
-                ? AETextures.icon(ECOIcon.TAB_BUTTON_BACKGROUND_FOCUS)
-                : AETextures.icon(ECOIcon.TAB_BUTTON_BACKGROUND);
-            float size = isFocused() ? 22 : 20;
-            guiContext.drawTexture(texture, getPositionX(), getPositionY(), size, size);
-        }
-
-        @Override
-        public void drawContents(com.lowdragmc.lowdraglib2.gui.ui.rendering.IGUIContext ctx, Runnable drawDefault) {
-            if (!(ctx instanceof GUIContext guiContext)) return;
-            drawDefault.run();
-            guiContext.drawTexture(AETextures.icon(ECOIcon.BACK),
-                getPositionX() + 2,
-                getPositionY() + 1,
-                16,
-                16);
-        }
     }
 }
