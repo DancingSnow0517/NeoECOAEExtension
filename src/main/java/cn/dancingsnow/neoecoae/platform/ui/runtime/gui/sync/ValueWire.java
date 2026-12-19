@@ -17,6 +17,7 @@ public final class ValueWire {
         else if(type==Long.class)buffer.writeVarLong((Long)value);
         else if(type==Boolean.class)buffer.writeBoolean((Boolean)value);
         else if(type==Float.class)buffer.writeFloat((Float)value);
+        else if(type==Double.class)buffer.writeDouble((Double)value);
         else if(type==String.class)buffer.writeUtf((String)value,32767);
         else if(Component.class.isAssignableFrom(type))buffer.writeComponent((Component)value);
         else if(Tag.class.isAssignableFrom(type)){var root=new CompoundTag();root.put("value",((Tag)value).copy());buffer.writeNbt(root);}
@@ -31,6 +32,7 @@ public final class ValueWire {
         if(type==Long.class)return buffer.readVarLong();
         if(type==Boolean.class)return buffer.readBoolean();
         if(type==Float.class)return buffer.readFloat();
+        if(type==Double.class)return buffer.readDouble();
         if(type==String.class)return buffer.readUtf(32767);
         if(Component.class.isAssignableFrom(type))return buffer.readComponent();
         if(Tag.class.isAssignableFrom(type)){var tag=buffer.readNbt();return tag==null?null:tag.get("value");}
