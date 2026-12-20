@@ -677,20 +677,27 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
         boolean fastPlannerEnabled = settings != null && settings.neoecoae$isFastPlannerEnabled();
         boolean hasComputationHost = settings != null
             && settings.neoecoae$hasComputationHost(requester.getActionSource());
-        boolean useEco = fastPlannerEnabled && hasComputationHost;
+        // ECO compiles the physical recipes only. A published Tianshu loop needs its
+        // selected planner to account for the private seed inventory, including on replan.
+        boolean eligible = fastPlannerEnabled && hasComputationHost;
+        boolean tianshuLoop = eligible && ThunderboltApi.shouldPlanTianshuLoop(getGrid(), what);
+        boolean useEco = eligible && !tianshuLoop;
         neoecoae$ecoPlannerAvailable = useEco;
-        String routeReason = settings == null
-            ? "CRAFTING_SERVICE_HAS_NO_ECO_SETTINGS"
-            : !fastPlannerEnabled
-                ? (hasComputationHost ? "FAST_PLANNER_DISABLED" : "FAST_PLANNER_DISABLED_AND_NO_ELIGIBLE_HOST")
-                : !hasComputationHost
-                    ? (settings.neoecoae$hasComputationHost()
-                        ? "NO_HOST_ACCEPTS_REQUEST_SOURCE" : "NO_FORMED_ONLINE_COMPUTATION_HOST")
-                    : "ELIGIBLE";
+        String routeReason;
+        if (settings == null) {
+            routeReason = "CRAFTING_SERVICE_HAS_NO_ECO_SETTINGS";
+        } else if (!fastPlannerEnabled) {
+            routeReason = hasComputationHost ? "FAST_PLANNER_DISABLED" : "FAST_PLANNER_DISABLED_AND_NO_ELIGIBLE_HOST";
+        } else if (!hasComputationHost) {
+            routeReason = settings.neoecoae$hasComputationHost()
+                    ? "NO_HOST_ACCEPTS_REQUEST_SOURCE" : "NO_FORMED_ONLINE_COMPUTATION_HOST";
+        } else {
+            routeReason = tianshuLoop ? "TIANSHU_CLOSED_LOOP" : "ELIGIBLE";
+        }
         ECOPlanningStageLogger.logRoute(NEConfig.ecoPlanningStageDebug,
             useEco ? "ECO_FAST" : "AE2_NATIVE", routeReason, what, amount);
         if (NEConfig.ecoCraftSubmissionDebug) {
-            neoecoae$logEcoScreenRouting(settings, fastPlannerEnabled, hasComputationHost, useEco, what, amount);
+            neoecoae$logEcoScreenRouting(settings, fastPlannerEnabled, routeReason, useEco, what, amount);
         }
         if (useEco) {
             return neoecoae$beginEcoPlan(
@@ -826,7 +833,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
     private void neoecoae$logEcoScreenRouting(
             @Nullable ECOCraftingNetworkSettings settings,
             boolean fastPlannerEnabled,
-            boolean hasComputationHost,
+            String routeReason,
             boolean useEco,
             AEKey what,
             long amount) {
@@ -850,14 +857,10 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode {
                 .filter(host -> host.getCluster() != null
                     && host.getCluster().canBeAutoSelectedFor(getActionSrc()))
                 .count();
-            String reason = !fastPlannerEnabled
-                ? (hasComputationHost ? "FAST_PLANNER_DISABLED" : "FAST_PLANNER_DISABLED_AND_NO_ELIGIBLE_HOST")
-                : settings.neoecoae$hasComputationHost()
-                    ? "NO_HOST_ACCEPTS_REQUEST_SOURCE" : "NO_FORMED_ONLINE_COMPUTATION_HOST";
             NEOECOAE_LOGGER.warn(
                 "[ECO-CRAFT-SUBMIT] ECO screen unavailable: reason={}, player={}, output={}, amount={}, "
                     + "fastPlannerEnabled={}, computationHosts(total/formed/online/eligible)={}/{}/{}/{}",
-                reason, player, what, amount, fastPlannerEnabled, hosts.size(), formedHosts, onlineHosts,
+                routeReason, player, what, amount, fastPlannerEnabled, hosts.size(), formedHosts, onlineHosts,
                 eligibleHosts);
             return;
         }

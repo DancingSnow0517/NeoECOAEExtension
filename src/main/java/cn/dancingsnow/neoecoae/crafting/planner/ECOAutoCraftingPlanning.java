@@ -7,6 +7,7 @@ import appeng.api.networking.crafting.ICraftingSimulationRequester;
 import appeng.api.stacks.AEKey;
 import cn.dancingsnow.neoecoae.api.me.network.ECOCraftingNetworkSettings;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlannerOptions;
+import cn.dancingsnow.neoecoae.integration.thunderbolt.ThunderboltApi;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
@@ -27,7 +28,8 @@ public final class ECOAutoCraftingPlanning {
                 || grid.getCraftingService() != service
                 || !(service instanceof ECOCraftingNetworkSettings settings)
                 || !settings.neoecoae$isFastPlannerEnabled()
-                || !settings.neoecoae$hasComputationHost(source)) {
+                || !settings.neoecoae$hasComputationHost(source)
+                || ThunderboltApi.shouldPlanTianshuLoop(grid, what)) {
             return fallback.get();
         }
         try {
