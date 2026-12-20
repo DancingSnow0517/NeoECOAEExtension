@@ -3,6 +3,7 @@ package cn.dancingsnow.neoecoae.integration.ae2lt;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
+import cn.dancingsnow.neoecoae.integration.common.processing.ProcessingReflection;
 import java.math.BigInteger;
 import java.util.HashSet;
 import java.util.List;
@@ -69,17 +70,35 @@ public final class ECOAe2LtCpuStatus {
                 // Preserve the CPU's certified-block progress ratio without projecting the order to long.
                 BigInteger remaining = blocks == 0 ? job.amount : job.amount.multiply(
                     BigInteger.valueOf(Math.clamp(blocks - job.blockIndex, 0, blocks))).divide(BigInteger.valueOf(blocks));
-                return new Summary(job.id, job.amount, remaining,
-                    job.suspended ? "suspended" : job.returning ? "returning" : "running");
+                String state;
+                if (job.returning) {
+                    state = "returning";
+                } else if (job.dispatchFailed) {
+                    state = "error";
+                } else {
+                    state = job.suspended ? "suspended" : "running";
+                }
+                return new Summary(job.id, job.amount, remaining, state);
             }
             if (cpu instanceof com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCPU wheel) {
                 var logic = wheel.getCraftingLogic();
                 var output = logic.getFinalJobOutput();
                 var link = logic.getLastLink();
-                return new Summary(logic.hasJob() && link != null ? link.getCraftingID() : null,
-                    amount(output == null ? 0 : output.amount()), amount(logic.getRemainingOutputAmount()),
-                    logic.isJobSuspended() ? "suspended" : logic.isCantStoreItems() ? "returning"
-                        : logic.hasJob() ? "running" : "idle");
+                String state;
+                if (logic.isJobSuspended()) {
+                    // AE2LT 2.1.6 persists the non-resumable failure only on its private time-wheel job.
+                    var job = ProcessingReflection.field(logic, "job");
+                    state = ProcessingReflection.field(job, "dispatchFailure") == null ? "suspended" : "error";
+                } else if (logic.isCantStoreItems()) {
+                    state = "returning";
+                } else {
+                    state = logic.hasJob() ? "running" : "idle";
+                }
+                return new Summary(
+                        logic.hasJob() && link != null ? link.getCraftingID() : null,
+                        amount(output == null ? 0 : output.amount()), amount(logic.getRemainingOutputAmount()),
+                        state
+                );
             }
             return null;
         }

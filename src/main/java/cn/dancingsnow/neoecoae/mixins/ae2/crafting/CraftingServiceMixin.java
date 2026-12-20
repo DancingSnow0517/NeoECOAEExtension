@@ -20,6 +20,7 @@ import appeng.crafting.pattern.AECraftingPattern;
 import appeng.me.service.CraftingService;
 import appeng.me.service.helpers.NetworkCraftingProviders;
 import cn.dancingsnow.neoecoae.crafting.execution.ECOCraftingCPU;
+import cn.dancingsnow.neoecoae.crafting.amount.NEMath;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOCraftingProviderRevision;
 import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOCraftingPlanDiagnostics;
 import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOCraftingServiceDiagnostics;
@@ -805,7 +806,7 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
         long requested = original.call(what);
         for (var cluster : this.neoecoae$computationClusters) {
             for (var cpu : cluster.getActiveCPUs()) {
-                requested += cpu.getLogic().getWaitingFor(what);
+                requested = NEMath.saturatingAdd(requested, cpu.getLogic().getWaitingFor(what));
             }
         }
         return requested;
