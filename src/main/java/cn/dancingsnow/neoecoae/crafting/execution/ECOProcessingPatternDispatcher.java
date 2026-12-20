@@ -4,6 +4,7 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.KeyCounter;
+import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.helpers.patternprovider.PatternProviderLogic;
 import cn.dancingsnow.neoecoae.crafting.execution.batch.ECOBatchMaterializer;
@@ -18,6 +19,7 @@ import cn.dancingsnow.neoecoae.integration.ae2.ECOProcessingExecutionPattern;
 import cn.dancingsnow.neoecoae.integration.ae2.ECOProviderPatternIntrospection;
 import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtCallbacks;
 import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtDirectDispatch;
+import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtMatrixFastPath;
 import cn.dancingsnow.neoecoae.integration.common.ECOProcessingBatch;
 import cn.dancingsnow.neoecoae.integration.mekenergistics.ECOMekEnergisticsBatchCapability;
 import cn.dancingsnow.neoecoae.integration.mmcr.ECOMmcrPatternDispatch;
@@ -64,7 +66,11 @@ final class ECOProcessingPatternDispatcher {
     }
 
     @Nullable
-    ECOProcessingBatch nativeBatch(ICraftingProvider provider, IPatternDetails pattern) {
+    ECOProcessingBatch nativeBatch(ICraftingProvider provider, ECOCraftingDispatchRequest request) {
+        var pattern = request.pattern();
+        if (ECOAe2LtCallbacks.registered() && pattern instanceof IMolecularAssemblerSupportedPattern) {
+            return ECOAe2LtMatrixFastPath.verifiedBatch(provider, request);
+        }
         var batch = processingBatch(provider);
         return batch != null && isProcessingPattern(ECOProviderPatternIntrospection.unwrap(pattern)) ? batch : null;
     }
@@ -107,7 +113,15 @@ final class ECOProcessingPatternDispatcher {
             return 0L;
         }
 
-        long capacity = batchProvider.inspect(request.pattern(), request.inputs(), request.allowedCrafts());
+        long capacity;
+        try {
+            capacity = batchProvider.inspect(request.pattern(), request.inputs(), request.allowedCrafts());
+        } catch (RuntimeException unavailable) {
+            // Probing capacity transfers no ownership. Other providers can still take this task.
+            pause(provider, request.pattern());
+            return 0L;
+        }
+
         var prepared = linear.prepare(request, provider, onePower, service);
         var plan = prepared.plan(capacity, Long.MAX_VALUE);
         if (plan == null) {

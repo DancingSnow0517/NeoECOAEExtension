@@ -102,7 +102,7 @@ public final class ECOCraftingProviderDispatcher {
                 }
             }
 
-            var nativeBatch = blocking ? null : processing.nativeBatch(provider, pattern);
+            var nativeBatch = blocking ? null : processing.nativeBatch(provider, request);
             if (nativeBatch != null) {
                 long accepted = processing.dispatchNative(
                         request,

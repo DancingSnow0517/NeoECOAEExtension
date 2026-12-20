@@ -81,7 +81,7 @@ public final class ECOAe2LtCallbacks {
                     owner instanceof ECOLargeIntegratedWorkingStationBlockEntity station ? !station.isFormed() : null);
             // Earlier 2.1.6 builds already support the other callbacks.
             try {
-                processingProviders = HatchBatch.adapt(api.getMethod("processingBatchProviders").invoke(null));
+                processingProviders = ProviderBatch.adapt(api.getMethod("processingBatchProviders").invoke(null));
             } catch (NoSuchMethodException olderBuild) {
                 // Keep ordinary one-copy dispatch for these builds.
             }
@@ -100,24 +100,24 @@ public final class ECOAe2LtCallbacks {
     }
 
     // Keep Thunderbolt types out of the always-loaded dispatch path.
-    private record HatchBatch(IBatchCraftingProvider hatch) implements ECOProcessingBatch {
+    record ProviderBatch(IBatchCraftingProvider provider) implements ECOProcessingBatch {
         @SuppressWarnings("unchecked")
         static Function<ICraftingProvider, ECOProcessingBatch> adapt(Object resolver) {
             var lookup = (Function<ICraftingProvider, IBatchCraftingProvider>) resolver;
-            return provider -> {
-                var hatch = lookup.apply(provider);
-                return hatch == null ? null : new HatchBatch(hatch);
+            return candidate -> {
+                var hatch = lookup.apply(candidate);
+                return hatch == null ? null : new ProviderBatch(hatch);
             };
         }
 
         @Override
         public long inspect(IPatternDetails pattern, KeyCounter[] inputs, long requested) {
-            return Math.min(requested, hatch.getBatchCapacity(pattern));
+            return Math.min(requested, provider.getBatchCapacity(pattern));
         }
 
         @Override
         public long submit(IPatternDetails pattern, KeyCounter[] inputs, long copies) {
-            return hatch.pushBatch(pattern, inputs, copies);
+            return provider.pushBatch(pattern, inputs, copies);
         }
     }
 }
