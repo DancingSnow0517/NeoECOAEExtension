@@ -44,6 +44,28 @@ repositories {
             includeGroup "curse.maven"
         }
     }
+    exclusiveContent {
+        forRepository {
+            ivy {
+                name = 'AE2 Lightning Tech GitHub Releases'
+                url = uri('https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/releases/download')
+                patternLayout { artifact '[revision]/[module]-[revision].[ext]' }
+                metadataSources { artifact() }
+            }
+        }
+        filter { includeModule('com.moakiee.ae2lt', 'ae2lt') }
+    }
+    exclusiveContent {
+        forRepository {
+            ivy {
+                name = 'Thunderbolt Core GitHub Releases'
+                url = uri('https://github.com/AE2-Lightning-Tech-Reborn/Thunderbolt-Core-Reborn/releases/download')
+                patternLayout { artifact '[revision]/[module]-[revision].[ext]' }
+                metadataSources { artifact() }
+            }
+        }
+        filter { includeModule('com.moakiee.thunderbolt', 'thunderbolt') }
+    }
     maven { // Registrate Fork
         name = "Ithundxr Maven"
         url = "https://maven.ithundxr.dev/snapshots"
@@ -144,16 +166,10 @@ dependencies {
     // Kotlin for Forge nests kotlin-reflect, but the dev launcher does not pick it up next to LDLib2's Kotlin.
     integrationRuntime("org.jetbrains.kotlin:kotlin-reflect:2.4.21")
 
-    def lightning = file('../AE2LT-26.1.2/build/libs/ae2lt-2.1.6-beta+26.1.2.jar')
-    def thunderbolt = file('../Thunderbolt-26.1.2/build/libs/thunderbolt-2.0.5-beta+26.1.2.jar')
-    def useBeta = lightning.isFile() && thunderbolt.isFile()
-    def lightningMods = files(
-        providers.gradleProperty('ae2lt_local_jar').getOrElse(useBeta
-            ? lightning.path : '../AE2LT-26.1.2/build/libs/ae2lt-2.1.5+26.1.2.jar'),
-        providers.gradleProperty('thunderbolt_local_jar').getOrElse(useBeta
-            ? thunderbolt.path : '../Thunderbolt-26.1.2/build/libs/thunderbolt-2.0.3+26.1.2.jar')
-    )
-    integrationApi lightningMods
+    def ae2ltLocalJar = providers.gradleProperty('ae2lt_local_jar').orNull
+    def thunderboltLocalJar = providers.gradleProperty('thunderbolt_local_jar').orNull
+    integrationApi(ae2ltLocalJar ? files(ae2ltLocalJar) : "com.moakiee.ae2lt:ae2lt:${ae2lt_version}")
+    integrationApi(thunderboltLocalJar ? files(thunderboltLocalJar) : "com.moakiee.thunderbolt:thunderbolt:${thunderbolt_version}")
 
     jarJar(implementation("com.y271727uy:computatio:0.1.5")) {
         version { strictly '[0.1.5,0.2.0)'; prefer '0.1.5' }
