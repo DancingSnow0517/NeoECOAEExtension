@@ -25,7 +25,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Optional GTL adapter; the Int128 generic is erased so GTL is not a compile-time dependency. */
+/** The storage adapter keeps GTL's Int128 counters local to the fast cell. */
 @Pseudo
 @Mixin(targets = "org.gtlcore.gtlcore.integration.ae2.storage.FastInfinityCellInventory", remap = false)
 public abstract class GTLFastInfinityCellTransferMixin implements StorageCell, GTLFastInfinityTransfer.Source {

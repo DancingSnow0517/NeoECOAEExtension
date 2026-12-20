@@ -185,7 +185,7 @@ final class ECOProcessingPatternDispatcher {
         }
 
         boolean gtBatch = ECOGregTechProcessingDispatch.isBatchProvider(provider);
-        Object logic = providerLogic(provider);
+        Object logic = gtBatch ? provider : providerLogic(provider);
         Object target = logic == null ? provider : logic;
         var scaling = ECOGregTechProcessingDispatch.inputScaling(target);
         var prepared = linear.prepareProcessing(request, provider, onePower, service, scaling);

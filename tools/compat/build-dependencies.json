@@ -168,6 +168,22 @@
       "url": "https://cdn.modrinth.com/data/fRiHVvU7/versions/Axuu9I9R/emi-1.1.24%2B1.20.1%2Bforge.jar",
       "sha256": "92784dcf5222d72983a420c90f2e9240468ee0fece96f757c82d7884b6cbdb72",
       "sha512": "02743be3476b7dc5668cedbcc5a6d384e9806981833926a83fed76a2800c44da33576e86308c058250718c128d58076f1b62bc53d200464326ace70a43229c8b"
+    },
+    {
+      "mod_id": "gtceu",
+      "version": "7.5.3",
+      "filename": "gtceu-1.20.1-7.5.3.jar",
+      "url": "https://cdn.modrinth.com/data/7tG215v7/versions/yLwvjuvy/gtceu-1.20.1-7.5.3.jar",
+      "sha512": "0b4643f3cd1b68d2afb043a461be646b5c6c1cc04f4a3fddde3baae7e4ce2b81265453cc4794736141d65287a2b109995dd202c3d6de618f229d1f8d32e34ce8",
+      "sha256": "d6560d8b695828a763389d3f45e0210ef70c1892c7b1633ac458544905df1a0d"
+    },
+    {
+      "mod_id": "gtlcore",
+      "version": "1.2.3.3",
+      "filename": "gtlcore-1.2.3.3.jar",
+      "url": "https://github.com/GNSW/GTLCore/releases/download/version-1.2.3.3/gtlcore-1.2.3.3.jar",
+      "sha512": "b174140603c57e5f9a2af573d25a38fe18349b0a807978a5a73fcf9427e05057389e64e66b861dbc9623478d1557b8f11b1121386ff03599cdd10622bdcec0ac",
+      "sha256": "284a59caddb060cdba7d8774cd25924c7ef2cbecd813e1354c37248662041ebf"
     }
   ]
 }

@@ -70,7 +70,8 @@ def releaseVersions = [ae2               : ae2_version, guideme: guideme_version
                        mekanismgenerators: '10.4.16.80',
                        cloth_config      : '11.1.136-forge', curios: '5.14.1+1.20.1', patchouli: '1.20.1-85-FORGE',
                        bigger_ae2        : '20.2.1', appliedpneumatics: '1.0.8', pneumaticcraft: '6.0.23',
-                       arseng            : '1.2.0', ars_nouveau: '4.12.7']
+                       arseng            : '1.2.0', ars_nouveau: '4.12.7',
+                       gtceu             : '7.5.3', gtlcore: '1.2.3.3']
 def localAe2lt = providers.gradleProperty('ae2ltCompileJar')
 def pinned = { String mod ->
     if (mod == 'ae2lt' && localAe2lt.isPresent()) {
@@ -156,7 +157,7 @@ dependencies {
     ['ae2', 'guideme', 'ldlib'].each { modImplementation pinned(it) }
     ['advanced_ae', 'expatternprovider', 'extendedae_plus', 'ae2lt', 'thunderbolt',
      'glodium', 'geckolib', 'ae2omnicells', 'appbot', 'appflux', 'appmek', 'megacells',
-     'mekanism', 'botania', 'cloth_config', 'bigger_ae2'].each { modCompileOnly pinned(it) }
+     'mekanism', 'botania', 'cloth_config', 'bigger_ae2', 'gtceu', 'gtlcore'].each { modCompileOnly pinned(it) }
     modCompileOnly 'porting.pinned:AE2AddonLib20-embedded:1.0.4-1.20.1'
     runtimeProfiles[portingProfile].each { modRuntimeOnly pinned(it) }
     // Only data generation needs the Mekanism recipe builders at runtime.
