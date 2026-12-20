@@ -64,6 +64,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import cn.dancingsnow.neoecoae.grid.NEMachineLookup;
+import cn.dancingsnow.neoecoae.integration.thunderbolt.ThunderboltApi;
 
 @Mixin(value=CraftingService.class, remap = false)
 public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings, ECOCraftingOutputRouter,
@@ -795,6 +796,10 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
                         "[ECO-CRAFT-SUBMIT] stage=eco-route route=explicit-non-eco-fallthrough plan={} target={}",
                         neoecoae$describeSubmissionPlan(job), neoecoae$describeSubmissionTarget(target));
             }
+            return;
+        }
+
+        if (ThunderboltApi.containsTianshuLoop(job.patternTimes().keySet())) {
             return;
         }
 

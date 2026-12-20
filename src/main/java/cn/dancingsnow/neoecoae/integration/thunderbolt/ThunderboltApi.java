@@ -2,6 +2,7 @@ package cn.dancingsnow.neoecoae.integration.thunderbolt;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.Collection;
 
 /** Public Thunderbolt contracts, resolved only when this optional mod is present. */
 public final class ThunderboltApi {
@@ -11,8 +12,24 @@ public final class ThunderboltApi {
             "com.moakiee.thunderbolt.core.crafting.pattern.IWrappedPatternDetails");
     public static final Class<?> PROVIDER_LOOKUP = findType(
             "com.moakiee.thunderbolt.core.crafting.pattern.IProviderLookupPattern");
+    private static final Class<?> TIANSHU_LOOP = findType(
+            "com.moakiee.ae2lt.logic.tianshu.loop.TianshuClosedLoopPatternDetails");
+    private static final Class<?> LOOP_PLAN = findType("com.moakiee.thunderbolt.core.crafting.plan.LoopCraftingPlan");
 
     private ThunderboltApi() {}
+
+    public static boolean isLoopPlan(Object plan) {
+        return isInstance(LOOP_PLAN, plan);
+    }
+
+    // A Tianshu macro describes net outputs. Only its owning CPU can expand and execute it.
+    public static boolean isTianshuLoop(Object pattern) {
+        return isInstance(TIANSHU_LOOP, pattern);
+    }
+
+    public static boolean containsTianshuLoop(Collection<?> patterns) {
+        return TIANSHU_LOOP != null && patterns.stream().anyMatch(ThunderboltApi::isTianshuLoop);
+    }
 
     public static void registerIntegrations() {
         var mods = net.minecraftforge.fml.ModList.get();
