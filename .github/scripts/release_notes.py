@@ -71,13 +71,15 @@ def format_notes(text):
 
 
 if __name__ == "__main__":
-    release = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))["release"]
-    tag = release["tag_name"]
+    release = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8")).get("release", {})
+    tag = release.get("tag_name") or os.environ["RELEASE_TAG"]
     if not re.fullmatch(r"[0-9][0-9A-Za-z.+_-]*", tag):
         raise ValueError("Unexpected release tag")
     source = Path(sys.argv[1].replace("{version}", tag))
     original = (release.get("body") or "").strip()
     source_text = version_notes(source, tag)
+    if not release and not source_text:
+        raise ValueError(f"Missing changelog section for {tag}")
     notes = format_notes(source_text or original)
     if not notes:
         raise ValueError(f"Provide release notes for {tag} in {source} or the GitHub release body")
