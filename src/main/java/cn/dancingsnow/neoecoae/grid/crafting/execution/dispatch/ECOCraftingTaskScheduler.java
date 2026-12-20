@@ -167,10 +167,9 @@ public final class ECOCraftingTaskScheduler {
         providerDispatcher.beginTick(tick);
         stallDiagnostics.beginDispatch(allowance);
 
-        int totalPushed = 0;
         BitSet blockedOrderedPhases = new BitSet();
 
-        while (totalPushed < allowance && !current.suspended && jobStillActive.getAsBoolean()) {
+        while (budget.remainingInPass() > 0 && !current.suspended && jobStillActive.getAsBoolean()) {
             var candidates = current.executionRuntime == null
                     ? nativeDispatchCandidates(current)
                     : current.executionRuntime.candidates();
@@ -223,8 +222,8 @@ public final class ECOCraftingTaskScheduler {
                     continue;
                 }
 
-                long pending = Math.min(candidate.maxDispatchCount(), progress.value);
-                long allowedCount = Math.min(pending, allowance - totalPushed);
+                // Keep the legal task count intact until the provider's batching capability is known.
+                long allowedCount = Math.min(candidate.maxDispatchCount(), progress.value);
                 if (allowedCount <= 0L) {
                     logReason(
                             current,
@@ -428,10 +427,9 @@ public final class ECOCraftingTaskScheduler {
                         level
                 );
 
-                long acceptedCrafts;
                 boolean[] providerAttempted = {false};
                 try (var ignored = ECOProcessingComponentMatching.openDispatch(current.fuzzyPlanningItemIds)) {
-                    acceptedCrafts = providerDispatcher.dispatchCandidate(
+                    acceptedInPass = providerDispatcher.dispatchCandidate(
                             request,
                             providers,
                             budget,
@@ -446,15 +444,11 @@ public final class ECOCraftingTaskScheduler {
                     );
                 }
 
-                if (acceptedCrafts > 0) {
-                    budget.accept(acceptedCrafts);
-                    totalPushed += Math.toIntExact(acceptedCrafts);
-
+                if (acceptedInPass) {
                     // Rebuild legal candidates and inputs after each acceptance. Prefer this
                     // pattern without a streak cap; callback/tick budgets still bound the work.
                     preferredDispatchPattern = progress.value > 0L ? pattern : null;
                     resumeDispatchPattern = nextCandidatePattern(candidates, candidateIndex);
-                    acceptedInPass = true;
                     if (failedCandidateKey != null) {
                         missingInputFailures.remove(failedCandidateKey);
                     }
@@ -492,7 +486,7 @@ public final class ECOCraftingTaskScheduler {
                 break;
             }
 
-            if (totalPushed >= allowance || !budget.hasTime()) {
+            if (!budget.hasTime()) {
                 break;
             }
 
@@ -500,7 +494,7 @@ public final class ECOCraftingTaskScheduler {
             // in the same CPU callback without allowing an old dependency snapshot to leak.
         }
 
-        return totalPushed;
+        return budget.acceptedCrafts();
     }
 
     private void logReason(
