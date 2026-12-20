@@ -24,8 +24,25 @@ final class ECOCraftReportTooltips {
 
     private ECOCraftReportTooltips() {}
 
+    /** Hovered report entry rendered with the shared card tooltip. */
+    sealed interface Hovered permits Material, CycleMember {}
+
     record Material(AEKey key, BigInteger stored, BigInteger missing, BigInteger craft,
-                    @Nullable BigInteger requested, boolean startupSeed, boolean estimatedSeed, boolean cycleSeed) {}
+                    @Nullable BigInteger requested, boolean startupSeed, boolean estimatedSeed, boolean cycleSeed)
+            implements Hovered {}
+
+    /** Amount shown for one entry in the cycle member list. */
+    enum CycleAmount { MISSING, ESTIMATED_SHORTFALL, PRODUCED, CONSUMED, UNKNOWN }
+
+    record CycleMember(AEKey key, int componentId, CycleAmount amountKind, BigInteger amount,
+                       boolean borrowedSeed, long seedParallelism, boolean missingStartupSeed) implements Hovered {}
+
+    static CraftingListCard.Builder card(Hovered hovered, boolean exact) {
+        return switch (hovered) {
+            case Material material -> material(material, exact);
+            case CycleMember member -> cycleMember(member, exact);
+        };
+    }
 
     static CraftingListCard.Builder pending(Component status) {
         return pending(status, false);
@@ -81,13 +98,8 @@ final class ECOCraftReportTooltips {
     static CraftingListCard.Builder material(Material material, boolean exact) {
         var key = material.key();
         var keyTooltip = AEKeyRendering.getTooltip(key);
-        Component name = keyTooltip.isEmpty() ? key.getDisplayName() : keyTooltip.get(0);
-        Component source = keyTooltip.size() > 1 ? keyTooltip.get(keyTooltip.size() - 1) : Component.empty();
         String kind = key instanceof AEFluidKey ? "fluid_request" : key instanceof AEItemKey ? "item_request" : "resource_request";
-        var card = CraftingListCard.builder()
-            .iconHeader((graphics, x, y) -> AEKeyRendering.drawInGui(Minecraft.getInstance(), graphics, x, y, key),
-                name, source)
-            .divider().section(text(kind));
+        var card = keyHeader(key, keyTooltip).divider().section(text(kind));
         amountRow(card, text("available"), key, material.stored(), CraftingTooltipCard.PRIMARY, exact);
         if (material.missing().signum() > 0) {
             Component missingLabel = material.estimatedSeed() ? text("missing_estimate")
@@ -112,10 +124,60 @@ final class ECOCraftReportTooltips {
             card.wrapped(Glyph.INFO,
                 Component.translatable("gui.neoecoae.crafting_report.cycle_seed"), CraftingTooltipCard.WARN);
         }
+        keyDetails(card, keyTooltip);
+        return card.divider().hint(Glyph.INFO, text(exact ? "exact_shown" : "exact_hint"));
+    }
+
+    static CraftingListCard.Builder cycleMember(CycleMember member, boolean exact) {
+        var key = member.key();
+        var keyTooltip = AEKeyRendering.getTooltip(key);
+        var card = keyHeader(key, keyTooltip).divider();
+        if (member.componentId() >= 0) {
+            card.section(text("cycle_member"), Component.literal("#" + member.componentId()), CraftingTooltipCard.CYAN);
+        } else {
+            card.section(text("cycle_member"));
+        }
+        switch (member.amountKind()) {
+            case MISSING -> amountRow(card, member.missingStartupSeed()
+                    ? Component.translatable("gui.neoecoae.crafting_report.missing_startup_seed") : text("missing"),
+                key, member.amount(), CraftingTooltipCard.WARN, exact);
+            case ESTIMATED_SHORTFALL -> amountRow(card, text("missing_estimate"), key, member.amount(),
+                CraftingTooltipCard.WARN, exact);
+            case PRODUCED -> amountRow(card, text("total_produced"), key, member.amount(), CraftingTooltipCard.PRIMARY, exact);
+            case CONSUMED -> amountRow(card, text("total_consumed"), key, member.amount(), CraftingTooltipCard.PRIMARY, exact);
+            case UNKNOWN -> card.wrapped(Glyph.INFO,
+                Component.translatable("gui.neoecoae.crafting_report.quantity_unknown"), CraftingTooltipCard.MUTED);
+        }
+        if (member.borrowedSeed()) {
+            card.wrapped(Glyph.INFO,
+                Component.translatable("gui.neoecoae.crafting_report.cycle_seed"), CraftingTooltipCard.WARN);
+        }
+        if (member.seedParallelism() >= 0) {
+            card.wrapped(Glyph.INFO, Component.translatable("gui.neoecoae.crafting_report.seed_parallelism",
+                    DisplayNumbers.grouped(member.seedParallelism())), CraftingTooltipCard.CYAN)
+                .wrapped(null, Component.translatable("gui.neoecoae.crafting_report.seed_parallelism_hint"),
+                    CraftingTooltipCard.MUTED);
+        }
+        if (member.amountKind() == CycleAmount.ESTIMATED_SHORTFALL) {
+            card.wrapped(Glyph.INFO,
+                Component.translatable("gui.neoecoae.crafting_report.seed_shortfall_estimate_hint"), CraftingTooltipCard.WARN);
+        }
+        keyDetails(card, keyTooltip);
+        return card.divider().hint(Glyph.INFO, text(exact ? "exact_shown" : "exact_hint"));
+    }
+
+    private static CraftingListCard.Builder keyHeader(AEKey key, java.util.List<Component> keyTooltip) {
+        Component name = keyTooltip.isEmpty() ? key.getDisplayName() : keyTooltip.get(0);
+        Component source = keyTooltip.size() > 1 ? keyTooltip.get(keyTooltip.size() - 1) : Component.empty();
+        return CraftingListCard.builder()
+            .iconHeader((graphics, x, y) -> AEKeyRendering.drawInGui(Minecraft.getInstance(), graphics, x, y, key),
+                name, source);
+    }
+
+    private static void keyDetails(CraftingListCard.Builder card, java.util.List<Component> keyTooltip) {
         for (int index = 1; index < keyTooltip.size() - 1; index++) {
             card.wrapped(Glyph.BOOK, keyTooltip.get(index), CraftingTooltipCard.MUTED);
         }
-        return card.divider().hint(Glyph.INFO, text(exact ? "exact_shown" : "exact_hint"));
     }
 
     private static void amountRow(CraftingListCard.Builder card, Component label, AEKey key, BigInteger amount,

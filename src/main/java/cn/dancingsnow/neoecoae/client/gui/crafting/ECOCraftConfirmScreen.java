@@ -92,8 +92,8 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
         Component.translatable("gui.neoecoae.crafting_report.calculating"));
     private List<Object> statisticsTooltip;
     private boolean statisticsTooltipExact;
-    private ECOCraftReportTooltips.Material pendingMaterialTooltip;
-    private ECOCraftReportTooltips.Material cachedMaterialTooltip;
+    private ECOCraftReportTooltips.Hovered pendingMaterialTooltip;
+    private ECOCraftReportTooltips.Hovered cachedMaterialTooltip;
     private List<Object> materialTooltip;
     private boolean materialTooltipExact;
     private Language materialTooltipLanguage;
@@ -400,8 +400,6 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
                 mode.neoecoae$getPlanningStatus());
         }
         drawOptimizationIndicator(graphics);
-
-        cycleItems.renderTooltip(graphics);
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
@@ -410,7 +408,7 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
         renderReportTooltip(graphics, mouseX, mouseY);
     }
 
-    void queueMaterialTooltip(ECOCraftReportTooltips.Material material) {
+    void queueMaterialTooltip(ECOCraftReportTooltips.Hovered material) {
         pendingMaterialTooltip = material;
     }
 
@@ -436,7 +434,7 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
             Language language = Language.getInstance();
             if (materialTooltip == null || !pendingMaterialTooltip.equals(cachedMaterialTooltip)
                     || materialTooltipExact != exact || materialTooltipLanguage != language || materialTooltipFont != font) {
-                materialTooltip = ECOCraftReportTooltips.material(pendingMaterialTooltip, exact).build();
+                materialTooltip = ECOCraftReportTooltips.card(pendingMaterialTooltip, exact).build();
                 cachedMaterialTooltip = pendingMaterialTooltip;
                 materialTooltipExact = exact;
                 materialTooltipLanguage = language;

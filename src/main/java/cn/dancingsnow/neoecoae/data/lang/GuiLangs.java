@@ -32,6 +32,9 @@ public class GuiLangs {
         provider.add("gui.neoecoae.crafting_report.card.missing", "Missing");
         provider.add("gui.neoecoae.crafting_report.card.missing_estimate", "Estimated seed shortfall");
         provider.add("gui.neoecoae.crafting_report.card.to_craft", "To craft");
+        provider.add("gui.neoecoae.crafting_report.card.cycle_member", "Cycle member");
+        provider.add("gui.neoecoae.crafting_report.card.total_produced", "Total output");
+        provider.add("gui.neoecoae.crafting_report.card.total_consumed", "Total consumed");
         provider.add("gui.neoecoae.crafting_report.card.requested", "Total requested");
         provider.add("gui.neoecoae.crafting_report.card.fluid_request", "Fluid request");
         provider.add("gui.neoecoae.crafting_report.card.item_request", "Item request");

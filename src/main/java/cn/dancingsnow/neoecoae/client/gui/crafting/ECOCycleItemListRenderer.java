@@ -9,6 +9,7 @@ import appeng.client.gui.StackWithBounds;
 import appeng.client.gui.style.Blitter;
 import appeng.client.gui.style.PaletteColor;
 import cn.dancingsnow.neoecoae.api.me.menu.ECOCycleItemList;
+import java.math.BigInteger;
 import java.util.List;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
@@ -31,9 +32,6 @@ final class ECOCycleItemListRenderer {
     private final Predicate<AEKey> cycleSeed;
     private final Predicate<AEKey> missingStartupSeed;
     private StackWithBounds hoveredStack;
-    private List<Component> hoveredTooltip;
-    private int hoveredMouseX;
-    private int hoveredMouseY;
 
     ECOCycleItemListRenderer(AEBaseScreen<?> screen, int x, int y, Predicate<AEKey> cycleSeed,
             Predicate<AEKey> missingStartupSeed) {
@@ -56,7 +54,6 @@ final class ECOCycleItemListRenderer {
         int localMouseX = mouseX - screen.getGuiLeft();
         int localMouseY = mouseY - screen.getGuiTop();
         hoveredStack = null;
-        hoveredTooltip = null;
 
         int end = Math.min(items.size(), scrollOffset + VISIBLE_ROWS);
         for (int index = scrollOffset; index < end; index++) {
@@ -95,34 +92,31 @@ final class ECOCycleItemListRenderer {
                 hoveredStack = new StackWithBounds(new GenericStack(item, 0),
                     new Rect2i(screen.getGuiLeft() + x, screen.getGuiTop() + cellY,
                         CELL_WIDTH, ROW_HEIGHT - 1));
-                var tooltip = AEKeyRendering.getTooltip(item);
-                if (entry.componentId() >= 0) {
-                    tooltip.add(net.minecraft.network.chat.Component.literal("Cycle #" + entry.componentId()));
-                }
-                tooltip.add(totalLine(entry, AmountFormat.FULL));
-                if (borrowedSeed) {
-                    tooltip.add(Component.translatable("gui.neoecoae.crafting_report.cycle_seed"));
-                }
-                if (entry.seedParallelism() >= 0) {
-                    tooltip.add(Component.translatable("gui.neoecoae.crafting_report.seed_parallelism", entry.seedParallelism()));
-                    tooltip.add(Component.translatable("gui.neoecoae.crafting_report.seed_parallelism_hint"));
-                }
-                if (entry.seedShortfallIsEstimate()) {
-                    tooltip.add(Component.translatable("gui.neoecoae.crafting_report.seed_shortfall_estimate_hint"));
-                } else if (missingStartupSeed.test(entry.what())) {
-                    tooltip.add(Component.translatable("gui.neoecoae.crafting_report.missing_startup_seed"));
-                }
-                hoveredTooltip = tooltip;
-                hoveredMouseX = localMouseX;
-                hoveredMouseY = localMouseY;
+                ((ECOCraftConfirmScreen) screen).queueMaterialTooltip(tooltip(entry, borrowedSeed));
             }
         }
     }
 
-    void renderTooltip(GuiGraphicsExtractor graphics) {
-        if (hoveredTooltip != null) {
-            screen.drawTooltipWithHeader(graphics, hoveredMouseX, hoveredMouseY, hoveredTooltip);
+    private ECOCraftReportTooltips.CycleMember tooltip(ECOCycleItemList.Entry entry, boolean borrowedSeed) {
+        ECOCraftReportTooltips.CycleAmount kind;
+        BigInteger amount;
+        if (entry.exactMissing().signum() > 0) {
+            kind = entry.seedShortfallIsEstimate()
+                ? ECOCraftReportTooltips.CycleAmount.ESTIMATED_SHORTFALL
+                : ECOCraftReportTooltips.CycleAmount.MISSING;
+            amount = entry.exactMissing();
+        } else if (!entry.totalNetOutputKnown() && entry.displayedTotal().signum() == 0) {
+            kind = ECOCraftReportTooltips.CycleAmount.UNKNOWN;
+            amount = BigInteger.ZERO;
+        } else {
+            kind = entry.isCycleProduct()
+                ? ECOCraftReportTooltips.CycleAmount.PRODUCED
+                : ECOCraftReportTooltips.CycleAmount.CONSUMED;
+            amount = entry.displayedTotal().abs();
         }
+        boolean startupSeedMissing = !entry.seedShortfallIsEstimate() && missingStartupSeed.test(entry.what());
+        return new ECOCraftReportTooltips.CycleMember(entry.what(), entry.componentId(), kind, amount,
+            borrowedSeed, entry.seedParallelism(), startupSeedMissing);
     }
 
     private static Component totalLine(ECOCycleItemList.Entry entry, AmountFormat format) {
