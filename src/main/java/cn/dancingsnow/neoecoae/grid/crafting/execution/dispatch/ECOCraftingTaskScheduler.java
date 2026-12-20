@@ -24,6 +24,7 @@ import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongMaps;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
@@ -56,12 +57,11 @@ public final class ECOCraftingTaskScheduler {
             new Object2ObjectOpenHashMap<>();
     private final Object2LongMap<AEKey> physicalInsertGenerations = new Object2LongOpenHashMap<>();
 
-    private long physicalInsertGeneration;
+    // A round can span ticks, and dynamic phases may reorder candidates after a receipt.
+    private final Set<IPatternDetails> visitedThisRound = new ObjectOpenHashSet<>();
+    private boolean roundMadeProgress;
     private IPatternDetails resumeDispatchPattern;
-
-    // A successful pattern keeps priority across callbacks until it can no longer dispatch.
-    // Keep this separate from the bounded scan cursor used to walk stalled candidates.
-    private IPatternDetails preferredDispatchPattern;
+    private long physicalInsertGeneration;
     private String lastDispatchReasonSignature;
     private long lastDispatchReasonTick = Long.MIN_VALUE;
 
@@ -73,8 +73,8 @@ public final class ECOCraftingTaskScheduler {
         inputTemplateCache.clear();
         inputBuffer = new ECOCraftingInputBuffer();
         providerCursor.clear();
+        resetRound();
         resumeDispatchPattern = null;
-        preferredDispatchPattern = null;
         resetMissingInputMemo();
     }
 
@@ -167,15 +167,20 @@ public final class ECOCraftingTaskScheduler {
         providerDispatcher.beginTick(tick);
         stallDiagnostics.beginDispatch(allowance);
 
-        BitSet blockedOrderedPhases = new BitSet();
+        var blockedOrderedPhases = new BitSet();
+        BooleanSupplier hasTime = budget::hasTime;
 
         while (budget.remainingInPass() > 0 && !current.suspended && jobStillActive.getAsBoolean()) {
             var candidates = current.executionRuntime == null
                     ? nativeDispatchCandidates(current)
                     : current.executionRuntime.candidates();
             stallDiagnostics.candidates(candidates.size());
+            boolean rotate = candidates.size() > 1;
+            if (!rotate) {
+                resetRound();
+            }
             if (candidates.isEmpty()) {
-                preferredDispatchPattern = null;
+                resumeDispatchPattern = null;
                 logReason(
                         current,
                         null,
@@ -197,19 +202,28 @@ public final class ECOCraftingTaskScheduler {
             int inspected = 0;
 
             for (int offset = 0; offset < candidates.size(); offset++) {
+                int candidateIndex = (start + offset) % candidates.size();
+                var candidate = candidates.get(candidateIndex);
+                var pattern = candidate.pattern();
+                if (visitedThisRound.contains(pattern)) {
+                    inspected++;
+                    continue;
+                }
+
                 if (!budget.startCandidate()) {
                     stallDiagnostics.budget();
                     break;
                 }
 
-                int candidateIndex = (start + offset) % candidates.size();
-                var candidate = candidates.get(candidateIndex);
                 inspected++;
+                if (rotate) {
+                    visitedThisRound.add(pattern);
+                }
                 if (blockedOrderedPhases.get(candidate.phaseIndex())) {
                     continue;
                 }
 
-                var progress = current.tasks.get(candidate.pattern());
+                var progress = current.tasks.get(pattern);
                 if (progress == null || progress.value <= 0L) {
                     logReason(
                             current,
@@ -217,8 +231,7 @@ public final class ECOCraftingTaskScheduler {
                             progress == null ? "task-progress-missing" : "task-already-complete",
                             () -> "taskRemaining=" + (progress == null ? "<missing>" : progress.value)
                     );
-                    providerCursor.forget(candidate.pattern());
-                    releasePreferredPattern(candidate.pattern());
+                    providerCursor.forget(pattern);
                     continue;
                 }
 
@@ -235,11 +248,8 @@ public final class ECOCraftingTaskScheduler {
                         stallDiagnostics.phaseBarrier();
                     }
 
-                    releasePreferredPattern(candidate.pattern());
                     continue;
                 }
-
-                var pattern = candidate.pattern();
 
                 // The explicit execution runtime owns phase/cycle gating. Legacy jobs retain the growth barrier.
                 if (current.executionRuntime == null && !current.canDispatchAfterGrowth(pattern)) {
@@ -250,7 +260,6 @@ public final class ECOCraftingTaskScheduler {
                             () -> "pattern is blocked by growth ordering"
                     );
                     stallDiagnostics.phaseBarrier();
-                    releasePreferredPattern(pattern);
                     continue;
                 }
 
@@ -280,7 +289,6 @@ public final class ECOCraftingTaskScheduler {
                                 () -> "dependencies=" + dependencyKeys
                         );
                         stallDiagnostics.repeatedFailureSameEpoch();
-                        releasePreferredPattern(pattern);
                         if (candidate.blocksOrderedPhase()) {
                             stallDiagnostics.phaseBarrier();
                             blockedOrderedPhases.set(candidate.phaseIndex());
@@ -293,7 +301,7 @@ public final class ECOCraftingTaskScheduler {
                 var providers = providerCursor.availableProviders(
                         pattern,
                         () -> providerSupplier.apply(pattern),
-                        budget::hasTime,
+                        hasTime,
                         providerCandidate -> {
                             boolean eligible = !providerDispatcher.isPaused(providerCandidate, pattern);
                             stallDiagnostics.providerConsidered(eligible);
@@ -317,7 +325,6 @@ public final class ECOCraftingTaskScheduler {
                             () -> "provider availability or dispatch policy rejected all providers"
                     );
                     stallDiagnostics.noReadyProvider();
-                    releasePreferredPattern(pattern);
 
                     if (candidate.blocksOrderedPhase()) {
                         blockedOrderedPhases.set(candidate.phaseIndex());
@@ -353,7 +360,6 @@ public final class ECOCraftingTaskScheduler {
                         remainderCache
                 );
                 if (inputs == null) {
-                    releasePreferredPattern(pattern);
                     logReason(
                             current,
                             candidate,
@@ -427,28 +433,25 @@ public final class ECOCraftingTaskScheduler {
                         level
                 );
 
+                var nextPattern = nextCandidatePattern(candidates, candidateIndex);
                 boolean[] providerAttempted = {false};
                 try (var ignored = ECOProcessingComponentMatching.openDispatch(current.fuzzyPlanningItemIds)) {
-                    acceptedInPass = providerDispatcher.dispatchCandidate(
-                            request,
-                            providers,
-                            budget,
-                            energyService,
-                            stallDiagnostics,
+                    PlannerAmount accepted = providerDispatcher.dispatchCandidate(
+                            request, providers,
+                            hasTime, energyService, stallDiagnostics,
                             provider -> {
                                 providerAttempted[0] = true;
                                 providerCursor.advanceAfter(pattern, provider);
                             },
-                            () -> resumeDispatchPattern = nextCandidatePattern(candidates, candidateIndex),
+                            () -> resumeDispatchPattern = nextPattern,
                             normalPush
                     );
+                    acceptedInPass = budget.accept(accepted);
                 }
 
                 if (acceptedInPass) {
-                    // Rebuild legal candidates and inputs after each acceptance. Prefer this
-                    // pattern without a streak cap; callback/tick budgets still bound the work.
-                    preferredDispatchPattern = progress.value > 0L ? pattern : null;
-                    resumeDispatchPattern = nextCandidatePattern(candidates, candidateIndex);
+                    roundMadeProgress = rotate;
+                    resumeDispatchPattern = nextPattern;
                     if (failedCandidateKey != null) {
                         missingInputFailures.remove(failedCandidateKey);
                     }
@@ -467,23 +470,23 @@ public final class ECOCraftingTaskScheduler {
                         () -> "providerAttempted=" + providerAttempted[0] + " allowedCrafts="
                                 + dispatchCandidate.maxDispatchCount()
                 );
-                if (providerAttempted[0]) {
-                    releasePreferredPattern(pattern);
-                }
-
                 if (candidate.blocksOrderedPhase()) {
                     blockedOrderedPhases.set(candidate.phaseIndex());
                 }
             }
 
-            if (!acceptedInPass && inspected > 0 && inspected < candidates.size()) {
-                // Preserve progress through a stalled candidate set. This is deliberately
-                // separate from provider round-robin state: no provider was accepted.
-                resumeDispatchPattern = candidates.get((start + inspected) % candidates.size()).pattern();
-            }
-
             if (!acceptedInPass) {
-                break;
+                if (inspected < candidates.size()) {
+                    // Continue the same round after the tick deadline interrupts a scan.
+                    resumeDispatchPattern = candidates.get((start + inspected) % candidates.size()).pattern();
+                    break;
+                }
+
+                boolean retry = roundMadeProgress;
+                resetRound();
+                if (!retry) {
+                    break;
+                }
             }
 
             if (!budget.hasTime()) {
@@ -532,23 +535,12 @@ public final class ECOCraftingTaskScheduler {
         );
     }
 
-    private void releasePreferredPattern(IPatternDetails pattern) {
-        if (pattern.equals(preferredDispatchPattern)) {
-            preferredDispatchPattern = null;
-        }
+    private void resetRound() {
+        visitedThisRound.clear();
+        roundMadeProgress = false;
     }
 
     private int resumeIndex(List<ECOExecutionRuntime.DispatchCandidate> candidates) {
-        if (preferredDispatchPattern != null) {
-            for (int i = 0; i < candidates.size(); i++) {
-                if (candidates.get(i).pattern().equals(preferredDispatchPattern)) {
-                    return i;
-                }
-            }
-
-            preferredDispatchPattern = null;
-        }
-
         if (resumeDispatchPattern == null) {
             return 0;
         }
