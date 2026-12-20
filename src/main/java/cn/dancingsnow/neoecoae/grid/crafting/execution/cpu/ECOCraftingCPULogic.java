@@ -270,8 +270,8 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
     /**
      * 尝试将样板推送到可用接口中，即执行实际的合成操作。
      *
-     * @param maxPatterns 本轮允许发配的配方份数。
-     * @return 成功推送的样板数量。
+     * @param maxPatterns 本轮可用并行数，智能翻倍合并发料时每批占用一次。
+     * @return 实际接收的配方份数，超出 int 范围时返回 Integer.MAX_VALUE。
      */
     public int executeCrafting(
             int maxPatterns,

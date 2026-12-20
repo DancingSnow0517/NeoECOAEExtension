@@ -66,8 +66,8 @@ public final class ECOCraftingProviderDispatcher {
         }
     }
 
-    long dispatchCandidate(
-            ECOCraftingDispatchRequest request,
+    boolean dispatchCandidate(
+            ECOCraftingDispatchRequest task,
             Iterator<ICraftingProvider> providers,
             ECOCraftingDispatchBudget budget,
             IEnergyService energyService,
@@ -77,6 +77,7 @@ public final class ECOCraftingProviderDispatcher {
             ECOCraftingNormalPush normalPush
     ) {
         boolean smartDoubling = smartDoublingEnabled();
+        var request = task.limitedTo(budget.remainingInPass());
         var pattern = request.pattern();
         double singlePower = CraftingCpuHelper.calculatePatternPower(request.inputs());
 
@@ -89,6 +90,8 @@ public final class ECOCraftingProviderDispatcher {
         while (!request.job().suspended && providers.hasNext()) {
             var provider = providers.next();
             boolean blocking = ECOExternalProviderBlocking.isEnabled(provider);
+            boolean merge = smartDoubling && !blocking;
+            var processingRequest = merge ? task : request;
 
             if (!blocking && request.job().exactOrder) {
                 long accepted = fastPath.tryExactDispatch(
@@ -100,14 +103,14 @@ public final class ECOCraftingProviderDispatcher {
                 );
 
                 if (accepted > 0 || request.job().suspended) {
-                    return accepted;
+                    return budget.accept(accepted);
                 }
             }
 
             var nativeBatch = blocking ? null : processing.nativeBatch(provider, pattern);
             if (nativeBatch != null) {
                 long accepted = processing.dispatchNative(
-                        request,
+                        processingRequest,
                         provider,
                         nativeBatch,
                         singlePower,
@@ -116,7 +119,7 @@ public final class ECOCraftingProviderDispatcher {
                 );
 
                 if (accepted > 0 || request.job().suspended) {
-                    return accepted;
+                    return budget.accept(accepted, merge);
                 }
 
                 continue;
@@ -127,7 +130,7 @@ public final class ECOCraftingProviderDispatcher {
             boolean useAe2Lt = allowScaling && ECOAe2LtDirectDispatch.supports(provider);
             boolean allowGenericBatch = !blocking && !useAe2Lt;
 
-            var ae2LtSession = useAe2Lt ? processing.inspectDirect(request, provider) : null;
+            var ae2LtSession = useAe2Lt ? processing.inspectDirect(processingRequest, provider) : null;
             var mmcrSession = allowScaling && allowGenericBatch
                     ? ECOMmcrPatternDispatch.open(provider, pattern)
                     : null;
@@ -138,20 +141,16 @@ public final class ECOCraftingProviderDispatcher {
                     && processing.canScale(provider, pattern);
 
             if (ae2LtSession != null || mmcrSession != null || canScalePattern) {
-                long accepted = processing.dispatchScaled(
-                        request,
-                        provider,
-                        singlePower,
-                        energyService,
-                        markProviderAttempt,
-                        normalPush,
-                        budget,
-                        ae2LtSession,
-                        mmcrSession
+                boolean accepted = processing.dispatchScaled(
+                        processingRequest, provider,
+                        singlePower, energyService,
+                        markProviderAttempt, normalPush,
+                        budget, merge,
+                        ae2LtSession, mmcrSession
                 );
 
-                if (accepted > 0) {
-                    return accepted;
+                if (accepted) {
+                    return true;
                 }
 
                 continue;
@@ -168,7 +167,7 @@ public final class ECOCraftingProviderDispatcher {
                 );
 
                 if (accepted > 0 || request.job().suspended) {
-                    return accepted;
+                    return budget.accept(accepted);
                 }
 
                 accepted = tryDispatchParallel(
@@ -181,7 +180,7 @@ public final class ECOCraftingProviderDispatcher {
                 );
 
                 if (accepted > 0 || request.job().suspended) {
-                    return accepted;
+                    return budget.accept(accepted);
                 }
             }
 
@@ -195,11 +194,11 @@ public final class ECOCraftingProviderDispatcher {
                     normalPush
             );
             if (accepted > 0 || request.job().suspended) {
-                return accepted;
+                return budget.accept(accepted);
             }
         }
 
-        return 0L;
+        return false;
     }
 
     /**
