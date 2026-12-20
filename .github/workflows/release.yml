@@ -12,8 +12,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.release.tag_name }}
           fetch-depth: 0
           fetch-tags: true
+
+      - name: Prepare bilingual release notes
+        id: notes
+        run: python3 .github/scripts/release_notes.py "CHANGELOG.md"
 
       - name: Setup JDK 25
         uses: actions/setup-java@v4
@@ -54,6 +59,7 @@ jobs:
           name: "${{ steps.properties.outputs.mod_name }} v${{ steps.var.outputs.version }}"
           version: ${{ steps.var.outputs.version }}
           version-type: ${{ github.event.release.prerelease && 'beta' || 'release' }}
+          changelog-file: .github/release-notes.md
           github-token: ${{ secrets.GITHUB_TOKEN }}
           modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
           curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
@@ -65,3 +71,10 @@ jobs:
           files: |
             build/libs/${{ steps.properties.outputs.mod_id }}-${{ steps.var.outputs.version }}.jar
             build/libs/${{ steps.properties.outputs.mod_id }}-${{ steps.var.outputs.version }}-sources.jar
+
+      - name: Sync GitHub release notes
+        if: github.event_name == 'release' && steps.notes.outputs.update == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release edit "$RELEASE_TAG" --notes-file .github/release-notes.md
