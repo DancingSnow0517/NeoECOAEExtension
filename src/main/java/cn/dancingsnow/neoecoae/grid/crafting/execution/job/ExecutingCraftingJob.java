@@ -21,7 +21,9 @@ package cn.dancingsnow.neoecoae.grid.crafting.execution.job;
 import cn.dancingsnow.neoecoae.config.NEConfig;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPULogic;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ElapsedTimeTracker;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.ae2.ECOExactCraftingPlan;
 import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
+import cn.dancingsnow.neoecoae.integration.extendedaeplus.ECOExternalPatternNormalization;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -123,13 +125,40 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
         this(plan, null, postCraftingDifference, link, playerId);
     }
 
-    public ExecutingCraftingJob(ICraftingPlan plan, @Nullable ECOExecutionPlan executionPlan,
-            CraftingDifferenceListener postCraftingDifference, CraftingLink link, @Nullable Integer playerId) {
+    public ExecutingCraftingJob(
+            ICraftingPlan plan,
+            @Nullable ECOExecutionPlan executionPlan,
+            CraftingDifferenceListener postCraftingDifference,
+            CraftingLink link,
+            @Nullable Integer playerId
+    ) {
+        this(plan, executionPlan, importedTasks(plan, executionPlan), postCraftingDifference, link, playerId);
+    }
+
+    // ECO execution schedules and exact orders already use base recipes and their own counts.
+    static @Nullable Map<IPatternDetails, PlannerAmount> importedTasks(
+            ICraftingPlan plan,
+            @Nullable ECOExecutionPlan executionPlan
+    ) {
+        if (executionPlan != null || plan instanceof ECOExactCraftingPlan) {
+            return null;
+        }
+        return ECOExternalPatternNormalization.normalizeQuantities(plan.patternTimes());
+    }
+
+    ExecutingCraftingJob(
+            ICraftingPlan plan,
+            @Nullable ECOExecutionPlan executionPlan,
+            @Nullable Map<IPatternDetails, PlannerAmount> importedTasks,
+            CraftingDifferenceListener postCraftingDifference,
+            CraftingLink link,
+            @Nullable Integer playerId
+    ) {
         this.finalOutput = plan.finalOutput();
         this.graphPlan = plan;
         this.reservedBytes = plan.bytes();
         this.remainingAmount = Math.max(0L, this.finalOutput.amount());
-        this.exactOrder = plan instanceof cn.dancingsnow.neoecoae.grid.crafting.planner.ae2.ECOExactCraftingPlan;
+        this.exactOrder = plan instanceof ECOExactCraftingPlan;
         this.waitingFor = createWaitingInventory(exactOrder, postCraftingDifference);
 
         // Fill waiting for and tasks
@@ -144,30 +173,33 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
             waitingFor.insert(entry.getKey(), entry.getLongValue(), Actionable.MODULATE);
             timeTracker.addMaxItems(entry.getLongValue(), entry.getKey().getType());
         }
+
+        // Keep time estimates based on the plan's original output stacks, including scaled wrappers.
         for (var entry : plan.patternTimes().entrySet()) {
-            tasks.computeIfAbsent(entry.getKey(), p -> new TaskProgress()).value += entry.getValue();
+            if (importedTasks == null) {
+                tasks.computeIfAbsent(entry.getKey(), p -> new TaskProgress()).value += entry.getValue();
+            }
             for (var output : entry.getKey().getOutputs()) {
                 var amount = SafeMath.saturatingMultiply(output.amount(), entry.getValue());
                 amount = SafeMath.saturatingMultiply(amount, output.what().getAmountPerUnit());
                 timeTracker.addMaxItems(amount, output.what().getType());
             }
         }
-        // ECO plans already carry base recipes and a verified execution schedule. Only
-        // imported plans need EAEP automatic wrappers converted back to logical crafts.
-        if (executionPlan == null && !exactOrder) {
-            var normalized = cn.dancingsnow.neoecoae.integration.extendedaeplus.ECOExternalPatternNormalization
-                    .normalizeQuantities(plan.patternTimes());
-            tasks.clear();
-            normalized.forEach((pattern, count) -> {
+        if (importedTasks != null) {
+            importedTasks.forEach((pattern, count) -> {
                 var progress = new TaskProgress();
-                if (!count.fitsLong()) progress.setExact(count, count);
-                else progress.value = count.longValueExact();
+                if (count.fitsLong()) {
+                    progress.value = count.longValueExact();
+                } else {
+                    progress.setExact(count, count);
+                }
                 tasks.put(pattern, progress);
             });
         }
+
         this.executionPlan = executionPlan;
         if (executionPlan != null) executionPlan.phases().forEach(phase -> seedKeys.addAll(phase.initialSeed().keySet()));
-        if (plan instanceof cn.dancingsnow.neoecoae.grid.crafting.planner.ae2.ECOExactCraftingPlan exact) {
+        if (plan instanceof ECOExactCraftingPlan exact) {
             exactOrder = true;
             exact.exactTasks().forEach((pattern, count) -> tasks.get(pattern).setExact(count, count));
             deferredStock.putAll(cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory.fromBigIntegers(exact.deferredStock()));
