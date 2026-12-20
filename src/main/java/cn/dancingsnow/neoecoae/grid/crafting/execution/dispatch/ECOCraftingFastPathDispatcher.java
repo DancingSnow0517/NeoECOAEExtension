@@ -39,7 +39,7 @@ public final class ECOCraftingFastPathDispatcher {
         this.accounting = accounting;
     }
 
-    long tryExactDispatch(
+    PlannerAmount tryExactDispatch(
             ECOCraftingDispatchRequest request,
             ICraftingProvider provider,
             double singlePower,
@@ -47,40 +47,34 @@ public final class ECOCraftingFastPathDispatcher {
             Consumer<ICraftingProvider> recordAttempt
     ) {
         if (!(request.inventory() instanceof ECOExactInventory inventory)) {
-            return 0L;
+            return PlannerAmount.ZERO;
         }
 
         var target = ECOFastPathFacade.resolveProvider(provider);
         if (target == null) {
-            return 0L;
+            return PlannerAmount.ZERO;
         }
 
-        var initialRequest = request.job().tasks.get(request.pattern()).remainingQuantity();
-        var requested = initialRequest.min(PlannerAmount.of(request.allowedCrafts()));
+        // Task progress retains the full quantity. The runtime applies the active cycle step's allowance.
+        PlannerAmount requested = request.job().tasks.get(request.pattern()).remainingQuantity();
         var runtime = request.job().executionRuntime;
         if (runtime != null) {
             requested = runtime.exactAllowance(request.candidate(), requested);
         }
 
         if (!Double.isFinite(singlePower) || singlePower < 0) {
-            return 0L;
+            return PlannerAmount.ZERO;
         }
 
         if (singlePower > 0) {
-            requested = PlannerAmount.of(
-                    ECOBatchCraftingHelper.maxAffordableCrafts(
-                            singlePower,
-                            requested.toBigInteger(),
-                            offer -> energyService.extractAEPower(
-                                    offer,
-                                    Actionable.SIMULATE,
-                                    PowerMultiplier.CONFIG
-                            )
-                    )
+            var affordable = ECOBatchCraftingHelper.maxAffordableCrafts(
+                    singlePower, requested.toBigInteger(),
+                    offer -> energyService.extractAEPower(offer, Actionable.SIMULATE, PowerMultiplier.CONFIG)
             );
-            if (requested.signum() <= 0) {
-                return 0L;
+            if (affordable.signum() <= 0) {
+                return PlannerAmount.ZERO;
             }
+            requested = PlannerAmount.of(affordable);
         }
 
         var context = ECOBatchDispatchContext.create(
@@ -100,18 +94,18 @@ public final class ECOCraftingFastPathDispatcher {
                 runtime == null ? Map.of() : runtime.protectedStartupSeed(request.candidate())
         );
         if (batch == null) {
-            return 0L;
+            return PlannerAmount.ZERO;
         }
 
         var energy = energyTransaction.reserve(energyService, singlePower, batch.craftCount());
         if (energy == null) {
-            return 0L;
+            return PlannerAmount.ZERO;
         }
 
         recordAttempt.accept(provider);
         try {
             if (!batch.submit(energy)) {
-                return 0L;
+                return PlannerAmount.ZERO;
             }
         } catch (ECOIndeterminateBatchException failure) {
             request.job().failPermanently("INDETERMINATE_EXACT_BATCH_ACCEPTANCE");
@@ -125,7 +119,7 @@ public final class ECOCraftingFastPathDispatcher {
             throw failure;
         }
 
-        return batch.craftQuantity().longValueSaturated();
+        return batch.craftQuantity();
     }
 
     long tryDispatch(

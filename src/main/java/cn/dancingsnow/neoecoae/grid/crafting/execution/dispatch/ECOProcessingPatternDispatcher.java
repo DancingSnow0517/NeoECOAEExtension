@@ -27,6 +27,7 @@ import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
 
@@ -151,22 +152,21 @@ final class ECOProcessingPatternDispatcher {
         return admission.acceptedCrafts();
     }
 
-    boolean dispatchScaled(
+    long dispatchScaled(
             ECOCraftingDispatchRequest request,
             ICraftingProvider provider,
             double onePower,
             IEnergyService service,
             Consumer<ICraftingProvider> mark,
             ECOCraftingNormalPush normalPush,
-            ECOCraftingDispatchBudget budget,
-            boolean merge,
+            BooleanSupplier hasTime,
             @Nullable ECOAe2LtDirectDispatch.Session direct,
             @Nullable ECOMmcrPatternDispatch.Session mmcr
     ) {
         long transportLimit = direct == null ? Long.MAX_VALUE : direct.capacity();
         var overload = linear.prepareOverload(request);
         if (!overload.canDispatch()) {
-            return false;
+            return 0L;
         }
 
         var prepared = linear.prepare(request, provider, onePower, service);
@@ -177,18 +177,17 @@ final class ECOProcessingPatternDispatcher {
         long firstOffer = probe == null ? limit : Math.min(probe.copies(), limit);
         long lastRejected = probe == null ? 0L : probe.lastRejected();
         RetryOffer nextOffer = null;
-        long owned = 0L;
-        boolean stoppedByPassLimit = false;
+        long acceptedCrafts = 0L;
+        boolean canContinue = false;
         boolean allowOfferAfterDeadline = true;
+
+        // Retry capacity refusals here. A successful push yields to the next candidate.
         while (!request.job().suspended
-                && owned < limit
-                && (allowOfferAfterDeadline || budget.hasTime())
+                && (allowOfferAfterDeadline || hasTime.getAsBoolean())
                 && !provider.isBusy()
                 && (direct != null || !ECOExternalProviderBlocking.isEnabled(provider))) {
             allowOfferAfterDeadline = false;
-            long remaining = limit - owned;
-            // A deferred probe only sizes the first batch. Recheck all live limits on every attempt.
-            var fundedPlan = prepared.plan(transportLimit, owned == 0 ? firstOffer : remaining);
+            var fundedPlan = prepared.plan(transportLimit, firstOffer);
             if (fundedPlan == null) {
                 break;
             }
@@ -231,7 +230,7 @@ final class ECOProcessingPatternDispatcher {
             );
 
             if (admission.status() == ECOBatchAdmission.Status.INDETERMINATE) {
-                return owned > 0;
+                return 0L;
             }
 
             if (admission.status() == ECOBatchAdmission.Status.REJECTED) {
@@ -242,7 +241,7 @@ final class ECOProcessingPatternDispatcher {
                     break;
                 }
 
-                boolean outOfTime = owned == 0 && !budget.hasTime();
+                boolean outOfTime = !hasTime.getAsBoolean();
                 long retry = outOfTime && probe != null
                         ? scaled.retryCopies(probe.lastAccepted())
                         : scaled.retryCopies();
@@ -263,22 +262,16 @@ final class ECOProcessingPatternDispatcher {
                 continue;
             }
 
-            // One provider visit may submit several batches. Charge each positive receipt exactly once.
-            budget.accept(admission.acceptedCrafts(), merge);
-            owned += admission.acceptedCrafts();
-            if (!admission.canContinue() || admission.fullyInsertedCrafts() != offer) {
-                break;
-            }
-
-            if (budget.remainingInPass() == 0) {
-                stoppedByPassLimit = true;
-                break;
-            }
+            acceptedCrafts = admission.acceptedCrafts();
+            canContinue = admission.canContinue() && admission.fullyInsertedCrafts() == offer;
+            break;
         }
 
-        if (probe != null && nextOffer == null && owned > 0 && owned < limit && !budget.hasTime()) {
-            nextOffer = RetryOffer.afterAcceptance(owned, lastRejected);
+        if (nextOffer == null && acceptedCrafts > 0 && acceptedCrafts < limit
+                && (probe != null || lastRejected > 0L)) {
+            nextOffer = RetryOffer.afterAcceptance(acceptedCrafts, lastRejected);
         }
+
         if (nextOffer != null) {
             retryOffers.computeIfAbsent(provider, ignored -> new Reference2ObjectOpenHashMap<>())
                     .put(request.pattern(), nextOffer);
@@ -289,12 +282,12 @@ final class ECOProcessingPatternDispatcher {
             }
         }
 
-        // A shorter CPU callback may leave slots for another pass in the same tick.
-        if (owned < limit && !stoppedByPassLimit) {
+        // A fully inserted batch can return on the next round, even within this tick.
+        if (acceptedCrafts < limit && !canContinue) {
             pause(provider, request.pattern());
         }
 
-        return owned > 0;
+        return acceptedCrafts;
     }
 
     private record RetryOffer(long copies, long lastAccepted, long lastRejected) {
