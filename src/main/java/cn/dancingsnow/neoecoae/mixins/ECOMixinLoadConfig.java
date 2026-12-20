@@ -21,6 +21,7 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
         "compat.ae2omnicells.", List.of("ae2omnicells"),
         "compat.appbot.", List.of("appbot", "botania"),
         "compat.extendedae.", List.of("extendedae"),
+        "compat.jei.", List.of("jei"),
         "compat.merequester.", List.of("merequester"),
         "jei.client.", List.of("jei")
     );

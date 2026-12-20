@@ -49,6 +49,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.fluid.FluidUtil;
 
 /** The panel and all movable sprites share the 256 x 256 cooling atlas. */
 public final class SmartCoolingModuleUI {
@@ -299,13 +300,19 @@ public final class SmartCoolingModuleUI {
     }
 
     static void markCoolant(ECOLargeIntegratedWorkingStationInputHatchBlockEntity host, Player player, int button) {
-        FluidStack marked = host.getMarkedCoolant();
-        GenericStack current = marked.isEmpty() ? null : new GenericStack(ECOKeyFactory.fluid(marked), 1);
         ItemStack carried = player.containerMenu.getCarried();
         // A right-click can also use the container held before the panel was opened.
         if (carried.isEmpty() && button == 1) {
             carried = player.getMainHandItem();
         }
+        var contained = FluidUtil.getFirstStackContained(carried);
+        if (!contained.isEmpty()) {
+            host.setMarkedCoolant(contained);
+            return;
+        }
+
+        FluidStack marked = host.getMarkedCoolant();
+        GenericStack current = marked.isEmpty() ? null : new GenericStack(ECOKeyFactory.fluid(marked), 1);
         var updated = FluidHatchInterfaceConfig.click(current, carried, button);
         host.setMarkedCoolant(updated == null ? FluidStack.EMPTY : ((AEFluidKey) updated.what()).toStack(1));
     }
