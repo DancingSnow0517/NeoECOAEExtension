@@ -131,6 +131,8 @@ public class GuiLangs {
         provider.add("gui.neoecoae.crafting_graph.reference.description", "Shared dependency reference");
         provider.add("gui.neoecoae.crafting_graph.reference.source", "Source ID: %s");
         provider.add("gui.neoecoae.crafting_graph.shared_batch", "Shares a crafting batch with another branch");
+        provider.add("gui.neoecoae.craft_error.cycle_cpu", "Cycles require an ECO CPU for dispatch");
+        provider.add("gui.neoecoae.craft_error.incompatible_cpu", "The selected CPU cannot execute this plan");
         provider.add("gui.neoecoae.craft_error.plan_changed", "This preview expired. Review the current plan before starting.");
         provider.add("gui.neoecoae.craft_error.review_plan", "Review Plan");
         provider.add("gui.neoecoae.crafting_graph.action.expand_hint", "Click: expand one level; double-click or right-click: expand all");
@@ -284,8 +286,6 @@ public class GuiLangs {
         provider.add("gui.neoecoae.large_integrated_working_station.pause.output_blocked", "Paused: Output blocked");
         provider.add("gui.neoecoae.large_integrated_working_station.pause.input_return_blocked", "Paused: Input return blocked");
         provider.add("gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.unknown", " (delivery reason unavailable)");
-        provider.add("gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.cpu_route", " (return to owning CPU failed: CPU route unavailable)");
-        provider.add("gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.cpu_insert", " (return to owning CPU failed: CPU accepted only part of the output)");
         provider.add("gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.network_unavailable", " (write to ME network failed: network unavailable)");
         provider.add("gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.network_insert", " (write to ME storage failed: storage accepted only part of the output)");
         provider.add("gui.neoecoae.large_integrated_working_station.pause.output_blocked.detail.input_return", " (return owned inputs failed: ME storage accepted only part of the inputs)");
@@ -550,6 +550,7 @@ public class GuiLangs {
         provider.add("gui.neoecoae.multiblock.mirror.off.tooltip", "Build without mirroring");
         provider.add("gui.neoecoae.multiblock.mirror.on.tooltip", "Build mirrored structure");
         provider.add("gui.neoecoae.multiblock.build", "Build");
+        provider.add("gui.neoecoae.multiblock.extend", "Extend");
         provider.add("gui.neoecoae.multiblock.reused", "Reused: %d");
         provider.add("gui.neoecoae.multiblock.missing", "Missing: %d");
         provider.add("gui.neoecoae.multiblock.conflicts", "Conflicts: %d");
@@ -580,9 +581,11 @@ public class GuiLangs {
         provider.add("gui.neoecoae.multiblock.conflict_positions", "Conflict positions");
         provider.add("gui.neoecoae.multiblock.more_conflicts", "...and %d more");
         provider.add("gui.neoecoae.multiblock.status.controller_formed", "Controller already formed");
+        provider.add("gui.neoecoae.multiblock.status.extend_hint", "Formed; raise length to extend");
         provider.add("gui.neoecoae.multiblock.status.no_definition", "No structure definition");
         provider.add("gui.neoecoae.multiblock.status.structure_ready", "Structure ready");
         provider.add("gui.neoecoae.multiblock.status.ready_to_build", "Ready to build");
+        provider.add("gui.neoecoae.multiblock.status.ready_to_extend", "Ready to extend");
         provider.add("gui.neoecoae.multiblock.status.not_enough_items", "Not enough items");
         provider.add("gui.neoecoae.multiblock.status.conflicts_detected", "Conflicts detected");
         provider.add("gui.neoecoae.multiblock.status.build_in_progress", "Build in progress");
@@ -677,9 +680,9 @@ public class GuiLangs {
         provider.add("gui.neoecoae.computation.ui.switch.substitutions.desc", "Enables full planning with alternative routes, substitutions, and tool and container returns. Calculations may take longer.");
         provider.add("gui.neoecoae.computation.ui.switch.cycle_planning.desc", "Lets planning solve recipe routes that contain cycles.");
         provider.add("gui.neoecoae.computation.ui.switch.fast_planner.desc", "Handles crafting requests with the ECO fast planner.");
-        provider.add("gui.neoecoae.computation.ui.switch.smart_doubling.limit", "Per-dispatch cap when disabled");
+        provider.add("gui.neoecoae.computation.ui.switch.smart_doubling.limit", "Per thread per tick");
         provider.add("gui.neoecoae.computation.ui.switch.smart_doubling.limit_value", "%s crafts");
-        provider.add("gui.neoecoae.computation.ui.switch.smart_doubling.limit_note", "Actual dispatches are still limited by available parallelism.");
+        provider.add("gui.neoecoae.computation.ui.switch.smart_doubling.limit_note", "Smart doubling groups crafts within this limit.");
         provider.add("gui.neoecoae.computation.ui.switch.smart_doubling.blocking", "Blocking mode takes priority");
         provider.add("gui.neoecoae.computation.ui.switch.smart_doubling.blocking_note", "Dispatches that meet blocking conditions are still held by blocking mode.");
         provider.add("gui.neoecoae.computation.ui.parallel_full", "Full build progress");

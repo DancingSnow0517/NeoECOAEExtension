@@ -1,30 +1,32 @@
 package cn.dancingsnow.neoecoae.gui.multiblock;
 
 import cn.dancingsnow.neoecoae.NeoECOAE;
+import cn.dancingsnow.neoecoae.gui.common.AE2BackButton;
 import cn.dancingsnow.neoecoae.gui.common.HostElements;
 import cn.dancingsnow.neoecoae.gui.common.HostSideButtonBar;
 import cn.dancingsnow.neoecoae.gui.json.NeoUiJsonContext;
 import cn.dancingsnow.neoecoae.gui.json.NeoUiJsonLoader;
 import cn.dancingsnow.neoecoae.gui.theme.NETextures;
 import cn.dancingsnow.neoecoae.multiblock.definition.MultiBlockDefinition;
+import cn.dancingsnow.neoecoae.multiblock.placement.MultiBlockBuildController;
+import cn.dancingsnow.neoecoae.multiblock.placement.MultiBlockBuildController.SwitchMode;
 import cn.dancingsnow.neoecoae.multiblock.placement.MultiBlockPlacementPlan;
 import cn.dancingsnow.neoecoae.multiblock.placement.MultiBlockPlacementService;
 import cn.dancingsnow.neoecoae.multiblock.placement.RequiredItem;
+import cn.dancingsnow.neoecoae.multiblock.placement.MultiBlockRotation;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.IBindable;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.IDataSource;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.ItemStackTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollDisplay;
-import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollerMode;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ItemSlot;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -54,8 +56,31 @@ public final class MultiblockBuilderUI {
     private static final int MATERIAL_COUNT_MISSING_COLOR = 0xff5555;
     private static final int MATERIAL_COLUMNS = 5;
     private static final int MATERIAL_SLOT_COUNT = 24;
-    private static final IGuiTexture BACKGROUND = SpriteTexture.of(
-        NeoECOAE.id("textures/guis/multiblock_builder.png")).setSprite(0, 0, 176, 177);
+
+    // Reuse the existing border and flat fill for the original 36px controls and 100px status bar.
+    private static final class Artwork extends UIElement {
+        private static final IGuiTexture BACKGROUND = slice(0, 0, 176, 177);
+        private static final IGuiTexture EDGE = slice(8, 167, 64, 1);
+        private static final IGuiTexture FILL = slice(8, 168, 118, 1);
+        private static final IGuiTexture STATUS_EDGE = slice(78, 150, 1, 18);
+        private static final IGuiTexture STATUS_FILL = slice(79, 150, 46, 18);
+        private static final IGuiTexture STATUS_RIGHT = slice(125, 150, 1, 18);
+
+        private static IGuiTexture slice(int x, int y, int width, int height) {
+            return SpriteTexture.of(NeoECOAE.id("textures/guis/multiblock_builder.png")).setSprite(x, y, width, height);
+        }
+
+        @Override
+        public void drawBackgroundAdditional(GUIContext context) {
+            float x = getPositionX();
+            float y = getPositionY();
+            context.drawTexture(EDGE, x + 8, y + 144, 64, 1);
+            context.drawTexture(FILL, x + 8, y + 145, 118, 23);
+            context.drawTexture(STATUS_EDGE, x + 8, y + 150, 1, 18);
+            context.drawTexture(STATUS_FILL, x + 9, y + 150, 98, 18);
+            context.drawTexture(STATUS_RIGHT, x + 107, y + 150, 1, 18);
+        }
+    }
 
     private MultiblockBuilderUI() {
     }
@@ -76,6 +101,11 @@ public final class MultiblockBuilderUI {
     }
 
     public static UIElement createFloatingPanel(Config config) {
+        return createFloatingPanel(config, null);
+    }
+
+    public static UIElement createFloatingPanel(Config config, @Nullable MultiBlockBuildController controller) {
+        NetworkSelector network = new NetworkSelector(config, controller);
         UIElement[] windowRef = new UIElement[1];
         UIElement window = NeoUiJsonLoader.load(NeoECOAE.id("screens/multiblock_builder"),
             new NeoUiJsonContext() {
@@ -83,10 +113,12 @@ public final class MultiblockBuilderUI {
                 public UIElement createCustom(JsonObject node) {
                     return switch (node.has("name") ? node.get("name").getAsString() : "") {
                         case "multiblock_window" -> new UIElement();
-                        case "multiblock_preview" -> createPreview(config);
+                        case "multiblock_close" -> new AE2BackButton();
+                        case "multiblock_artwork" -> new Artwork();
+                        case "multiblock_preview" -> createPreview(config, network);
                         case "multiblock_controls" -> createControlPanel(config);
-                        case "multiblock_materials" -> createMaterialPanel(config);
-                        case "multiblock_footer" -> createFooter(config);
+                        case "multiblock_materials" -> new MaterialPanel(config);
+                        case "multiblock_footer" -> createFooter(config, network);
                         default -> null;
                     };
                 }
@@ -99,14 +131,13 @@ public final class MultiblockBuilderUI {
                             .paddingAll(0).gapAll(0));
                         element.style(style -> style.backgroundTexture(IGuiTexture.EMPTY));
                     } else if ("multiblock_artwork".equals(name)) {
-                        element.style(style -> style.backgroundTexture(BACKGROUND));
+                        element.style(style -> style.backgroundTexture(Artwork.BACKGROUND));
                     } else if ("multiblock_title_bar".equals(name)) {
                         element.layout(layout -> layout.paddingAll(0).gapAll(0));
                     } else if ("multiblock_title".equals(name) && element instanceof TextElement text) {
                         text.textStyle(MultiblockBuilderUI::darkTextStyle);
                     } else if ("multiblock_close".equals(name) && element instanceof Button close) {
                         close.layout(layout -> layout.paddingAll(0));
-                        centerButtonText(close);
                         close.setOnClick(event -> windowRef[0].layout(layout -> layout.display(TaffyDisplay.NONE)));
                         close.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = new HoverTooltips(
                             List.of(Component.translatable("gui.neoecoae.multiblock.close_builder")),
@@ -138,11 +169,61 @@ public final class MultiblockBuilderUI {
         return button;
     }
 
-    private static UIElement createPreview(Config config) {
+    private static final class NetworkSelector extends UIElement {
+        private final Label status = HostElements.absolute(new Label(), 11, 1, 94, 16);
+        private SwitchMode selected = SwitchMode.UNSUPPORTED;
+        private ItemStack material = ItemStack.EMPTY;
+
+        private NetworkSelector(Config config, @Nullable MultiBlockBuildController controller) {
+            if (controller == null) {
+                setDisplay(false);
+                return;
+            }
+            Button button = HostSideButtonBar.createButton().noText();
+            UIElement icon = new UIElement().style(style -> style.backgroundTexture(IGuiTexture.EMPTY));
+            button.addChild(icon);
+            HostSideButtonBar.placeButton(button, 0, 0);
+            button.setOnServerClick(event -> controller.cycleSwitch(config.player()));
+            addChild(button);
+            button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
+                if (!material.isEmpty()) {
+                    event.hoverTooltips = HoverTooltips.empty().append(material.getHoverName());
+                }
+            });
+            Consumer<Integer> update = value -> {
+                selected = SwitchMode.values()[value];
+                boolean supported = selected != SwitchMode.UNSUPPORTED;
+                setDisplay(supported);
+                status.layout(layout -> layout.width(supported ? 76 : 94));
+                if (!supported || !config.player().level().isClientSide()) return;
+                MultiBlockDefinition definition = MultiBlockBuildController.withSwitch(config.definition().get(), selected);
+                // Read the same local slot used by the preview, before rotation or mirroring.
+                material = definition == null ? ItemStack.EMPTY : definition.requirements(definition.getExpandMin()).stream()
+                    .filter(block -> block.relativePos().equals(MultiBlockRotation.CONTROLLER_ANCHOR.east()))
+                    .map(block -> block.requiredItem()).findFirst().orElse(ItemStack.EMPTY);
+                icon.style(style -> style.backgroundTexture(new ItemStackTexture(material)));
+            };
+            int initial = controller.switchMode().ordinal();
+            update.accept(initial);
+            addChild(new SyncReceiver<>(initial, update)
+                .bind(DataBindingBuilder.intValS2C(() -> controller.switchMode().ordinal()).build()));
+            bindEditable(button, () -> !config.buildInProgress().getAsBoolean());
+        }
+    }
+
+    private static void bindEditable(UIElement element, BooleanSupplier editable) {
+        element.setActive(editable.getAsBoolean());
+        element.addChild(new SyncReceiver<>(editable.getAsBoolean(), value -> element.setActive(Boolean.TRUE.equals(value)))
+            .bind(DataBindingBuilder.boolS2C(editable::getAsBoolean).build()));
+    }
+
+    private static UIElement createPreview(Config config, NetworkSelector network) {
         UIElement preview = new UIElement().style(style -> style.backgroundTexture(IGuiTexture.EMPTY));
         // The server constructs the same menu bindings without linking a client renderer.
         if (config.player().level().isClientSide()) {
-            MultiblockPreviewScene.attach(preview, config.definition(), config.selectedLength(), config.mirrored());
+            MultiblockPreviewScene.attach(preview,
+                () -> MultiBlockBuildController.withSwitch(config.definition().get(), network.selected),
+                config.selectedLength(), config.mirrored());
         }
         return preview;
     }
@@ -170,6 +251,7 @@ public final class MultiblockBuilderUI {
             new ToggleSwitch(config.mirrored(), config.setMirrored(),
                 "gui.neoecoae.multiblock.mirror.off.tooltip", "gui.neoecoae.multiblock.mirror.on.tooltip")
         );
+        bindEditable(mirror, () -> !config.formed().getAsBoolean() && !config.buildInProgress().getAsBoolean());
         return panel.addChildren(length, mirror);
     }
 
@@ -180,69 +262,96 @@ public final class MultiblockBuilderUI {
         return HostElements.tooltips(button, Component.translatable(tooltip));
     }
 
-    private static UIElement createMaterialPanel(Config config) {
-        ScrollerView materials = new ScrollerView().scrollerStyle(style -> style.mode(ScrollerMode.VERTICAL)
-            .horizontalScrollDisplay(ScrollDisplay.NEVER).verticalScrollDisplay(ScrollDisplay.NEVER));
-        materials.style(style -> style.backgroundTexture(IGuiTexture.EMPTY));
-        materials.viewPort(view -> view.layout(layout -> layout.width(90).height(36).paddingAll(0))
-            .style(style -> style.backgroundTexture(IGuiTexture.EMPTY)));
-        int[] count = {Math.min(MATERIAL_SLOT_COUNT, getRequiredItems(config).size())};
-        int initialRows = Math.max(2, (count[0] + MATERIAL_COLUMNS - 1) / MATERIAL_COLUMNS);
-        materials.viewContainer(view -> view.layout(layout -> layout.width(90).height(initialRows * 18).paddingAll(0))
-            .style(style -> style.backgroundTexture(IGuiTexture.EMPTY)));
-        int[] offset = {0};
-        materials.addChild(new SyncReceiver<>(count[0], value -> {
-            count[0] = value == null ? 0 : Math.min(MATERIAL_SLOT_COUNT, value);
-            int rows = Math.max(2, (count[0] + MATERIAL_COLUMNS - 1) / MATERIAL_COLUMNS);
-            materials.viewContainer(view -> view.layout(layout -> layout.height(rows * 18)));
-            offset[0] = 0;
-            materials.verticalScroller(scroller -> scroller.setValue(0f));
-        }).bind(DataBindingBuilder.intValS2C(() -> getRequiredItems(config).size()).build()));
-        materials.addEventListener(UIEvents.MOUSE_WHEEL, event -> {
-            int lastRow = Math.max(0, (count[0] + MATERIAL_COLUMNS - 1) / MATERIAL_COLUMNS - 2);
-            if (event.deltaY == 0 || lastRow == 0) return;
-            offset[0] = Math.clamp(offset[0] + (event.deltaY > 0 ? -1 : 1), 0, lastRow);
-            materials.verticalScroller(scroller -> scroller.setValue(offset[0] / (float) lastRow));
-            event.hasHandler = true;
-            event.stopImmediatePropagation();
-        }, true);
-        HostElements.tooltips(materials,
-            Component.translatable("gui.neoecoae.multiblock.preview.info.materials_scroll"));
-        for (int i = 0; i < MATERIAL_SLOT_COUNT; i++) {
-            int index = i;
-            RequiredItemSlot slot = new RequiredItemSlot(() -> hasRequiredItem(config, index),
-                () -> getRequiredItem(config, index).count());
-            slot.setValue(getRequiredItemStack(config, index));
-            slot.bind(DataBindingBuilder.itemStackS2C(() -> getRequiredItemStack(config, index)).build());
-            materials.addScrollViewChild(HostElements.absolute(slot,
-                i % MATERIAL_COLUMNS * 18, i / MATERIAL_COLUMNS * 18, 18, 18));
+    private static final class MaterialPanel extends UIElement {
+        private static final int VISIBLE_ROWS = 2;
+        private final List<UIElement> rows = new ArrayList<>();
+        private int firstRow;
+        private int lastStartRow;
+
+        private MaterialPanel(Config config) {
+            for (int i = 0; i < MATERIAL_SLOT_COUNT; i++) {
+                int column = i % MATERIAL_COLUMNS;
+                if (column == 0) {
+                    UIElement row = HostElements.absolute(new UIElement(), 0, 0, MATERIAL_COLUMNS * 18, 18);
+                    rows.add(row);
+                    addChild(row);
+                }
+                int index = i;
+                RequiredItemSlot slot = new RequiredItemSlot(() -> hasRequiredItem(config, index),
+                    () -> getRequiredItem(config, index).count());
+                slot.setValue(getRequiredItemStack(config, index));
+                slot.bind(DataBindingBuilder.itemStackS2C(() -> getRequiredItemStack(config, index)).build());
+                rows.getLast().addChild(HostElements.absolute(slot, column * 18, 0, 18, 18));
+            }
+            int count = getRequiredItems(config).size();
+            resetRows(count);
+            addChild(new SyncReceiver<>(count, value -> resetRows(value == null ? 0 : value))
+                .bind(DataBindingBuilder.intValS2C(() -> getRequiredItems(config).size()).build()));
+            addEventListener(UIEvents.MOUSE_WHEEL, event -> {
+                if (event.deltaY == 0 || lastStartRow == 0) return;
+                showRows(Math.clamp(firstRow + (event.deltaY > 0 ? -1 : 1), 0, lastStartRow));
+                event.hasHandler = true;
+                event.stopImmediatePropagation();
+            }, true);
         }
-        return materials;
+
+        private void resetRows(int count) {
+            int rowCount = Math.ceilDiv(Math.min(count, MATERIAL_SLOT_COUNT), MATERIAL_COLUMNS);
+            lastStartRow = Math.max(0, rowCount - VISIBLE_ROWS);
+            showRows(0);
+        }
+
+        private void showRows(int start) {
+            firstRow = start;
+            for (int i = 0; i < rows.size(); i++) {
+                int relative = i - start;
+                UIElement row = rows.get(i);
+                boolean visible = relative >= 0 && relative < VISIBLE_ROWS;
+                row.setDisplay(visible);
+                if (visible) row.layout(layout -> layout.top(relative * 18));
+            }
+        }
     }
 
-    private static UIElement createFooter(Config config) {
+    private static UIElement createFooter(Config config, NetworkSelector network) {
         UIElement footer = new UIElement().style(style -> style.backgroundTexture(IGuiTexture.EMPTY));
         Component[] tooltip = {buildResultTooltip(config)};
         footer.addChild(new SyncReceiver<>(tooltip[0], value ->
             tooltip[0] = value == null ? Component.empty() : value)
             .bind(DataBindingBuilder.componentS2C(() -> buildResultTooltip(config)).build()));
-        Label status = syncedLabel(() -> buildStatusComponent(config));
+        Label status = network.status;
         status.textStyle(MultiblockBuilderUI::compactTextStyle);
         status.addEventListener(UIEvents.HOVER_TOOLTIPS, event ->
             event.hoverTooltips = tooltipLines(tooltip[0]));
-        Button build = new Button().setText("gui.neoecoae.multiblock.build", true)
+        Button build = new Button().setText(buildButtonKey(config.formed().getAsBoolean()), true)
             .setOnServerClick(event -> config.build().run());
         build.layout(layout -> layout.paddingAll(0));
         centerButtonText(build);
+        build.addChild(new SyncReceiver<>(config.formed().getAsBoolean(),
+            formed -> build.setText(buildButtonKey(Boolean.TRUE.equals(formed)), true))
+            .bind(DataBindingBuilder.boolS2C(config.formed()::getAsBoolean).build()));
+        Consumer<Integer> updateStatus = value -> {
+            BuildStatus current = BuildStatus.values()[value];
+            status.setText(current.text());
+            build.setActive(current.enabled);
+        };
+        int initial = buildStatus(config).ordinal();
+        updateStatus.accept(initial);
+        footer.addChild(new SyncReceiver<>(initial, updateStatus)
+            .bind(DataBindingBuilder.intValS2C(() -> buildStatus(config).ordinal()).build()));
         build.addEventListener(UIEvents.HOVER_TOOLTIPS, event ->
             event.hoverTooltips = tooltipLines(tooltip[0]));
-        footer.addChildren(HostElements.absolute(status, 11, 1, 94, 16),
+        footer.addChildren(status, HostElements.absolute(network, 91, -1, 16, 20),
             HostElements.absolute(build, 111, 0, 58, 18));
         return footer;
     }
 
+    private static String buildButtonKey(boolean formed) {
+        return formed ? "gui.neoecoae.multiblock.extend" : "gui.neoecoae.multiblock.build";
+    }
+
     private static Component buildResultTooltip(Config config) {
-        return buildStatusComponent(config).copy()
+        return buildStatus(config).text().copy()
             .append("\n").append(Component.translatable("gui.neoecoae.multiblock.missing", getMissingBlockCount(config)))
             .append("\n").append(Component.translatable("gui.neoecoae.multiblock.reused", getReusedBlockCount(config)))
             .append("\n").append(Component.translatable("gui.neoecoae.multiblock.required_items", getRequiredItemCount(config)))
@@ -250,26 +359,42 @@ public final class MultiblockBuilderUI {
             .append("\n").append(buildConflictTooltipComponent(getConflictPositions(config)));
     }
 
-    private static Component buildStatusComponent(Config config) {
-        if (config.formed().getAsBoolean()) {
-            return Component.translatable("gui.neoecoae.multiblock.status.controller_formed");
+    private enum BuildStatus {
+        BUSY("build_in_progress", false, 0x236f80),
+        EXTEND_HINT("extend_hint", false, 0x3f3d52),
+        UNAVAILABLE("no_definition", false, 0x913331),
+        CONFLICT("conflicts_detected", true, 0x913331),
+        MISSING("not_enough_items", true, 0x913331),
+        COMPLETE("structure_ready", true, 0x205c35),
+        READY("ready_to_build", true, 0x205c35),
+        EXTEND("ready_to_extend", true, 0x205c35);
+
+        private final String key;
+        private final boolean enabled;
+        private final int color;
+
+        BuildStatus(String key, boolean enabled, int color) {
+            this.key = key;
+            this.enabled = enabled;
+            this.color = color;
         }
-        if (config.buildInProgress().getAsBoolean()) {
-            return Component.translatable("gui.neoecoae.multiblock.status.build_in_progress");
+
+        private Component text() {
+            return Component.translatable("gui.neoecoae.multiblock.status." + key).withColor(color);
         }
+    }
+
+    private static BuildStatus buildStatus(Config config) {
+        if (config.buildInProgress().getAsBoolean()) return BuildStatus.BUSY;
+        boolean formed = config.formed().getAsBoolean();
         MultiBlockPlacementPlan plan = config.previewPlan().get();
-        if (plan == null) {
-            return Component.translatable("gui.neoecoae.multiblock.status.no_definition");
+        if (plan == null) return formed ? BuildStatus.EXTEND_HINT : BuildStatus.UNAVAILABLE;
+        if (!plan.getConflictPositions().isEmpty()) return BuildStatus.CONFLICT;
+        if (plan.getMissingBlocks().isEmpty()) return formed ? BuildStatus.EXTEND_HINT : BuildStatus.COMPLETE;
+        if (!config.player().isCreative() && !MultiBlockPlacementService.hasRequiredItems(config.player(), plan.getRequiredItems())) {
+            return BuildStatus.MISSING;
         }
-        if (!plan.getConflictPositions().isEmpty()) {
-            return Component.translatable("gui.neoecoae.multiblock.status.conflicts_detected");
-        }
-        if (plan.getMissingBlocks().isEmpty()) {
-            return Component.translatable("gui.neoecoae.multiblock.status.structure_ready");
-        }
-        return hasRequiredItems(config)
-            ? Component.translatable("gui.neoecoae.multiblock.status.ready_to_build")
-            : Component.translatable("gui.neoecoae.multiblock.status.not_enough_items");
+        return formed ? BuildStatus.EXTEND : BuildStatus.READY;
     }
 
     private static int getMissingBlockCount(Config config) {
@@ -309,18 +434,6 @@ public final class MultiblockBuilderUI {
             return true;
         }
         return MultiBlockPlacementService.countMatchingItems(config.player(), requiredItem.stack()) >= requiredItem.count();
-    }
-
-    private static boolean hasRequiredItems(Config config) {
-        if (config.player().isCreative()) {
-            return true;
-        }
-        for (RequiredItem requiredItem : getRequiredItems(config)) {
-            if (MultiBlockPlacementService.countMatchingItems(config.player(), requiredItem.stack()) < requiredItem.count()) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private static List<RequiredItem> getRequiredItems(Config config) {

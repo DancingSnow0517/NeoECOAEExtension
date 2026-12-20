@@ -242,6 +242,11 @@ public final class ECOCraftConfirmScreen extends AEBaseScreen<CraftConfirmMenu> 
             setTextContent("complex_tree_hint", Component.translatable("gui.neoecoae.crafting_report.ae2_byte_bound")
                 .withColor(0xFFCC66));
         }
+        if (!bigOrder && (Object) menu instanceof ECOCraftConfirmMenuMode mode && !mode.neoecoae$cpuRejection().isEmpty()) {
+            cpuDetails = Component.translatable(mode.neoecoae$cpuRejection()).withColor(0xFFCC66);
+            start.active = false;
+            start.setTooltip(net.minecraft.client.gui.components.Tooltip.create(cpuDetails));
+        }
         setTextContent("cpu_status", cpuDetails);
         boolean exactMaterialTable = shouldUseExactMaterialTable();
         int size = exactMaterialTable ? exactMaterials().size()

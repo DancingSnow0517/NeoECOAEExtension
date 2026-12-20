@@ -157,6 +157,8 @@ public final class ECOPlanMaterialValidator {
     private static Map<IPatternDetails, List<CompiledInput>> compiledInputs(@Nullable CompiledNetwork network) {
         Map<IPatternDetails, List<CompiledInput>> result = new IdentityHashMap<>();
         if (network == null) return result;
+        network.materialAlternatives().values().forEach(patterns -> patterns.forEach(pattern ->
+            result.put(pattern.details(), pattern.inputs())));
         network.producers().values().forEach(patterns -> patterns.forEach(pattern ->
             result.put(pattern.details(), pattern.inputs())));
         return result;

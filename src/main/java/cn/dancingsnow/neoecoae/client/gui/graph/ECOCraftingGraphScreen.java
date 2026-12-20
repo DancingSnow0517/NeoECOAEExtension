@@ -416,7 +416,7 @@ public final class ECOCraftingGraphScreen extends Screen {
             return true;
         }
         if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && itemActions != null) {
-            var key = getECOStackAt((int) mouseX, (int) mouseY);
+            var key = materialKeyAt((int) mouseX, (int) mouseY);
             if (key != null) {
                 panning = false;
                 camera.stop();
@@ -868,6 +868,11 @@ public final class ECOCraftingGraphScreen extends Screen {
      * integration uses this hit test to make material nodes available to recipe and usage lookups.</p>
      */
     public @Nullable AEKey getECOStackAt(int mouseX, int mouseY) {
+        if (search == null || search.isFocused() || depthInput.visible) return null;
+        return materialKeyAt(mouseX, mouseY);
+    }
+
+    private @Nullable AEKey materialKeyAt(int mouseX, int mouseY) {
         if (itemActionsVisible()) return null;
         var summaryMaterial = materialSummary.materialAt(mouseX, mouseY);
         if (summaryMaterial != null) return summaryMaterial.key();

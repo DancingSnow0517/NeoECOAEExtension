@@ -4,22 +4,31 @@ import org.jetbrains.annotations.Nullable;
 
 /** Immutable per-batch overclock settings for the large integrated workstation. */
 public record LargeWorkstationOverclock(int coolingTier, int maxParallelism, int energyMultiplier) {
-    private static final int[] DESCENDING_TIERS = {9, 6, 2};
     public static final int BASE_PARALLELISM = 256;
     public static final LargeWorkstationOverclock NORMAL = new LargeWorkstationOverclock(0, BASE_PARALLELISM, 1);
 
+    private static final LargeWorkstationOverclock TIER_2 = new LargeWorkstationOverclock(2, 16_384, 1);
+    private static final LargeWorkstationOverclock TIER_6 = new LargeWorkstationOverclock(6, 65_536, 1);
+    private static final LargeWorkstationOverclock TIER_9 = new LargeWorkstationOverclock(9, 262_144, 1);
+    private static final LargeWorkstationOverclock[] DESCENDING_TIERS = {TIER_9, TIER_6, TIER_2};
+
     public static LargeWorkstationOverclock forTemperature(boolean overclocked, double temperature) {
-        if (!overclocked) return NORMAL;
-        for (int tier : DESCENDING_TIERS) {
-            LargeWorkstationOverclock profile = forCoolingTier(tier);
-            if (profile.isTemperatureReady(temperature)) return profile;
+        if (!overclocked) {
+            return NORMAL;
+        }
+        for (var profile : DESCENDING_TIERS) {
+            if (profile.isTemperatureReady(temperature)) {
+                return profile;
+            }
         }
         return NORMAL;
     }
 
     /** Legacy coolant mode has no temperature or selected-tier requirement. */
     public static LargeWorkstationOverclock forCoolant(boolean overclocked, boolean activeCooling, int coolingTier) {
-        if (!overclocked || !activeCooling) return NORMAL;
+        if (!overclocked || !activeCooling) {
+            return NORMAL;
+        }
         LargeWorkstationOverclock profile = forCoolingTier(coolingTier);
         return profile == null ? NORMAL : profile;
     }
@@ -28,9 +37,9 @@ public record LargeWorkstationOverclock(int coolingTier, int maxParallelism, int
     public static LargeWorkstationOverclock forCoolingTier(int coolingTier) {
         return switch (coolingTier) {
             // These are the max_overclock values from the shared F-series cooling recipes.
-            case 2 -> new LargeWorkstationOverclock(2, 16_384, 1);
-            case 6 -> new LargeWorkstationOverclock(6, 65_536, 1);
-            case 9 -> new LargeWorkstationOverclock(9, 262_144, 1);
+            case 2 -> TIER_2;
+            case 6 -> TIER_6;
+            case 9 -> TIER_9;
             default -> null;
         };
     }
@@ -41,25 +50,37 @@ public record LargeWorkstationOverclock(int coolingTier, int maxParallelism, int
             return NORMAL;
         }
         LargeWorkstationOverclock profile = forCoolingTier(coolingTier);
-        int legacyMultiplier = switch (coolingTier) { case 2 -> 8; case 6 -> 32; case 9 -> 64; default -> -1; };
+        int legacyMultiplier = switch (coolingTier) {
+            case 2 -> 8;
+            case 6 -> 32;
+            case 9 -> 64;
+            default -> -1;
+        };
         return profile != null && (energyMultiplier == 1 || energyMultiplier == legacyMultiplier) ? profile : null;
     }
 
     /** Kelvin threshold: 20 / 50 / 80 °C above the idle floor. */
     public double minimumTemperature() {
-        double above = switch (coolingTier) { case 2 -> 20; case 6 -> 50; case 9 -> 80; default -> 0; };
+        double above = switch (coolingTier) {
+            case 2 -> 20;
+            case 6 -> 50;
+            case 9 -> 80;
+            default -> 0;
+        };
         return LargeWorkstationThermal.MIN_TEMPERATURE + above;
     }
 
     public boolean isTemperatureReady(double temperature) {
         return Double.isFinite(temperature) && temperature >= minimumTemperature()
-            && temperature < LargeWorkstationThermal.overheatTemperature();
+                && temperature < LargeWorkstationThermal.overheatTemperature();
     }
 
     /** The next tier a manual preheat run stops at. */
     public static int nextPreheatTier(double temperature) {
-        if (temperature < forCoolingTier(2).minimumTemperature()) return 2;
-        return temperature < forCoolingTier(6).minimumTemperature() ? 6 : 9;
+        if (temperature < TIER_2.minimumTemperature()) {
+            return 2;
+        }
+        return temperature < TIER_6.minimumTemperature() ? 6 : 9;
     }
 
     public boolean isOverclocked() {

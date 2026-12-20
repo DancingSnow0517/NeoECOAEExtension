@@ -46,7 +46,17 @@ public final class ECOBigOrderPlanner {
                 capacity = false;
             }
             if (candidate == 1) return new Answer(last, capacity, false);
-            candidate = Math.max(1, candidate / 2);
+            // A wide plan can be dozens of halvings above the CPU's range. Use its byte
+            // magnitude only to choose the next probe. Batch rounding, stock and seeds
+            // make scaling the plan itself unsafe. Leave room to retry smaller quantities.
+            int shift = 1;
+            if (last.status() == PlanningStatus.PLANNED_BUT_AMOUNT_UNREPRESENTABLE
+                    && last.executable() && bytes > 0) {
+                int excess = last.theoreticalBytes().bitLength() - (Long.SIZE - Long.numberOfLeadingZeros(bytes));
+                int halfBits = (Long.SIZE - Long.numberOfLeadingZeros(candidate)) / 2;
+                shift = Math.max(1, Math.min(excess / 2, halfBits));
+            }
+            candidate = Math.max(1, candidate >>> shift);
         }
     }
 }

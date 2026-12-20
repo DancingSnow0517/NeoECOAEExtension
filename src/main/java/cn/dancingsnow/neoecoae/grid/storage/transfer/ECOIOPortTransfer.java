@@ -224,7 +224,7 @@ public final class ECOIOPortTransfer {
 
     private boolean refreshOutputListing(MEStorage source, boolean discoverChanges, Predicate<AEKey> filter) {
         StorageListingVersion versioned = source instanceof StorageListingVersion value ? value : null;
-        long version = versioned == null ? StorageListingVersion.UNKNOWN : versioned.neoecoae$listingVersion();
+        long version = StorageListingVersion.revision(source);
         Object identity = versioned == null ? source : versioned.neoecoae$listingIdentity();
         boolean busScope = StorageBusTransferFilter.isActive();
         boolean sameView = source == listedSource && identity == listedIdentity && busScope == listedBusScope

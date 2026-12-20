@@ -176,6 +176,7 @@ dependencies {
     devMods("curse.maven:jade-324717:8591319") { transitive = false }
     devMods("mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}") { transitive = false }
     devMods("curse.maven:ae2-jei-integration-1074338:7727898") { transitive = false }
+    compileOnly("maven.modrinth:extendedae-plus:Bm8LwH2q") { transitive = false }
     devMods("maven.modrinth:extendedae-plus:Bm8LwH2q") { transitive = false } // 1.6.4.2
     devMods("maven.modrinth:merequester:hLs5MFnR") { transitive = false } // 1.21.1-1.5.0
     // All storage-cell integrations share the same development client.
@@ -242,17 +243,16 @@ dependencies {
     implementation("curse.maven:omni-cells-1359517:8050965")
 
     // Compile and install the same Lightning/Thunderbolt pair in the development client.
-    def localAe2LtJar = providers.gradleProperty("ae2lt_local_jar").orNull
-    if (localAe2LtJar) {
+    def localAe2LtJar = providers.gradleProperty("ae2lt_local_jar").map { file(it) }.orNull
+    if (localAe2LtJar != null) {
         compileOnly(files(localAe2LtJar))
         devMods(files(localAe2LtJar))
     } else {
-        // 2.1.4-beta3
-        compileOnly("maven.modrinth:ae2-lightning-tech:OkvUBTmh") { transitive = false }
-        devMods("maven.modrinth:ae2-lightning-tech:OkvUBTmh") { transitive = false }
+        compileOnly("maven.modrinth:ae2-lightning-tech:phRkpLot") { transitive = false } // 2.1.5
+        devMods("maven.modrinth:ae2-lightning-tech:phRkpLot") { transitive = false }
     }
-    compileOnly("maven.modrinth:thunderbolt-core:i3H7uX2O") { transitive = false } // 2.0.3
-    devMods("maven.modrinth:thunderbolt-core:i3H7uX2O") { transitive = false }
+    compileOnly("maven.modrinth:thunderbolt-core:zzGMQNC0") { transitive = false } // 2.0.4
+    devMods("maven.modrinth:thunderbolt-core:zzGMQNC0") { transitive = false }
     // ModernFix dynamic_resources bakes models on demand; formed-model wrappers must survive it.
     compileOnly("maven.modrinth:modernfix:bxqTIGhS") { transitive = false } // 5.28.0+mc1.21.1
     devMods("maven.modrinth:modernfix:bxqTIGhS") { transitive = false }
@@ -476,6 +476,7 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             mod_name               : mod_name,
             mod_license            : mod_license,
             mod_version            : mod_version,
+            ae2lt_version          : ae2lt_version,
             mod_authors            : mod_authors,
             mod_description        : mod_description
     ]
