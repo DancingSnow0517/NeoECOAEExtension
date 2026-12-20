@@ -6,6 +6,11 @@
   "compatibilityLevel": "JAVA_17",
   "mixins": [
     "GTMEPatternBufferMixin",
+    "GTMultiblockPartAccessor",
+    "GTRecipeLogicAccessor",
+    "GTRecipeRunsMixin",
+    "GTPatternBufferAccessor",
+    "GTLegacyPatternBufferMixin",
     "GTLInfinityCellInventoryMixin",
     "GTLFastInfinityCellTransferMixin"
   ],

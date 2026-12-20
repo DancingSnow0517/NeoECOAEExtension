@@ -21,6 +21,8 @@ import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOProcessingTargetProvider.Ta
 import cn.dancingsnow.neoecoae.api.me.pattern.ECOPatternWrappers;
 import cn.dancingsnow.neoecoae.blocks.entity.LargeWorkstationPatternProvider;
 import cn.dancingsnow.neoecoae.grid.storage.bulk.ECOBulkConversionPattern;
+import cn.dancingsnow.neoecoae.integration.common.processing.ProcessingReflection;
+import cn.dancingsnow.neoecoae.integration.gregtech.ECOGregTechMachineStatus;
 import cn.dancingsnow.neoecoae.mixins.ae2.accessor.PatternProviderLogicAccessor;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -178,8 +180,10 @@ public final class ECOProviderActions {
             if (level == null || !level.hasChunkAt(target.position())) continue;
             var be = level.getBlockEntity(target.position());
             if (be == null || be.isRemoved()) continue;
-            Object machine = member(be, "getMetaMachine");
-            if (machine == null || member(machine, "getRecipeLogic") == null) continue;
+            var machine = ECOGregTechMachineStatus.recipeMachine(be);
+            if (machine == null) {
+                continue;
+            }
             var source = new Source(machine, be, null, be.getBlockState().getBlock().getName());
             machines.putIfAbsent(source.id(), source);
         }
@@ -189,20 +193,26 @@ public final class ECOProviderActions {
     static Source locate(ICraftingProvider provider) {
         Object current = provider;
         for (int depth = 0; current != null && depth < 8; depth++) {
-            Object host = current instanceof PatternProviderLogicAccessor access ? access.neoecoae$getHost()
-                : current instanceof PatternProviderLogicHost ? current : member(current, "host");
+            var holder = ECOGregTechMachineStatus.holder(current);
+            if (holder != null && holder.getLevel() != null) {
+                return new Source(current, holder, null, holder.getBlockState().getBlock().getName());
+            }
+            Object host = current;
+            if (current instanceof PatternProviderLogicAccessor access) {
+                host = access.neoecoae$getHost();
+            } else if (!(current instanceof PatternProviderLogicHost)) {
+                host = member(current, "host");
+            }
             if (host instanceof PatternProviderLogicHost patternHost) {
                 var be = patternHost.getBlockEntity();
                 return be.getLevel() == null ? null : new Source(patternHost, be,
                     host instanceof AEBasePart part ? part.getSide() : null,
                     patternHost.getTerminalIcon().getDisplayName());
             }
-            Object holder = member(current, "getHolder");
-            if (holder instanceof BlockEntity be && be.getLevel() != null && member(be, "getMetaMachine") == current) {
-                return new Source(current, be, null, be.getBlockState().getBlock().getName());
+            var next = providerLogic(current);
+            if (next == current) {
+                break;
             }
-            Object next = member(current, "getLogic");
-            if (next == current) break;
             current = next;
         }
         return null;
@@ -234,8 +244,8 @@ public final class ECOProviderActions {
         }
 
         public boolean openMachine(ServerPlayer player) {
-            return available(player) && member(blockEntity, "getMetaMachine") == host
-                && member(host, "getRecipeLogic") != null && ECORemoteMachineUI.open(blockEntity, host, player);
+            return available(player) && ECOGregTechMachineStatus.recipeMachine(blockEntity) == host
+                    && ECORemoteMachineUI.open(blockEntity, host, player);
         }
 
         private boolean available(ServerPlayer player) {
@@ -246,20 +256,23 @@ public final class ECOProviderActions {
         }
     }
 
-    static Object member(Object object, String name) {
-        if (object == null) return null;
+    /** Some addon wrappers expose getLogic without implementing AE2's host interface. */
+    public static @Nullable Object providerLogic(Object provider) {
+        if (provider instanceof PatternProviderLogicHost host) {
+            return host.getLogic();
+        }
+        return member(provider, "getLogic");
+    }
+
+    private static Object member(Object object, String name) {
         try {
-            try {
-                var method = object.getClass().getMethod(name);
-                if (method.trySetAccessible()) return method.invoke(object);
-            } catch (NoSuchMethodException ignored) {}
-            for (var type = object.getClass(); type != null; type = type.getSuperclass()) {
-                try {
-                    var field = type.getDeclaredField(name);
-                    if (field.trySetAccessible()) return field.get(object);
-                } catch (NoSuchFieldException ignored) {}
+            var method = ProcessingReflection.publicNoArgMethod(object.getClass(), name);
+            if (method != null && (method.canAccess(object) || method.trySetAccessible())) {
+                return method.invoke(object);
             }
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError unsupported) {}
-        return null;
+            return ProcessingReflection.field(object, name);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unsupported) {
+            return null;
+        }
     }
 }

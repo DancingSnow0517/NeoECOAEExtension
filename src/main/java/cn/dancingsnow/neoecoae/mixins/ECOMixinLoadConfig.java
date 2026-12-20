@@ -62,6 +62,14 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
             case "ae2.storage.StorageServiceMixin" ->
                 !hasClassResource("org/gtlcore/gtlcore/integration/ae2/InventorySnapshotVersion.class");
             case "ae2.storage.NetworkStoragePerformanceMixin" -> Boolean.getBoolean("neoecoae.storagePerformance");
+            case "gregtech.GTMultiblockPartAccessor" ->
+                hasGTMember(targetClassName, "controllerPositions", "Ljava/util/Set;");
+            case "gregtech.GTRecipeLogicAccessor" ->
+                hasGTMember(targetClassName, "waitingReason", "Lnet/minecraft/network/chat/Component;");
+            case "gregtech.GTRecipeRunsMixin" -> hasGTMember(targetClassName, "getTotalRuns", "()I");
+            case "gregtech.GTPatternBufferAccessor" -> hasGTMember(targetClassName, "proxies", "Ljava/util/Set;");
+            case "gregtech.GTLegacyPatternBufferMixin" ->
+                hasGTMember(targetClassName, "proxies", "Ljava/util/HashSet;");
             case "gregtech.GTLFastInfinityCellTransferMixin" -> hasTarget(targetClassName);
             case "gregtech.GTLInfinityCellInventoryMixin" ->
                 hasClassResource("org/gtlcore/gtlcore/integration/ae2/storage/PreciseStorageAmount.class")
@@ -89,6 +97,26 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
 
     private static boolean hasClassResource(String resource) {
         return ECOMixinLoadConfig.class.getClassLoader().getResource(resource) != null;
+    }
+
+    // GTM 1.4.x and 7.x use different field descriptors and only newer recipes expose getTotalRuns().
+    private static boolean hasGTMember(String targetClassName, String name, String descriptor) {
+        if (!hasTarget(targetClassName)) {
+            return false;
+        }
+        try {
+            var node = MixinService.getService().getBytecodeProvider().getClassNode(targetClassName);
+            if (descriptor.startsWith("(")) {
+                return node.methods.stream().anyMatch(method -> method.name.equals(name)
+                        && method.desc.equals(descriptor)
+                        && (method.access & (Opcodes.ACC_STATIC | Opcodes.ACC_PUBLIC)) == Opcodes.ACC_PUBLIC);
+            }
+            return node.fields.stream().anyMatch(field -> field.name.equals(name)
+                    && field.desc.equals(descriptor) && (field.access & Opcodes.ACC_STATIC) == 0);
+        } catch (Exception | LinkageError failure) {
+            LoggerFactory.getLogger("neoecoae").warn("Cannot inspect GTM member {}.{}", targetClassName, name, failure);
+            return false;
+        }
     }
 
     private static boolean supportsMekanismKey(String targetClassName) {

@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.integration.ae2;
 
+import cn.dancingsnow.neoecoae.integration.gregtech.ECOGregTechMachineStatus;
 import com.lowdragmc.lowdraglib.gui.factory.UIFactory;
 import com.lowdragmc.lowdraglib.gui.modular.IUIHolder;
 import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
@@ -16,7 +17,7 @@ import net.minecraftforge.fml.loading.FMLEnvironment;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Opens GT's own UI through LDLib, without requiring a client-loaded target chunk or linking GT classes. */
+/** Opens GT's own UI through LDLib, even when the client has no local copy of the target chunk. */
 final class ECORemoteMachineUI {
     private static final Logger LOGGER = LoggerFactory.getLogger("neoecoae");
     private record Holder(BlockEntity blockEntity, IUIHolder machine, CompoundTag updateTag) {}
@@ -83,7 +84,7 @@ final class ECORemoteMachineUI {
                     blockEntity.setLevel(level);
                     blockEntity.handleUpdateTag(data);
                 }
-                if (!(ECOProviderActions.member(blockEntity, "getMetaMachine") instanceof IUIHolder machine)) {
+                if (!(ECOGregTechMachineStatus.machine(blockEntity) instanceof IUIHolder machine)) {
                     LOGGER.warn("Remote machine UI host {} at {} does not expose an LDLib UI holder", id, pos);
                     return null;
                 }
