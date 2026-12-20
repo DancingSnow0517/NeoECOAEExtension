@@ -1,7 +1,7 @@
-"""Prepare the same bilingual Markdown for GitHub and the configured mod platforms.
+"""Prepare the same Markdown for GitHub and the configured mod platforms.
 
 Use a version file or a '## [version]' section in the branch changelog.
-Write each change as a Chinese bullet with an indented English translation.
+Translations are optional. Indent them under the corresponding change.
 Use verified authors and commit IDs. Separate multiple IDs with commas:
 
 ### Added / 新增
@@ -83,10 +83,6 @@ if __name__ == "__main__":
     notes = format_notes(source_text or original)
     if not notes:
         raise ValueError(f"Provide release notes for {tag} in {source} or the GitHub release body")
-    legacy = "## 中文" in notes and "## English" in notes
-    if not legacy and (source_text or any(f"### {title}" in notes for title in HEADINGS)):
-        if not re.search(r"(?m)^- .*[\u4e00-\u9fff]", notes) or not re.search(r"(?m)^  - .*[A-Za-z]", notes):
-            raise ValueError("Both Chinese and English release notes are required")
     Path(".github/release-notes.md").write_text(notes + "\n", encoding="utf-8")
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         print(f"update={str(notes != original).lower()}", file=output)
