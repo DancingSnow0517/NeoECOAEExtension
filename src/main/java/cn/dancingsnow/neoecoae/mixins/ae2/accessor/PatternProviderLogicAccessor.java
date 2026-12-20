@@ -1,10 +1,8 @@
 package cn.dancingsnow.neoecoae.mixins.ae2.accessor;
 
 import appeng.api.crafting.IPatternDetails;
-import appeng.api.stacks.GenericStack;
 import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.helpers.patternprovider.PatternProviderLogicHost;
-import java.util.List;
 import java.util.Set;
 import net.minecraft.core.Direction;
 import org.spongepowered.asm.mixin.Mixin;
@@ -16,9 +14,6 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 public interface PatternProviderLogicAccessor {
     @Accessor("host")
     PatternProviderLogicHost neoecoae$getHost();
-
-    @Accessor("sendList")
-    List<GenericStack> neoecoae$getSendList();
 
     @Invoker("getActiveSides")
     Set<Direction> neoecoae$getActiveSides();

@@ -487,10 +487,6 @@ public class NEComputationCluster extends NECluster<NEComputationCluster> {
         return allocatedCpuSnapshot;
     }
 
-    public boolean isCpuRegistered(ECOCraftingCPU cpu) {
-        return activeCpus.get(cpu.getPlan()) == cpu;
-    }
-
     public List<ECOCraftingCPU> getActiveCPUs() {
         List<ECOCraftingCPU> cpus = new ArrayList<>();
         for (ECOCraftingCPU cpu : getAllocatedCPUs()) {

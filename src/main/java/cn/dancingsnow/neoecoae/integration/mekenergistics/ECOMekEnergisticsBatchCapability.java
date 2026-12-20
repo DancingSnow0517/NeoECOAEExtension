@@ -4,6 +4,7 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IManagedGridNode;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.KeyCounter;
+import cn.dancingsnow.neoecoae.integration.common.ECOProcessingBatch;
 import java.lang.reflect.Method;
 import java.util.Optional;
 import org.jetbrains.annotations.Nullable;
@@ -46,7 +47,7 @@ public final class ECOMekEnergisticsBatchCapability {
         return type.getSuperclass() == null ? null : findOwner(type.getSuperclass());
     }
 
-    public static final class Session {
+    public static final class Session implements ECOProcessingBatch {
         private final ICraftingProvider provider;
         private final Api api;
 
@@ -55,6 +56,7 @@ public final class ECOMekEnergisticsBatchCapability {
             this.api = api;
         }
 
+        @Override
         public long inspect(IPatternDetails pattern, KeyCounter[] inputs, long requested) {
             if (requested <= 0) return 0;
             try {
@@ -68,6 +70,7 @@ public final class ECOMekEnergisticsBatchCapability {
         }
 
         /** Returns unaccepted copies, matching the native processing dispatch contract. */
+        @Override
         public long submit(IPatternDetails pattern, KeyCounter[] inputs, long copies) {
             if (copies <= 0) return Math.max(0, copies);
             try {

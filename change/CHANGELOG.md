@@ -17,6 +17,36 @@
 - 附属 API：新增 `ECOMultiblockReplacement`（功能名 `multiblock_replacement`），支持跨 tick 逐格替换多方块系统；会话内暂停结构重算与内置主机 tick，关闭后按实际方块重建。
 - 附属 API：新增 `ECOTierValueProfiles` 与 `ECOTierValues`（功能名 `tier_values`），整合包与附属可在 setup 阶段替换内置 L4/L6/L9 的合成并行、计算并行、线程数、闪存晶阵字节数与部件默认待机功耗，未注册时数值不变。
 
+## [21.3.2]
+
+**Minecraft 1.21.1 · NeoForge**
+
+### 新增
+- 已成型的多方块支持增量扩建，自动搭建时可选择或升级网络交换模块。（by @Yang120231 in 33881336b, 4ba7121c3）
+  - Expand an existing multiblock and select or upgrade its network switch during automatic construction.
+- AE2 闪电科技联动支持时间轮合成、超频 IO 端口和工作站无线连接。（by @Yang120231 in 9132b8b67）
+  - AE2 Lightning Tech integration now supports time wheel crafting, overclocked IO ports and wireless workstation connections.
+
+### 变更
+- 更新大型集成工作站的智能冷却界面，统一温控计算和超频档位。（by @Yang120231 in aefc617cc, baa90d242）
+  - Updated the large integrated workstation’s smart cooling panel and aligned its temperature calculations with overclock tiers.
+- 普通批量发料与智能翻倍共用发料规则，每刻发料量受 CPU 并行数限制。（by @Yang120231 in 31736ca36, 2a32f8073）
+  - Batch dispatch and smart doubling now follow the same rules, with per-tick limits based on CPU parallelism.
+
+### 修复
+- 修复副产物循环配方的规划错误、CPU 字节计费遗漏和提交时误报离线的问题。（by @Yang120231 in 863054889, 93e487dd8, 2b7491051）
+  - Fixed planning errors, missing CPU byte costs and false offline warnings for recipes that reuse byproducts.
+- 修复暂停合成任务后仍继续发料，以及引力加工工厂批量发料不足的问题。（by @Yang120231 in 6cc566a2d, 86345245a）
+  - Fixed dispatch continuing after a job was paused and incomplete batch deliveries to the gravity processing factory.
+- 修复大型集成工作站的冷却扣费和追加批次后的供电问题。（by @Yang120231 in 3b3ac1b7d, ab72dbdc9）
+  - Corrected cooling energy costs and power shortages after adding batches to a large integrated workstation.
+- 修复 ECO 界面中的 EMI 和 JEI 配方查询与收藏。（by @Yang120231 in 63dd923bd）
+  - Fixed EMI and JEI recipe lookups and bookmarks in ECO screens.
+
+### 性能
+- 优化大订单试算，减少跨子网存储总线和存储元件对未变库存的重复清点。（by @Yang120231 in 863054889, de9b1580f, e0bdcd30a）
+  - Improved planning for large orders and reduced repeated scans of unchanged inventories across subnets and storage cells.
+
 ## 21.3.0 (2026-11-25)
 
 **本次汇总自 `21.2.18` 以来的全部更新：重做无限存储启停与控制器迁移机制，优化主机与样板交互及批量同步，完善合成规划、循环批量派单与附属 API，并更新 AE2LT / OmniSequence / ExtendedAE Plus / JEI 兼容。**

@@ -68,6 +68,12 @@ public class NELangGenerator {
         provider.add("gui.neoecoae.smart_cooling.unformed", "Waiting for a formed workstation");
         provider.add("gui.neoecoae.smart_cooling.coolant_mode", "Coolant mode: pipe or ME supply");
         provider.add("gui.neoecoae.smart_cooling.title", "Smart Cooling Controller");
+        provider.add("gui.neoecoae.smart_cooling.temperature_info", "Temperature");
+        provider.add("gui.neoecoae.smart_cooling.coolant_info", "Coolant");
+        provider.add("gui.neoecoae.smart_cooling.current_label", "Current");
+        provider.add("gui.neoecoae.smart_cooling.target_short", "Target");
+        provider.add("gui.neoecoae.smart_cooling.buffer_label", "Buffer");
+        provider.add("gui.neoecoae.smart_cooling.use_label", "Usage");
         provider.add("gui.neoecoae.workstation.power_priority.ae", "Power priority: AE, then FE");
         provider.add("gui.neoecoae.workstation.power_priority.fe", "Power priority: FE, then AE");
         provider.add("gui.neoecoae.workstation.power_priority.title", "Power priority");

@@ -12,7 +12,6 @@ public record ECOBatchAdmission(Status status, long acceptedCrafts, boolean canC
         RESOURCES,
         TARGET_UNAVAILABLE,
         FAIRNESS,
-        TRANSPORT_LIMIT,
         UNKNOWN
     }
 

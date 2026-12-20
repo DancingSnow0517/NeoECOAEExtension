@@ -166,6 +166,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
 
     // Transient derived state rebuilt by the calculator; the BlockState property is render-only persistence.
     @Setter
+    @Getter
     private boolean mirrored;
     private boolean chunkUnloaded;
 
@@ -552,7 +553,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
         return StorageHostActionUI.create(new StorageHostActionUI.Config(
                 holder.player,
                 () -> selectedBuildLength,
-                () -> mirrorBuild,
+                () -> formed ? getBlockState().getOptionalValue(ECOStorageSystemBlock.MIRRORED).orElse(false) : mirrorBuild,
                 mirror -> buildController.setMirrorBuild(holder.player, mirror),
                 () -> buildController.decreaseBuildLength(holder.player),
                 () -> buildController.increaseBuildLength(holder.player),

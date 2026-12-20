@@ -25,8 +25,6 @@ import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.Map;
-import java.util.UUID;
 
 /** Owns CPU output claims, delivery retries and the dynamic final-output buffer. */
 public final class ECOCraftingOutputDelivery {
@@ -35,7 +33,6 @@ public final class ECOCraftingOutputDelivery {
     private final ECOCraftingCPULogic host;
     private final Object2LongLinkedOpenHashMap<AEKey> pendingFinalOutputs = new Object2LongLinkedOpenHashMap<>();
     private boolean deliveringFinalOutput;
-    private boolean receivingExactOutput;
 
     public ECOCraftingOutputDelivery(ECOCraftingCPULogic host) {
         this.host = host;
@@ -130,66 +127,6 @@ public final class ECOCraftingOutputDelivery {
             host.taskSchedulerForOutput().progress(appeng.hooks.ticking.TickHandler.instance().getCurrentTick());
         }
         return accepted;
-    }
-
-    public long insertForJob(UUID craftingJobId, AEKey what, long amount, Actionable type) {
-        var current = host.getJob();
-        if (what == null || amount <= 0L || craftingJobId == null || current == null
-                || !craftingJobId.equals(current.link.getCraftingID())
-                || ECOCraftingJobLifecycle.isTerminated(host.cpu.getLevel(), craftingJobId)) {
-            return 0L;
-        }
-        long accepted = host.insert(what, amount, type);
-        if (accepted < 0L || accepted > amount) {
-            throw new IllegalStateException("Invalid CPU insertion amount: " + accepted + " for " + amount);
-        }
-        // Directed output belongs to this CPU, but must not consume unrelated waiting entries.
-        if (type == Actionable.MODULATE && accepted < amount) {
-            host.getInventory().insert(what, amount - accepted, Actionable.MODULATE);
-            host.taskSchedulerForOutput().recordPhysicalInsert(what);
-            host.markCpuDirty();
-        }
-        return amount;
-    }
-
-    public java.math.BigInteger insertExactForJob(UUID jobId, AEKey key,
-            java.math.BigInteger amount, Actionable mode) {
-        var current = host.getJob();
-        if (receivingExactOutput || jobId == null || key == null || amount.signum() <= 0
-                || current == null || !jobId.equals(current.link.getCraftingID())
-                || ECOCraftingJobLifecycle.isTerminated(host.cpu.getLevel(), jobId))
-            return java.math.BigInteger.ZERO;
-        PlannerAmount quantity = PlannerAmount.of(amount);
-        if (quantity.fitsLong() || !current.exactOrder
-                || !(current.waitingFor instanceof cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory waiting)
-                || waiting.quantity(key).fitsLong()
-                || cn.dancingsnow.neoecoae.integration.thunderbolt.ECOOverloadCpuAccountingBridge
-                        .strictMatch(host, key, Long.MAX_VALUE, Long.MAX_VALUE) != Long.MAX_VALUE) {
-            return java.math.BigInteger.valueOf(insertForJob(jobId, key, quantity.longValueSaturated(), mode));
-        }
-        if (mode == Actionable.SIMULATE) return amount;
-        receivingExactOutput = true;
-        try {
-            var claimed = waiting.quantity(key).min(quantity);
-            if (!waiting.debitQuantities(Map.of(key, claimed))) return java.math.BigInteger.ZERO;
-            // ExactInventory commits all keys before notifying listeners. Even if a listener fails,
-            // the physical receipt is retained and must not be replayed by its worker.
-            try {
-                host.exactInventory().setEnabled(true);
-                host.exactInventory().restoreQuantities(Map.of(key, quantity));
-            } catch (RuntimeException listenerFailure) {
-                if (NEConfig.ecoCraftingOutputDeliveryDebug) LOGGER.warn("ECO exact output retained after an inventory listener failed", listenerFailure);
-            }
-            if (host.getJob() == current) {
-                host.recordCompletedCraftingWork(claimed.longValueSaturated(), key.getType());
-                host.taskSchedulerForOutput().recordPhysicalInsert(key);
-                host.taskSchedulerForOutput().progress(appeng.hooks.ticking.TickHandler.instance().getCurrentTick());
-            }
-            host.markCpuDirty();
-            return amount;
-        } finally {
-            receivingExactOutput = false;
-        }
     }
 
     public ECOCraftingOutputClaimResult claimCraftingOutput(ECOCraftingOutputClaimRequest request) {

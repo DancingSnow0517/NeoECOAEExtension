@@ -542,13 +542,6 @@ public class ECOCraftingWorkerBlockEntity extends cn.dancingsnow.neoecoae.blocks
         for (UUID jobId : threadsByJob.keySet()) ECOCraftingJobLifecycle.trackWorker(level, jobId, this, holding);
     }
 
-    public void releaseCompletedJobOutputs(UUID craftingJobId) {
-        var threads = threadsByJob.get(craftingJobId);
-        if (threads == null) return;
-        for (var thread : threads) thread.releaseCompletedJobOutputs(craftingJobId);
-        wakeTickingDevice();
-    }
-
     public boolean recoverJobToNetwork(UUID craftingJobId, MEStorage storage) {
         boolean recoveredAll = true;
         var threads = threadsByJob.get(craftingJobId);

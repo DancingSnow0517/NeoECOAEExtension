@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.gui.common;
 
+import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 import cn.dancingsnow.neoecoae.grid.crafting.display.format.DisplayNumbers;
 import appeng.api.behaviors.ContainerItemStrategies;
 import appeng.api.stacks.AEFluidKey;
@@ -9,6 +10,8 @@ import appeng.api.stacks.GenericStack;
 import appeng.menu.slot.FakeSlot;
 import appeng.util.ConfigInventory;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.FluidUtil;
 import org.jetbrains.annotations.Nullable;
 
 /** Uses the same CONFIG_STACKS/FakeSlot path and fluid units as AE2's InterfaceMenu. */
@@ -32,7 +35,11 @@ public final class FluidHatchInterfaceConfig {
             slot.increase(carried);
         } else if (button == 1) {
             var emptying = ContainerItemStrategies.getEmptyingAction(carried);
-            if (emptying != null && emptying.what() instanceof AEFluidKey) {
+            FluidStack contained = FluidUtil.getFluidContained(carried).orElse(FluidStack.EMPTY);
+            if (!contained.isEmpty()) {
+                slot.set(GenericStack.wrapInItemStack(new GenericStack(
+                    ECOKeyFactory.fluid(contained), contained.getAmount())));
+            } else if (emptying != null && emptying.what() instanceof AEFluidKey) {
                 // AEBaseScreen routes a container right-click to EMPTY_ITEM before FakeSlot actions.
                 slot.set(GenericStack.wrapInItemStack(new GenericStack(emptying.what(), emptying.maxAmount())));
             } else if (!slot.getItem().isEmpty()) {

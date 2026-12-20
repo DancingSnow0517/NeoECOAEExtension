@@ -4,23 +4,26 @@ import appeng.api.networking.IGrid;
 import appeng.api.stacks.KeyCounter;
 import appeng.hooks.ticking.TickHandler;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOBatchDispatchContext;
-import cn.dancingsnow.neoecoae.api.me.provider.ECOFastPathDispatchProvider;
-import cn.dancingsnow.neoecoae.integration.ae2.AE2PatternIntrospection;
+import cn.dancingsnow.neoecoae.api.me.provider.ECOFastPathDispatchProvider.Batch;
+import cn.dancingsnow.neoecoae.api.me.provider.ECOFastPathDispatchProvider.ExactPreparation;
+import cn.dancingsnow.neoecoae.api.me.provider.ECOFastPathDispatchProvider.Preparation;
+import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingPatternBusBlockEntity.BatchFastPathOffer;
+import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingPatternBusBlockEntity.VirtualFastPathOffer;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.ECOExtractedPatternExecution;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.classify.ECOFastPathLookup;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.state.ECOStatefulBatchCalculator;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.verify.ECOVerifiedFastPathExecution;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.verify.ECOVerifiedFastPathRecipe;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.verify.ECOVerifiedVirtualExecution;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.lifecycle.ECOCraftingJobLifecycle;
+import cn.dancingsnow.neoecoae.integration.ae2.AE2PatternIntrospection;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NECraftingCluster;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NECraftingNetworkCluster;
 import com.google.common.collect.MapMaker;
-import net.minecraft.world.level.Level;
-import org.jetbrains.annotations.Nullable;
-
+import java.math.BigInteger;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 
 /** Owns worker selection and the ordinary/FastPath dispatch contract for one pattern bus. */
 final class ECOCraftingPatternBusDispatcher {
@@ -81,210 +84,273 @@ final class ECOCraftingPatternBusDispatcher {
     }
 
     @Nullable
-    ECOFastPathDispatchProvider.Preparation prepareFastPath(ECOBatchDispatchContext context) {
+    Preparation prepareFastPath(ECOBatchDispatchContext context) {
         var controller = currentController();
         if (controller == null || context.level() != host.getLevel()) {
             return null;
         }
+
         var execution = context.execution();
         if (!execution.canUseFastPath()) {
             return null;
         }
-        if (controller.isFullVirtualCraftingMode()) {
-            var offer = findVirtualFastPathOffer(execution);
-            if (offer == null || !batchRecipe(offer.recipe(), execution)) {
-                return null;
-            }
-            var recipe = offer.recipe();
-            var calculator = ECOStatefulBatchCalculator.create(recipe, execution);
-            long capacity = calculator == null
-                ? recipe.arithmeticBatchLimit() : calculator.arithmeticBatchLimit();
-            return capacity <= 0L ? null : new ECOFastPathDispatchProvider.Preparation(
-                capacity, calculator, true, batch -> {
-                    if (batch.craftCount() > capacity) return false;
-                    var verified = recipe.withVirtualBatch(batch.craftCount(), context.craftingJobId(),
-                        batch.inputTotal(), batch.outputTotal(), batch.remainingTotal());
-                    return verified != null && pushVirtualBatch(verified, offer);
-                });
-        }
 
-        var offer = findBatchFastPathOffer(execution, Integer.MAX_VALUE);
-        if (offer == null || !batchRecipe(offer.recipe(), execution)) {
+        var offer = selectOffer(controller, execution);
+        if (offer == null) {
             return null;
         }
-        long capacity = Math.max(0, controller.getCraftingCoolantCraftLimit(
-            5, controller.getEffectiveOverclockTimes(), offer.maxBatchSize()));
-        var recipe = offer.recipe();
-        var calculator = ECOStatefulBatchCalculator.create(recipe, execution);
-        return capacity <= 0L ? null : new ECOFastPathDispatchProvider.Preparation(
-            capacity, calculator, true, batch -> {
-                if (batch.craftCount() > capacity) {
-                    return false;
-                }
-                var verified = recipe.withBatch((int) batch.craftCount(), context.craftingJobId(),
-                    batch.inputTotal(), batch.outputTotal(), batch.remainingTotal());
-                return verified != null && acceptVerifiedBatch(verified, offer);
-            });
+
+        long capacity = offer.capacity();
+        if (capacity <= 0L) {
+            return null;
+        }
+
+        var calculator = ECOStatefulBatchCalculator.create(offer.recipe(), execution);
+        var jobId = context.craftingJobId();
+        return new Preparation(
+                capacity,
+                calculator,
+                true,
+                batch -> batch.craftCount() <= capacity && submit(offer, batch, jobId)
+        );
     }
 
-    @Nullable ECOFastPathDispatchProvider.ExactPreparation prepareExactFastPath(
-            ECOBatchDispatchContext context, java.math.BigInteger requested) {
+    private boolean submit(OfferScope offer, Batch batch, @Nullable UUID jobId) {
+        if (!validatesOffer(offer, batch.craftCount())) {
+            return false;
+        }
+
+        var worker = offer.worker();
+        if (offer.virtual()) {
+            var verified = offer.recipe().withVirtualBatch(
+                    batch.craftCount(),
+                    jobId,
+                    batch.inputTotal(),
+                    batch.outputTotal(),
+                    batch.remainingTotal()
+            );
+            return verified != null && host.recordProcessingTarget(worker, worker.pushVirtualBatch(verified));
+        }
+
+        var verified = offer.recipe().withBatch(
+                Math.toIntExact(batch.craftCount()),
+                jobId,
+                batch.inputTotal(),
+                batch.outputTotal(),
+                batch.remainingTotal()
+        );
+        return verified != null && host.recordProcessingTarget(worker, worker.pushBatch(verified));
+    }
+
+    @Nullable
+    ExactPreparation prepareExactFastPath(ECOBatchDispatchContext context, BigInteger requested) {
         var controller = currentController();
-        if (requested.signum() <= 0 || controller == null || !controller.isFullVirtualCraftingMode()
-                || context.level() != host.getLevel() || context.craftingJobId() == null) return null;
+        var jobId = context.craftingJobId();
+        if (requested.signum() <= 0
+                || controller == null
+                || !controller.isFullVirtualCraftingMode()
+                || context.level() != host.getLevel()
+                || jobId == null) {
+            return null;
+        }
+
         var execution = context.execution();
-        if (!execution.canUseFastPath()) return null;
-        var offer = findVirtualFastPathOffer(execution);
-        if (offer == null || !batchRecipe(offer.recipe(), execution)
-                || offer.recipe().reusableStateModel() != null
-                || offer.recipe().durabilityModel() != null) return null;
-        return new ECOFastPathDispatchProvider.ExactPreparation(requested, () -> {
-            return validatesOffer(offer, offer.worker(), offer.recipe(), true)
-                && offer.worker().getAvailableBatchCapacity() > 0
-                && host.recordProcessingTarget(offer.worker(),
-                    offer.worker().pushExactVirtualBatch(offer.recipe(), requested, context.craftingJobId()));
-        });
-    }
+        if (!execution.canUseFastPath()) {
+            return null;
+        }
 
-    boolean acceptVerifiedBatch(ECOVerifiedFastPathExecution verified,
-                                 @Nullable ECOCraftingPatternBusBlockEntity.BatchFastPathOffer offer) {
-        // The credential must be the one minted for this offer. That single reference check replaces the value
-        // comparison of three per-craft stack lists, and it also pins the batch size the offer was sized for.
-        if (offer == null || verified.recipe() != offer.recipe()
-                || !validatesOffer(offer, offer.worker(), offer.recipe(), false)) {
-            return false;
+        var offer = selectOffer(controller, execution);
+        if (offer == null || !offer.virtual() || offer.recipe().reusableStateModel() != null) {
+            return null;
         }
-        int batchSize = verified.batchSize();
-        ECOCraftingWorkerBlockEntity worker = offer.worker();
-        if (offer.maxBatchSize() < batchSize || worker.getAvailableBatchCapacity() < batchSize) {
-            return false;
-        }
-        return host.recordProcessingTarget(worker, worker.pushBatch(verified));
-    }
 
-    boolean pushVirtualBatch(ECOVerifiedVirtualExecution verified,
-                             @Nullable ECOCraftingPatternBusBlockEntity.VirtualFastPathOffer offer) {
-        if (offer == null || verified.recipe() != offer.recipe()
-                || !validatesOffer(offer, offer.worker(), offer.recipe(), true)) {
-            return false;
-        }
-        ECOCraftingWorkerBlockEntity worker = offer.worker();
-        return worker.getAvailableBatchCapacity() > 0
-            && host.recordProcessingTarget(worker, worker.pushVirtualBatch(verified));
+        return new ExactPreparation(
+                requested,
+                () -> {
+                    if (!validatesOffer(offer, 1L)) {
+                        return false;
+                    }
+
+                    var worker = offer.worker();
+                    boolean accepted = worker.pushExactVirtualBatch(offer.recipe(), requested, jobId);
+                    return host.recordProcessingTarget(worker, accepted);
+                }
+        );
     }
 
     private @Nullable ECOCraftingSystemBlockEntity currentController() {
         var cluster = host.getCraftingCluster();
         var controller = host.getCraftingController();
-        return !host.isRemoved() && cluster != null && !cluster.isDestroyed()
-            && controller != null && !controller.isRemoved() && controller.getCluster() == cluster
-            ? controller : null;
-    }
-
-    private <T> T registerOffer(T offer, NECraftingCluster cluster, ECOCraftingSystemBlockEntity controller) {
-        var network = cluster.getNetworkCluster();
-        issuedOffers.put(offer, new OfferScope(cluster, controller, controller.getMainNode().getGrid(), network,
-            cluster.getDispatchGeneration(), network == null ? 0 : network.getDispatchGeneration()));
-        return offer;
-    }
-
-    private boolean validatesOffer(Object offer, ECOCraftingWorkerBlockEntity worker,
-                                   ECOVerifiedFastPathRecipe recipe, boolean virtual) {
-        var scope = issuedOffers.get(offer);
-        var controller = currentController();
-        if (scope == null || controller == null || controller != scope.controller()
-                || host.getCraftingCluster() != scope.cluster() || controller.getMainNode().getGrid() != scope.grid()) {
-            return false;
-        }
-        var cluster = scope.cluster();
-        var network = cluster.getNetworkCluster();
-        return cluster.getDispatchGeneration() == scope.clusterGeneration()
-            && network == scope.network() && (network == null || network.getDispatchGeneration() == scope.networkGeneration())
-            && cluster.isDispatchCandidate(worker)
-            && recipe.isIssuedBy(cluster.getFastPathCache())
-            && controller.isFullVirtualCraftingMode() == virtual;
-    }
-
-    private record OfferScope(NECraftingCluster cluster, ECOCraftingSystemBlockEntity controller, @Nullable IGrid grid,
-                              @Nullable NECraftingNetworkCluster network, long clusterGeneration,
-                              long networkGeneration) {}
-
-    @Nullable
-    ECOCraftingPatternBusBlockEntity.VirtualFastPathOffer findVirtualFastPathOffer(
-        ECOExtractedPatternExecution execution
-    ) {
-        var cluster = host.getCraftingCluster();
-        ECOCraftingSystemBlockEntity controller = currentController();
-        if (cluster == null || controller == null || !controller.isFullVirtualCraftingMode()) {
+        if (host.isRemoved()
+                || cluster == null
+                || cluster.isDestroyed()
+                || controller == null
+                || controller.isRemoved()
+                || controller.getCluster() != cluster) {
             return null;
         }
-        ECOFastPathLookup lookup = cluster.getFastPathCache().lookup(
-            execution,
-            TickHandler.instance().getCurrentTick(),
-            AE2PatternIntrospection.reloadGeneration()
-        );
-        if (!lookup.isVerified()) {
-            return null;
-        }
-        var best = cluster.getDispatchCandidates().best();
-        return best == null || !cluster.isDispatchCandidate(best.worker())
-            ? null
-            : registerOffer(new ECOCraftingPatternBusBlockEntity.VirtualFastPathOffer(best.worker(), lookup.recipe()),
-                cluster, controller);
+        return controller;
     }
 
     @Nullable
-    ECOCraftingPatternBusBlockEntity.BatchFastPathOffer findBatchFastPathOffer(
-        ECOExtractedPatternExecution execution,
-        int requestedBatchSize
+    private OfferScope selectOffer(
+            ECOCraftingSystemBlockEntity controller,
+            ECOExtractedPatternExecution execution
     ) {
         var cluster = host.getCraftingCluster();
-        var controller = currentController();
-        if (cluster == null || controller == null || requestedBatchSize <= 0 || controller.isFullVirtualCraftingMode()) {
+        if (cluster == null || controller.getCluster() != cluster) {
             return null;
         }
-        // Recipe-level verification is shared knowledge, so it is resolved once for the whole search instead of
-        // once per candidate worker.
-        ECOFastPathLookup lookup = cluster.getFastPathCache().lookup(
-            execution,
-            TickHandler.instance().getCurrentTick(),
-            AE2PatternIntrospection.reloadGeneration()
-        );
-        if (!lookup.isVerified()) {
-            return null;
-        }
-        ECOVerifiedFastPathRecipe verifiedRecipe = lookup.recipe();
-        if (verifiedRecipe == null) {
-            return null;
-        }
+
         var best = cluster.getDispatchCandidates().best();
         if (best == null || !cluster.isDispatchCandidate(best.worker())) {
             return null;
         }
-        // calculateBatchOfferSize is monotone in the worker's free slots, so the highest-ranked candidate also
-        // has the largest offer. Taking it keeps a batch concentrated on one worker instead of splitting it.
-        int maxBatchSize = ECOCraftingPatternBusBlockEntity.calculateBatchOfferSize(
-            requestedBatchSize,
-            best.availableSlots(),
-            controller.getDispatchThreadCapacity(),
-            statefulDispatchLimit(verifiedRecipe, execution)
+
+        // Recipe-level verification is shared knowledge, so it is resolved once for the whole search instead of
+        // once per candidate worker.
+        var lookup = cluster.getFastPathCache().lookup(
+                execution,
+                TickHandler.instance().getCurrentTick(),
+                AE2PatternIntrospection.reloadGeneration()
         );
-        if (maxBatchSize <= 0) {
+        var recipe = lookup.recipe();
+        if (recipe == null || !recipe.isVerifiedFor(execution)) {
             return null;
         }
-        return registerOffer(new ECOCraftingPatternBusBlockEntity.BatchFastPathOffer(best.worker(), verifiedRecipe,
-            maxBatchSize), cluster, controller);
+
+        var network = cluster.getNetworkCluster();
+        return new OfferScope(
+                best,
+                recipe,
+                controller.isFullVirtualCraftingMode(),
+                cluster,
+                controller,
+                controller.getMainNode().getGrid(),
+                network,
+                cluster.getDispatchGeneration(),
+                network == null ? 0 : network.getDispatchGeneration()
+        );
     }
 
-    private static boolean batchRecipe(ECOVerifiedFastPathRecipe recipe,
-                                       ECOExtractedPatternExecution execution) {
-        return recipe.isVerifiedFor(execution);
+    private boolean validatesOffer(OfferScope offer, long crafts) {
+        var controller = currentController();
+        if (controller == null
+                || controller != offer.controller()
+                || host.getCraftingCluster() != offer.cluster()
+                || controller.getMainNode().getGrid() != offer.grid()) {
+            return false;
+        }
+
+        var cluster = offer.cluster();
+        var network = cluster.getNetworkCluster();
+        long requiredSlots = offer.virtual() ? 1L : crafts;
+        return cluster.getDispatchGeneration() == offer.clusterGeneration()
+                && network == offer.network()
+                && (network == null || network.getDispatchGeneration() == offer.networkGeneration())
+                && cluster.isDispatchCandidate(offer.worker())
+                && offer.recipe().isIssuedBy(cluster.getFastPathCache())
+                && controller.isFullVirtualCraftingMode() == offer.virtual()
+                && offer.worker().getAvailableBatchCapacity() >= requiredSlots;
     }
 
-    private static long statefulDispatchLimit(ECOVerifiedFastPathRecipe recipe,
-                                              ECOExtractedPatternExecution execution) {
-        var calculator = ECOStatefulBatchCalculator.create(recipe, execution);
-        return calculator == null ? recipe.arithmeticBatchLimit() : calculator.arithmeticBatchLimit();
+    private record OfferScope(
+            ECOCraftingPatternDispatch.Candidate candidate,
+            ECOVerifiedFastPathRecipe recipe,
+            boolean virtual,
+            NECraftingCluster cluster,
+            ECOCraftingSystemBlockEntity controller,
+            @Nullable IGrid grid,
+            @Nullable NECraftingNetworkCluster network,
+            long clusterGeneration,
+            long networkGeneration
+    ) {
+        ECOCraftingWorkerBlockEntity worker() {
+            return candidate.worker();
+        }
+
+        long capacity() {
+            if (virtual) {
+                return recipe.statefulDispatchArithmeticBatchLimit();
+            }
+
+            int slots = batchSize(Integer.MAX_VALUE);
+            if (slots <= 0) {
+                return 0L;
+            }
+
+            return controller.getCraftingCoolantCraftLimit(5, controller.getEffectiveOverclockTimes(), slots);
+        }
+
+        int batchSize(int requested) {
+            return ECOCraftingPatternBusBlockEntity.calculateBatchOfferSize(
+                    requested,
+                    candidate.availableSlots(),
+                    controller.getDispatchThreadCapacity(),
+                    recipe.statefulDispatchArithmeticBatchLimit()
+            );
+        }
+    }
+
+    @Nullable
+    VirtualFastPathOffer findVirtualFastPathOffer(ECOExtractedPatternExecution execution) {
+        var controller = currentController();
+        if (controller == null || !controller.isFullVirtualCraftingMode()) {
+            return null;
+        }
+
+        var scope = selectOffer(controller, execution);
+        if (scope == null || !scope.virtual()) {
+            return null;
+        }
+
+        var offer = new VirtualFastPathOffer(scope.worker(), scope.recipe());
+        issuedOffers.put(offer, scope);
+        return offer;
+    }
+
+    @Nullable
+    BatchFastPathOffer findBatchFastPathOffer(ECOExtractedPatternExecution execution, int requestedBatchSize) {
+        var controller = currentController();
+        if (controller == null || requestedBatchSize <= 0 || controller.isFullVirtualCraftingMode()) {
+            return null;
+        }
+
+        var scope = selectOffer(controller, execution);
+        if (scope == null || scope.virtual()) {
+            return null;
+        }
+
+        int size = scope.batchSize(requestedBatchSize);
+        if (size <= 0) {
+            return null;
+        }
+
+        var offer = new BatchFastPathOffer(scope.worker(), scope.recipe(), size);
+        issuedOffers.put(offer, scope);
+        return offer;
+    }
+
+    boolean acceptVerifiedBatch(ECOVerifiedFastPathExecution verified, @Nullable BatchFastPathOffer offer) {
+        if (offer == null || verified.recipe() != offer.recipe() || verified.batchSize() > offer.maxBatchSize()) {
+            return false;
+        }
+
+        var scope = issuedOffers.get(offer);
+        return scope != null
+                && validatesOffer(scope, verified.batchSize())
+                && host.recordProcessingTarget(scope.worker(), scope.worker().pushBatch(verified));
+    }
+
+    boolean pushVirtualBatch(ECOVerifiedVirtualExecution verified, @Nullable VirtualFastPathOffer offer) {
+        if (offer == null || verified.recipe() != offer.recipe()) {
+            return false;
+        }
+
+        var scope = issuedOffers.get(offer);
+        return scope != null
+                && validatesOffer(scope, verified.craftCount())
+                && host.recordProcessingTarget(scope.worker(), scope.worker().pushVirtualBatch(verified));
     }
 
     boolean recoverJobToNetwork(UUID craftingJobId, appeng.api.storage.MEStorage storage) {

@@ -1,36 +1,42 @@
 package cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch;
 
-/** Mutable per-pass ordinary-path accounting; verified batches deliberately do not consume it. */
-public final class ECOCraftingDispatchBudget {
-    private final int ordinaryLimit;
-    private final int probeLimit;
-    private int normalProbes;
-    private int acceptedNormalPushes;
+import net.minecraft.Util;
 
-    public ECOCraftingDispatchBudget(int ordinaryLimit, int probeLimit) {
-        this.ordinaryLimit = Math.max(0, ordinaryLimit);
-        this.probeLimit = Math.max(0, probeLimit);
+final class ECOCraftingDispatchBudget {
+    private long tick = Long.MIN_VALUE;
+    private long deadline;
+    private int remaining;
+    private boolean started;
+
+    int beginPass(long currentTick, int parallelism, int requested, long nextTickTime) {
+        if (tick != currentTick) {
+            tick = currentTick;
+            remaining = Math.max(1, parallelism);
+            deadline = nextTickTime;
+            started = false;
+        }
+
+        return Math.min(remaining, Math.max(0, requested));
     }
 
-    public boolean canAttemptOrdinary() {
-        return ordinaryLimit > 0
-                && acceptedNormalPushes < ordinaryLimit
-                && normalProbes < probeLimit;
+    boolean startCandidate() {
+        if (remaining <= 0 || started && !hasTime()) {
+            return false;
+        }
+
+        started = true;
+        return true;
     }
 
-    public void recordNormalProbe() {
-        normalProbes++;
+    boolean hasTime() {
+        return deadline == Long.MAX_VALUE || Util.getNanos() - deadline < 0;
     }
 
-    public void recordAcceptedNormalPush() {
-        acceptedNormalPushes++;
-    }
+    void accept(long crafts) {
+        if (crafts <= 0 || crafts > remaining) {
+            throw new IllegalStateException("Invalid accepted craft count: " + crafts);
+        }
 
-    public int normalProbes() {
-        return normalProbes;
-    }
-
-    public int acceptedNormalPushes() {
-        return acceptedNormalPushes;
+        remaining -= (int) crafts;
     }
 }

@@ -21,7 +21,6 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
     private static final Map<String, List<String>> REQUIRED_MODS = Map.ofEntries(
         Map.entry("advanced_ae.", List.of("advanced_ae")),
         Map.entry("ae2ct.", List.of("ae2ct")),
-        Map.entry("ae2lt.", List.of("ae2lt", "thunderbolt")),
         Map.entry("ae2_pattern_disk.", List.of("ae2_pattern_disk")),
         Map.entry("ae2omnicells.", List.of("ae2omnicells")),
         Map.entry("appbot.", List.of("appbot", "botania")),
@@ -31,6 +30,7 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
         Map.entry("thunderbolt.", List.of("thunderbolt")),
         Map.entry("jei.client.", List.of("jei"))
     );
+    private static final Set<String> GRAVITY_ORDER_VERSIONS = Set.of("21.0.0.5-beta", "21.0.0.6-beta", "21.0.0.6-beta-fix", "21.0.0.6-beta-fix2", "21.0.0.6-beta-fix3");
     private static final Set<String> AE2_FAST_PATH_VERSIONS = Set.of("19.2.17", "19.2.18", "19.2.19", "19.2.20");
     private static final Set<String> AE2_VERSION_CHECKED = Set.of(
         "ae2.accessor.PrecisePriorityListAccessor",
@@ -38,6 +38,7 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
         "ae2.key.AEItemKeyFactoryMixin",
         "ae2.key.AEFluidKeyFactoryMixin",
         "ae2.storage.KeyCounterSnapshotMixin",
+        "ae2.storage.BasicCellListingMixin",
         "ae2.storage.DelegatingStorageListingMixin",
         "ae2.storage.MEInventoryHandlerListingMixin"
     );
@@ -45,6 +46,19 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         String mixin = mixinClassName.substring(MIXIN_PACKAGE.length());
+        if (mixin.equals("extendedae_plus.InfinityDataListingMixin") || mixin.equals("extendedae_plus.InfinityCellListingMixin")) {
+            return hasVersion("extendedae_plus", "1.6.4.2");
+        }
+        if (mixin.equals("extendedae.InfinityCellListingMixin")) return hasVersion("extendedae", "1.21-2.2.36-neoforge");
+        if (mixin.equals("thunderbolt.IndexedCellListingMixin")) return hasVersion("thunderbolt", "2.0.3", "2.0.4");
+        if (mixin.startsWith("ae2lt.") && (!hasVersion("ae2lt", "2.1.5") || !isModLoaded("thunderbolt"))) {
+            return false;
+        }
+        if (mixin.equals("ae2_gvt.GravityFactoryPatternMixin") || mixin.equals("ae2lt.Ae2LtGravityFactoryMixin")) {
+            var mods = LoadingModList.get();
+            if (mods == null || mods.getMods().stream().noneMatch(mod -> mod.getModId().equals("ae2_gvt")
+                    && GRAVITY_ORDER_VERSIONS.contains(mod.getVersion().toString()))) return false;
+        }
         if (mixin.startsWith("mmcr.")) {
             var mods = LoadingModList.get();
             return mods != null && mods.getMods().stream().anyMatch(mod -> mod.getModId().equals("mmcr")
@@ -73,6 +87,12 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
             };
         }
         return true;
+    }
+
+    private static boolean hasVersion(String modId, String... versions) {
+        var mods = LoadingModList.get();
+        return mods != null && mods.getMods().stream().anyMatch(mod -> mod.getModId().equals(modId)
+            && List.of(versions).contains(mod.getVersion().toString()));
     }
 
     private static boolean isModLoaded(String modId) {

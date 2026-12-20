@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.grid.crafting.execution.batch.plan;
 
+import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.ECOPatternIdentity;
 import com.y271727uy.computatio.api.amount.PlannerAmount;
 
 /** Pure batch planner: it only reduces observed limits and never touches inventory, energy, or task state. */
@@ -20,13 +21,17 @@ public final class ECOBatchPlanner {
     }
 
     public ECOBatchPlan plan(ECOBatchPlanRequest request) {
-        ECOBatchLimits limits = request.limits();
+        return plan(request.identity(), request.limits(), request.requestedMode());
+    }
+
+    public ECOBatchPlan plan(ECOPatternIdentity identity, ECOBatchLimits limits, ECOBatchMode mode) {
         long count = limits.minimum();
-        if (request.requestedMode() == ECOBatchMode.SINGLE) count = Math.min(1L, count);
-        if (request.requestedMode() == ECOBatchMode.STATEFUL_FAST_PATH) {
+        if (mode == ECOBatchMode.SINGLE) {
+            count = Math.min(1L, count);
+        } else if (mode == ECOBatchMode.STATEFUL_FAST_PATH) {
             count = Math.min(count, limits.statefulRecipeLimit());
         }
-        if (count <= 0L) return null;
-        return new ECOBatchPlan(request.identity(), count, request.requestedMode(), limits);
+
+        return count > 0L ? new ECOBatchPlan(identity, count, mode, limits) : null;
     }
 }
