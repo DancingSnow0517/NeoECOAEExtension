@@ -36,6 +36,10 @@ jobs:
         with:
           # Release tags have their own cache scope; retain it for retries of this release.
           cache-read-only: false
+      - name: Prepare bilingual release notes
+        id: notes
+        run: python3 .github/scripts/release_notes.py "docs/releases/{version}.md"
+
       - name: Read Properties
         id: release
         env:
@@ -49,11 +53,8 @@ jobs:
           version = properties['mod_version']
           assert os.environ['RELEASE_TAG'] == version, 'Release tag must match mod_version'
           assert properties['minecraft_version'] == '1.20.1'
-          notes = Path(f'docs/releases/{version}.md')
-          text = notes.read_text()
-          assert '## 中文' in text and '## English' in text, 'Both languages are required'
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-              output.write(f'version={version}\nnotes={notes.as_posix()}\n')
+              output.write(f'version={version}\n')
           PY
       - name: Restore Pinned Dependency Cache
         id: pinned-cache
@@ -115,7 +116,7 @@ jobs:
           name: Neo ECO AE Extension v${{ steps.release.outputs.version }}
           version: ${{ steps.release.outputs.version }}
           version-type: ${{ github.event.release.prerelease && 'beta' || 'release' }}
-          changelog-file: ${{ steps.release.outputs.notes }}
+          changelog-file: .github/release-notes.md
           github-token: ${{ secrets.GITHUB_TOKEN }}
           github-tag: ${{ github.event.release.tag_name }}
           modrinth-id: udZtKfzP
@@ -135,3 +136,10 @@ jobs:
           files: |
             build/libs/neoecoae-${{ steps.release.outputs.version }}.jar
             build/libs/neoecoae-${{ steps.release.outputs.version }}-sources.jar
+
+      - name: Sync GitHub release notes
+        if: github.event_name == 'release' && steps.notes.outputs.update == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release edit "$RELEASE_TAG" --notes-file .github/release-notes.md
