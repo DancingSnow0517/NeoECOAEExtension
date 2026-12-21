@@ -1,26 +1,40 @@
 package cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch;
 
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import net.minecraft.Util;
 
 final class ECOCraftingDispatchBudget {
     private long tick = Long.MIN_VALUE;
     private long deadline;
-    private int remaining;
+    private int remainingThisTick;
+    private int remainingInPass;
+    private PlannerAmount acceptedCrafts = PlannerAmount.ZERO;
     private boolean started;
 
     int beginPass(long currentTick, int parallelism, int requested, long nextTickTime) {
         if (tick != currentTick) {
             tick = currentTick;
-            remaining = Math.max(1, parallelism);
+            remainingThisTick = Math.max(1, parallelism);
             deadline = nextTickTime;
             started = false;
         }
 
-        return Math.min(remaining, Math.max(0, requested));
+        acceptedCrafts = PlannerAmount.ZERO;
+        remainingInPass = Math.min(remainingThisTick, Math.max(0, requested));
+        return remainingInPass;
+    }
+
+    int remainingInPass() {
+        return remainingInPass;
+    }
+
+    int acceptedCrafts() {
+        // Only the legacy executeCrafting return value is int-sized.
+        return (int) Math.min(Integer.MAX_VALUE, acceptedCrafts.longValueSaturated());
     }
 
     boolean startCandidate() {
-        if (remaining <= 0 || started && !hasTime()) {
+        if (remainingInPass <= 0 || started && !hasTime()) {
             return false;
         }
 
@@ -32,11 +46,19 @@ final class ECOCraftingDispatchBudget {
         return deadline == Long.MAX_VALUE || Util.getNanos() - deadline < 0;
     }
 
-    void accept(long crafts) {
-        if (crafts <= 0 || crafts > remaining) {
+    /** A positive receipt consumes one dispatch slot, including a partially accepted batch. */
+    boolean accept(PlannerAmount crafts) {
+        if (crafts.isZero()) {
+            return false;
+        }
+
+        if (crafts.signum() < 0 || remainingInPass <= 0) {
             throw new IllegalStateException("Invalid accepted craft count: " + crafts);
         }
 
-        remaining -= (int) crafts;
+        remainingThisTick--;
+        remainingInPass--;
+        acceptedCrafts = acceptedCrafts.add(crafts);
+        return true;
     }
 }
