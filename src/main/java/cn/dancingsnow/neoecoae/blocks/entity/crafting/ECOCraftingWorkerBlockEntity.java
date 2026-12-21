@@ -486,7 +486,9 @@ public class ECOCraftingWorkerBlockEntity extends cn.dancingsnow.neoecoae.blocks
         trackThread(thread, jobId);
         onThreadAvailabilityChanged();
         setChanged();
-        wakeTickingDevice();
+
+        // wakeDevice keeps the idle tick interval, delaying consecutive batches on the same FX.
+        getMainNode().ifPresent((grid, node) -> grid.getTickManager().alertDevice(node));
     }
 
     @Override
