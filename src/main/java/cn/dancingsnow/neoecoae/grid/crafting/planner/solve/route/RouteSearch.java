@@ -4,12 +4,16 @@ import appeng.api.stacks.AEKey;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOCancellation;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledNetwork;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledPattern;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.PlannerInventorySnapshot;
+import com.y271727uy.computatio.api.implicatio.Implicatio;
 import it.unimi.dsi.fastutil.objects.Object2IntLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import java.util.ArrayDeque;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.jetbrains.annotations.Nullable;
@@ -25,6 +29,9 @@ import org.jetbrains.annotations.Nullable;
  * (iterative deepening); the baseline itself is never returned.
  */
 public final class RouteSearch {
+    private static final int MAX_PRICED_PATTERNS = 512;
+    private static final int MAX_PRICED_EDGES = 4096;
+
     @FunctionalInterface
     public interface BranchPruner {
         boolean reject(Map<AEKey, Integer> choices, Set<AEKey> fixed, ECOCancellation cancellation)
@@ -34,16 +41,24 @@ public final class RouteSearch {
         final AEKey key;
         final int base;
         final int size;
+        final int first;
         int step;
 
-        Frame(AEKey key, int base, int size) {
+        Frame(AEKey key, int base, int size, int first) {
             this.key = key;
             this.base = base;
             this.size = size;
+            this.first = first;
         }
 
         /** Tries every deviation first and the baseline last, so changes near the goal precede deep ones. */
         int offset() {
+            if (step == 0) {
+                return first;
+            }
+            if (step < first) {
+                return step;
+            }
             return (step + 1) % size;
         }
     }
@@ -52,6 +67,7 @@ public final class RouteSearch {
     /** Keys whose candidate patterns also output (or return) the map key; choosing them touches that key. */
     private final Map<AEKey, Set<AEKey>> sideProducers = new Object2ObjectOpenHashMap<>();
     private final Object2IntMap<AEKey> choices;
+    private final Object2IntMap<AEKey> firstOffsets = new Object2IntLinkedOpenHashMap<>();
     private final Set<AEKey> fixed;
     private final ArrayDeque<Frame> stack = new ArrayDeque<>();
     private final ArrayDeque<AEKey> queue = new ArrayDeque<>();
@@ -85,6 +101,56 @@ public final class RouteSearch {
                     if (feedback.returnedKey().equals(key)) continue;
                     sideProducers.computeIfAbsent(feedback.returnedKey(), ignored -> new ObjectLinkedOpenHashSet<>()).add(key);
                 }
+            }
+        }
+    }
+
+    /** Move a cheap deviation to the front without removing any choices or altering the baseline. */
+    public void prioritizeAlternatives(PlannerInventorySnapshot inventory, ECOCancellation cancellation)
+            throws InterruptedException {
+        // Pricing is synchronous. Bound the graph and skip keys with only one possible deviation.
+        if (network.reachablePatternCount() > MAX_PRICED_PATTERNS || network.edgeCount() > MAX_PRICED_EDGES
+                || network.fastProducers().values().stream().noneMatch(list -> list.size() > 2)) {
+            return;
+        }
+        var graph = Implicatio.<AEKey, CompiledPattern>builder();
+        Map<AEKey, Double> stock = new LinkedHashMap<>();
+        for (var entry : network.fastProducers().entrySet()) {
+            for (var pattern : entry.getValue()) {
+                cancellation.checkpoint();
+                if (!JointRouteOptimizer.ordinaryConsumables(pattern) || pattern.outputPerPattern().signum() <= 0) {
+                    continue;
+                }
+                var inputs = pattern.inputs().stream().map(input -> List.of(input.key())).toList();
+                graph.edge(pattern, inputs, List.of(entry.getKey()));
+                for (var input : pattern.inputs()) {
+                    AEKey key = input.key();
+                    if (!key.equals(network.goal()) && (inventory.amountOf(key).signum() > 0
+                            || inventory.isUnbounded(key) || network.emittable().contains(key))) {
+                        stock.put(key, 0.0);
+                    }
+                }
+            }
+        }
+
+        var pricing = graph.build().prices(stock, (pattern, prices, output) -> {
+            double cost = 1;
+            for (int slot = 0; slot < prices.length; slot++) {
+                cost += pattern.inputs().get(slot).amountPerPattern().doubleValue() * prices[slot];
+            }
+            return cost / pattern.outputPerPattern().doubleValue();
+        });
+        cancellation.checkpoint();
+        for (var step : pricing.route(List.of(network.goal())).orElse(List.of())) {
+            var pattern = step.edge();
+            AEKey key = pattern.producedKey();
+            var candidates = network.fastProducersOf(key);
+            if (candidates.size() <= 2) {
+                continue;
+            }
+            int offset = Math.floorMod(candidates.indexOf(pattern) - choice(key), candidates.size());
+            if (offset > 1) {
+                firstOffsets.put(key, offset);
             }
         }
     }
@@ -165,7 +231,7 @@ public final class RouteSearch {
             // Fully decided with fewer deviations: returned in an earlier pass, or the baseline itself.
             if (frontier == null) return false;
             int size = network.fastProducersOf(frontier).size();
-            Frame frame = new Frame(frontier, choice(frontier), size);
+            Frame frame = new Frame(frontier, choice(frontier), size, firstOffsets.getOrDefault(frontier, 1));
             stack.push(frame);
             fixed.add(frontier);
             apply(frame);

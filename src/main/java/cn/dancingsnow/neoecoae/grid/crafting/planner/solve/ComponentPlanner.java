@@ -2242,6 +2242,7 @@ public final class ComponentPlanner {
         int limitedCandidates = 0;
 
         try {
+            routes.prioritizeAlternatives(snapshot, cancellation);
             Map<AEKey, Integer> choices;
 
             while ((choices = routes.next(cancellation)) != null) {
