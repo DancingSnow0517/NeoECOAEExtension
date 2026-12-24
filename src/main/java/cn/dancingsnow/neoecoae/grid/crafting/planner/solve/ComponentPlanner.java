@@ -2009,7 +2009,9 @@ public final class ComponentPlanner {
             listener.accept(preferred);
         }
 
-        if ((!executable && earlyBound != null) || preferred.state().orderedProducerShortage) {
+        // Ordered producers can spend stock needed by a sibling. Only a bound across all routes
+        // rules out recovering that stock with a different combination of patterns.
+        if (!executable && earlyBound != null) {
             return preferred;
         }
 
