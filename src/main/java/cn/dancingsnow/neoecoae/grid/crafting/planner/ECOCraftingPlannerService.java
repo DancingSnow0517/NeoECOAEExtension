@@ -222,14 +222,19 @@ public final class ECOCraftingPlannerService {
                                 }
                             }
                             budgetStage = "component_planning";
+                            boolean improve = !simulation && target == RouteTarget.AE2_OR_EXACT
+                                    && callerCancellation.improveCompletedPlans();
+                            // Keep the optimization window local to this amount. A later probe shares
+                            // the session allowance but must not inherit an expired improvement deadline.
+                            var routeBudget = new ECOPlanningBudget(searchCancellation);
                             solved = COMPONENT_PLANNER.planWithRouteFallback(compiled, condensation, activeSelection,
-                                    inventory, inventorySnapshot, amount, cyclePlanningEnabled, ignorePatternSubstitutions, cancellation,
+                                    inventory, inventorySnapshot, amount, cyclePlanningEnabled, ignorePatternSubstitutions, routeBudget,
                                     candidate -> {
                                         if (target == RouteTarget.AE2_LONG
                                                 && candidate.status() == PlanningStatus.PLANNED_BUT_AMOUNT_UNREPRESENTABLE)
                                             return false;
                                         ECOCancellation candidateCancellation = accepted[0] == null
-                                            ? callerCancellation : searchCancellation;
+                                            ? callerCancellation : routeBudget;
                                         ECOPlanningResult ready = buildResult(current, candidate, amount, simulation, startedNanos,
                                             candidateCancellation);
                                         candidateCancellation.checkpoint();
@@ -251,15 +256,17 @@ public final class ECOCraftingPlannerService {
                                         candidateCancellation.checkpoint();
                                         boolean first = accepted[0] == null;
                                         accepted[0] = ready;
+                                        if (first && improve) {
+                                            routeBudget.beginOptimization();
+                                        }
                                         if (onReady != null) {
-                                            sharedBudget.beginOptimization();
                                             onReady.accept(ready);
                                         }
                                         ECOPlanningStageLogger.finish(first ? "first_executable" : "improved_executable",
                                             startedNanos, true, "backend=" + (ready.status() == PlanningStatus.SUCCESS
                                                 ? "AE2_LONG" : "ECO_EXACT"));
                                         return true;
-                                    }, onReady != null, target);
+                                    }, improve, target);
                         }
                     } catch (InterruptedException | RuntimeException e) {
                         ECOPlanningStageLogger.finish("component_planning", componentStarted, false,

@@ -42,6 +42,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.jetbrains.annotations.Nullable;
 
 /** Bounded joint firing optimization followed by physical, demand-attributed DAG replay. */
 public final class JointRouteOptimizer {
@@ -102,19 +103,6 @@ public final class JointRouteOptimizer {
                 ? budget.slice(work, nanos)
                 : new ECOPlanningBudget(cancellation, work, nanos, System::nanoTime);
         try {
-            // A supplied DAG already follows AE's producer order. Fewer firings do not
-            // justify replacing that choice with a different production line. A structural
-            // cycle that this plan serves from stock (or does not need) runs no cycle either.
-            if (completed
-                    && preferred.components().stream().noneMatch(
-                            component -> component.type() == ComponentPlanningResult.Type.CYCLIC
-                                    && component.cycleDisposition() != CycleExecutionDisposition.NOT_REQUIRED
-                                    && component.cycleDisposition() != CycleExecutionDisposition.STOCK_SATISFIED
-                    )) {
-                cancellation.checkpoint();
-                return preferred;
-            }
-
             ComponentPlanner.Outcome proposal = null;
             if (!completed && allowOrdered) {
                 // Earliest startup routes are a small candidate problem, never an exclusion proof.
@@ -125,7 +113,7 @@ public final class JointRouteOptimizer {
                             startup,
                             inventory,
                             amount,
-                            true,
+                            null,
                             true,
                             bounded
                     );
@@ -137,7 +125,7 @@ public final class JointRouteOptimizer {
                         network,
                         inventory,
                         amount,
-                        !completed,
+                        completed ? cost(preferred.state()) : null,
                         allowOrdered,
                         bounded
                 );
@@ -173,7 +161,7 @@ public final class JointRouteOptimizer {
             CompiledNetwork network,
             PlannerInventorySnapshot inventory,
             long amount,
-            boolean firstFeasible,
+            @Nullable PlannerAmount incumbentCost,
             boolean allowOrdered,
             ECOCancellation cancellation
     ) throws InterruptedException {
@@ -320,6 +308,7 @@ public final class JointRouteOptimizer {
         }
 
         // Reserve the rest of this phase for concrete replay even if quantity optimization exhausts its slice.
+        boolean firstFeasible = incumbentCost == null;
         ECOCancellation quantities = new ECOPlanningBudget(
                 cancellation,
                 firstFeasible ? 700_000 : 30_000,
@@ -336,6 +325,14 @@ public final class JointRouteOptimizer {
         );
         if (solution.counts() == null) {
             return null;
+        }
+
+        // Equal-cost alternatives keep AE's producer order and need no second material ledger.
+        if (incumbentCost != null) {
+            PlannerAmount total = Arrays.stream(solution.counts()).reduce(PlannerAmount.ZERO, PlannerAmount::add);
+            if (total.compareTo(incumbentCost) >= 0) {
+                return null;
+            }
         }
 
         boolean returnedWorkingStock = false;

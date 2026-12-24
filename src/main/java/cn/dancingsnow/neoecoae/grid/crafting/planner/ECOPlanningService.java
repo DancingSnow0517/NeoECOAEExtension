@@ -83,6 +83,7 @@ public final class ECOPlanningService {
         }
 
         if (strategy == CalculationStrategy.CRAFT_LESS) {
+            var firstSolution = ECOCancellation.firstSolution(cancellation);
             long bestAmount = 0L;
             ICraftingPlan bestPlan = null;
             for (long step = Long.highestOneBit(requestedAmount); step > 0L; step >>= 1) {
@@ -91,7 +92,7 @@ public final class ECOPlanningService {
                 if (candidate >= requestedAmount) {
                     continue;
                 }
-                ECOPlanningResult probe = session.plan(candidate, false, cancellation);
+                ECOPlanningResult probe = session.plan(candidate, false, firstSolution);
                 if (probe.executable()) {
                     bestAmount = candidate;
                     bestPlan = probe.plan();
