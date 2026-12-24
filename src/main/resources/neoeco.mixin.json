@@ -92,6 +92,8 @@
     "ae2omnicells.OmniWasteCellRecognitionMixin",
     "ae2_gvt.GravityFactoryPatternMixin",
     "thunderbolt.ECOThunderboltWorkstationProviderMixin",
+    "thunderbolt.ThunderboltDefaultCaptureMixin",
+    "thunderbolt.ThunderboltPlanningCaptureMixin",
     "thunderbolt.ThunderboltPlanningEngineMixin",
     "thunderbolt.ECOProcessingPatternFuzzyMixin",
     "appbot.BotaniaForgeCapabilitiesMixin",

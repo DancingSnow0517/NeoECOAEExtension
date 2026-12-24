@@ -1,6 +1,7 @@
 package cn.dancingsnow.neoecoae.mixins;
 
 import cn.dancingsnow.neoecoae.config.NELogConfig;
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -10,6 +11,7 @@ import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import org.spongepowered.asm.service.MixinService;
+import org.spongepowered.asm.util.Bytecode;
 import org.slf4j.LoggerFactory;
 
 /**
@@ -18,6 +20,11 @@ import org.slf4j.LoggerFactory;
 public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
     private static final String MIXIN_PACKAGE = "cn.dancingsnow.neoecoae.mixins.";
     private static final String KEY_REUSE_MIXINS = "ae2.keyreuse.";
+    private static final String PLANNING_API = "com/moakiee/thunderbolt/api/crafting/";
+    private static final String PLANNING_CAPTURE = "(Lappeng/api/networking/IGrid;L" + PLANNING_API
+            + "PlanningRequest;)Ljava/lang/Object;";
+    private static final String PLANNING_SESSION = "(L" + PLANNING_API + "PlanningRequest;Ljava/lang/Object;L"
+            + PLANNING_API + "PlanningAttemptContext;)L" + PLANNING_API + "PlanningEngineSession;";
     private static final Map<String, List<String>> REQUIRED_MODS = Map.ofEntries(
         Map.entry("advanced_ae.", List.of("advanced_ae")),
         Map.entry("ae2ct.", List.of("ae2ct")),
@@ -77,6 +84,12 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
             }
         }
 
+        if (mixin.equals("thunderbolt.ThunderboltPlanningEngineMixin")
+                || mixin.equals("thunderbolt.ThunderboltPlanningCaptureMixin")
+                || mixin.equals("thunderbolt.ThunderboltDefaultCaptureMixin")) {
+            return supportsPlanningEngine(targetClassName, mixin);
+        }
+
         if (mixin.startsWith(KEY_REUSE_MIXINS)) {
             return switch (mixin.substring(KEY_REUSE_MIXINS.length())) {
                 case "MatterKeyReuseMixin" -> supportsSharedKey(targetClassName,
@@ -87,6 +100,29 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
             };
         }
         return true;
+    }
+
+    private static boolean supportsPlanningEngine(String targetClassName, String mixin) {
+        try {
+            var node = MixinService.getService().getBytecodeProvider().getClassNode(targetClassName);
+            // V2 inherits both methods from the shared V2/V3 engine starting with 2.1.0-alpha.2.
+            if (Bytecode.findMethod(node, "createSession", PLANNING_SESSION) == null) {
+                return false;
+            }
+
+            var capture = Bytecode.findMethod(node, "capture", PLANNING_CAPTURE);
+            boolean usesDefault = capture == null && node.interfaces.contains(PLANNING_API + "CraftingPlanningEngine");
+            return switch (mixin) {
+                case "thunderbolt.ThunderboltDefaultCaptureMixin" -> usesDefault;
+                case "thunderbolt.ThunderboltPlanningCaptureMixin" -> capture != null;
+                default -> usesDefault || capture != null;
+            };
+        } catch (ClassNotFoundException absent) {
+            return false;
+        } catch (IOException | LinkageError failure) {
+            LoggerFactory.getLogger("neoecoae/thunderbolt").warn("Cannot inspect {}", targetClassName, failure);
+            return false;
+        }
     }
 
     private static boolean hasVersion(String modId, String... versions) {
