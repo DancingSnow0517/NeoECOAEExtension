@@ -49,6 +49,13 @@ public final class ECOPlanningBudget implements ECOCancellation {
         return new ECOPlanningBudget(budget.slice(maxSliceWork, maxSliceNanos));
     }
 
+    /** A bounded optional search, including callers that supply only an interrupt check. */
+    public static ECOPlanningBudget allowance(ECOCancellation parent, long work, long nanos) {
+        return parent instanceof ECOPlanningBudget budget
+                ? budget.slice(work, nanos)
+                : new ECOPlanningBudget(parent, work, nanos, System::nanoTime);
+    }
+
     /**
      * The Computatio view of a cancellation. A planning budget is handed over as its own allowance, so nested budgets
      * and the cycle algorithms share it. Any other cancellation is polled as is; when it reaches a planning budget of

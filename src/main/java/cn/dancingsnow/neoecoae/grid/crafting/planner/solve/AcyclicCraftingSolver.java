@@ -7,6 +7,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.crafting.IPatternDetails;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOCancellation;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOPlanningBudget;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOPlanningStageLogger;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledInput;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledNetwork;
@@ -33,6 +34,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.route.ActiveRouteSele
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.route.CandidateResolver;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.route.JointRouteOptimizer;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.route.JointOutputDemandQueue;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.proof.RouteQuantityProof;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.PlannerInventorySnapshot;
 
 public final class AcyclicCraftingSolver {
@@ -48,6 +50,8 @@ public final class AcyclicCraftingSolver {
     }
     private final CandidateResolver candidates = new CandidateResolver();
     private static final int MAX_LITE_EXPANSIONS_PER_KEY = 2;
+    private static final long ORDERED_RETRY_WORK = 200_000L;
+    private static final long ORDERED_RETRY_NANOS = 500_000_000L;
 
     /**
      * Fixed-route traversal using the shared joint-output queue and exact material ledger. A material may be
@@ -310,6 +314,7 @@ public final class AcyclicCraftingSolver {
         int retryBudget = Math.max(1, network.reachablePatternCount() + 1);
         SolveState state = null;
         SolveState missingRoute = null;
+        boolean orderedRetryLimited = false;
         cn.dancingsnow.neoecoae.grid.crafting.planner.graph.CraftingDependencyGraph universe = null;
         ActiveRouteSelector.RetryCheck retryCheck = null;
         for (int attempt = 0; attempt < retryBudget; attempt++) {
@@ -346,15 +351,35 @@ public final class AcyclicCraftingSolver {
             if (state == null) {
                 return cyclicRouteOutcome(network, inventory, choices, trace, missingRoute);
             }
+            boolean insufficientSupply = false;
             if (attempt == 0 && currentRoute != null && deferredPatterns.isEmpty() && !ignorePatternSubstitutions
                     && network.multiplePaths() && !state.missing.isEmpty()
                     && candidates.advanceAfterFailure(network, state, new HashMap<>(choices))) {
-                workspace.tryOrderedProducers = true;
-                try {
-                    state = runOnce(network, new AcyclicRoutePlan(currentRoute), workspace, goals, additionalGoal,
-                        deferredPatterns, Set.of(), false, cancellation, metrics);
-                } finally {
-                    workspace.tryOrderedProducers = false;
+                // A wide aggregate is still a valid material report. Skip retries only on a quantity
+                // proof over ALL producers. This snapshot may exclude seeds, so only ComponentPlanner
+                // can publish an order-wide proof using the original inventory.
+                if (additionalGoal && !state.bytes.fitsLong() && state.unsupported.isEmpty()) {
+                    var assessment = RouteQuantityProof.beforeExpensiveSearch(
+                            network, inventory, amount.longValueExact(), cancellation, false
+                    );
+                    insufficientSupply = assessment != null && assessment.insufficientOutput() != null;
+                }
+                if (!insufficientSupply) {
+                    // All probes share this slice. runOnce owns a fresh ledger, so a limited retry
+                    // leaves the completed aggregate intact for candidate and joint search.
+                    var retry = ECOPlanningBudget.allowance(cancellation, ORDERED_RETRY_WORK, ORDERED_RETRY_NANOS);
+                    workspace.tryOrderedProducers = true;
+                    try {
+                        state = runOnce(network, new AcyclicRoutePlan(currentRoute), workspace, goals, additionalGoal,
+                                deferredPatterns, Set.of(), false, retry, metrics);
+                    } catch (ECOPlanningBudget.Exhausted limited) {
+                        cancellation.checkpoint();
+                        orderedRetryLimited = true;
+                        trace.addDiagnostic(new PlannerDiagnostic(PlannerDiagnostic.Code.ROUTE_SEARCH_BUDGET_EXHAUSTED,
+                                "stage=ordered_producers " + limited.getMessage() + "; resuming aggregate route search"));
+                    } finally {
+                        workspace.tryOrderedProducers = false;
+                    }
                 }
             }
             if (state.missing.isEmpty() && state.unsupported.isEmpty()) {
@@ -372,7 +397,7 @@ public final class AcyclicCraftingSolver {
             }
             // The material trial must rebuild its reachable components and seed reservations on a
             // producer change. Return the failed ledger to ComponentPlanner for that retry.
-            if (state.orderedProducerShortage || (network.materialRoute() && additionalGoal)
+            if (insufficientSupply || state.orderedProducerShortage || (network.materialRoute() && additionalGoal)
                     || !candidates.advanceAfterFailure(network, state, choices)) {
                 // A later unsupported alternative must not erase a completely calculated material list.
                 if (!state.unsupported.isEmpty() && missingRoute != null) state = missingRoute;
@@ -381,6 +406,11 @@ public final class AcyclicCraftingSolver {
                     trace.addDiagnostic(new PlannerDiagnostic(PlannerDiagnostic.Code.NATIVE_FALLBACK,
                         "No batch-safe candidate remains for " + state.unsupported));
                     return new Outcome(PlanningStatus.PARTIAL_UNSUPPORTED, state, trace);
+                }
+                if (orderedRetryLimited && !additionalGoal) {
+                    // An external cycle demand has no whole-order fallback here. Retain its preview
+                    // without promoting an unfinished mixed-producer search to a boundary deficit.
+                    return new Outcome(PlanningStatus.PARTIAL_UNSUPPORTED, state, trace, Map.of(), state);
                 }
                 if (addExecutionRepresentabilityDiagnostics(state, trace)) {
                     return new Outcome(PlanningStatus.PLANNED_BUT_AMOUNT_UNREPRESENTABLE, state, trace);

@@ -42,7 +42,7 @@ public final class RouteQuantityProof {
     public static @Nullable Prepared prepareBounded(CompiledNetwork network, PlannerInventorySnapshot inventory,
             ECOCancellation cancellation) throws InterruptedException {
         try {
-            return prepare(network, inventory, allowance(cancellation, 200_000L, 50_000_000L));
+            return prepare(network, inventory, ECOPlanningBudget.allowance(cancellation, 200_000L, 50_000_000L));
         } catch (ECOPlanningBudget.Exhausted unknown) {
             return null;
         }
@@ -50,23 +50,29 @@ public final class RouteQuantityProof {
 
     public record Assessment(Prepared supply, @Nullable PlannerAmount insufficientOutput) {}
 
-    /** Share one allowance across compilation and propagation before a dense cycle solve. */
+    /** Cycle planning must include all owned stock, including seeds that may be borrowed. */
     public static @Nullable Assessment beforeCycles(CompiledNetwork network, PlannerInventorySnapshot owned,
             long requested, ECOPlanningBudget parent, boolean captureProof) throws InterruptedException {
-        var budget = parent.slice(400_000L, 500_000_000L);
+        return beforeExpensiveSearch(network, owned, requested, parent, captureProof);
+    }
+
+    /** Share one allowance across compilation and propagation before a dense cycle or wide producer search. */
+    public static @Nullable Assessment beforeExpensiveSearch(
+            CompiledNetwork network,
+            PlannerInventorySnapshot inventory,
+            long requested,
+            ECOCancellation parent,
+            boolean captureProof
+    ) throws InterruptedException {
+        var budget = ECOPlanningBudget.allowance(parent, 400_000L, 500_000_000L);
         try {
-            Prepared prepared = prepare(network, owned, budget);
+            Prepared prepared = prepare(network, inventory, budget);
             return prepared == null ? null : new Assessment(prepared,
                 prepared.propagate(requested, Map.of(), Set.of(), budget, captureProof));
         } catch (ECOPlanningBudget.Exhausted unknown) {
             parent.checkpoint();
             return null;
         }
-    }
-
-    private static ECOPlanningBudget allowance(ECOCancellation parent, long work, long nanos) {
-        return parent instanceof ECOPlanningBudget budget ? budget.slice(work, nanos)
-            : new ECOPlanningBudget(parent, work, nanos, System::nanoTime);
     }
 
     /** Invocation-local immutable stock and structure; never reuses another order's numeric proof. */
@@ -125,8 +131,9 @@ public final class RouteQuantityProof {
                 ECOCancellation cancellation, boolean captureProof) throws InterruptedException {
             boolean global = fixed.isEmpty();
             evidence = null;
-            ECOPlanningBudget budget = allowance(cancellation, global ? 200_000L : 25_000L,
-                global ? 50_000_000L : 10_000_000L);
+            var budget = ECOPlanningBudget.allowance(
+                    cancellation, global ? 200_000L : 25_000L, global ? 50_000_000L : 10_000_000L
+            );
             long started = System.nanoTime();
             calls++;
             try {
