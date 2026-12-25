@@ -115,8 +115,8 @@ public final class ECOCraftingDispatchAccounting {
                 result.remainders(),
                 "dispatch",
                 () -> {
-                    boolean virtual = ECOExtendedAEPlusVirtualCrafting.isEnabled(provider)
-                            && !job.exactOrder
+                    boolean virtual = !job.exactOrder
+                            && ECOExtendedAEPlusVirtualCrafting.isEnabled(provider)
                             && hasTerminalVirtualOutput(request);
                     for (var output : result.outputs()) {
                         boolean virtualOutput = virtual && output.what().equals(job.finalOutput.what());

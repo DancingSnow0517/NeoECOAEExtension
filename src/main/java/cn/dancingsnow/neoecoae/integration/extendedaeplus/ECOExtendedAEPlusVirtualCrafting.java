@@ -1,6 +1,6 @@
 package cn.dancingsnow.neoecoae.integration.extendedaeplus;
 
-import java.lang.reflect.Method;
+import com.extendedae_plus.compat.PatternProviderLogicVirtualCompatBridge;
 import java.util.function.Supplier;
 
 import appeng.api.upgrades.IUpgradeInventory;
@@ -19,18 +19,23 @@ import net.minecraftforge.registries.ForgeRegistries;
  */
 public final class ECOExtendedAEPlusVirtualCrafting {
     static final ResourceLocation CARD_ID = new ResourceLocation("extendedae_plus", "virtual_crafting_card");
-    private static final Method ENABLED = findBridge();
+    private static final boolean AVAILABLE = hasBridge();
     private static Supplier<Item> cardLookup = ECOExtendedAEPlusVirtualCrafting::lookupCard;
     private static volatile Item card;
 
     private ECOExtendedAEPlusVirtualCrafting() {}
 
     public static boolean isEnabled(Object provider) {
-        if (ENABLED == null || !ENABLED.getDeclaringClass().isInstance(provider)) return false;
-        if (provider instanceof IUpgradeableObject upgradeable && hasInstalledCard(upgradeable)) return true;
+        if (!AVAILABLE || !(provider instanceof PatternProviderLogicVirtualCompatBridge bridge)) {
+            return false;
+        }
+        if (provider instanceof IUpgradeableObject upgradeable && hasInstalledCard(upgradeable)) {
+            return true;
+        }
+
         try {
-            return Boolean.TRUE.equals(ENABLED.invoke(provider));
-        } catch (ReflectiveOperationException | RuntimeException unavailable) {
+            return bridge.eap$compatIsVirtualCraftingEnabled();
+        } catch (RuntimeException | LinkageError unavailable) {
             return false;
         }
     }
@@ -65,13 +70,12 @@ public final class ECOExtendedAEPlusVirtualCrafting {
         card = null;
     }
 
-    private static Method findBridge() {
+    private static boolean hasBridge() {
         try {
-            return Class.forName("com.extendedae_plus.compat.PatternProviderLogicVirtualCompatBridge",
-                    false, ECOExtendedAEPlusVirtualCrafting.class.getClassLoader())
-                    .getMethod("eap$compatIsVirtualCraftingEnabled");
-        } catch (ReflectiveOperationException | LinkageError unavailable) {
-            return null;
+            var method = PatternProviderLogicVirtualCompatBridge.class.getMethod("eap$compatIsVirtualCraftingEnabled");
+            return method.getReturnType() == boolean.class;
+        } catch (NoSuchMethodException | LinkageError unavailable) {
+            return false;
         }
     }
 }
