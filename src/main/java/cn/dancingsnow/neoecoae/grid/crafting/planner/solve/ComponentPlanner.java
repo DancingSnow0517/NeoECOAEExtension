@@ -29,6 +29,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CycleDiagnosti
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CyclePlanningStatus;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CycleExternalDemandStatus;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CycleExecutionDisposition;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecutionRequirement;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.PlanningStatus;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.trace.ComponentTrace;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.trace.CycleTrace;
@@ -1036,10 +1037,17 @@ public final class ComponentPlanner {
         if (!preferred.completeCandidate() && improvePublishedRoute && listener != null && preferred.hasMaterialReport()) {
             listener.accept(preferred);
         }
-        if ((!executable && earlyBound != null) || preferred.state().orderedProducerShortage) return preferred;
-        if (executable && (preferred.cycles().isEmpty() || !improvePublishedRoute || !network.multiplePaths())) {
+        // An earlier producer may have spent a sibling's stock. Only a bound across all routes rules out recovery.
+        if (!executable && earlyBound != null) {
             return preferred;
         }
+        if (executable && (!improvePublishedRoute || !network.multiplePaths())) {
+            return preferred;
+        }
+        // Replacing an ordinary plan with ordered cycles could make it unusable on the selected CPU.
+        boolean improveDag = executable && preferred.components().stream()
+                .noneMatch(ECOExecutionRequirement::componentIsExecutableCycle);
+
         PlannerDiagnostic byteProof = null;
         PlannerAmount minimumFirings = null;
         try {
@@ -1091,8 +1099,10 @@ public final class ComponentPlanner {
                 }
             }
             if (maxRouteAttempts == 0) {
-                Outcome optimized = new JointRouteOptimizer().optimize(network, snapshot, amount, preferred,
-                    cyclePlanningEnabled, cancellation);
+                var optimized = new JointRouteOptimizer().optimize(
+                        network, snapshot, amount, preferred,
+                        cyclePlanningEnabled && !improveDag, cancellation
+                );
                 if (optimized != preferred && (!executable || betterRoute(optimized, preferred))
                         && offerCandidate(optimized, listener)) {
                     preferred = optimized;
@@ -1100,7 +1110,9 @@ public final class ComponentPlanner {
                 }
             }
             Outcome result = preferred;
-            if (!executable || improvePublishedRoute && !atFiringMinimum(preferred, minimumFirings)) {
+            // A valid acyclic route gets one joint solve. Reserve exhaustive search for recovery and active cycles.
+            boolean searchFurther = improvePublishedRoute && !improveDag && !atFiringMinimum(preferred, minimumFirings);
+            if (!executable || searchFurther) {
                 result = searchAlternativeRoutes(network, universe, activeSelection, inventory, snapshot, amount,
                     cyclePlanningEnabled, ignorePatternSubstitutions, cancellation, failures, preferred,
                     externalDemandPlanner, supply, seeds, listener, improvePublishedRoute, executable, minimumFirings);
@@ -1160,6 +1172,7 @@ public final class ComponentPlanner {
         long candidateNanos = 0L;
         int limitedCandidates = 0;
         try {
+            routes.prioritizeAlternatives(snapshot, cancellation);
             Map<AEKey, Integer> choices;
             while ((choices = routes.next(cancellation)) != null) {
                 if (maxRouteAttempts > 0 && attempts >= maxRouteAttempts) {

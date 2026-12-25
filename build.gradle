@@ -148,10 +148,11 @@ repositories {
     }
 }
 
+def computatioVersion = '0.1.6'
 dependencies {
-    implementation('com.y271727uy:computatio:0.1.5') { transitive = false }
-    jarJar('com.y271727uy:computatio:0.1.5') {
-        version { strictly '[0.1.5]' }
+    implementation("com.y271727uy:computatio:${computatioVersion}") { transitive = false }
+    jarJar("com.y271727uy:computatio:${computatioVersion}") {
+        version { strictly "[${computatioVersion}]" }
         transitive = false
     }
     ['ae2', 'guideme', 'ldlib'].each { modImplementation pinned(it) }

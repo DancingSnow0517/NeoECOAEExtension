@@ -251,17 +251,27 @@ public final class ECOCraftingPlannerService {
                                 }
                             }
                             budgetStage = "component_planning";
+                            boolean improve = !simulation && target == RouteTarget.AE2_OR_EXACT
+                                    && callerCancellation.improveCompletedPlans();
+                            // Share the session allowance, but start a fresh optimization window for each amount.
+                            var routeBudget = new ECOPlanningBudget(searchCancellation);
                             // Failed intermediate CRAFT_LESS probes are never displayed; do not retain their proof DAGs.
-                            solved = componentPlanner.planWithRouteFallback(compiled, condensation, activeSelection,
-                                    inventorySnapshot, amount, cyclePlanningEnabled, ignorePatternSubstitutions, cancellation,
+                            boolean retainProof = captureQuantityProof && (onReady != null || simulation);
+                            solved = componentPlanner.planWithRouteFallback(
+                                    compiled, condensation, activeSelection,
+                                    inventorySnapshot, amount,
+                                    cyclePlanningEnabled, ignorePatternSubstitutions, routeBudget,
                                     candidate -> {
+                                        var status = candidate.status();
                                         if (target == RouteTarget.AE2_LONG
-                                                && candidate.status() == PlanningStatus.PLANNED_BUT_AMOUNT_UNREPRESENTABLE)
+                                                && status == PlanningStatus.PLANNED_BUT_AMOUNT_UNREPRESENTABLE) {
                                             return false;
+                                        }
                                         ECOCancellation candidateCancellation = accepted[0] == null
-                                            ? callerCancellation : searchCancellation;
-                                        ECOPlanningResult ready = buildResult(candidate, amount, simulation, startedNanos,
-                                            candidateCancellation);
+                                                ? callerCancellation : routeBudget;
+                                        var ready = buildResult(
+                                                candidate, amount, simulation, startedNanos, candidateCancellation
+                                        );
                                         candidateCancellation.checkpoint();
                                         if (!ready.executable()) {
                                             if (onReady != null && accepted[0] == null && !reportedMissing[0]
@@ -279,15 +289,19 @@ public final class ECOCraftingPlannerService {
                                         candidateCancellation.checkpoint();
                                         boolean first = accepted[0] == null;
                                         accepted[0] = ready;
+                                        if (first && improve) {
+                                            routeBudget.beginOptimization();
+                                        }
                                         if (onReady != null) {
-                                            sharedBudget.beginOptimization();
                                             onReady.accept(ready);
                                         }
                                         ECOPlanningStageLogger.finish(first ? "first_executable" : "improved_executable",
                                             startedNanos, true, "backend=" + (ready.status() == PlanningStatus.SUCCESS
                                                 ? "AE2_LONG" : "ECO_EXACT"));
                                         return true;
-                                    }, onReady != null, captureQuantityProof && (onReady != null || simulation), target);
+                                    },
+                                    improve, retainProof, target
+                            );
                         }
                     } catch (InterruptedException | RuntimeException e) {
                         ECOPlanningStageLogger.finish("component_planning", componentStarted, false,
