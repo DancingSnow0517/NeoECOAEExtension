@@ -2,15 +2,21 @@ package cn.dancingsnow.neoecoae.integration.extendedaeplus;
 
 import appeng.api.crafting.IPatternDetails;
 import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.extendedae_plus.api.crafting.ScaledMolecularAssemblerPattern;
+import com.extendedae_plus.api.crafting.ScaledProcessingPattern;
+import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
+import it.unimi.dsi.fastutil.objects.ReferenceSet;
 import java.math.BigInteger;
 import java.util.*;
 
 /** Removes only EAEP's automatic execution wrappers, never encoded amounts or other mods' semantics. */
 public final class ECOExternalPatternNormalization {
+    private static final String MOLECULAR = "com.extendedae_plus.api.crafting.ScaledMolecularAssemblerPattern";
     private static final Set<String> TYPES = Set.of(
             "com.extendedae_plus.api.crafting.ScaledProcessingPattern",
             "com.extendedae_plus.api.crafting.ScaledProcessingPatternAdv",
-            "com.extendedae_plus.api.crafting.ScaledMolecularAssemblerPattern");
+            MOLECULAR
+    );
     private ECOExternalPatternNormalization() {}
 
     public static Map<IPatternDetails, BigInteger> normalize(Map<IPatternDetails, Long> tasks) {
@@ -22,23 +28,39 @@ public final class ECOExternalPatternNormalization {
     public static Map<IPatternDetails, PlannerAmount> normalizeQuantities(Map<IPatternDetails, Long> tasks) {
         Map<IPatternDetails, PlannerAmount> result = new LinkedHashMap<>();
         tasks.forEach((pattern, count) -> {
-            if (count <= 0) return;
+            if (count <= 0) {
+                return;
+            }
+
             PlannerAmount copies = PlannerAmount.of(count);
-            Set<IPatternDetails> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+            ReferenceSet<IPatternDetails> seen = null;
             while (TYPES.contains(pattern.getClass().getName())) {
-                if (!seen.add(pattern)) throw new IllegalArgumentException("Cyclic EAEP wrapper");
-                try {
-                    var original = (IPatternDetails) pattern.getClass().getMethod("getOriginal").invoke(pattern);
-                    long multiplier = multiplier(pattern, original);
-                    copies = copies.multiply(multiplier);
-                    pattern = original;
-                } catch (ReflectiveOperationException failure) {
-                    throw new IllegalArgumentException("Unsupported EAEP execution wrapper", failure);
+                if (seen == null) {
+                    seen = new ReferenceOpenHashSet<>();
                 }
+                if (!seen.add(pattern)) {
+                    throw new IllegalArgumentException("Cyclic EAEP wrapper");
+                }
+
+                var original = originalPattern(pattern);
+                copies = copies.multiply(multiplier(pattern, original));
+                pattern = original;
             }
             result.merge(pattern, copies, PlannerAmount::add);
         });
         return result;
+    }
+
+    // Only resolve EAEP after the exact class-name check. The AdvancedAE wrapper inherits getOriginal().
+    private static IPatternDetails originalPattern(IPatternDetails pattern) {
+        try {
+            if (MOLECULAR.equals(pattern.getClass().getName())) {
+                return ((ScaledMolecularAssemblerPattern) pattern).getOriginal();
+            }
+            return ((ScaledProcessingPattern) pattern).getOriginal();
+        } catch (RuntimeException | LinkageError failure) {
+            throw new IllegalArgumentException("Unsupported EAEP execution wrapper", failure);
+        }
     }
 
     private static long multiplier(IPatternDetails scaled, IPatternDetails original) {
