@@ -14,8 +14,6 @@ import cn.dancingsnow.neoecoae.gui.common.ECOModularUI;
 import cn.dancingsnow.neoecoae.gui.common.FluidHatchInterfaceConfig;
 import cn.dancingsnow.neoecoae.gui.common.RealSlotQuickMove;
 import cn.dancingsnow.neoecoae.gui.common.HostElements;
-import cn.dancingsnow.neoecoae.gui.theme.AETextures;
-import cn.dancingsnow.neoecoae.gui.theme.ECOIcon;
 import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 import cn.dancingsnow.neoecoae.platform.JdkCompat;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.factory.BlockUIMenuType;
@@ -28,8 +26,8 @@ import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.ModularUI;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.UIElement;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.data.Horizontal;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.data.TextWrap;
+import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.data.Vertical;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.elements.BindableValue;
-import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.elements.FluidSlot;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.elements.TextElement;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.elements.TextField;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.elements.inventory.InventorySlots;
@@ -57,7 +55,7 @@ import net.minecraftforge.fluids.FluidStack;
 /** The panel and all movable sprites share the 256 x 256 cooling atlas. */
 public final class SmartCoolingModuleUI {
     static final int WIDTH = 176;
-    static final int HEIGHT = 178;
+    static final int HEIGHT = 177;
     private static final ResourceLocation ATLAS =
             NeoECOAE.id("textures/guis/workstation/temperature_coolant.png");
     private static final String PREFIX = "gui.neoecoae.smart_cooling.";
@@ -107,8 +105,8 @@ public final class SmartCoolingModuleUI {
         root.setId("smart-cooling-root");
         root.layout(layout -> layout.width(WIDTH).height(HEIGHT).paddingAll(0));
         root.style(style -> style.backgroundTexture(sprite(0, 0, WIDTH, HEIGHT)));
-        root.addChild(text("temperature-title", tr("temperature_info"), 8, 9, 76, 9, 9, TEXT, Horizontal.LEFT));
-        root.addChild(text("coolant-title", tr("coolant_info"), 91, 9, 77, 9, 9, TEXT, Horizontal.LEFT));
+        root.addChild(text("temperature-title", tr("temperature_info"), 8, 8, 76, 9, 9, TEXT, Horizontal.LEFT));
+        root.addChild(text("coolant-title", tr("coolant_info"), 91, 8, 77, 9, 9, TEXT, Horizontal.LEFT));
 
         var unit = NEClientConfig.temperatureUnit();
         RPCEmitter adjust = root.addRPCEvent(RPCEventBuilder.simple(Double.class, delta -> {
@@ -122,11 +120,11 @@ public final class SmartCoolingModuleUI {
             }
         }));
 
-        root.addChild(text("current-label", tr("current_label"), 37, 24, 45, 8, 8, TEXT, Horizontal.LEFT));
+        root.addChild(text("current-label", tr("current_label"), 37, 23, 45, 8, 8, TEXT, Horizontal.LEFT));
         var current = text("current-value", Component.literal(unit.format(view.temperature, 1)),
-                37, 34, 45, 8, 7, ACCENT, Horizontal.LEFT);
+                37, 33, 45, 8, 7, ACCENT, Horizontal.LEFT);
         root.addChild(current);
-        root.addChild(text("target-label", tr("target_short"), 37, 44, 45, 8, 8, TEXT, Horizontal.LEFT));
+        root.addChild(text("target-label", tr("target_short"), 37, 43, 45, 8, 8, TEXT, Horizontal.LEFT));
         TextField target = new AE2TextField();
         target.setId("target");
         target.setTextValidator("-?\\d{0,4}(\\.\\d{0,2})?");
@@ -145,11 +143,11 @@ public final class SmartCoolingModuleUI {
                         unit.format(LargeWorkstationThermal.maxTargetTemperature(), 0)).withStyle(ChatFormatting.GRAY)
         ));
         target.layout(layout -> layout.paddingAll(1));
-        root.addChild(HostElements.absolute(target, 37, 53, 45, 12));
-        root.addChild(stepButton("target-decrease", "-", -1, adjust, unit, 37, 66));
-        root.addChild(stepButton("target-increase", "+", 1, adjust, unit, 60, 66));
+        root.addChild(HostElements.absolute(target, 37, 52, 45, 12));
+        root.addChild(stepButton("target-decrease", "-", -1, adjust, unit, 37, 65));
+        root.addChild(stepButton("target-increase", "+", 1, adjust, unit, 60, 65));
         var control = new TemperatureControl(view, unit, assign, target);
-        root.addChild(place(control, 10, 26, 24, 48));
+        root.addChild(place(control, 10, 25, 24, 48));
         target.addEventListener(UIEvents.TICK, event -> {
             if (control.editing && !target.isFocused()) {
                 control.refreshTarget();
@@ -157,53 +155,37 @@ public final class SmartCoolingModuleUI {
             control.editing = target.isFocused();
         });
 
-        root.addChild(HostElements.absolute(new MarkedCoolantSlot(host, player), 93, 26, 18, 18));
-        var arrow = new UIElement();
-        arrow.setAllowHitTest(false);
-        arrow.style(style -> style.backgroundTexture(sprite(200, 46, 6, 7)));
-        root.addChild(place(arrow, 99, 46, 6, 7));
-        root.addChild(text("buffer-label", tr("buffer_label"), 116, 26, 50, 8, 8, TEXT, Horizontal.LEFT));
-        var amount = text("buffer-amount", Component.empty(), 116, 36, 50, 8, 7, ACCENT, Horizontal.LEFT);
-        int capacity = host.tank.getCapacity();
-        FluidSlot coolant = new FluidSlot() {
-            private int shownAmount = -1;
+        var filterLabel = text("filter-label", Component.translatable("gui.neoecoae.fluid_input_hatch.filter"),
+                91, 27, 42, 8, 8, TEXT, Horizontal.CENTER);
+        if (player != null && player.level().isClientSide) {
+            var font = filterLabel.getFont();
+            float size = Math.min(8f, 42f * font.lineHeight / Math.max(1, font.width(filterLabel.getValue())));
+            filterLabel.textStyle(style -> style.fontSize(size).textAlignVertical(Vertical.CENTER));
+        }
+        root.addChild(filterLabel);
+        root.addChild(HostElements.absolute(new MarkedCoolantSlot(host, player), 103, 39, 18, 18));
 
-            @Override
-            public void drawBackgroundAdditional(GUIContext context) {
-                super.drawBackgroundAdditional(context);
-                // The tank widget synchronizes silently; refresh the label only when the amount changes.
-                int stored = getValue().getAmount();
-                if (stored != shownAmount) {
-                    shownAmount = stored;
-                    amount.setText(tr("buffer_amount", number(stored)));
-                }
-            }
-        }.bind(host.tank, 0)
-            .setAllowClickFilled(false).setAllowClickDrained(true);
+        var coolant = new WorkstationFluidGauge(host.tank, 0, false, true);
         coolant.setId("coolant");
-        coolant.amountLabel.setDisplay(false);
-        coolant.style(style -> style.backgroundTexture(IGuiTexture.EMPTY));
-        amount.setText(tr("buffer_amount", number(coolant.getValue().getAmount())));
-        tooltip(amount, () -> List.of(
-                tr("buffer_amount", DisplayNumbers.grouped(coolant.getValue().getAmount()))
-                        .withStyle(ChatFormatting.YELLOW),
-                tr("buffer_target", DisplayNumbers.grouped(capacity)),
-                tr("buffer_hint", DisplayNumbers.grouped(capacity)).withStyle(ChatFormatting.GRAY)
-        ));
-        coolant.layout(layout -> layout.paddingAll(1));
-        root.addChild(HostElements.absolute(coolant, 93, 56, 18, 18));
-        root.addChild(amount);
-        root.addChild(text("coolant-use-label", tr("use_label"), 116, 56, 50, 8, 8, TEXT, Horizontal.LEFT));
+        coolant.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
+            var lines = coolant.getFullTooltipTexts();
+            var capacity = DisplayNumbers.grouped(host.tank.getCapacity());
+            lines.add(tr("buffer_hint", capacity).withStyle(ChatFormatting.GRAY));
+            event.hoverTooltips = new HoverTooltips(lines, null, null, null);
+            event.stopImmediatePropagation();
+        });
+        root.addChild(place(coolant, 143, 26, 18, 46));
+
         var usage = text("coolant-use-value", tr("coolant_value", number(view.coolantPerTick)),
-                116, 66, 50, 8, 7, ACCENT, Horizontal.LEFT);
+                91, 62, 42, 8, 7, ACCENT, Horizontal.CENTER);
         tooltip(usage, () -> List.of(
                 tr("coolant_use"), tr("coolant_value", DisplayNumbers.grouped(view.coolantPerTick))
         ));
         root.addChild(usage);
 
-        var status = text("status", status(host), 8, 82, 102, 9, 7, view.phase.color, Horizontal.LEFT);
+        var status = text("status", status(host), 8, 81, 102, 9, 7, view.phase.color, Horizontal.LEFT);
         var energy = text("energy-value", tr("energy_value", number(Math.round(view.power))),
-                111, 82, 57, 9, 7, MUTED, Horizontal.RIGHT);
+                111, 81, 57, 9, 7, MUTED, Horizontal.RIGHT);
         view.hint = statusHint(host);
         tooltip(status, () -> List.of(
                 view.phase.badge().withStyle(ChatFormatting.YELLOW),
@@ -221,7 +203,7 @@ public final class SmartCoolingModuleUI {
         inventory.hotbar.layout(layout -> layout.marginTop(4));
         inventory.apply(slot -> slot.style(style -> style.backgroundTexture(IGuiTexture.EMPTY)));
         inventory.getChildren().forEach(child -> child.style(style -> style.backgroundTexture(IGuiTexture.EMPTY)));
-        root.addChild(place(inventory, 7, 93, 162, 76));
+        root.addChild(place(inventory, 7, 92, 162, 76));
 
         BindableValue<Tag> state = new BindableValue<>(initial);
         state.setId("state-sync");
@@ -307,9 +289,7 @@ public final class SmartCoolingModuleUI {
         public void drawBackgroundAdditional(GUIContext context) {
             int x = Math.round(getPositionX()) + 1, y = Math.round(getPositionY()) + 1;
             FluidStack value = value();
-            if (value.isEmpty()) {
-                context.drawTexture(AETextures.icon(ECOIcon.FLUID_CELL), x, y, 16, 16);
-            } else {
+            if (!value.isEmpty()) {
                 appeng.api.client.AEKeyRendering.drawInGui(net.minecraft.client.Minecraft.getInstance(),
                     context.graphics, x, y, ECOKeyFactory.fluid(value));
             }
@@ -557,14 +537,14 @@ public final class SmartCoolingModuleUI {
             // The fill follows actual heat. The handle follows the requested target.
             double percent = LargeWorkstationThermal.toPercent(view.temperature);
             int height = 7 + (int) Math.round(39 * JdkCompat.clamp(percent / 100, 0, 1));
-            context.drawTexture(sprite(184, 73 - height, 10, height), x + 1, y + 47 - height, 10, height);
+            context.drawTexture(sprite(184, 72 - height, 10, height), x + 1, y + 47 - height, 10, height);
             int u = 200;
             if (dragging()) {
                 u = 232;
             } else if (isHover()) {
                 u = 216;
             }
-            context.drawTexture(sprite(u, 26, 12, HANDLE_HEIGHT),
+            context.drawTexture(sprite(u, 25, 12, HANDLE_HEIGHT),
                     x + 12, y + handleTop(selectedTarget()), 12, HANDLE_HEIGHT);
         }
     }
