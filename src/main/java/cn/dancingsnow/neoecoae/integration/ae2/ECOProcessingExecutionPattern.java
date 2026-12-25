@@ -58,11 +58,20 @@ public final class ECOProcessingExecutionPattern implements IPatternDetails, ECO
     }
 
     public long retryCopies() {
+        return retryCopies(0L);
+    }
+
+    public long retryCopies(long lastAccepted) {
         if (retryCopies > 0) {
             return retryCopies;
         }
 
-        return machineRejected ? copies / 2 : 1L;
+        if (!machineRejected) {
+            return 1L;
+        }
+
+        // A boolean-only machine gives no capacity estimate. Retry the prior fit through AE2.
+        return lastAccepted > 0 && lastAccepted < copies ? lastAccepted : copies / 2;
     }
 
     public IPatternDetails providerLookupPattern() { return original; }

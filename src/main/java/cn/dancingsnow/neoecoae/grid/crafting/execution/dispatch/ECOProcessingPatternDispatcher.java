@@ -5,9 +5,10 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.KeyCounter;
 import appeng.helpers.patternprovider.PatternProviderLogic;
+import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.ECOBatchInputScaling;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.provider.ECOBatchAdmission;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.provider.ECOBatchAdmission.StopReason;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.provider.ECOBatchAdmission;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOCraftingProviderDispatcher.ECOCraftingNormalPush;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOLinearBatchDispatch.Path;
 import cn.dancingsnow.neoecoae.integration.advanced_ae.ECOAdvancedAEPatternScaling;
@@ -18,9 +19,10 @@ import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtDirectDispatch;
 import cn.dancingsnow.neoecoae.integration.common.processing.ProcessingReflection;
 import cn.dancingsnow.neoecoae.integration.gregtech.ECOGregTechProcessingDispatch;
 import cn.dancingsnow.neoecoae.mixins.ae2.accessor.PatternProviderLogicAccessor;
-import java.util.List;
+import com.google.common.collect.MapMaker;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -33,6 +35,9 @@ final class ECOProcessingPatternDispatcher {
         List.of("getProviderMode", "getWirelessDispatchMode", "getPushDirection");
     private final ECOLinearBatchDispatch linear;
     private final Map<ICraftingProvider, Set<IPatternDetails>> paused = new Reference2ObjectOpenHashMap<>();
+    // Hints survive provider rotation, but must not keep detached machines alive for a long-running job.
+    private final Map<ICraftingProvider, Map<IPatternDetails, RetryOffer>> retryOffers =
+            new MapMaker().weakKeys().makeMap();
     private long tick = Long.MIN_VALUE;
 
     ECOProcessingPatternDispatcher(ECOLinearBatchDispatch linear) {
@@ -44,12 +49,13 @@ final class ECOProcessingPatternDispatcher {
             return;
         }
 
-        reset();
+        paused.clear();
         tick = gameTick;
     }
 
     void reset() {
         paused.clear();
+        retryOffers.clear();
         tick = Long.MIN_VALUE;
     }
 
@@ -191,17 +197,25 @@ final class ECOProcessingPatternDispatcher {
         var prepared = linear.prepareProcessing(request, provider, onePower, service, scaling);
         long limit = request.allowedCrafts();
         long transportLimit = Long.MAX_VALUE;
-        long owned = 0L;
-        boolean allowOfferAfterDeadline = true;
+
+        var retries = retryOffers.get(provider);
+        var probe = retries == null ? null : retries.get(request.pattern());
+        long firstOffer = probe == null ? limit : Math.min(probe.copies(), limit);
+        long lastRejected = probe == null ? 0L : probe.lastRejected();
+        RetryOffer nextOffer = null;
+
+        long acceptedCrafts = 0L;
+        boolean canContinue = false;
+        boolean offerIncludedInStep = true;
+
+        // Only capacity refusals retry here. A successful batch yields to the next candidate.
         while (!request.job().suspended
                 && !request.job().isProcessingStepStopped(request.pattern())
-                && owned < limit
-                && (allowOfferAfterDeadline || budget.hasTime())
+                && (offerIncludedInStep || budget.tryStartStep())
                 && !provider.isBusy()
                 && !ECOExternalProviderBlocking.isEnabled(provider)) {
-            allowOfferAfterDeadline = false;
-            long remaining = limit - owned;
-            var plan = prepared.plan(transportLimit, remaining);
+            offerIncludedInStep = false;
+            var plan = prepared.plan(transportLimit, firstOffer);
             if (plan == null) {
                 break;
             }
@@ -211,7 +225,7 @@ final class ECOProcessingPatternDispatcher {
                         target, request.pattern(), request.inputs(), plan.craftCount()
                 );
                 if (capacity < plan.craftCount()) {
-                    plan = prepared.plan(capacity, remaining);
+                    plan = prepared.plan(capacity, firstOffer);
                     if (plan == null) {
                         break;
                     }
@@ -240,40 +254,72 @@ final class ECOProcessingPatternDispatcher {
             );
 
             if (admission.status() == ECOBatchAdmission.Status.INDETERMINATE) {
-                return owned;
+                return 0L;
             }
             if (admission.status() == ECOBatchAdmission.Status.REJECTED) {
                 if (admission.stopReason() != StopReason.CAPACITY || offer <= 1) {
                     break;
                 }
 
+                boolean outOfSteps = !budget.hasSteps();
+                long lastAccepted = outOfSteps && probe != null ? probe.lastAccepted() : 0L;
                 long retry = executionPattern instanceof ECOProcessingExecutionPattern scaled
-                        ? scaled.retryCopies() : 1L;
+                        ? scaled.retryCopies(lastAccepted) : 1L;
                 if (retry >= offer) {
                     break;
                 }
 
-                if (owned == 0 && !budget.hasTime()) {
-                    allowOfferAfterDeadline = true;
-                    transportLimit = transportLimit == Long.MAX_VALUE ? retry : 1L;
-                } else {
-                    transportLimit = retry;
+                lastRejected = offer;
+                if (outOfSteps) {
+                    offerIncludedInStep = true;
+                    if (transportLimit != Long.MAX_VALUE) {
+                        // Keep the single-copy fallback for this tick, then resume the interrupted search.
+                        nextOffer = new RetryOffer(Math.max(2L, retry), 0L, offer);
+                        retry = 1L;
+                    }
                 }
+                transportLimit = retry;
                 continue;
             }
 
-            owned += admission.acceptedCrafts();
-            if (!admission.canContinue() || admission.fullyInsertedCrafts() != offer) {
-                break;
+            acceptedCrafts = admission.acceptedCrafts();
+            canContinue = admission.canContinue() && admission.fullyInsertedCrafts() == offer;
+            break;
+        }
+
+        if (nextOffer == null && acceptedCrafts > 0 && acceptedCrafts < limit
+                && (probe != null || lastRejected > 0L)) {
+            nextOffer = RetryOffer.afterAcceptance(acceptedCrafts, lastRejected);
+        }
+
+        if (nextOffer != null) {
+            retryOffers.computeIfAbsent(provider, ignored -> new Reference2ObjectOpenHashMap<>())
+                    .put(request.pattern(), nextOffer);
+        } else if (probe != null) {
+            retries.remove(request.pattern());
+            if (retries.isEmpty()) {
+                retryOffers.remove(provider);
             }
         }
 
-        // Do not bypass a stopped batch with another push in this tick.
-        if (owned < limit) {
+        // A fully inserted batch can return on the next round, even within this tick.
+        if (acceptedCrafts < limit && !canContinue) {
             pause(provider, request.pattern());
         }
 
-        return owned;
+        return acceptedCrafts;
+    }
+
+    private record RetryOffer(long copies, long lastAccepted, long lastRejected) {
+        static RetryOffer afterAcceptance(long accepted, long rejected) {
+            if (accepted >= rejected) {
+                return new RetryOffer(NEMath.saturatingMultiply(accepted, 2L), accepted, 0L);
+            }
+
+            // Probe between the known sizes. Once adjacent, retry the refused size to detect growth.
+            long next = accepted + Math.max(1L, (rejected - accepted) / 2L);
+            return new RetryOffer(next, accepted, rejected);
+        }
     }
 
     private static ECOBatchAdmission scaledAdmission(boolean accepted, long offered, boolean busy) {

@@ -4,16 +4,17 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.crafting.execution.CraftingCpuHelper;
+import cn.dancingsnow.neoecoae.api.me.ECOFastPathFacade;
 import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOPatternPushDiagnostics;
 import cn.dancingsnow.neoecoae.api.me.network.ECOCraftingNetworkSettings;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProvider;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProviders;
+import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.provider.ECOBatchAdmission;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPULogic;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.job.ExecutingCraftingJob;
 import cn.dancingsnow.neoecoae.integration.ae2.ECOExternalProviderBlocking;
 import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtDirectDispatch;
-import cn.dancingsnow.neoecoae.api.me.ECOFastPathFacade;
 import java.util.Iterator;
 import java.util.function.Consumer;
 
@@ -66,7 +67,8 @@ public final class ECOCraftingProviderDispatcher {
         }
     }
 
-    long dispatchCandidate(
+    /** Return the first positive receipt so the scheduler can rotate after every accepted batch. */
+    PlannerAmount dispatchCandidate(
             ECOCraftingDispatchRequest request,
             Iterator<ICraftingProvider> providers,
             ECOCraftingDispatchBudget budget,
@@ -91,15 +93,12 @@ public final class ECOCraftingProviderDispatcher {
             boolean blocking = ECOExternalProviderBlocking.isEnabled(provider);
 
             if (!blocking && request.job().exactOrder) {
-                long accepted = fastPath.tryExactDispatch(
-                        request,
-                        provider,
-                        singlePower,
-                        energyService,
+                PlannerAmount accepted = fastPath.tryExactDispatch(
+                        request, provider,
+                        singlePower, energyService,
                         markProviderAttempt
                 );
-
-                if (accepted > 0 || request.job().suspended) {
+                if (accepted.signum() > 0 || request.job().suspended) {
                     return accepted;
                 }
             }
@@ -114,7 +113,7 @@ public final class ECOCraftingProviderDispatcher {
                         request, provider, singlePower, energyService, markProviderAttempt, direct
                 );
                 if (accepted > 0L || request.job().suspended) {
-                    return accepted;
+                    return PlannerAmount.of(accepted);
                 }
                 continue;
             }
@@ -133,7 +132,7 @@ public final class ECOCraftingProviderDispatcher {
                 );
 
                 if (accepted > 0 || request.job().suspended) {
-                    return accepted;
+                    return PlannerAmount.of(accepted);
                 }
 
                 continue;
@@ -150,7 +149,7 @@ public final class ECOCraftingProviderDispatcher {
                 );
 
                 if (accepted > 0 || request.job().suspended) {
-                    return accepted;
+                    return PlannerAmount.of(accepted);
                 }
 
                 accepted = tryDispatchParallel(
@@ -163,7 +162,7 @@ public final class ECOCraftingProviderDispatcher {
                 );
 
                 if (accepted > 0 || request.job().suspended) {
-                    return accepted;
+                    return PlannerAmount.of(accepted);
                 }
             }
 
@@ -177,11 +176,11 @@ public final class ECOCraftingProviderDispatcher {
                     normalPush
             );
             if (accepted > 0 || request.job().suspended) {
-                return accepted;
+                return PlannerAmount.of(accepted);
             }
         }
 
-        return 0L;
+        return PlannerAmount.ZERO;
     }
 
     /**

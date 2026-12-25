@@ -1,42 +1,65 @@
 package cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch;
 
-import net.minecraft.Util;
+import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
 
 final class ECOCraftingDispatchBudget {
-    private long tick = Long.MIN_VALUE;
-    private long deadlineMillis;
-    private int remaining;
-    private boolean started;
+    // A candidate includes its first provider and offer. Extra providers and offers each cost
+    // another step, regardless of batch size. This bounds single-copy loops on very large CPUs.
+    private static final int MAX_STEPS_PER_TICK = 256;
 
-    int beginPass(long currentTick, int parallelism, int requested, long nextTickTime) {
+    private long tick = Long.MIN_VALUE;
+    private int remainingThisTick;
+    private int remainingSteps;
+    private int remainingInPass;
+    private PlannerAmount acceptedCrafts = PlannerAmount.ZERO;
+
+    int beginPass(long currentTick, int parallelism, int requested) {
         if (tick != currentTick) {
             tick = currentTick;
-            remaining = Math.max(1, parallelism);
-            deadlineMillis = nextTickTime;
-            started = false;
+            remainingThisTick = Math.max(1, parallelism);
+            remainingSteps = MAX_STEPS_PER_TICK;
         }
 
-        return Math.min(remaining, Math.max(0, requested));
+        acceptedCrafts = PlannerAmount.ZERO;
+        remainingInPass = remainingSteps > 0 ? Math.min(remainingThisTick, Math.max(0, requested)) : 0;
+        return remainingInPass;
     }
 
-    boolean startCandidate() {
-        if (remaining <= 0 || started && !hasTime()) {
+    int remainingInPass() {
+        return remainingInPass;
+    }
+
+    int acceptedCrafts() {
+        // Only the legacy executeCrafting return value is int-sized.
+        return (int) Math.min(Integer.MAX_VALUE, acceptedCrafts.longValueSaturated());
+    }
+
+    boolean hasSteps() {
+        return remainingInPass > 0 && remainingSteps > 0;
+    }
+
+    boolean tryStartStep() {
+        if (!hasSteps()) {
             return false;
         }
 
-        started = true;
+        remainingSteps--;
         return true;
     }
 
-    boolean hasTime() {
-        return deadlineMillis == Long.MAX_VALUE || Util.getMillis() < deadlineMillis;
-    }
+    /** A positive receipt consumes one dispatch slot, including a partially accepted batch. */
+    boolean accept(PlannerAmount crafts) {
+        if (crafts.isZero()) {
+            return false;
+        }
 
-    void accept(long crafts) {
-        if (crafts <= 0 || crafts > remaining) {
+        if (crafts.signum() < 0 || remainingInPass <= 0) {
             throw new IllegalStateException("Invalid accepted craft count: " + crafts);
         }
 
-        remaining -= (int) crafts;
+        remainingThisTick--;
+        remainingInPass--;
+        acceptedCrafts = acceptedCrafts.add(crafts);
+        return true;
     }
 }

@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import cn.dancingsnow.neoecoae.grid.storage.StoragePerformance;
 import cn.dancingsnow.neoecoae.grid.storage.StoragePerformance.Counter;
-import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.function.Predicate;
 import java.util.function.BiConsumer;
@@ -42,7 +41,7 @@ public final class ECOProviderCursor {
     Iterator<ICraftingProvider> availableProviders(
             IPatternDetails pattern,
             Supplier<Iterable<ICraftingProvider>> providers,
-            BooleanSupplier hasTime,
+            ECOCraftingDispatchBudget budget,
             Predicate<ICraftingProvider> eligible,
             BiConsumer<ICraftingProvider, Boolean> observer,
             BiPredicate<ICraftingProvider, Boolean> availability
@@ -73,7 +72,7 @@ public final class ECOProviderCursor {
             @Override
             public boolean hasNext() {
                 while (next == null && checked < snapshot.size()) {
-                    if (checked > 0 && !hasTime.getAsBoolean()) {
+                    if (checked > 0 && !budget.tryStartStep()) {
                         activeCursor.next = (start + checked) % snapshot.size();
                         return false;
                     }
