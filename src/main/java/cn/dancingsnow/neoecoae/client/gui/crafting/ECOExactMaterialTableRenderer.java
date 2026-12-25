@@ -108,7 +108,8 @@ final class ECOExactMaterialTableRenderer extends AbstractTableRenderer<Crafting
             boolean simulation, boolean empty) {
         if (status == null || !simulation || !empty) return false;
         return switch (status) {
-            case PARTIAL_UNSUPPORTED, UNSUPPORTED, INTERNAL_ERROR, CYCLE_UNSUPPORTED, AMOUNT_OVERFLOW -> true;
+            case PARTIAL_UNSUPPORTED, UNSUPPORTED, INTERNAL_ERROR, CYCLE_UNSUPPORTED,
+                    AMOUNT_OVERFLOW, PLANNING_BUDGET_EXHAUSTED -> true;
             default -> false;
         };
     }

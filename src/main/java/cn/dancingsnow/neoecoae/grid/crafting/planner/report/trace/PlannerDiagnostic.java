@@ -61,6 +61,8 @@ public record PlannerDiagnostic(Code code, String message) {
         /** The exact numeric ledger exists, but its backend execution contract could not be validated. */
         EXACT_EXECUTION_INVALID,
         /** Global byte-width proof, not a material or ECO exact-execution verdict. */
-        ALL_ROUTES_EXCEED_AE2_BYTES
+        ALL_ROUTES_EXCEED_AE2_BYTES,
+        /** Session-wide limit, including discovery and acyclic planning. */
+        PLANNING_BUDGET_EXHAUSTED
     }
 }

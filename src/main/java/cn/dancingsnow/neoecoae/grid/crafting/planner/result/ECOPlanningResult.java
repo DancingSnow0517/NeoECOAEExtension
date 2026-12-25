@@ -237,7 +237,7 @@ public final class ECOPlanningResult {
 
     public boolean routeSearchIncomplete() {
         return trace.diagnostics().stream().anyMatch(diagnostic -> switch (diagnostic.code()) {
-            case ROUTE_SEARCH_BUDGET_EXHAUSTED, ROUTE_OPTIMIZATION_BUDGET -> true;
+            case PLANNING_BUDGET_EXHAUSTED, ROUTE_SEARCH_BUDGET_EXHAUSTED, ROUTE_OPTIMIZATION_BUDGET -> true;
             default -> false;
         });
     }

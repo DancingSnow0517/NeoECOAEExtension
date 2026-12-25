@@ -359,10 +359,12 @@ public final class ECOCraftingPlannerService {
                         return accepted[0];
                     }
                     ECOPlanTrace trace = new ECOPlanTrace();
-                    trace.addDiagnostic(new PlannerDiagnostic(PlannerDiagnostic.Code.CYCLE_BUDGET_EXHAUSTED,
-                        "stage=" + budgetStage + " " + exhausted.getMessage()));
-                    var result = new ECOPlanningResult(PlanningStatus.CYCLE_UNRESOLVED,
-                        bridge.unsupported(goal, amount), trace, List.of(), List.of(), List.of(), elapsedSince(startedNanos));
+                    trace.addDiagnostic(new PlannerDiagnostic(PlannerDiagnostic.Code.PLANNING_BUDGET_EXHAUSTED,
+                            "stage=" + budgetStage + " " + exhausted.getMessage()));
+                    var result = new ECOPlanningResult(
+                            PlanningStatus.PLANNING_BUDGET_EXHAUSTED, bridge.unsupported(goal, amount), trace,
+                            List.of(), List.of(), List.of(), elapsedSince(startedNanos)
+                    );
                     attach(result);
                     logTotal(startedNanos, result);
                     return result;
@@ -496,10 +498,11 @@ public final class ECOCraftingPlannerService {
 
         private void logTotal(long startedNanos, ECOPlanningResult result) {
             if (NEConfig.ecoPlanningStageDebug) result.trace().diagnostics().stream()
-                .filter(d -> d.code() == PlannerDiagnostic.Code.CYCLE_BUDGET_EXHAUSTED)
+                .filter(d -> d.code() == PlannerDiagnostic.Code.CYCLE_BUDGET_EXHAUSTED
+                        || d.code() == PlannerDiagnostic.Code.PLANNING_BUDGET_EXHAUSTED)
                 .findFirst().ifPresent(d -> LOGGER.warn(
-                    "[ECO-PLANNER] CYCLE_BUDGET_EXHAUSTED request={} goal={} amount={} elapsedMs={} detail={}",
-                    planningRequestId, goal, result.plan().finalOutput().amount(),
+                    "[ECO-PLANNER] {} request={} goal={} amount={} elapsedMs={} detail={}",
+                    d.code(), planningRequestId, goal, result.plan().finalOutput().amount(),
                     elapsedSince(startedNanos) / 1_000_000.0D, d.message()));
             ECOPlanningStageLogger.finish("total", startedNanos, result.status() == PlanningStatus.SUCCESS,
                     ECOPlanningStageLogger.resultReason(result.status(), result.trace()));
