@@ -17,15 +17,18 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.semantic.PatternSem
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.semantic.SpecialPatternAnalysis;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.MaterialSource;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.MaterialDemand;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.route.JointRouteOptimizer;
 import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.jetbrains.annotations.Nullable;
 
 /** Resolves working stock and the producer chain needed only to obtain that stock. */
 public final class SpecialPatternResolver {
+    private static final int MAX_ORDERED_DEPTH = 256;
     private final CompiledNetwork network;
     private final SolveState state;
     private final Map<AEKey, Integer> choices;
@@ -95,7 +98,9 @@ public final class SpecialPatternResolver {
             if (!network.producersOf(key).isEmpty()) throw new UnresolvedOrderedRoute();
             return requested;
         }
-        if (orderedPath.size() >= 256 || !orderedPath.add(key)) throw new UnresolvedOrderedRoute();
+        if (orderedPath.size() >= MAX_ORDERED_DEPTH || !orderedPath.add(key)) {
+            throw new UnresolvedOrderedRoute();
+        }
         try {
             if (producers.size() == 1) {
                 CompiledPattern pattern = producers.get(0);
@@ -105,10 +110,27 @@ public final class SpecialPatternResolver {
             if (probeInitialStock != null) throw new UnresolvedOrderedRoute();
             PlannerAmount remaining = requested;
             for (CompiledPattern pattern : producers) {
-                if (remaining.isZero()) break;
+                if (remaining.isZero()) {
+                    break;
+                }
+                PlannerAmount limit = remaining.ceilDiv(pattern.outputPerPattern());
+                PlannerAmount firings = independentFirings(
+                        pattern, limit, new LinkedHashSet<>(orderedPath), orderedPath.size()
+                );
+                if (firings != null) {
+                    // The entire ordered resolution is already a trial. Replay through the real ledger
+                    // once, and discard that trial if the advertised contract cannot be reproduced.
+                    if (firings.signum() > 0) {
+                        if (!fireOrdered(pattern, demand, remaining, firings)) {
+                            throw new UnresolvedOrderedRoute();
+                        }
+                        remaining = remaining.subtract(remaining.min(firings.multiply(pattern.outputPerPattern())));
+                    }
+                    continue;
+                }
+
                 var trace = ECOPlanningStageLogger.isEnabled() ? new OrderedTrace(pattern) : null;
                 if (canBatchOrdered(pattern, trace)) {
-                    PlannerAmount limit = remaining.ceilDiv(pattern.outputPerPattern());
                     var full = probeOrdered(pattern, demand, remaining, limit);
                     if (full != null) {
                         commitOrdered(full);
@@ -137,10 +159,14 @@ public final class SpecialPatternResolver {
                     boolean outer = orderedPath.size() == 1;
                     if (trace != null && outer) trace.report("enter", remaining, state);
                     try {
+                        // All levels charge the same ordered retry slice. On exhaustion the caller
+                        // discards this entire walk, including previously committed sibling trials.
                         while (remaining.signum() > 0) {
                             cancellation.checkpoint();
                             var probe = probeOrdered(pattern, demand, remaining, PlannerAmount.ONE, trace);
-                            if (probe == null) break;
+                            if (probe == null) {
+                                break;
+                            }
                             long started = trace == null ? 0 : System.nanoTime();
                             commitOrdered(probe);
                             remaining = remaining.subtract(remaining.min(pattern.outputPerPattern()));
@@ -185,6 +211,59 @@ public final class SpecialPatternResolver {
         if (trace != null) trace.reason = reason + " owner=" + owner.producedKey().getId() + " ownerCompiledId=" + owner.id()
             + " input=" + input.getId();
         return false;
+    }
+
+    /**
+     * Exact capacity only for disjoint, single-output consumable trees. Every finite input has one
+     * consumer, so sibling order cannot change availability. Count stock and surplus once, then
+     * fill the remaining demand in provider order. A shared key or an opaque contract means unknown.
+     */
+    private @Nullable PlannerAmount independentFirings(
+            CompiledPattern pattern,
+            PlannerAmount limit,
+            Set<AEKey> visited,
+            int depth
+    ) throws InterruptedException {
+        cancellation.checkpoint();
+        if (depth > MAX_ORDERED_DEPTH || pattern.outputs().size() != 1
+                || !pattern.producedKey().equals(pattern.outputs().get(0).what())
+                || !JointRouteOptimizer.ordinaryConsumables(pattern)) {
+            return null;
+        }
+        for (var input : pattern.inputs()) {
+            AEKey key = input.key();
+            if (network.emittable().contains(key) || state.stored.isUnbounded(key)) {
+                continue;
+            }
+            if (!visited.add(key)) {
+                return null;
+            }
+            PlannerAmount available = state.stored.get(key).add(state.craftedAmount(key));
+            PlannerAmount required = input.amountPerPattern().multiply(limit);
+            if (available.compareTo(required) >= 0) {
+                continue;
+            }
+            var producers = network.fastProducersOf(key);
+            if (producers.isEmpty() && !network.producersOf(key).isEmpty()) {
+                return null;
+            }
+            for (var child : producers) {
+                PlannerAmount needed = required.subtract(available).ceilDiv(child.outputPerPattern());
+                PlannerAmount count = independentFirings(child, needed, visited, depth + 1);
+                if (count == null) {
+                    return null;
+                }
+                available = available.add(count.multiply(child.outputPerPattern()));
+                if (available.compareTo(required) >= 0) {
+                    break;
+                }
+            }
+            limit = limit.min(available.divide(input.amountPerPattern()));
+            if (limit.isZero()) {
+                break;
+            }
+        }
+        return limit;
     }
 
     private boolean canBatchOrdered(CompiledPattern producer, OrderedTrace trace) throws InterruptedException {
