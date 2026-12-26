@@ -43,6 +43,11 @@ public final class ECOProcessingExecutionPattern implements IPatternDetails, ECO
         return false;
     }
 
+    /** Keep the original pattern visible to machines even when a one-copy retry needs joint slot checks. */
+    public IPatternDetails patternForPush() {
+        return copies == 1 ? original : this;
+    }
+
     public boolean simulateTarget(KeyCounter[] totals, Predicate<KeyCounter[]> acceptsAll) {
         targetCopies = copies;
         if (!hasMultipleItems(totals)) {

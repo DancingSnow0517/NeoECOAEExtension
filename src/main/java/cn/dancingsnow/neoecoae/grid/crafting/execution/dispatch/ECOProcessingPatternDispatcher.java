@@ -203,7 +203,10 @@ final class ECOProcessingPatternDispatcher {
             var plan = offer == fundedPlan.craftCount()
                     ? fundedPlan
                     : new ECOBatchPlan(fundedPlan.identity(), offer, fundedPlan.mode(), fundedPlan.limits());
-            IPatternDetails executionPattern = nativePush && offer > 1
+            // A retry down to one copy can still put two different items in competition for the last slot.
+            boolean checkInputs = nativePush
+                    && (offer > 1 || ECOProcessingExecutionPattern.hasMultipleItems(request.inputs()));
+            IPatternDetails executionPattern = checkInputs
                     ? new ECOProcessingExecutionPattern(request.pattern(), offer)
                     : request.pattern();
 

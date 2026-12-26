@@ -73,6 +73,9 @@ public abstract class PatternProviderDiagnosticsMixin implements ECOPatternPushD
         var previous = neoecoae$batch;
         boolean observing = neoecoae$observingPush;
         neoecoae$batch = pattern instanceof ECOProcessingExecutionPattern batch ? batch : null;
+        if (neoecoae$batch != null) {
+            pattern = neoecoae$batch.patternForPush();
+        }
         try {
             if (!NEConfig.ecoDispatchWatchdogDebug) return original.call(pattern, inputs);
             neoecoae$clearPushDiagnostics();
