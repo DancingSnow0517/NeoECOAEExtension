@@ -57,11 +57,20 @@ public abstract class LargeWorkstationMemberBlockEntity extends EcoNetworkedBloc
             || (this.controllerPos != null && this.controllerPos.equals(immutable))) {
             return;
         }
+        BlockPos previous = this.controllerPos;
         this.controllerPos = immutable;
         saveChanges();
         if (this.level != null && !this.level.isClientSide()) {
             this.level.invalidateCapabilities(this.worldPosition);
         }
+        onControllerChanged(previous, immutable);
+    }
+
+    protected void onControllerChanged(@Nullable BlockPos previous, @Nullable BlockPos current) {
+    }
+
+    public void wakeGrid() {
+        getMainNode().ifPresent((grid, node) -> grid.getTickManager().alertDevice(node));
     }
 
     public @Nullable LargeIntegratedWorkingStationBlockEntity findController() {

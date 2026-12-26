@@ -13,12 +13,15 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.PlacementInfo;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeBookCategories;
 import net.minecraft.world.item.crafting.RecipeBookCategory;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeInput;
+import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
@@ -27,6 +30,7 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidStackTemplate;
 import net.neoforged.neoforge.fluids.crafting.FluidIngredient;
 import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -85,6 +89,27 @@ public record CoolingRecipe(
 
     public boolean isOutputFluidCompatible(@Nullable Fluid existingFluid) {
         return output.isEmpty() || existingFluid == null || output.get().fluid().value() == existingFluid;
+    }
+
+    public boolean matchesInputFluid(FluidResource resource) {
+        return !resource.isEmpty() && input.ingredient().test(resource.toStack(1));
+    }
+
+    public static @Nullable CoolingRecipe findForInput(ServerLevel level, FluidResource resource) {
+        return findForInput(level.recipeAccess(), resource);
+    }
+
+    public static @Nullable CoolingRecipe findForInput(RecipeManager recipes, FluidResource resource) {
+        if (resource.isEmpty()) {
+            return null;
+        }
+        for (RecipeHolder<CoolingRecipe> holder : recipes.recipeMap().byType(NERecipes.COOLING.type().get())) {
+            CoolingRecipe recipe = holder.value();
+            if (recipe.matchesInputFluid(resource)) {
+                return recipe;
+            }
+        }
+        return null;
     }
 
     @Override

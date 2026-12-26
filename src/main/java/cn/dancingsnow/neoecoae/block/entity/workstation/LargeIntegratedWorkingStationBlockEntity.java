@@ -27,7 +27,6 @@ import appeng.util.inv.InternalInventoryHost;
 import cn.dancingsnow.neoecoae.api.registry.NERegistries;
 import cn.dancingsnow.neoecoae.api.workstation.WorkstationModule;
 import cn.dancingsnow.neoecoae.block.workstation.IntegratedWorkingStationBlock;
-import cn.dancingsnow.neoecoae.config.NEServerConfig;
 import cn.dancingsnow.neoecoae.config.NEServerConfig.ThermalDifficulty;
 import cn.dancingsnow.neoecoae.content.NERecipes;
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
@@ -49,13 +48,11 @@ import com.lowdragmc.lowdraglib2.syncdata.annotation.RequireRerender;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Containers;
@@ -229,6 +226,19 @@ public final class LargeIntegratedWorkingStationBlockEntity extends EcoNetworked
 
     public boolean isMultiblockFormed() {
         return multiblock.isFormed();
+    }
+
+    public int internalFaceMask(BlockPos memberPos) {
+        if (!multiblock.isFormed()) {
+            return 0;
+        }
+        int mask = 0;
+        for (Direction face : Direction.values()) {
+            if (multiblock.members().containsKey(memberPos.relative(face))) {
+                mask |= 1 << face.ordinal();
+            }
+        }
+        return mask;
     }
 
     public boolean isPowerCorner(BlockPos memberPos) {
@@ -826,16 +836,8 @@ public final class LargeIntegratedWorkingStationBlockEntity extends EcoNetworked
             return null;
         }
         FluidResource fluid = inputHatch.internalTank().getResource(0);
-        if (fluid.isEmpty()) {
-            return null;
-        }
-        for (RecipeHolder<CoolingRecipe> holder : serverLevel.recipeAccess().recipeMap().byType(NERecipes.COOLING.type().get())) {
-            CoolingRecipe recipe = holder.value();
-            if (recipe.input().ingredient().test(fluid.toStack(1))) {
-                return new CoolingLookup(recipe, recipe.maxOverclock());
-            }
-        }
-        return null;
+        CoolingRecipe recipe = CoolingRecipe.findForInput(serverLevel, fluid);
+        return recipe == null ? null : new CoolingLookup(recipe, recipe.maxOverclock());
     }
 
     private boolean consumeCoolant(
