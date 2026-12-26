@@ -28,7 +28,31 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 import java.util.Optional;
 
-public record CoolingRecipe(SizedFluidIngredient input, @Nullable FluidStackTemplate outputTemplate, int coolant, int maxOverclock) implements Recipe<CoolingRecipe.Input> {
+public record CoolingRecipe(
+        SizedFluidIngredient input,
+        @Nullable FluidStackTemplate outputTemplate,
+        int coolant,
+        int maxOverclock,
+        double workstationCoolingRate,
+        int workstationParallelism
+) implements Recipe<CoolingRecipe.Input> {
+
+    public CoolingRecipe {
+        if (!Double.isFinite(workstationCoolingRate) || workstationCoolingRate < 0
+                || workstationCoolingRate > Float.MAX_VALUE || workstationParallelism < 0) {
+            throw new IllegalArgumentException("Invalid workstation cooling rate or parallelism");
+        }
+    }
+
+    /** Recipes using the original constructor inherit both workstation settings from max_overclock. */
+    public CoolingRecipe(
+            SizedFluidIngredient input,
+            @Nullable FluidStackTemplate outputTemplate,
+            int coolant,
+            int maxOverclock
+    ) {
+        this(input, outputTemplate, coolant, maxOverclock, 0, 0);
+    }
 
     @Contract("-> new")
     public static CoolingRecipeBuilder builder() {
@@ -105,9 +129,13 @@ public record CoolingRecipe(SizedFluidIngredient input, @Nullable FluidStackTemp
         SizedFluidIngredient.CODEC.fieldOf("input").forGetter(CoolingRecipe::input),
         FluidStackTemplate.CODEC.optionalFieldOf("output").forGetter(CoolingRecipe::optionalOutputTemplate),
         Codec.INT.fieldOf("coolant").forGetter(CoolingRecipe::coolant),
-        Codec.INT.optionalFieldOf("max_overclock", 0).forGetter(CoolingRecipe::maxOverclock)
-    ).apply(ins, (input, output, coolant, maxOverclock) ->
-        new CoolingRecipe(input, output.orElse(null), coolant, maxOverclock)
+        Codec.INT.optionalFieldOf("max_overclock", 0).forGetter(CoolingRecipe::maxOverclock),
+        Codec.doubleRange(0, Float.MAX_VALUE).optionalFieldOf("workstation_cooling_rate", 0.0)
+                .forGetter(CoolingRecipe::workstationCoolingRate),
+        Codec.intRange(0, Integer.MAX_VALUE).optionalFieldOf("workstation_parallelism", 0)
+                .forGetter(CoolingRecipe::workstationParallelism)
+    ).apply(ins, (input, output, coolant, maxOverclock, rate, parallelism) ->
+        new CoolingRecipe(input, output.orElse(null), coolant, maxOverclock, rate, parallelism)
     ));
 
     private static final StreamCodec<RegistryFriendlyByteBuf, CoolingRecipe> STREAM_CODEC = StreamCodec.composite(
@@ -119,8 +147,12 @@ public record CoolingRecipe(SizedFluidIngredient input, @Nullable FluidStackTemp
         CoolingRecipe::coolant,
         ByteBufCodecs.VAR_INT,
         CoolingRecipe::maxOverclock,
-        (input, output, coolant, maxOverclock) ->
-            new CoolingRecipe(input, output.orElse(null), coolant, maxOverclock)
+        ByteBufCodecs.DOUBLE,
+        CoolingRecipe::workstationCoolingRate,
+        ByteBufCodecs.VAR_INT,
+        CoolingRecipe::workstationParallelism,
+        (input, output, coolant, maxOverclock, rate, parallelism) ->
+            new CoolingRecipe(input, output.orElse(null), coolant, maxOverclock, rate, parallelism)
     );
 
     public static final RecipeSerializer<CoolingRecipe> SERIALIZER = new RecipeSerializer<>(CODEC, STREAM_CODEC);

@@ -16,6 +16,7 @@ import cn.dancingsnow.neoecoae.gui.common.HostText;
 import cn.dancingsnow.neoecoae.gui.common.GuiDraw;
 import cn.dancingsnow.neoecoae.gui.workstation.LargeWorkstationUI.Config;
 import cn.dancingsnow.neoecoae.recipe.LargeWorkstationModule;
+import cn.dancingsnow.neoecoae.util.LegacyNbt;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
 import com.lowdragmc.lowdraglib2.gui.sync.rpc.RPCEventBuilder;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
@@ -66,6 +67,7 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
     private CompoundTag state = new CompoundTag();
     private List<Task> tasks = List.of();
     private int serverOffset;
+    private FluidStack coolant = FluidStack.EMPTY;
     private long lastFrame;
     private float scrollbarGrabOffset;
 
@@ -194,18 +196,25 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
     private void read(Tag value) {
         state = value instanceof CompoundTag tag ? tag : new CompoundTag();
         HolderLookup.Provider registries = config.registries().get();
+        coolant = registries == null ? FluidStack.EMPTY : LegacyNbt.parseFluid(registries, state.get("coolantFluid"));
         List<Task> decoded = new ArrayList<>();
         var entries = state.getListOrEmpty("tasks");
         for (int i = 0; i < Math.min(LargeWorkstationUI.SNAPSHOT_SIZE, entries.size()); i++) {
             CompoundTag entry = entries.getCompoundOrEmpty(i);
-            if (!entry.read("id", net.minecraft.core.UUIDUtil.CODEC).isPresent()) continue;
+            var id = entry.read("id", net.minecraft.core.UUIDUtil.CODEC);
+            if (id.isEmpty()) {
+                continue;
+            }
             var recipeId = entry.getString("recipeId").map(Identifier::tryParse).orElse(null);
-            decoded.add(new Task(entry.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(), recipeId, registries == null ? ItemStack.EMPTY
-                : cn.dancingsnow.neoecoae.util.LegacyNbt.parseItem(registries, entry.getCompoundOrEmpty("item")), registries == null ? FluidStack.EMPTY
-                : cn.dancingsnow.neoecoae.util.LegacyNbt.parseFluid(registries, entry.getCompoundOrEmpty("fluid")), entry.getLongOr("amount", 0L),
-                entry.getIntOr("progress", 0), entry.getStringOr("status", ""), entry.getStringOr("detail", ""), entry.getBooleanOr("returnable", false),
-                entry.getBooleanOr("current", false), moduleDescription(entry, "moduleId", "module"),
-                entry.getIntOr("elapsedTicks", 0), entry.getIntOr("processingTicks", 0)));
+            var item = registries == null ? ItemStack.EMPTY : LegacyNbt.parseItem(registries, entry.get("item"));
+            var fluid = registries == null ? FluidStack.EMPTY : LegacyNbt.parseFluid(registries, entry.get("fluid"));
+            decoded.add(new Task(
+                    id.get(), recipeId, item, fluid, entry.getLongOr("amount", 0L),
+                    entry.getIntOr("progress", 0), entry.getStringOr("status", ""), entry.getStringOr("detail", ""),
+                    entry.getBooleanOr("returnable", false), entry.getBooleanOr("current", false),
+                    moduleDescription(entry, "moduleId", "module"),
+                    entry.getIntOr("elapsedTicks", 0), entry.getIntOr("processingTicks", 0)
+            ));
         }
         int first = state.contains("taskOffset") ? state.getIntOr("taskOffset", 0) : state.getIntOr("offset", 0);
         if (taskScroll.receive(state.getIntOr("totalTasks", 0), first, decoded.size())) tasks = List.copyOf(decoded);
@@ -474,18 +483,24 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
                     card("smart_constant"), CraftingTooltipCard.MUTED)
                 .space(2);
         }
-        boolean supplied = state.getIntOr("coolantTier", 0) > 0;
-        card.row(null, CraftingTooltipCard.MUTED, tr("coolant"), supplied ? coolantTitle() : card("coolant_unsupplied"),
-                supplied ? CraftingTooltipCard.CYAN : CraftingTooltipCard.WARN);
+        boolean supplied = !coolant.isEmpty();
+        card.row(
+                null, CraftingTooltipCard.MUTED, tr("coolant"),
+                supplied ? coolant.getHoverName() : card("coolant_unsupplied"),
+                supplied ? CraftingTooltipCard.CYAN : CraftingTooltipCard.WARN
+        );
         if (temperatureEnabled()) {
             double circulation = smart
                 ? (double) state.getIntOr("coolantPerTick", 0) / LargeWorkstationThermal.COOLANT_PER_TICK : 1;
+            double capacity = state.getDoubleOr("coolantRate", 0.0) * circulation;
             card.row(null, CraftingTooltipCard.MUTED, card("actual_cooling"),
                     card("rate", unit().formatDifference(state.getDoubleOr("coolingPerSecond", 0.0), 2), unit().symbol()),
                     CraftingTooltipCard.PRIMARY)
-                .row(null, CraftingTooltipCard.MUTED, card("cooling_capacity"), card("rate", unit().formatDifference(
-                    LargeWorkstationThermal.coolingPerSecond(state.getIntOr("coolantTier", 0), state.getDoubleOr("temperature", 0.0)) * circulation, 2), unit().symbol()),
-                    CraftingTooltipCard.PRIMARY);
+                .row(
+                        null, CraftingTooltipCard.MUTED, card("cooling_capacity"),
+                        card("rate", unit().formatDifference(capacity, 2), unit().symbol()),
+                        CraftingTooltipCard.PRIMARY
+                );
         }
         if (smart || toggle) {
             card.space(2);
@@ -534,20 +549,6 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
         String key = state.getStringOr("pause", "");
         return key.isEmpty() ? tr("status_idle") : Component.translatable(key)
             .withStyle(key.endsWith(".none") ? ChatFormatting.GRAY : ChatFormatting.GOLD);
-    }
-    private Component coolantTitle() {
-        if (state.getIntOr("coolantTier", 0) == 0) return tr("no_coolant");
-        return Component.translatable("gui.neoecoae.large_integrated_working_station.tier."
-            + switch (state.getIntOr("coolantTier", 0)) { case 2 -> "water"; case 6 -> "sodium"; case 9 -> "cryotheum"; default -> "none"; });
-    }
-
-    private Component coolingName() {
-        return tr(switch (state.getIntOr("coolantTier", 0)) {
-            case 2 -> "cooling_water";
-            case 6 -> "cooling_sodium";
-            case 9 -> "cooling_cryotheum";
-            default -> "no_coolant";
-        });
     }
 
     private Component shortStatus() {
@@ -609,7 +610,9 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
             192, 124 - energyHeight, 8, energyHeight);
         sprite(context, WorkstationTextures.temperatureIcon(temperatureEnabled() ? state.getDoubleOr("temperature", 0.0)
             : LargeWorkstationThermal.MIN_TEMPERATURE), 180, 136, 12, 12);
-        if (state.getIntOr("coolantTier", 0) > 0) sprite(context, WorkstationTextures.coolingIcon(state.getIntOr("coolantTier", 0)), 180, 161, 12, 12);
+        if (!coolant.isEmpty()) {
+            drawFluid(context, coolant, 180, 161, 12);
+        }
         if (state.getBooleanOr("overclocked", false)) sprite(context, WorkstationTextures.widget(24, 87, 12, 12), 180, 186, 12, 12);
         int band = WorkstationTextures.temperatureBand(state.getDoubleOr("temperature", 0.0));
         text(context, temperatureEnabled() ? state.getBooleanOr("overheated", false) ? tr("status_overheated")
@@ -618,7 +621,7 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
         text(context, temperatureEnabled() ? tr("temperature_short", unit().format(state.getDoubleOr("temperature", 0.0), 1))
             : tr("thermal_disabled_short"),
             198, 144, 44, 0.65f, MUTED);
-        text(context, coolingName(), 198, 159, 44, 0.75f, TEXT);
+        text(context, coolant.isEmpty() ? tr("no_coolant") : coolant.getHoverName(), 198, 159, 44, 0.75f, TEXT);
         text(context, temperatureEnabled() ? tr("cooling_rate_short",
                 unit().formatDifference(state.getDoubleOr("coolingPerSecond", 0.0), 2), unit().symbol())
             : tr("thermal_disabled_short"), 198, 169, 44, 0.65f, state.getDoubleOr("coolingPerSecond", 0.0) > 0 ? SUCCESS : MUTED);
@@ -643,16 +646,23 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
         centeredText(context, value, 138, y, 23, Math.min(scale, 22f / Math.max(1, width)), color);
     }
 
+    private void drawFluid(GUIContext context, FluidStack fluid, int x, int y, int size) {
+        context.pose.pushPose();
+        context.pose.translate(getPositionX() + x, getPositionY() + y);
+        context.pose.scale(size / 16f, size / 16f);
+        AEKeyRendering.drawInGui(Minecraft.getInstance(), context.graphics, 0, 0, ECOKeyFactory.fluid(fluid));
+        context.pose.popPose();
+    }
+
     private void drawTask(GUIContext context, Task task, int row) {
         int y = 38 + row * 26;
         sprite(context, WorkstationTextures.widget(0, 62, 69, 24), 9, y, 69, 24);
-        if (!task.item().isEmpty()) context.graphics.item(task.item(), Math.round(getPositionX()) + 13, Math.round(getPositionY()) + y + 4);
-        else if (!task.fluid().isEmpty()) {
-            // AE2 blits fluids immediately; submit the buffered card background before drawing its icon.
-            context.pose.pushPose();
-            context.pose.translate(getPositionX() + 13, getPositionY() + y + 4);
-            AEKeyRendering.drawInGui(Minecraft.getInstance(), context.graphics, 0, 0, ECOKeyFactory.fluid(task.fluid()));
-            context.pose.popPose();
+        if (!task.item().isEmpty()) {
+            context.graphics.item(
+                    task.item(), Math.round(getPositionX()) + 13, Math.round(getPositionY()) + y + 4
+            );
+        } else if (!task.fluid().isEmpty()) {
+            drawFluid(context, task.fluid(), 13, y + 4, 16);
         }
         text(context, task.title(), 33, y + 1, 43, 0.7f, TEXT);
         text(context, Component.literal("×" + number(task.amount())), 33, y + 8, 23, 0.6f, MUTED);

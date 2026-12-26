@@ -1,11 +1,18 @@
 package cn.dancingsnow.neoecoae.data.tag;
 
+import cn.dancingsnow.neoecoae.all.NEFluids;
 import cn.dancingsnow.neoecoae.all.NETags;
 import com.tterrag.registrate.providers.RegistrateItemTagsProvider;
+import com.tterrag.registrate.providers.RegistrateTagsProvider;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.material.Fluid;
 
 public class NETagGenerator {
+
+    public static void fluidTag(RegistrateTagsProvider.IntrinsicImpl<Fluid> provider) {
+        provider.tag(NETags.Fluids.WORKSTATION_RECOVERY_COOLANTS).add(NEFluids.CRYOTHEUM_SOLUTION.getSource());
+    }
 
     public static void itemTag(RegistrateItemTagsProvider provider) {
         provider.rawBuilder(NETags.Items.ENERGIZED_CRYSTAL)

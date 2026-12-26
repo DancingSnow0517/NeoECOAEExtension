@@ -88,6 +88,7 @@ public class NETags {
 
     public static final class Fluids {
         public static final TagKey<Fluid> STEAM = common("steam");
+        public static final TagKey<Fluid> WORKSTATION_RECOVERY_COOLANTS = mod("workstation_recovery_coolants");
 
         private static TagKey<Fluid> mod(String path) {
             return FluidTags.create(NeoECOAE.id(path));

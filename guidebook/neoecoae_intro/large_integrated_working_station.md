@@ -143,7 +143,7 @@ Instead of waiting for processing to heat the machine up, right-click the overcl
 
 ## Cooling System
 
-Reaching 100 °C overheats the machine and stops it, and it may even need **Cryotheum Solution** for forced cooling, so long full-load operation requires active cooling.
+The workstation stops when it overheats. Enable active cooling and supply **Cryotheum Solution** continuously for 15 seconds to restart. Modpacks can also designate other recovery coolants.
 
 - With **active cooling** enabled on the controller screen, the machine continuously consumes coolant to cool down, all the way to the minimum temperature
 - Active cooling does nothing when coolant is missing or the output hatch is full
@@ -198,7 +198,7 @@ The <ItemLink id="neoecoae:large_integrated_working_station_smart_cooling_module
 | Temperature still rising with cooling on     | Heat production exceeds cooling; use a stronger coolant, or check the fluid amount and output hatch                                   |
 | Temperature keeps falling and losing tiers after switching to Cryotheum  | Cooling exceeds heat production; use a weaker coolant, or use the smart cooling controller                                 |
 | Tasks report an upgrade card mismatch     | Install the upgrade card that recipe supports in the workstation controller; if the ME network cannot read the pattern, check that the structure is formed and that the pattern's materials, products and batch size match the recipe |
-| Overheat recovery progress does not grow or resets to zero   | Confirm that Cryotheum Solution is being supplied, active cooling is on, the output hatch is clear, and nothing interrupts or reloads during recovery                          |
+| Overheat recovery stalls or resets | Supply a recovery coolant (Cryotheum Solution by default), enable active cooling and keep the output hatch clear. Avoid interruptions and reloads. |
 
 > Every temperature problem can be solved by installing the <ItemLink id="neoecoae:large_integrated_working_station_smart_cooling_module" />
 
@@ -239,9 +239,9 @@ After setting `largeWorkstationThermalDifficulty` to `NONE` and re-entering the 
 | Sodium                  |  65,536 |
 | Cryotheum Solution               | 262,144 |
 
-**Overclocking** and **active cooling** must both be enabled. An overclocked batch consumes 100 mB of coolant for each processing tick it actually advances (300 mB for the smart cooling controller), and nothing is consumed while idle, unpowered or paused. It pauses when coolant runs short, the tier is below the batch requirement, or byproducts are blocked, keeping materials and progress. A higher-tier coolant can sustain lower-tier batches.
+**Overclocking** and **active cooling** must both be enabled. An overclocked batch consumes 100 mB of coolant for each processing tick it actually advances (300 mB for the smart cooling controller), and nothing is consumed while idle, unpowered or paused. Each cooling recipe can set the cooling rate and batch limit independently. A replacement coolant must meet both the tier and batch size requirements. The machine keeps materials and progress if coolant runs short or byproducts are blocked.
 
-Switching modes does not discard existing batches. The temperature and overheat state saved while the mechanic was off are retained, and checks resume when it is turned back on; machines that are already overheated still need to complete the cryotheum recovery.
+Switching modes preserves existing batches, temperature and overheat state. An overheated machine still needs to complete recovery when temperature checks resume.
 
 ## Processing Time and Energy
 

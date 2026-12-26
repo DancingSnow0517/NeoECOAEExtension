@@ -35,13 +35,45 @@ public record LargeWorkstationOverclock(int coolingTier, int maxParallelism, int
 
     @Nullable
     public static LargeWorkstationOverclock forCoolingTier(int coolingTier) {
+        if (coolingTier <= 0) {
+            return null;
+        }
         return switch (coolingTier) {
-            // These are the max_overclock values from the shared F-series cooling recipes.
             case 2 -> TIER_2;
             case 6 -> TIER_6;
             case 9 -> TIER_9;
-            default -> null;
+            default -> {
+                int parallelism = (int) interpolate(
+                        coolingTier, BASE_PARALLELISM,
+                        TIER_2.maxParallelism, TIER_6.maxParallelism, TIER_9.maxParallelism
+                );
+                yield new LargeWorkstationOverclock(coolingTier, parallelism, 1);
+            }
         };
+    }
+
+    /** Legacy recipes only declare a tier. Interpolate between the original anchors and cap the default at tier 9. */
+    static double interpolate(int tier, double base, double low, double medium, double high) {
+        if (tier <= 0) {
+            return base;
+        }
+        if (tier < 2) {
+            return (base + low) / 2;
+        }
+        if (tier < 6) {
+            return low + (medium - low) * (tier - 2) / 4;
+        }
+        if (tier < 9) {
+            return medium + (high - medium) * (tier - 6) / 3;
+        }
+        return high;
+    }
+
+    LargeWorkstationOverclock withParallelism(int parallelism) {
+        if (parallelism == 0 || parallelism == maxParallelism) {
+            return this;
+        }
+        return new LargeWorkstationOverclock(coolingTier, parallelism, energyMultiplier);
     }
 
     @Nullable
@@ -56,17 +88,15 @@ public record LargeWorkstationOverclock(int coolingTier, int maxParallelism, int
             case 9 -> 64;
             default -> -1;
         };
-        return profile != null && (energyMultiplier == 1 || energyMultiplier == legacyMultiplier) ? profile : null;
+        if (energyMultiplier == 1 || legacyMultiplier > 0 && energyMultiplier == legacyMultiplier) {
+            return profile;
+        }
+        return null;
     }
 
     /** Kelvin threshold: 20 / 50 / 80 °C above the idle floor. */
     public double minimumTemperature() {
-        double above = switch (coolingTier) {
-            case 2 -> 20;
-            case 6 -> 50;
-            case 9 -> 80;
-            default -> 0;
-        };
+        double above = interpolate(coolingTier, 0, 20, 50, 80);
         return LargeWorkstationThermal.MIN_TEMPERATURE + above;
     }
 

@@ -65,6 +65,8 @@ public final class WorkstationTextures {
         return widget(0, y, 12, 12);
     }
 
+    /** @deprecated The workstation now renders the actual fluid stack instead of a tier icon. */
+    @Deprecated
     public static SpriteTexture coolingIcon(int coolantTier) {
         int y = switch (coolantTier) { case 6 -> 99; case 9 -> 111; default -> 87; };
         return widget(12, y, 12, 12);

@@ -6,7 +6,6 @@ import appeng.api.orientation.BlockOrientation;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.storage.StorageHelper;
 import appeng.api.util.AECableType;
-import cn.dancingsnow.neoecoae.all.NERecipeTypes;
 import cn.dancingsnow.neoecoae.blocks.ECOLargeIntegratedWorkingStationSmartCoolingModule;
 import cn.dancingsnow.neoecoae.config.NEConfig;
 import cn.dancingsnow.neoecoae.gui.common.FluidHatchUI;
@@ -44,6 +43,7 @@ public class ECOLargeIntegratedWorkingStationInputHatchBlockEntity
     /** Default smart-cooling target in kelvin (75 °C). */
     public static final double DEFAULT_TARGET_TEMPERATURE = LargeWorkstationThermal.ZERO_CELSIUS + 75;
     private double targetTemperature = DEFAULT_TARGET_TEMPERATURE;
+    private final LargeWorkstationCoolantLookup coolantRecipes = new LargeWorkstationCoolantLookup();
     private FluidStack markedCoolant = FluidStack.EMPTY;
     private boolean returnUnmarkedCoolant;
     private long nextCoolantPullTick;
@@ -121,11 +121,7 @@ public class ECOLargeIntegratedWorkingStationInputHatchBlockEntity
     }
 
     private boolean isCoolant(FluidStack fluid) {
-        if (level == null || fluid.isEmpty()) return false;
-        for (var holder : appeng.crafting.RecipeAccess.byType(level, NERecipeTypes.COOLING.get())) {
-            if (holder.value().input().ingredient().test(fluid)) return true;
-        }
-        return false;
+        return coolantRecipes.find(level, fluid) != null;
     }
 
     private void notifyController() {

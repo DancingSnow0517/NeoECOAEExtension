@@ -20,16 +20,30 @@ final class LargeWorkstationCoolantLookup {
     private final List<Candidate> custom = new ArrayList<>();
 
     @Nullable
-    RecipeHolder<CoolingRecipe> find(@Nullable Level level, FluidStack input) {
-        if (level == null || input.isEmpty()) return null;
+    Candidate find(@Nullable Level level, FluidStack input) {
+        if (level == null || input.isEmpty()) {
+            return null;
+        }
         long currentGeneration = AE2PatternIntrospection.reloadGeneration();
         if (recipeLevel != level || generation != currentGeneration) {
             simple.clear();
             custom.clear();
             int order = 0;
             for (var holder : appeng.crafting.RecipeAccess.byType(level, NERecipeTypes.COOLING.get())) {
-                var candidate = new Candidate(holder, order++);
-                var ingredient = holder.value().input().ingredient();
+                var recipe = holder.value();
+                var profile = LargeWorkstationOverclock.forCoolingTier(recipe.maxOverclock());
+                if (profile == null) {
+                    continue;
+                }
+                double rate = recipe.workstationCoolingRate();
+                if (rate == 0) {
+                    rate = LargeWorkstationThermal.coolingPerSecond(recipe.maxOverclock());
+                }
+                var candidate = new Candidate(
+                        holder, order++,
+                        profile.withParallelism(recipe.workstationParallelism()), rate
+                );
+                var ingredient = recipe.input().ingredient();
                 if (ingredient.isSimple()) {
                     for (var fluid : ingredient.fluids()) {
                         simple.merge(fluid.value(), candidate, Candidate::better);
@@ -48,13 +62,18 @@ final class LargeWorkstationCoolantLookup {
                 best = candidate;
             }
         }
-        return best == null ? null : best.holder;
+        return best;
     }
 
-    private record Candidate(RecipeHolder<CoolingRecipe> holder, int order) {
+    record Candidate(
+            RecipeHolder<CoolingRecipe> holder,
+            int order,
+            LargeWorkstationOverclock profile,
+            double coolingRate
+    ) {
         private static Candidate better(Candidate first, Candidate second) {
-            int firstTier = first.holder.value().maxOverclock();
-            int secondTier = second.holder.value().maxOverclock();
+            int firstTier = first.profile.coolingTier();
+            int secondTier = second.profile.coolingTier();
             return firstTier > secondTier || firstTier == secondTier && first.order <= second.order ? first : second;
         }
     }
