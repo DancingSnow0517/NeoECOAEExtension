@@ -13,6 +13,7 @@ tasks.named('wrapper', Wrapper).configure {
 version = mod_version
 group = mod_group_id
 
+def computatioVersion = '0.1.6'
 
 base {
     archivesName = mod_id
@@ -171,8 +172,11 @@ dependencies {
     integrationApi(ae2ltLocalJar ? files(ae2ltLocalJar) : "com.moakiee.ae2lt:ae2lt:${ae2lt_version}")
     integrationApi(thunderboltLocalJar ? files(thunderboltLocalJar) : "com.moakiee.thunderbolt:thunderbolt:${thunderbolt_version}")
 
-    jarJar(implementation("com.y271727uy:computatio:0.1.5")) {
-        version { strictly '[0.1.5,0.2.0)'; prefer '0.1.5' }
+    jarJar(implementation("com.y271727uy:computatio")) {
+        version {
+            strictly "[${computatioVersion},0.2.0)"
+            prefer computatioVersion
+        }
     }
     integrationApi("maven.modrinth:cloth-config:TimoYzse") // optional client config screen, 26.1.154
     integrationApi("maven.modrinth:modular-machinery-community-refoxed:HMB7ZgdN") // MC 26.1.2, MMCR 0.2.4

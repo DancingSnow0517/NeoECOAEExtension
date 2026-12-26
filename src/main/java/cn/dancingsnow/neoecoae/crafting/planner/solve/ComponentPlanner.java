@@ -27,6 +27,7 @@ import cn.dancingsnow.neoecoae.crafting.planner.result.CycleDiagnostic;
 import cn.dancingsnow.neoecoae.crafting.planner.result.CycleExecutionDisposition;
 import cn.dancingsnow.neoecoae.crafting.planner.result.CycleExternalDemandStatus;
 import cn.dancingsnow.neoecoae.crafting.planner.result.CyclePlanningStatus;
+import cn.dancingsnow.neoecoae.crafting.planner.result.ECOExecutionRequirement;
 import cn.dancingsnow.neoecoae.crafting.planner.result.ExecutionCountKnowledge;
 import cn.dancingsnow.neoecoae.crafting.planner.provenance.ExecutionProvenance;
 import cn.dancingsnow.neoecoae.crafting.planner.provenance.MaterialDemand;
@@ -1993,13 +1994,18 @@ public final class ComponentPlanner {
             listener.accept(preferred);
         }
 
-        if ((!executable && earlyBound != null) || preferred.state().orderedProducerShortage) {
+        // Ordered producers can spend stock needed by a sibling. Only a bound across all routes
+        // rules out recovering that stock with a different combination of patterns.
+        if (!executable && earlyBound != null) {
             return preferred;
         }
 
-        if (executable && (preferred.cycles().isEmpty() || !improvePublishedRoute || !network.multiplePaths())) {
+        if (executable && (!improvePublishedRoute || !network.multiplePaths())) {
             return preferred;
         }
+        // An external CPU that can run the incumbent DAG may not support ordered cycles.
+        boolean improveDag = executable && preferred.components().stream()
+                .noneMatch(ECOExecutionRequirement::componentIsExecutableCycle);
 
         PlannerDiagnostic byteProof = null;
         PlannerAmount minimumFirings = null;
@@ -2091,7 +2097,7 @@ public final class ComponentPlanner {
                                 snapshot,
                                 amount,
                                 preferred,
-                                cyclePlanningEnabled,
+                                cyclePlanningEnabled && !improveDag,
                                 cancellation
                         );
                 if (optimized != preferred
@@ -2103,7 +2109,10 @@ public final class ComponentPlanner {
             }
 
             Outcome result = preferred;
-            if (!executable || improvePublishedRoute && !atFiringMinimum(preferred, minimumFirings)) {
+            // One joint solve is sufficient for an executable DAG. Exhaustive producer changes
+            // are reserved for recovery and active cycles.
+            boolean searchFurther = improvePublishedRoute && !improveDag && !atFiringMinimum(preferred, minimumFirings);
+            if (!executable || searchFurther) {
                 result = searchAlternativeRoutes(
                         network,
                         universe,
@@ -2217,6 +2226,7 @@ public final class ComponentPlanner {
         int limitedCandidates = 0;
 
         try {
+            routes.prioritizeAlternatives(snapshot, cancellation);
             Map<AEKey, Integer> choices;
 
             while ((choices = routes.next(cancellation)) != null) {
