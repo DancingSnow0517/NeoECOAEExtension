@@ -12,6 +12,8 @@
     "compat.thunderbolt.FixedInfiniteListingMixin",
     "compat.thunderbolt.IndexedCellListingMixin",
     "compat.thunderbolt.ECOThunderboltWorkstationProviderMixin",
+    "compat.thunderbolt.ThunderboltDefaultCaptureMixin",
+    "compat.thunderbolt.ThunderboltPlanningCaptureMixin",
     "compat.thunderbolt.ThunderboltPlanningEngineMixin",
     "compat.thunderbolt.ECOProcessingPatternFuzzyMixin",
     "compat.mmcr.MachineControllerAccessor",

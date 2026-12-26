@@ -4,6 +4,7 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingService;
 import cn.dancingsnow.neoecoae.api.me.network.ECOCraftingNetworkSettings;
 import cn.dancingsnow.neoecoae.crafting.ECOComponentInsensitiveProcessingPattern;
+import com.moakiee.thunderbolt.api.crafting.PlanningRequest;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.util.Collection;
@@ -11,19 +12,33 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.resources.Identifier;
+import org.jetbrains.annotations.Nullable;
 
 /** Captures live interface settings on the Grid thread and adapts only a foreign calculation's pattern view. */
 public final class ECOThunderboltPlanningBridge {
     private ECOThunderboltPlanningBridge() {}
 
-    public static Set<Identifier> capture(ICraftingService service) {
-        return service instanceof ECOCraftingNetworkSettings settings
-            ? Set.copyOf(settings.neoecoae$getFuzzyPlanningItemIds()) : Set.of();
+    public record Captured(@Nullable Object engineInput, Set<Identifier> items) {
+        public PlanningRequest adapt(PlanningRequest request) {
+            var service = forCalculation(request.craftingService(), items);
+            return new PlanningRequest(
+                    request.level(), service, request.networkInventory(),
+                    request.output(), request.requestedAmount(),
+                    request.strategy(), request.requester()
+            );
+        }
     }
 
-    public static ICraftingService forCalculation(ICraftingService service, Set<Identifier> items) {
-        if (items.isEmpty()) return service;
-        Set<Identifier> snapshot = Set.copyOf(items);
+    public static @Nullable Object capture(PlanningRequest request, @Nullable Object engineInput) {
+        if (!(request.craftingService() instanceof ECOCraftingNetworkSettings settings)) {
+            return engineInput;
+        }
+
+        var items = settings.neoecoae$getFuzzyPlanningItemIds();
+        return items.isEmpty() ? engineInput : new Captured(engineInput, Set.copyOf(items));
+    }
+
+    private static ICraftingService forCalculation(ICraftingService service, Set<Identifier> snapshot) {
         Map<IPatternDetails, IPatternDetails> patterns = new IdentityHashMap<>();
         return (ICraftingService) Proxy.newProxyInstance(ICraftingService.class.getClassLoader(),
             new Class<?>[] {ICraftingService.class}, (proxy, method, args) -> {

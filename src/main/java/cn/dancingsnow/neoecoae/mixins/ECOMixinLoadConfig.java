@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.mixins;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -10,12 +11,18 @@ import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import org.spongepowered.asm.service.MixinService;
+import org.spongepowered.asm.util.Bytecode;
 
 public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
     private static final String MIXIN_PACKAGE = "cn.dancingsnow.neoecoae.mixins.";
     private static final String THUNDERBOLT_MIXINS = "compat.thunderbolt.";
     private static final String THUNDERBOLT_BATCH_API = "com/moakiee/thunderbolt/api/crafting/batch/";
     private static final String KEY_REUSE_MIXINS = "ae2.keyreuse.";
+    private static final String PLANNING_API = "com/moakiee/thunderbolt/api/crafting/";
+    private static final String PLANNING_CAPTURE = "(Lappeng/api/networking/IGrid;L" + PLANNING_API
+            + "PlanningRequest;)Ljava/lang/Object;";
+    private static final String PLANNING_SESSION = "(L" + PLANNING_API + "PlanningRequest;Ljava/lang/Object;L"
+            + PLANNING_API + "PlanningAttemptContext;)L" + PLANNING_API + "PlanningEngineSession;";
     private static final Map<String, List<String>> REQUIRED_MODS = Map.of(
         "compat.advancedae.", List.of("advanced_ae"),
         "compat.ae2omnicells.", List.of("ae2omnicells"),
@@ -72,9 +79,10 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
                 case "IndexedCellListingMixin" ->
                     hasVersion("thunderbolt", "2.0.3+26.1.2", "2.0.5-beta+26.1.2")
                             && hasClassResource(targetClassName.replace('.', '/') + ".class");
-                case "ThunderboltPlanningEngineMixin" -> isModLoaded("thunderbolt")
-                    && hasClassResource("com/moakiee/thunderbolt/api/crafting/PlanningRequest.class")
-                    && hasClassResource(targetClassName.replace('.', '/') + ".class");
+                case "ThunderboltPlanningEngineMixin", "ThunderboltPlanningCaptureMixin",
+                        "ThunderboltDefaultCaptureMixin" -> isModLoaded("thunderbolt")
+                        && hasClassResource(PLANNING_API + "PlanningRequest.class")
+                        && supportsPlanningEngine(targetClassName, mixin);
                 case "ECOProcessingPatternFuzzyMixin" -> isModLoaded("thunderbolt")
                     && hasClassResource("com/moakiee/thunderbolt/core/crafting/pattern/FuzzyPatternInputs.class");
                 case "ECOThunderboltWorkstationProviderMixin" ->
@@ -87,6 +95,29 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
             return mixin.equals(KEY_REUSE_MIXINS + "MatterKeyReuseMixin") && supportsSharedMatterKey(targetClassName);
         }
         return true;
+    }
+
+    private static boolean supportsPlanningEngine(String targetClassName, String mixin) {
+        try {
+            var node = MixinService.getService().getBytecodeProvider().getClassNode(targetClassName);
+            // V2 inherits both methods from the shared V2/V3 engine starting with 2.1.0-alpha.2.
+            if (Bytecode.findMethod(node, "createSession", PLANNING_SESSION) == null) {
+                return false;
+            }
+
+            var capture = Bytecode.findMethod(node, "capture", PLANNING_CAPTURE);
+            boolean usesDefault = capture == null && node.interfaces.contains(PLANNING_API + "CraftingPlanningEngine");
+            return switch (mixin) {
+                case THUNDERBOLT_MIXINS + "ThunderboltDefaultCaptureMixin" -> usesDefault;
+                case THUNDERBOLT_MIXINS + "ThunderboltPlanningCaptureMixin" -> capture != null;
+                default -> usesDefault || capture != null;
+            };
+        } catch (ClassNotFoundException absent) {
+            return false;
+        } catch (IOException | LinkageError failure) {
+            LoggerFactory.getLogger("neoecoae/thunderbolt").warn("Cannot inspect {}", targetClassName, failure);
+            return false;
+        }
     }
 
     private static boolean isModLoaded(String modId) {
