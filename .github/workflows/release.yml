@@ -1,22 +1,36 @@
 name: Release Neo ECO AE Extension
 on:
+  push:
+    tags:
+      - '26.[0-9]+.[0-9]+'
   release:
     types:
       - published
 
+concurrency:
+  group: release-${{ github.event.release.tag_name || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   build:
+    if: >-
+      github.repository == 'DancingSnow0517/NeoECOAEExtension' &&
+      ((github.event_name == 'push' && github.event.created) ||
+       startsWith(github.event.release.tag_name, '26.'))
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
     runs-on: ubuntu-latest
-    permissions: write-all
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           fetch-tags: true
 
-      - name: Prepare bilingual release notes
+      - name: Prepare release notes
         id: notes
         run: python3 .github/scripts/release_notes.py "CHANGELOG.md"
 
@@ -33,7 +47,7 @@ jobs:
         run: ./gradlew copyGuidebook
 
       - name: Build with Gradle
-        run: ./gradlew build
+        run: ./gradlew build sourcesJar
 
       - name: Read Properties
         id: 'properties'
@@ -42,24 +56,41 @@ jobs:
           path: gradle.properties
           properties: 'mod_id mod_name mod_version minecraft_version'
 
-      - name: Get Version
-        id: var
+      - name: Check release artifacts
+        env:
+          MOD_ID: ${{ steps.properties.outputs.mod_id }}
         run: |
-          echo 'version=${{ steps.properties.outputs.mod_version }}' >> "$GITHUB_OUTPUT"
+          test "$RELEASE_TAG" = "${{ steps.properties.outputs.mod_version }}"
+          test -s "build/libs/$MOD_ID-$RELEASE_TAG.jar"
+          test -s "build/libs/$MOD_ID-$RELEASE_TAG-sources.jar"
 
       - name: Upload a Build Artifact
         uses: actions/upload-artifact@v4.3.3
         with:
-          name: "${{ steps.properties.outputs.mod_name }} ${{ steps.var.outputs.version }}"
-          path: build/libs/${{ steps.properties.outputs.mod_id }}-${{ steps.var.outputs.version }}.jar
+          name: "${{ steps.properties.outputs.mod_name }} ${{ env.RELEASE_TAG }}"
+          path: build/libs/${{ steps.properties.outputs.mod_id }}-${{ env.RELEASE_TAG }}.jar
+
+      - name: Check for an existing upload
+        id: published
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MOD_ID: ${{ steps.properties.outputs.mod_id }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.tag_name == env.RELEASE_TAG) | .assets[].name' > "$RUNNER_TEMP/release-assets"
+          if grep -Fxq "$MOD_ID-$RELEASE_TAG.jar" "$RUNNER_TEMP/release-assets"; then
+            echo "uploaded=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Publish Mod
+        if: steps.published.outputs.uploaded != 'true'
         uses: Kir-Antipov/mc-publish@v3.3.1
         with:
-          name: "${{ steps.properties.outputs.mod_name }} v${{ steps.var.outputs.version }}"
-          version: ${{ steps.var.outputs.version }}
+          name: "${{ steps.properties.outputs.mod_name }} v${{ env.RELEASE_TAG }}"
+          version: ${{ env.RELEASE_TAG }}
           version-type: ${{ github.event.release.prerelease && 'beta' || 'release' }}
           changelog-file: .github/release-notes.md
+          github-tag: ${{ env.RELEASE_TAG }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
           curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
@@ -69,12 +100,11 @@ jobs:
             ${{ steps.properties.outputs.minecraft_version }}
 
           files: |
-            build/libs/${{ steps.properties.outputs.mod_id }}-${{ steps.var.outputs.version }}.jar
-            build/libs/${{ steps.properties.outputs.mod_id }}-${{ steps.var.outputs.version }}-sources.jar
+            build/libs/${{ steps.properties.outputs.mod_id }}-${{ env.RELEASE_TAG }}.jar
+            build/libs/${{ steps.properties.outputs.mod_id }}-${{ env.RELEASE_TAG }}-sources.jar
 
       - name: Sync GitHub release notes
         if: github.event_name == 'release' && steps.notes.outputs.update == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: gh release edit "$RELEASE_TAG" --notes-file .github/release-notes.md
