@@ -43,7 +43,8 @@ public final class NeoECOAEClient {
                 workstationTintSource(1),
                 workstationTintSource(2),
                 workstationTintSource(3),
-                workstationTintSource(4)
+                workstationTintSource(4),
+                workstationTintSource(5)
             ),
             WorkstationContent.INTEGRATED_WORKING_STATION.get()
         );

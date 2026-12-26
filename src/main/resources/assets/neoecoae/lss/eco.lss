@@ -14,6 +14,13 @@
   gap-all: 4;
 }
 
+.eco-large-panel-root {
+  padding-top: 6;
+  padding-horizontal: 7;
+  padding-bottom: 10;
+  gap-all: 3;
+}
+
 .panel_border, .__inventory_main__, .__inventory_hotbar__ {
   background: built-in(ui-eco:INVENTORY_BORDER);
 }
@@ -28,7 +35,25 @@
   padding-all: 1;
 }
 
+.eco-group-frame {
+  background: built-in(ui-eco:GROUP_FRAME);
+  padding-all: 3;
+}
+
+.eco-group-frame-compact {
+  background: built-in(ui-eco:GROUP_FRAME);
+  padding-horizontal: 3;
+  padding-vertical: 2;
+}
+
 .eco-title {
+  text-color: #403e53;
+  text-shadow: false;
+  text-wrap: hover-roll;
+}
+
+.eco-title-large {
+  font-size: 7.5;
   text-color: #403e53;
   text-shadow: false;
   text-wrap: hover-roll;
@@ -42,12 +67,208 @@
   z-index: 20;
 }
 
+.eco-builder-window {
+  padding-top: 6;
+  padding-horizontal: 7;
+  padding-bottom: 8;
+  gap-all: 4;
+  z-index: 25;
+}
+
+.eco-preview-frame {
+  background: built-in(ui-eco:GROUP_FRAME);
+  padding-all: 1;
+}
+
+.eco-preview-viewport {
+  background: built-in(ui-eco:PREVIEW_VIEWPORT_BG);
+  padding-all: 1;
+}
+
+.eco-builder-card {
+  background: built-in(ui-eco:BUILDER_CARD_BG);
+  padding-horizontal: 2;
+  padding-vertical: 2;
+}
+
+.eco-builder-status-bar {
+  background: built-in(ui-eco:BUILDER_CARD_BG);
+  padding-horizontal: 4;
+}
+
+.eco-material-slot {
+  background: built-in(ui-eco:ITEM_SLOT);
+}
+
+.eco-material-count-ok {
+  font-size: 6;
+  text-color: #55ff55;
+  text-shadow: true;
+  horizontal-align: right;
+  vertical-align: bottom;
+  z-index: 5;
+}
+
+.eco-material-count-missing {
+  font-size: 6;
+  text-color: #ff5555;
+  text-shadow: true;
+  horizontal-align: right;
+  vertical-align: bottom;
+  z-index: 5;
+}
+
+button.eco-switch-on:host {
+  base-background: built-in(ui-eco:AE2_SWITCH_ON);
+  hover-background: built-in(ui-eco:AE2_SWITCH_ON_HOVER);
+  pressed-background: built-in(ui-eco:AE2_SWITCH_ON_HOVER);
+  padding-all: 0;
+  height: 12;
+}
+
+button.eco-switch-off:host {
+  base-background: built-in(ui-eco:AE2_SWITCH_OFF);
+  hover-background: built-in(ui-eco:AE2_SWITCH_OFF_HOVER);
+  pressed-background: built-in(ui-eco:AE2_SWITCH_OFF_HOVER);
+  padding-all: 0;
+  height: 12;
+}
+
 .eco-icon-layer {
   z-index: 3;
 }
 
 // ============================================================================
-// Buttons & Toggles
+// Typography Scales (LSS-only, zero inline textStyle in Java)
+// ============================================================================
+.eco-label-md {
+  font-size: 7.5;
+  text-color: #303448;
+  text-shadow: false;
+  text-wrap: hover-roll;
+}
+
+.eco-label-sm {
+  font-size: 6.5;
+  text-color: #303448;
+  text-shadow: false;
+  text-wrap: hover-roll;
+}
+
+.eco-label-sm-center {
+  font-size: 6.5;
+  text-color: #303448;
+  text-shadow: false;
+  horizontal-align: center;
+  text-wrap: hover-roll;
+}
+
+.eco-label-xs {
+  font-size: 6;
+  text-color: #596177;
+  text-shadow: false;
+  text-wrap: hover-roll;
+}
+
+.eco-label-xs-center {
+  font-size: 6;
+  text-color: #596177;
+  text-shadow: false;
+  horizontal-align: center;
+  text-wrap: hover-roll;
+}
+
+.eco-label-xxs-center {
+  font-size: 5.5;
+  text-color: #303448;
+  text-shadow: false;
+  horizontal-align: center;
+  text-wrap: hover-roll;
+}
+
+.eco-label-xs-ok {
+  font-size: 6;
+  text-color: #226b58;
+  text-shadow: false;
+  horizontal-align: center;
+  text-wrap: hover-roll;
+}
+
+.eco-label-light {
+  font-size: 7;
+  text-color: #f2f2f2;
+  text-shadow: false;
+  text-wrap: hover-roll;
+}
+
+.eco-label-light-muted {
+  font-size: 6;
+  text-color: #bec6dd;
+  text-shadow: false;
+  text-wrap: hover-roll;
+}
+
+.eco-label-muted {
+  font-size: 6.5;
+  text-color: #596177;
+  text-shadow: false;
+  text-wrap: hover-roll;
+}
+
+.eco-label-accent {
+  font-size: 6.5;
+  text-color: #2f5e8e;
+  text-shadow: false;
+  text-wrap: hover-roll;
+}
+
+.eco-label-accent-center {
+  font-size: 6.5;
+  text-color: #2f5e8e;
+  text-shadow: false;
+  horizontal-align: center;
+  text-wrap: hover-roll;
+}
+
+.eco-label-ok {
+  font-size: 6.5;
+  text-color: #226b58;
+  text-shadow: false;
+  text-wrap: hover-roll;
+}
+
+.eco-label-warn {
+  font-size: 6.5;
+  text-color: #8a5a12;
+  text-shadow: false;
+  text-wrap: hover-roll;
+}
+
+.eco-label-danger {
+  font-size: 6.5;
+  text-color: #9b4438;
+  text-shadow: false;
+  text-wrap: hover-roll;
+}
+
+.eco-toolbar-text {
+  font-size: 8;
+  text-color: #f2f2f2;
+  text-shadow: true;
+  horizontal-align: center;
+  vertical-align: center;
+}
+
+.eco-toolbar-text-sm {
+  font-size: 7;
+  text-color: #f2f2f2;
+  text-shadow: true;
+  horizontal-align: center;
+  vertical-align: center;
+}
+
+// ============================================================================
+// Buttons, Switches & TextFields
 // ============================================================================
 button:host {
   base-background: built-in(ui-eco:BUTTON);
@@ -80,6 +301,55 @@ button.__disabled__ .__button_text__ {
   pressed-background: built-in(ui-eco:BUTTON_HIGHLIGHTED);
 }
 
+button.eco-compact-btn:host {
+  padding-horizontal: 4;
+  padding-vertical: 1;
+  height: 12;
+}
+
+button.eco-compact-btn .__button_text__ {
+  font-size: 7;
+  text-color: #403e53;
+  text-shadow: false;
+}
+
+button.eco-toggle-on:host {
+  base-background: built-in(ui-eco:TOGGLE_ON);
+  hover-background: built-in(ui-eco:TOGGLE_ON_HOVER);
+  pressed-background: built-in(ui-eco:TOGGLE_ON_HOVER);
+  padding-all: 0;
+  height: 26;
+}
+
+button.eco-toggle-off:host {
+  base-background: built-in(ui-eco:TOGGLE_OFF);
+  hover-background: built-in(ui-eco:TOGGLE_OFF_HOVER);
+  pressed-background: built-in(ui-eco:TOGGLE_OFF_HOVER);
+  padding-all: 0;
+  height: 26;
+}
+
+button.eco-info-btn:host {
+  base-background: built-in(ui-eco:INFORMATION_ICON);
+  hover-background: built-in(ui-eco:INFORMATION_HIGHLIGHT);
+  pressed-background: built-in(ui-eco:INFORMATION_HIGHLIGHT);
+  padding-all: 0;
+  height: 20;
+}
+
+text-field.eco-text-field {
+  background: built-in(ui-eco:TEXT_FIELD_BG);
+  text-color: #f2f2f2;
+  error-color: #ff1900;
+  cursor-color: #f2f2f2;
+  text-shadow: true;
+  font-size: 7;
+  focus-overlay: empty;
+  padding-top: 2;
+  padding-bottom: 1;
+  padding-horizontal: 2;
+}
+
 // ============================================================================
 // Slots, Fluid Tanks & Progress Indicators
 // ============================================================================
@@ -98,6 +368,11 @@ item-slot.eco-upgrade-slot {
   background: built-in(ui-eco:SLOT_BACKGROUND);
   slot-overlay: built-in(ui-eco:UPGRADE_OVERLAY);
   show-slot-overlay-only-empty: true;
+}
+
+item-slot.eco-module-card-slot {
+  background: empty;
+  hover-overlay: built-in(ui-eco:AE2_SLOT_HIGHLIGHT);
 }
 
 .eco-toolbox-panel {
@@ -130,6 +405,30 @@ item-slot.eco-output-slot-inner {
   padding-all: 1;
 }
 
+.eco-progress-fill {
+  background: built-in(ui-eco:PROGRESS_FILL);
+}
+
+item-slot.eco-pattern-slot {
+  background: built-in(ui-eco:ITEM_SLOT);
+  slot-overlay: built-in(ui-eco:BLANK_PATTERN_OVERLAY);
+  show-slot-overlay-only-empty: true;
+}
+
+item-slot.eco-pattern-slot-locked {
+  background: built-in(ui-eco:ITEM_SLOT_DISABLED);
+  slot-overlay: empty;
+  hover-overlay: empty;
+}
+
+.eco-coolant-filter-slot {
+  background: built-in(ui-eco:ITEM_SLOT);
+}
+
+.eco-coolant-filter-arrow {
+  background: built-in(ui-eco:COOLANT_FILTER_ARROW);
+}
+
 // ============================================================================
 // AE2-Style Side Button & Upgrade Rails
 // ============================================================================
@@ -154,25 +453,10 @@ item-slot.eco-output-slot-inner {
 }
 
 button.eco-toolbar-btn:host {
-  base-background: built-in(ui-eco:TOOLBAR_BUTTON);
-  hover-background: built-in(ui-eco:TOOLBAR_BUTTON_HOVER);
-  pressed-background: built-in(ui-eco:TOOLBAR_BUTTON_HOVER);
-}
-
-.eco-icon-auto-export-off {
-  background: built-in(ui-eco:AUTO_EXPORT_OFF);
-}
-
-.eco-icon-auto-export-on {
-  background: built-in(ui-eco:AUTO_EXPORT_ON);
-}
-
-.eco-icon-outputs {
-  background: built-in(ui-eco:OUTPUTS_ICON);
-}
-
-.eco-icon-clear {
-  background: built-in(ui-eco:CLEAR_ICON);
+  base-background: built-in(ui-eco:BUTTON);
+  hover-background: built-in(ui-eco:BUTTON_HOVER);
+  pressed-background: built-in(ui-eco:BUTTON_HOVER);
+  padding-all: 0;
 }
 
 button.eco-clear-fluid-btn:host {
@@ -180,3 +464,212 @@ button.eco-clear-fluid-btn:host {
   hover-background: built-in(ui-eco:WORKSTATION_CLEAR_HOVER);
   pressed-background: built-in(ui-eco:WORKSTATION_CLEAR_PRESSED);
 }
+
+// ============================================================================
+// Large Workstation & Smart Cooling Bespoke Components
+// ============================================================================
+.eco-header-divider {
+  background: built-in(ui-eco:HEADER_DIVIDER);
+}
+
+.eco-module-card {
+  background: built-in(ui-eco:MODULE_CARD_BG);
+}
+
+.eco-parallel-track {
+  background: built-in(ui-eco:PARALLEL_TRACK);
+  padding-all: 1;
+}
+
+.eco-parallel-fill {
+  background: built-in(ui-eco:PARALLEL_FILL);
+}
+
+.eco-thermometer-track {
+  background: built-in(ui-eco:THERMOMETER_TRACK);
+  padding-all: 1;
+}
+
+.eco-thermometer-fill {
+  background: built-in(ui-eco:THERMOMETER_FILL);
+}
+
+.eco-energy-track {
+  background: built-in(ui-eco:ENERGY_TRACK);
+  padding-all: 1;
+}
+
+.eco-energy-fill {
+  background: built-in(ui-eco:ENERGY_FILL);
+}
+
+.eco-gauge-conduits {
+  background: built-in(ui-eco:GAUGE_CONDUITS);
+}
+
+.eco-status-panel {
+  background: built-in(ui-eco:STATUS_PANEL_BG);
+  padding-all: 1;
+}
+
+.eco-status-divider {
+  background: built-in(ui-eco:STATUS_DIVIDER);
+}
+
+.eco-status-icon-temp-idle {
+  background: built-in(ui-eco:STATUS_ICON_TEMP_IDLE);
+}
+
+.eco-status-icon-coolant-idle {
+  background: built-in(ui-eco:STATUS_ICON_COOLANT_IDLE);
+}
+
+.eco-status-icon-overclock-idle {
+  background: built-in(ui-eco:STATUS_ICON_OVERCLOCK_IDLE);
+}
+
+.eco-temp-icon-base {
+  background: built-in(ui-eco:TEMP_ICON_BASE);
+}
+
+.eco-temp-icon-4 {
+  background: built-in(ui-eco:TEMP_ICON_4);
+}
+
+.eco-temp-icon-6 {
+  background: built-in(ui-eco:TEMP_ICON_6);
+}
+
+.eco-temp-icon-9 {
+  background: built-in(ui-eco:TEMP_ICON_9);
+}
+
+.eco-cool-icon-2 {
+  background: built-in(ui-eco:COOL_ICON_2);
+}
+
+.eco-cool-icon-6 {
+  background: built-in(ui-eco:COOL_ICON_6);
+}
+
+.eco-cool-icon-9 {
+  background: built-in(ui-eco:COOL_ICON_9);
+}
+
+.eco-overclock-icon-active {
+  background: built-in(ui-eco:OVERCLOCK_ICON_ACTIVE);
+}
+
+.eco-scroll-viewport, .eco-task-viewport {
+  background: built-in(ui-eco:TASK_VIEWPORT_BG);
+  padding-all: 1;
+}
+
+.eco-task-row-divider {
+  background: built-in(ui-eco:TASK_ROW_DIVIDER);
+}
+
+.eco-task-card {
+  background: built-in(ui-eco:TASK_CARD_BG);
+}
+
+.eco-scrollbar-track {
+  background: built-in(ui-eco:TASK_VIEWPORT_BG);
+  padding-all: 1;
+}
+
+.eco-scroll-thumb-active {
+  background: built-in(ui-eco:SCROLL_THUMB_ACTIVE);
+}
+
+.eco-scroll-thumb-idle {
+  background: built-in(ui-eco:SCROLL_THUMB_IDLE);
+}
+
+.eco-slider-track {
+  background: built-in(ui-eco:SLIDER_TRACK);
+}
+
+.eco-slider-handle-normal {
+  background: built-in(ui-eco:SLIDER_HANDLE_NORMAL);
+}
+
+.eco-slider-handle-hover {
+  background: built-in(ui-eco:SLIDER_HANDLE_HOVER);
+}
+
+.eco-slider-handle-drag {
+  background: built-in(ui-eco:SLIDER_HANDLE_DRAG);
+}
+
+.eco-info-box {
+  background: built-in(ui-eco:INFO_BOX_BG);
+  padding-all: 3;
+  gap-all: 2;
+}
+
+.eco-gauge-track {
+  background: built-in(ui-eco:ITEM_SLOT);
+  padding-all: 1;
+}
+
+.eco-gauge-fill-temp {
+  background: built-in(ui-eco:GAUGE_TEMP_FILL);
+}
+
+.eco-gauge-fill-overheat {
+  background: built-in(ui-eco:GAUGE_OVERHEAT_FILL);
+}
+
+.eco-gauge-fill-energy {
+  background: built-in(ui-eco:GAUGE_ENERGY_FILL);
+}
+
+// ============================================================================
+// Module Badges & Circuits (columns 0..7)
+// ============================================================================
+.eco-module-badge-0 { background: built-in(ui-eco:MODULE_BADGE_0); }
+.eco-module-badge-1 { background: built-in(ui-eco:MODULE_BADGE_1); }
+.eco-module-badge-2 { background: built-in(ui-eco:MODULE_BADGE_2); }
+.eco-module-badge-3 { background: built-in(ui-eco:MODULE_BADGE_3); }
+.eco-module-badge-4 { background: built-in(ui-eco:MODULE_BADGE_4); }
+.eco-module-badge-5 { background: built-in(ui-eco:MODULE_BADGE_5); }
+.eco-module-badge-6 { background: built-in(ui-eco:MODULE_BADGE_6); }
+.eco-module-badge-7 { background: built-in(ui-eco:MODULE_BADGE_7); }
+
+.eco-module-circuit-0 { background: built-in(ui-eco:MODULE_CIRCUIT_0); }
+.eco-module-circuit-1 { background: built-in(ui-eco:MODULE_CIRCUIT_1); }
+.eco-module-circuit-2 { background: built-in(ui-eco:MODULE_CIRCUIT_2); }
+.eco-module-circuit-3 { background: built-in(ui-eco:MODULE_CIRCUIT_3); }
+.eco-module-circuit-4 { background: built-in(ui-eco:MODULE_CIRCUIT_4); }
+.eco-module-circuit-5 { background: built-in(ui-eco:MODULE_CIRCUIT_5); }
+.eco-module-circuit-6 { background: built-in(ui-eco:MODULE_CIRCUIT_6); }
+.eco-module-circuit-7 { background: built-in(ui-eco:MODULE_CIRCUIT_7); }
+
+// ============================================================================
+// Toolbar & Action Icons
+// ============================================================================
+.eco-icon-auto-export-off { background: built-in(ui-eco:AUTO_EXPORT_OFF); }
+.eco-icon-auto-export-on { background: built-in(ui-eco:AUTO_EXPORT_ON); }
+.eco-icon-outputs { background: built-in(ui-eco:OUTPUTS_ICON); }
+.eco-icon-clear { background: built-in(ui-eco:CLEAR_ICON); }
+.eco-icon-back { background: built-in(ui-eco:BACK_ICON); }
+.eco-icon-help { background: built-in(ui-eco:HELP_ICON); }
+.eco-icon-power-ae { background: built-in(ui-eco:POWER_AE_ICON); }
+.eco-icon-power-fe { background: built-in(ui-eco:POWER_FE_ICON); }
+.eco-icon-temp-k { background: built-in(ui-eco:TEMP_UNIT_K_ICON); }
+.eco-icon-temp-c { background: built-in(ui-eco:TEMP_UNIT_C_ICON); }
+.eco-icon-temp-f { background: built-in(ui-eco:TEMP_UNIT_F_ICON); }
+.eco-icon-temp-pct { background: built-in(ui-eco:TEMP_UNIT_PCT_ICON); }
+.eco-icon-builder { background: built-in(ui-eco:MULTIBLOCK_ICON); }
+.eco-icon-valid { background: built-in(ui-eco:VALID_ICON); }
+.eco-icon-invalid { background: built-in(ui-eco:INVALID_ICON); }
+.eco-icon-blocking-yes { background: built-in(ui-eco:BLOCKING_MODE_YES_ICON); }
+.eco-icon-blocking-no { background: built-in(ui-eco:BLOCKING_MODE_NO_ICON); }
+.eco-icon-unlocked { background: built-in(ui-eco:UNLOCKED_ICON); }
+.eco-icon-redstone-on { background: built-in(ui-eco:REDSTONE_ON_ICON); }
+.eco-icon-redstone-off { background: built-in(ui-eco:REDSTONE_OFF_ICON); }
+.eco-icon-redstone-pulse { background: built-in(ui-eco:REDSTONE_PULSE_ICON); }
+.eco-icon-enter { background: built-in(ui-eco:ENTER_ICON); }
+.eco-icon-pattern-access-show { background: built-in(ui-eco:PATTERN_ACCESS_SHOW_ICON); }
+.eco-icon-pattern-access-hide { background: built-in(ui-eco:PATTERN_ACCESS_HIDE_ICON); }

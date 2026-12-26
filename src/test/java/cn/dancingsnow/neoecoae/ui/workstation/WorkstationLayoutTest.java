@@ -158,4 +158,183 @@ class WorkstationLayoutTest {
         assertEquals(inTank.getSizeHeight(), gridFrame.getSizeHeight(), 0.5F, "Tanks and input grid must match height");
         assertEquals(gridFrame.getPositionX() + gridFrame.getSizeWidth(), arrow.getPositionX(), 0.5F, "Arrow joins input grid");
     }
+
+    @Test
+    void largeWorkstationAndPatternBusPanelsMatch162pxInventoryWidth() throws Exception {
+        String lss;
+        try (var in = WorkstationLayoutTest.class.getResourceAsStream("/assets/neoecoae/lss/eco.lss")) {
+            lss = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        Stylesheet sheet = Stylesheet.parse(lss);
+
+        // 1. Large Workstation 253px two-column layout (7 + 162 + 5 + 72 + 7 = 253px)
+        // Top of queueBox == parallelCard == moduleCard at y=9; bottom of queueBox == controlsCard at y=89
+        // Left upper (99) + 7 gap + 76 inv = 182px == Right (41 module + 4 margin + 61 gauges + 76 status = 182px)
+        UIElement largeRoot = new UIElement().addClass("panel_bg").addClass("eco-large-panel-root");
+        largeRoot.getLayout().flexDirection(FlexDirection.COLUMN);
+
+        UIElement header = new UIElement();
+        header.getLayout().flexDirection(FlexDirection.ROW).width(239).height(16);
+
+        UIElement queueHeading = new UIElement();
+        queueHeading.getLayout().width(82).height(8);
+        UIElement queueBox = new UIElement().addClass("eco-tank-frame");
+        queueBox.getLayout().width(82).height(80).marginTop(1);
+        UIElement queueCaption = new UIElement();
+        queueCaption.getLayout().width(82).height(8).marginTop(2);
+        UIElement queueCol = new UIElement().addChild(queueHeading).addChild(queueBox).addChild(queueCaption);
+        queueCol.getLayout().flexDirection(FlexDirection.COLUMN).width(82).height(99);
+
+        UIElement parallelCard = new UIElement().addClass("eco-group-frame-compact");
+        parallelCard.getLayout().width(65).height(32).marginTop(9);
+        UIElement controlsHeading = new UIElement();
+        controlsHeading.getLayout().width(65).height(7).marginTop(2);
+        UIElement controlsCard = new UIElement().addClass("eco-group-frame-compact");
+        controlsCard.getLayout().width(65).height(38).marginTop(1);
+        UIElement bandCaption = new UIElement();
+        bandCaption.getLayout().width(65).height(8).marginTop(2);
+        UIElement centerCol = new UIElement()
+            .addChild(parallelCard).addChild(controlsHeading).addChild(controlsCard).addChild(bandCaption);
+        centerCol.getLayout().flexDirection(FlexDirection.COLUMN).width(65).height(99);
+
+        UIElement leftUpper = new UIElement().addChild(queueCol).addChild(centerCol);
+        leftUpper.getLayout().flexDirection(FlexDirection.ROW).width(162).height(99).gapColumn(10);
+
+        InventorySlots largeInv = new InventorySlots();
+        largeInv.hotbar.getLayout().marginTop(4);
+        UIElement leftCol = new UIElement().addChild(leftUpper).addChild(largeInv);
+        leftCol.getLayout().flexDirection(FlexDirection.COLUMN).width(162).gapAll(3);
+
+        UIElement moduleHeading = new UIElement();
+        moduleHeading.getLayout().width(70).height(8);
+        UIElement moduleCard = new UIElement();
+        moduleCard.getLayout().width(70).height(32);
+        UIElement moduleSection = new UIElement().addChild(moduleHeading).addChild(moduleCard);
+        moduleSection.getLayout().flexDirection(FlexDirection.COLUMN).width(70).gapAll(1);
+
+        UIElement gaugesSection = new UIElement();
+        gaugesSection.getLayout().flexDirection(FlexDirection.COLUMN).width(72).height(58).marginTop(3);
+        UIElement statusPanel = new UIElement().addClass("eco-status-panel");
+        statusPanel.getLayout().flexDirection(FlexDirection.COLUMN).width(70).height(76);
+        UIElement rightCol = new UIElement().addChild(moduleSection).addChild(gaugesSection).addChild(statusPanel);
+        rightCol.getLayout().flexDirection(FlexDirection.COLUMN).width(72).alignItems(AlignItems.FLEX_END);
+
+        UIElement bodyRow = new UIElement().addChild(leftCol).addChild(rightCol);
+        bodyRow.getLayout().flexDirection(FlexDirection.ROW).width(239).gapColumn(5).alignItems(AlignItems.FLEX_START);
+        largeRoot.addChild(header).addChild(bodyRow);
+
+        ModularUI largeMui = ModularUI.of(UI.of(largeRoot, List.of(sheet)));
+        largeMui.init(854, 480);
+
+        assertEquals(253.0F, largeRoot.getSizeWidth(), 0.5F, "Large Workstation matches original 253px width");
+        assertEquals(queueBox.getPositionY(), parallelCard.getPositionY(), 0.5F, "Queue box and parallel card align at top");
+        assertEquals(queueBox.getPositionY(), moduleCard.getPositionY(), 0.5F, "Queue box and module card align at top");
+        assertEquals(
+            queueBox.getPositionY() + queueBox.getSizeHeight(),
+            controlsCard.getPositionY() + controlsCard.getSizeHeight(),
+            0.5F,
+            "Queue box and controls card align at bottom"
+        );
+        assertEquals(largeInv.getPositionY(), statusPanel.getPositionY(), 0.5F, "Status panel top aligns flush with player inventory");
+        assertEquals(
+            largeInv.hotbar.getPositionY() + largeInv.hotbar.getSizeHeight(),
+            statusPanel.getPositionY() + statusPanel.getSizeHeight(),
+            0.5F,
+            "Status panel bottom aligns flush with hotbar bottom"
+        );
+        assertEquals(10.0F, (largeRoot.getPositionY() + largeRoot.getSizeHeight()) - (largeInv.hotbar.getPositionY() + largeInv.hotbar.getSizeHeight()), 0.5F);
+
+        // 2. Smart Pattern Bus 4x9 grid = 162x72
+        UIElement busRoot = new UIElement().addClass("panel_bg").addClass("eco-panel-root");
+        busRoot.getLayout().flexDirection(FlexDirection.COLUMN);
+        UIElement grid = new UIElement().addClass("panel_border");
+        grid.getLayout().flexDirection(FlexDirection.COLUMN);
+        for (int r = 0; r < 4; r++) {
+            UIElement row = new UIElement();
+            row.getLayout().flexDirection(FlexDirection.ROW);
+            for (int c = 0; c < 9; c++) {
+                ItemSlot slot = new ItemSlot();
+                slot.addClass("eco-pattern-slot");
+                slot.getLayout().width(18).height(18);
+                row.addChild(slot);
+            }
+            grid.addChild(row);
+        }
+        InventorySlots busInv = new InventorySlots();
+        busInv.hotbar.getLayout().marginTop(4);
+        busRoot.addChild(grid);
+        busRoot.addChild(busInv);
+
+        ModularUI busMui = ModularUI.of(UI.of(busRoot, List.of(sheet)));
+        busMui.init(854, 480);
+
+        assertEquals(162.0F, grid.getSizeWidth(), 0.5F, "Pattern Bus 4x9 grid is 162px wide");
+        assertEquals(72.0F, grid.getSizeHeight(), 0.5F, "Pattern Bus 4x9 grid is 72px tall");
+        assertEquals(busInv.getPositionX(), grid.getPositionX(), 0.5F, "Pattern grid left aligns with inventory");
+        assertEquals(busInv.getPositionX() + busInv.getSizeWidth(), grid.getPositionX() + grid.getSizeWidth(), 0.5F, "Pattern grid right aligns with inventory");
+
+        // 3. Smart Cooling dual cards (79 + 4 + 79 = 162px)
+        UIElement coolRoot = new UIElement().addClass("panel_bg").addClass("eco-panel-root");
+        coolRoot.getLayout().flexDirection(FlexDirection.COLUMN);
+        UIElement tempCard = new UIElement().addClass("eco-group-frame");
+        tempCard.getLayout().flexDirection(FlexDirection.ROW).width(79).height(58);
+        UIElement coolantCard = new UIElement().addClass("eco-group-frame");
+        coolantCard.getLayout().flexDirection(FlexDirection.ROW).width(79).height(58);
+        UIElement coolRow = new UIElement().addChild(tempCard).addChild(coolantCard);
+        coolRow.getLayout().flexDirection(FlexDirection.ROW).width(162).gapColumn(4)
+            .justifyContent(AlignContent.SPACE_BETWEEN);
+        InventorySlots coolInv = new InventorySlots();
+        coolInv.hotbar.getLayout().marginTop(4);
+        coolRoot.addChild(coolRow);
+        coolRoot.addChild(coolInv);
+
+        ModularUI coolMui = ModularUI.of(UI.of(coolRoot, List.of(sheet)));
+        coolMui.init(854, 480);
+
+        assertEquals(162.0F, coolRow.getSizeWidth(), 0.5F, "Smart Cooling dual cards match 162px width");
+        assertEquals(coolInv.getPositionX(), tempCard.getPositionX(), 0.5F, "Temperature card flush with inventory left");
+        assertEquals(coolInv.getPositionX() + coolInv.getSizeWidth(), coolantCard.getPositionX() + coolantCard.getSizeWidth(), 0.5F, "Coolant card flush with inventory right");
+    }
+
+    @Test
+    void ecoScrollBarAndContainerClampRangeAndNotifyListeners() {
+        var container = cn.dancingsnow.neoecoae.ui.kit.EcoScrollContainer.framed(71, 78);
+        var bar = container.scrollBar();
+        int[] observed = {-1};
+        bar.onScroll(v -> observed[0] = v);
+
+        bar.setRange(3, 3);
+        assertEquals(0, bar.maxOffset());
+        assertEquals(0, bar.offset());
+
+        bar.setRange(10, 3);
+        assertEquals(7, bar.maxOffset());
+        bar.scrollBy(3);
+        assertEquals(3, bar.offset());
+        assertEquals(3, observed[0]);
+
+        bar.setOffset(99);
+        assertEquals(7, bar.offset());
+        assertEquals(7, observed[0]);
+
+        // Shrinking total items clamps offset cleanly
+        bar.setRange(5, 3);
+        assertEquals(2, bar.maxOffset());
+        assertEquals(2, bar.offset());
+        assertEquals(2, observed[0]);
+    }
+
+    private static UIElement framedTank() {
+        FluidSlot fluid = new FluidSlot();
+        fluid.getLayout().width(18).height(56).paddingAll(1);
+        return new UIElement().addClass("eco-tank-frame")
+            .addChild(new UIElement().addClass("panel_border").addChild(fluid));
+    }
+
+    private static UIElement framedGauge(int innerWidth, int innerHeight) {
+        UIElement track = new UIElement().addClass("eco-gauge-track");
+        track.getLayout().flexDirection(FlexDirection.COLUMN).width(innerWidth).height(innerHeight);
+        return new UIElement().addClass("eco-tank-frame")
+            .addChild(new UIElement().addClass("panel_border").addChild(track));
+    }
 }

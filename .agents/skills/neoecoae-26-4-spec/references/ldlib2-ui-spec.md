@@ -71,3 +71,28 @@ Detailed rules and verified workarounds for building themeable, pixel-accurate A
 ### Pitfall F: Never Return `null` from `BlockUI#createUI` (Simultaneous Break + Right-Click Crash)
 - **Bug**: LDLib2 26.4's `ModularUIContainerMenu.<init>` calls `setModularUI(createUI(holder))` unconditionally and throws `NullPointerException` (disconnecting the client) if `createUI` returns `null`. When a player presses left-click (break) and right-click (open UI) simultaneously, the server can send `OpenMenu` right before the client breaks the block, causing `level.getBlockEntity(pos)` to be `null` on the client.
 - **Rule**: Verify the target BE exists in `useWithoutItem` before calling `BlockUIMenuType.openUI`, AND **never** return `null` from `BlockUI#createUI(holder)` — always return `ModularUI.of(UI.empty(), holder.player)` as a non-null fallback when the BE is absent or mismatched.
+
+### Pitfall G: Centered `TextElement` Without Explicit `.width(...)` Shifts Right
+- **Bug**: `TextElement` defaults to `adaptive-width: false`. If a `TextElement` with `horizontal-align: center` omits an explicit `.width(...)`, Taffy gives it `width = 0`, centers that 0-width box at 50%, and renders text starting at the center going rightward.
+- **Rule**: Always assign an explicit `.width(...)` to every horizontally centered `TextElement`.
+
+### Pitfall H: Odd Remaining Width + `SPACE_BETWEEN` Causes Sub-Pixel Staircase Wobble
+- **Bug**: When `justifyContent(SPACE_BETWEEN)` divides an odd number of remaining pixels across 2 gaps (e.g., `5px / 2 = 2.5px`), child elements land at `.5px` X coordinates, causing narrow vertical pixel-art tracks (`slider_track.png`, `4×48`) to rasterize with a 1-screen-pixel diagonal shift halfway down.
+- **Rule**: Inside cards containing vertical pixel-art bars/sliders, use explicit integer `marginLeft` / `gapColumn` summing to the exact integer inner width instead of `SPACE_BETWEEN`.
+
+### Pitfall I: AE2 26.4 Native Sprites, Tooltips & Button Alignment
+- **Direct AE2 26.4 split sprites**: Never vendor AE2 atlases. Reference AE2 26.4 individual files directly under `ae2:textures/gui/sprites/`:
+  - Pattern provider empty slot overlay: `icon/background_blank_pattern.png` (`#adb0c4` light fill), **not** `icon/background_encoded_pattern.png` (`#9a9fb4` darker fill).
+  - Disabled/locked optional slots: `slot.png` tinted with `.setColor(0x33FFFFFF)` (`0.2f` opacity, matching `AEBaseScreen`) + `slot-overlay: empty; hover-overlay: empty;`.
+  - Text fields: `ae2:textures/gui/sprites/inset.png` (`16×16`, 9-slice border `1, 3, 1, 1`) with `#f2f2f2` text + `text-shadow: true`.
+  - Horizontal toggles: `ae2:textures/gui/sprites/checkbox/{checked,checked_focus,unchecked,unchecked_focus}.png` (`22×12`).
+- **Button chrome**: Normal `button.png` has a `2px` bottom bevel in the same face grey `#9a9fb4` (`border 2,2,2,4`); `button_hover.png` / `button_highlighted.png` sink `1px` downward from transparent `y=0` with a `1px` `#708cba` bottom bevel (`border 2,3,2,3`). Inline text buttons (`EcoSideBar.createTextButton(text, w, h)`) shift their inner label `+1px` on `MOUSE_ENTER`.
+- **Tooltips**: Follow AE2's exact palette — first line `ChatFormatting.WHITE`, detail lines `ChatFormatting.GRAY` (reserve `ChatFormatting.RED` solely for critical alerts like overheat). Reuse AE2's native `ButtonToolTips` & `GuiText` keys (`OpenGuide`, `PowerUnits`, `InterfaceBlockingMode`, `LockCraftingMode`, `PatternAccessTerminal`, etc.) whenever available.
+- **Tiled progress bars**: Use minimal single-pattern repeating tiles with `SpriteTexture.WrapMode.REPEAT` + `.setBorder(1)` (`EcoProgressBar.horizontal` / `vertical`), never stretched wide PNGs.
+
+### Pitfall J: Strictly Client-Only Multiblock Previews (`TrackedDummyWorld` / `Scene`)
+- **Rule**: Never instantiate `TrackedDummyWorld` or LDLib2 `Scene` on the server. Keep all virtual-world and scene helpers inside `cn.dancingsnow.neoecoae.client.multiblock` (`ClientMultiblockPreviewWorld`, `ClientMultiblockScene`), populate via `new BlockInfo(state, false)` (zero BE instantiation in preview worlds), and attach only inside `if (player.level().isClientSide())`.
+
+### Pitfall K: Reserve `tintIndex == 0` as Untinted White (`0xFFFFFFFF`)
+- **Bug**: Minecraft's `TerrainParticle` (block-breaking and sprinting particles) unconditionally multiplies the `particle` texture by `tintIndex = 0`. Assigning an emissive accent color (e.g., `0x337FF0`) to `tintIndex = 0` tints all block break particles dark blue.
+- **Rule**: For any block using `RegisterColorHandlersEvent.BlockTintSources`, reserve `tintIndex == 0` as `0xFFFFFFFF` and place custom emissive/accent tint layers on `tintIndex >= 1`.

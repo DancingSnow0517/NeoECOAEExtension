@@ -2,10 +2,12 @@ package cn.dancingsnow.neoecoae.multiblock.world;
 
 import cn.dancingsnow.neoecoae.multiblock.BuildPlan;
 import cn.dancingsnow.neoecoae.multiblock.BuildSession;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -151,5 +153,50 @@ public final class WorldBuildExecutor {
             }
         }
         return false;
+    }
+
+    /**
+     * Counts available copies of {@code item} in the player's inventory and any NeoForge item-handler
+     * containers they carry (matching {@link #extractFromPlayerOrContainers}).
+     */
+    public static int countAvailable(Player player, Item item) {
+        if (item == Items.AIR) {
+            return Integer.MAX_VALUE;
+        }
+        int total = 0;
+        int containerSize = player.getInventory().getContainerSize();
+        for (int slot = 0; slot < containerSize; slot++) {
+            ItemStack stack = player.getInventory().getItem(slot);
+            if (stack.isEmpty()) {
+                continue;
+            }
+            if (stack.is(item)) {
+                total += stack.getCount();
+                continue;
+            }
+            ResourceHandler<ItemResource> nested =
+                ItemAccess.forPlayerSlot(player, slot).getCapability(Capabilities.Item.ITEM);
+            if (nested != null) {
+                for (int i = 0; i < nested.size(); i++) {
+                    ItemResource res = nested.getResource(i);
+                    if (!res.isEmpty() && res.is(item)) {
+                        total += nested.getAmountAsInt(i);
+                    }
+                }
+            }
+        }
+        return total;
+    }
+
+    public static boolean hasAllMaterials(Player player, List<RequiredMaterial> materials) {
+        if (player.isCreative()) {
+            return true;
+        }
+        for (RequiredMaterial material : materials) {
+            if (countAvailable(player, material.item()) < material.count()) {
+                return false;
+            }
+        }
+        return true;
     }
 }

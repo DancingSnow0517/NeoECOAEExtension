@@ -1,6 +1,5 @@
 package cn.dancingsnow.neoecoae.ui.kit;
 
-import cn.dancingsnow.neoecoae.NeoECOAE;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
 import java.util.EnumMap;
@@ -8,41 +7,52 @@ import java.util.Map;
 import net.minecraft.resources.Identifier;
 
 /**
- * Sprite coordinates inside {@code neoecoae:textures/gui/vendor/ae2/states.png}.
+ * Direct references to AE2 26.4's split individual icon textures under {@code ae2:textures/gui/sprites/icon/}.
+ * Zero vendored AE2 sprite atlases are duplicated in NeoECOAE's resources.
  */
 public enum EcoIcons {
-    CLEAR(96, 0),
-    HELP(176, 0),
-    AUTO_EXPORT_OFF(112, 96),
-    AUTO_EXPORT_ON(128, 96),
-    TOOLBAR_BUTTON_BACKGROUND(176, 128, 18, 20),
-    TOOLBAR_BUTTON_BACKGROUND_FOCUS(194, 128, 18, 20),
-    TOOLBAR_BUTTON_BACKGROUND_HOVER(212, 128, 18, 20),
-    SLOT_BACKGROUND(192, 192, 18, 18),
-    BACKGROUND_UPGRADE(240, 208);
+    CLEAR("clear"),
+    BACK("back"),
+    HELP("help"),
+    AUTO_EXPORT_OFF("auto_export_off"),
+    AUTO_EXPORT_ON("auto_export_on"),
+    TOOLBAR_BUTTON_BACKGROUND("toolbar_button_background"),
+    TOOLBAR_BUTTON_BACKGROUND_FOCUS("toolbar_button_background_focus"),
+    TOOLBAR_BUTTON_BACKGROUND_HOVER("toolbar_button_background_hover"),
+    SLOT_BACKGROUND("slot_background"),
+    BACKGROUND_UPGRADE("background_upgrade"),
+    BACKGROUND_BLANK_PATTERN("background_blank_pattern"),
+    BACKGROUND_ENCODED_PATTERN("background_encoded_pattern"),
+    BLOCKING_MODE_YES("blocking_mode_yes"),
+    BLOCKING_MODE_NO("blocking_mode_no"),
+    UNLOCKED("unlocked"),
+    REDSTONE_ON("redstone_on"),
+    REDSTONE_OFF("redstone_off"),
+    REDSTONE_PULSE("redstone_pulse"),
+    ENTER("enter"),
+    PATTERN_ACCESS_SHOW("pattern_access_show"),
+    PATTERN_ACCESS_HIDE("pattern_access_hide"),
+    COG("cog"),
+    COG_DISABLED("cog_disabled"),
+    CRAFT_HAMMER("craft_hammer"),
+    LEVEL_ENERGY("level_energy"),
+    TYPE_FILTER_FLUIDS("type_filter_fluids"),
+    POWER_UNIT_AE("power_unit_ae"),
+    POWER_UNIT_FE("power_unit_rf"),
+    PRIORITY("priority"),
+    VALID("valid"),
+    INVALID("invalid"),
+    LOCKED("locked");
 
-    public static final Identifier ATLAS = NeoECOAE.id("textures/gui/vendor/ae2/states.png");
     private static final Map<EcoIcons, SpriteTexture> CACHE = new EnumMap<>(EcoIcons.class);
 
-    public final int x;
-    public final int y;
-    public final int width;
-    public final int height;
+    public final Identifier textureId;
 
-    EcoIcons(int x, int y) {
-        this(x, y, 16, 16);
-    }
-
-    EcoIcons(int x, int y, int width, int height) {
-        this.x = x;
-        this.y = y;
-        this.width = width;
-        this.height = height;
+    EcoIcons(String spriteName) {
+        this.textureId = Identifier.fromNamespaceAndPath("ae2", "textures/gui/sprites/icon/" + spriteName + ".png");
     }
 
     public IGuiTexture texture() {
-        return CACHE.computeIfAbsent(this, icon ->
-            SpriteTexture.of(ATLAS).setSprite(icon.x, icon.y, icon.width, icon.height)
-        );
+        return CACHE.computeIfAbsent(this, icon -> SpriteTexture.of(icon.textureId));
     }
 }

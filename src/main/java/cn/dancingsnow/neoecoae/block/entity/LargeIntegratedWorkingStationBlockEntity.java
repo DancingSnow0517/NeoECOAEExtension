@@ -2,6 +2,7 @@ package cn.dancingsnow.neoecoae.block.entity;
 
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
+import appeng.api.config.PowerUnit;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.GridHelper;
 import appeng.api.networking.IGrid;
@@ -39,7 +40,6 @@ import cn.dancingsnow.neoecoae.recipe.CoolingRecipe;
 import cn.dancingsnow.neoecoae.recipe.IntegratedWorkingStationRecipe;
 import cn.dancingsnow.neoecoae.recipe.LargeIntegratedWorkingStationRecipe;
 import cn.dancingsnow.neoecoae.util.WorkstationOverclock;
-import cn.dancingsnow.neoecoae.util.WorkstationPowerPriority;
 import cn.dancingsnow.neoecoae.util.WorkstationThermal;
 import cn.dancingsnow.neoecoae.util.WorkstationThermal.ThermalState;
 import com.mojang.serialization.Codec;
@@ -64,9 +64,10 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.neoforge.transfer.energy.EnergyHandler;
-import net.neoforged.neoforge.transfer.energy.SimpleEnergyHandler;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -81,7 +82,6 @@ public final class LargeIntegratedWorkingStationBlockEntity extends AENetworkedB
     implements IGridTickable, InternalInventoryHost {
 
     public static final double MAX_AE_STORAGE = 64_000_000.0;
-    public static final int MAX_FE_STORAGE = 128_000_000;
     public static final int MAX_QUEUED_JOBS = 16;
 
     public record ActiveJob(
@@ -102,22 +102,17 @@ public final class LargeIntegratedWorkingStationBlockEntity extends AENetworkedB
 
     private final IActionSource actionSource;
     private final MultiblockInstance<BlockState> multiblock;
-    private final SimpleEnergyHandler feBuffer = new SimpleEnergyHandler(MAX_FE_STORAGE, MAX_FE_STORAGE, 0) {
-        @Override
-        protected void onEnergyChanged(int previousAmount) {
-            saveChanges();
-            wakeGrid();
-        }
-    };
+    private final UnifiedFeEnergyHandler feCharger = new UnifiedFeEnergyHandler();
     private final AppEngInternalInventory moduleInv = new AppEngInternalInventory(this, 1, 1);
 
     private double internalAePower = 0.0;
     private ThermalState thermalState = ThermalState.IDLE;
     private int parallelPenaltyStep = 0;
+    private double lastCoolingPerSecond = 0.0;
+    private double lastNaturalCoolingPerSecond = 0.0;
     private boolean overclockEnabled = false;
     private boolean activeCoolingEnabled = false;
     private int preheatTargetTier = 0;
-    private WorkstationPowerPriority powerPriority = WorkstationPowerPriority.AE_FIRST;
     private final List<ActiveJob> activeJobs = new ArrayList<>();
     private @Nullable Identifier syncedModuleId;
     private boolean disbanding = false;
@@ -189,16 +184,12 @@ public final class LargeIntegratedWorkingStationBlockEntity extends AENetworkedB
         return local.getY() == 0 && Math.abs(local.getX()) == 1 && (local.getZ() == 0 || local.getZ() == 1);
     }
 
-    public EnergyHandler getFeEnergyHandler(@Nullable Direction side) {
-        return feBuffer;
+    public @Nullable EnergyHandler getFeEnergyHandler(@Nullable Direction side) {
+        return multiblock.isFormed() ? feCharger : null;
     }
 
     public double internalAePower() {
         return internalAePower;
-    }
-
-    public int feStored() {
-        return (int) feBuffer.getAmountAsLong();
     }
 
     public ThermalState thermalState() {
@@ -247,18 +238,6 @@ public final class LargeIntegratedWorkingStationBlockEntity extends AENetworkedB
         wakeGrid();
     }
 
-    public WorkstationPowerPriority powerPriority() {
-        return powerPriority;
-    }
-
-    public void setPowerPriority(WorkstationPowerPriority priority) {
-        if (this.powerPriority != priority) {
-            this.powerPriority = priority;
-            setChanged();
-            wakeGrid();
-        }
-    }
-
     public AppEngInternalInventory moduleInventory() {
         return moduleInv;
     }
@@ -289,6 +268,36 @@ public final class LargeIntegratedWorkingStationBlockEntity extends AENetworkedB
 
     public List<ActiveJob> activeJobs() {
         return List.copyOf(activeJobs);
+    }
+
+    public long currentParallelUsed() {
+        long sum = 0L;
+        for (ActiveJob job : activeJobs) {
+            sum += job.craftCount();
+        }
+        return sum;
+    }
+
+    public int currentCoolantTier() {
+        return peekCoolantTier();
+    }
+
+    public double lastCoolingPerSecond() {
+        return lastCoolingPerSecond;
+    }
+
+    public double lastNaturalCoolingPerSecond() {
+        return lastNaturalCoolingPerSecond;
+    }
+
+    public boolean cancelJob(int index) {
+        if (index < 0 || index >= activeJobs.size()) {
+            return false;
+        }
+        activeJobs.remove(index);
+        setChanged();
+        wakeGrid();
+        return true;
     }
 
     public int currentMaxParallelism() {
@@ -526,6 +535,8 @@ public final class LargeIntegratedWorkingStationBlockEntity extends AENetworkedB
     ) {
         ThermalDifficulty difficulty = WorkstationThermal.activeDifficulty();
         if (!WorkstationThermal.temperatureEnabled(difficulty)) {
+            lastCoolingPerSecond = 0.0;
+            lastNaturalCoolingPerSecond = 0.0;
             return;
         }
 
@@ -548,8 +559,13 @@ public final class LargeIntegratedWorkingStationBlockEntity extends AENetworkedB
                 || payAeEnergy(WorkstationThermal.PREHEAT_AE_PER_TICK);
             if (canCool && canHeat) {
                 thermalState = plan.result().state();
+                lastCoolingPerSecond = plan.result().cooling() * WorkstationThermal.TICKS_PER_SECOND;
+                lastNaturalCoolingPerSecond = plan.result().naturalCooling() * WorkstationThermal.TICKS_PER_SECOND;
             } else {
-                thermalState = WorkstationThermal.step(thermalState, load, 0.0, 0, false, difficulty).state();
+                var fallback = WorkstationThermal.step(thermalState, load, 0.0, 0, false, difficulty);
+                thermalState = fallback.state();
+                lastCoolingPerSecond = fallback.cooling() * WorkstationThermal.TICKS_PER_SECOND;
+                lastNaturalCoolingPerSecond = fallback.naturalCooling() * WorkstationThermal.TICKS_PER_SECOND;
             }
         } else {
             double preheatFraction = 0.0;
@@ -565,14 +581,17 @@ public final class LargeIntegratedWorkingStationBlockEntity extends AENetworkedB
             boolean wantCool = (activeCoolingEnabled || thermalState.overheated()) && coolant != null;
             boolean consumed = wantCool
                 && consumeCoolant(inputHatch, outputHatch, coolant.recipe, WorkstationThermal.COOLANT_PER_TICK);
-            thermalState = WorkstationThermal.step(
+            var step = WorkstationThermal.step(
                 thermalState,
                 load,
                 preheatFraction,
                 consumed ? coolant.tier : 0,
                 consumed,
                 difficulty
-            ).state();
+            );
+            thermalState = step.state();
+            lastCoolingPerSecond = step.cooling() * WorkstationThermal.TICKS_PER_SECOND;
+            lastNaturalCoolingPerSecond = step.naturalCooling() * WorkstationThermal.TICKS_PER_SECOND;
         }
 
         parallelPenaltyStep = WorkstationThermal.parallelStep(parallelPenaltyStep, thermalState.temperature(), difficulty);
@@ -587,22 +606,75 @@ public final class LargeIntegratedWorkingStationBlockEntity extends AENetworkedB
         if (requiredAe <= 0.0) {
             return true;
         }
-        var split = powerPriority.planDraw(requiredAe, internalAePower, feStored());
-        if (!split.covered()) {
+        if (internalAePower + 1e-6 < requiredAe) {
             return false;
         }
-        if (split.feCost() > 0) {
-            try (Transaction tx = Transaction.openRoot()) {
-                int extracted = feBuffer.extract(split.feCost(), tx);
-                if (extracted < split.feCost()) {
-                    return false;
-                }
-                tx.commit();
-            }
-        }
-        internalAePower = Math.max(0.0, internalAePower - split.aeCost());
+        internalAePower = Math.max(0.0, internalAePower - requiredAe);
         setChanged();
         return true;
+    }
+
+    /**
+     * Transaction-safe external FE charger feeding the single unified {@link #internalAePower} buffer
+     * using AE2's exact {@link PowerUnit#FE} conversion ratio.
+     */
+    private final class UnifiedFeEnergyHandler extends SnapshotJournal<Double> implements EnergyHandler {
+        @Override
+        protected Double createSnapshot() {
+            return internalAePower;
+        }
+
+        @Override
+        protected void revertToSnapshot(Double snapshot) {
+            internalAePower = snapshot;
+        }
+
+        @Override
+        protected void onRootCommit(Double originalState) {
+            if (Double.compare(originalState, internalAePower) != 0) {
+                saveChanges();
+                wakeGrid();
+            }
+        }
+
+        @Override
+        public long getAmountAsLong() {
+            return multiblock.isFormed()
+                ? Math.round(PowerUnit.AE.convertTo(PowerUnit.FE, internalAePower))
+                : 0L;
+        }
+
+        @Override
+        public long getCapacityAsLong() {
+            return multiblock.isFormed()
+                ? Math.round(PowerUnit.AE.convertTo(PowerUnit.FE, MAX_AE_STORAGE))
+                : 0L;
+        }
+
+        @Override
+        public int insert(int amount, TransactionContext transaction) {
+            if (!multiblock.isFormed() || amount <= 0) {
+                return 0;
+            }
+            double spaceAe = Math.max(0.0, MAX_AE_STORAGE - internalAePower);
+            if (spaceAe <= 1e-6) {
+                return 0;
+            }
+            long maxFeRoom = (long) Math.floor(PowerUnit.AE.convertTo(PowerUnit.FE, spaceAe));
+            int acceptedFe = (int) Math.min(amount, maxFeRoom);
+            if (acceptedFe <= 0) {
+                return 0;
+            }
+            double addedAe = PowerUnit.FE.convertTo(PowerUnit.AE, acceptedFe);
+            updateSnapshots(transaction);
+            internalAePower = Math.min(MAX_AE_STORAGE, internalAePower + addedAe);
+            return acceptedFe;
+        }
+
+        @Override
+        public int extract(int amount, TransactionContext transaction) {
+            return 0;
+        }
     }
 
     private boolean refillInternalAeFromGrid() {
@@ -928,7 +1000,6 @@ public final class LargeIntegratedWorkingStationBlockEntity extends AENetworkedB
     @Override
     public void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
-        feBuffer.serialize(output.child("fe_buffer"));
         moduleInv.writeToNBT(output, "module");
         output.putDouble("ae_power", internalAePower);
         output.store("thermal", ThermalState.CODEC, thermalState);
@@ -936,7 +1007,6 @@ public final class LargeIntegratedWorkingStationBlockEntity extends AENetworkedB
         output.putBoolean("overclock", overclockEnabled);
         output.putBoolean("active_cooling", activeCoolingEnabled);
         output.putInt("preheat_tier", preheatTargetTier);
-        output.store("power_priority", WorkstationPowerPriority.CODEC, powerPriority);
         if (!activeJobs.isEmpty()) {
             output.store("active_jobs", ActiveJob.CODEC.listOf(), activeJobs);
         }
@@ -945,7 +1015,6 @@ public final class LargeIntegratedWorkingStationBlockEntity extends AENetworkedB
     @Override
     public void loadTag(ValueInput input) {
         super.loadTag(input);
-        feBuffer.deserialize(input.childOrEmpty("fe_buffer"));
         moduleInv.readFromNBT(input, "module");
         internalAePower = Math.clamp(input.getDoubleOr("ae_power", 0.0), 0.0, MAX_AE_STORAGE);
         thermalState = input.read("thermal", ThermalState.CODEC)
@@ -955,8 +1024,6 @@ public final class LargeIntegratedWorkingStationBlockEntity extends AENetworkedB
         overclockEnabled = input.getBooleanOr("overclock", false);
         activeCoolingEnabled = input.getBooleanOr("active_cooling", false);
         preheatTargetTier = input.getIntOr("preheat_tier", 0);
-        powerPriority = input.read("power_priority", WorkstationPowerPriority.CODEC)
-            .orElse(WorkstationPowerPriority.AE_FIRST);
         activeJobs.clear();
         input.read("active_jobs", ActiveJob.CODEC.listOf()).ifPresent(activeJobs::addAll);
         WorkstationModule installed = installedModule();

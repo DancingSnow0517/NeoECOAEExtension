@@ -690,6 +690,26 @@ public final class IntegratedWorkingStationBlockEntity extends AENetworkedPowere
     // -------------------------------------------------------------------------
 
     @Override
+    public BlockPos blockPosition() {
+        return worldPosition;
+    }
+
+    @Override
+    public Direction frontFacing() {
+        BlockState state = getBlockState();
+        return state.hasProperty(IntegratedWorkingStationBlock.FACING)
+            ? state.getValue(IntegratedWorkingStationBlock.FACING)
+            : Direction.NORTH;
+    }
+
+    @Override
+    public void tryFormLargeMultiblock() {
+        if (level instanceof ServerLevel serverLevel) {
+            IntegratedWorkingStationBlock.tryFormAtController(serverLevel, worldPosition);
+        }
+    }
+
+    @Override
     public ResourceHandler<FluidResource> inputFluid() {
         return inputTank;
     }

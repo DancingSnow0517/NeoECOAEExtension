@@ -247,6 +247,96 @@ public final class WorkstationContent {
         REGISTRUM.addRawLang("gui.neoecoae.relative_side.back", "Back");
         REGISTRUM.addRawLang("gui.neoecoae.relative_side.left", "Left");
         REGISTRUM.addRawLang("gui.neoecoae.relative_side.right", "Right");
+
+        REGISTRUM.addRawLang("gui.neoecoae.common.enabled", "Enabled");
+        REGISTRUM.addRawLang("gui.neoecoae.common.disabled", "Disabled");
+
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.title", "Large Integrated Working Station");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.queue_heading", "Task Queue");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.empty_task", "No Tasks");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.queue_empty_hint", "Waiting for patterns");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.task_count", "Tasks: %s");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.return_task", "Cancel Task");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.parallel_title", "Batch Parallel");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.controls_heading", "Controls");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.overclock_short", "OC");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.cooling_short", "Cool");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.coolant_mode", "Coolant");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.current_band", "Heat Zone: %s");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.band_regular", "Regular");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.module_slot", "Upgrade Module");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.module_empty", "No Card");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.module_installed", "Installed");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.thermal_short", "Heat");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.energy_short", "AE");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.input_short", "In");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.output_short", "Out");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.temp_short", "Heat %s");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.no_coolant", "No Coolant");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.cooling_water", "Water");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.cooling_sodium", "Sodium");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.cooling_cryotheum", "Cryotheum");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.overclock_on", "OC: On");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.overclock_off", "OC: Off");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.parallel_cap_short", "Max %s");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.overclock", "Overclock");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.overclock_hint", "Left: Toggle OC | Right: Preheat");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.preheat", "Preheat");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.preheat_active", "Preheating to Tier %s");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.preheat_idle", "Click to preheat to next tier");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.active_cooling", "Active Cooling");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.temp_unit", "Heat Unit");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.machine_status", "Machine Status");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.status_idle", "Idle");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.status_running", "Running");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.status_overheated", "Overheated");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.temp_tooltip", "Heat: %s");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.coolant_tooltip", "Coolant: %s");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.cooling_rate_tooltip", "Cooling Rate: %s");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.passive_cooling_tooltip", "Passive Cooling: %s");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.parallel_limit_tooltip", "Parallel Limit: %s");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.energy_mult_tooltip", "Energy Multiplier: x%s");
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation.energy_tooltip", "Stored Energy: %s / %s %s");
+
+        REGISTRUM.addRawLang("gui.neoecoae.smart_cooling.title", "Smart Cooling Controller");
+        REGISTRUM.addRawLang("gui.neoecoae.smart_cooling.temperature_info", "Heat");
+        REGISTRUM.addRawLang("gui.neoecoae.smart_cooling.coolant_info", "Coolant");
+        REGISTRUM.addRawLang("gui.neoecoae.smart_cooling.current_label", "Current");
+        REGISTRUM.addRawLang("gui.neoecoae.smart_cooling.target_label", "Target");
+        REGISTRUM.addRawLang("gui.neoecoae.smart_cooling.filter_label", "Filter");
+        REGISTRUM.addRawLang("gui.neoecoae.smart_cooling.rate", "%s mB/t");
+        REGISTRUM.addRawLang("gui.neoecoae.smart_cooling.status_active", "Smart Cooling Active");
+        REGISTRUM.addRawLang("gui.neoecoae.smart_cooling.status_disabled", "Smart Cooling Disabled");
+        REGISTRUM.addRawLang("gui.neoecoae.smart_cooling.marked_coolant", "Coolant Filter: %s");
+        REGISTRUM.addRawLang("gui.neoecoae.smart_cooling.marked_coolant_hint", "Click with a fluid container to mark, or right-click/empty to clear");
+
+        REGISTRUM.addRawLang("gui.neoecoae.large_workstation_interface.title", "Workstation Pattern Bus");
+
+        REGISTRUM.addRawLang("gui.neoecoae.builder.title", "Multiblock Builder");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.open_hint", "Preview and build the Large Integrated Working Station");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.close", "Close Builder");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.length", "Length: %s");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.fixed_size", "Size: 3x2x2");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.mirror", "Mirror");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.optional_module", "Cooler");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.variant.standard", "Standard Casing");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.variant.standard_desc", "Uses a standard workstation casing at the top-back slot");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.variant.smart_cooling", "Smart Cooling Controller");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.variant.smart_cooling_desc", "Installs the optional Smart Cooling Controller at the top-back slot");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.variant_hint", "Click to switch optional component");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.status.ready", "Ready to build");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.status.complete", "Structure ready");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.status.conflicts", "Conflicts detected");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.status.missing_items", "Not enough items");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.conflicts", "Blocked: %s conflicts, %s unloaded");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.complete", "Structure complete!");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.summary", "Missing: %s | Reused: %s");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.materials", "Need %s blocks (%s types)");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.material_required", "Required: %s");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.material_enough", "Enough items available");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.material_missing", "Have %s / %s");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.refresh", "Refresh");
+        REGISTRUM.addRawLang("gui.neoecoae.builder.build", "Build");
     }
 
     private WorkstationContent() {

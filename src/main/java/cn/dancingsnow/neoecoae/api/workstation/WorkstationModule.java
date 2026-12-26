@@ -17,7 +17,9 @@ public record WorkstationModule(
 ) {
     /**
      * RGB accent colors (0xRRGGBB) applied to the formed 3x2x2 workstation's 5 tinted emissive layers:
-     * screen dark/middle/light (tintIndex 0..2) and body light idle/working (tintIndex 3..4).
+     * screen dark/middle/light (tintIndex 1..3) and body light idle/working (tintIndex 4..5).
+     * {@code tintIndex == 0} is intentionally reserved as untinted white ({@code 0xFFFFFFFF}) so Minecraft's
+     * {@code TerrainParticle} block-break particles are never tinted blue.
      */
     public record ModulePalette(
         int screenDark,
@@ -41,11 +43,11 @@ public record WorkstationModule(
 
         public int colorForTint(int tintIndex, boolean working) {
             int rgb = switch (tintIndex) {
-                case 0 -> screenDark;
-                case 1 -> screenMiddle;
-                case 2 -> screenLight;
-                case 3 -> working ? workingLightDark : idleLightDark;
-                case 4 -> working ? workingLightBright : idleLightBright;
+                case 1 -> screenDark;
+                case 2 -> screenMiddle;
+                case 3 -> screenLight;
+                case 4 -> working ? workingLightDark : idleLightDark;
+                case 5 -> working ? workingLightBright : idleLightBright;
                 default -> 0xFFFFFF;
             };
             return 0xFF000000 | (rgb & 0xFFFFFF);

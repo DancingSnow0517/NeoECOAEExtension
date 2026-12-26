@@ -20,7 +20,7 @@ public final class LargeWorkstationCasingBlockEntity extends LargeWorkstationMem
 
     public @Nullable EnergyHandler getDelegatedEnergyHandler(@Nullable Direction side) {
         LargeIntegratedWorkingStationBlockEntity controller = findController();
-        if (controller == null || !controller.isPowerCorner(worldPosition)) {
+        if (controller == null || !controller.isMultiblockFormed()) {
             return null;
         }
         return controller.getFeEnergyHandler(side);

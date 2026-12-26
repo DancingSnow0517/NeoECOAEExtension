@@ -1,14 +1,18 @@
 package cn.dancingsnow.neoecoae.ui.kit;
 
 import appeng.api.upgrades.Upgrades;
+import appeng.core.localization.ButtonToolTips;
 import appeng.core.localization.GuiText;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.ItemLike;
 
@@ -52,8 +56,113 @@ public final class EcoSideBar {
         return button;
     }
 
+    /**
+     * AE2-style toolbar button displaying a crisp centered symbol (e.g. {@code K}, {@code °C}, {@code °F})
+     * styled exclusively via {@code .eco-toolbar-text} in {@code eco.lss}.
+     */
+    public static Button createTextButton(Component initialText) {
+        Button button = new Button().noText();
+        button.addClass("eco-toolbar-btn");
+        TextElement label = new TextElement();
+        label.setText(initialText);
+        label.addClass("eco-icon-layer");
+        label.addClass("eco-toolbar-text");
+        label.layout(l -> l
+            .positionType(TaffyPosition.ABSOLUTE)
+            .left(1)
+            .top(1)
+            .width(ICON_SIZE)
+            .height(ICON_SIZE));
+        label.setAllowHitTest(false);
+        button.addChild(label);
+        button.addEventListener(UIEvents.MOUSE_ENTER, e -> label.layout(l -> l.top(2)));
+        button.addEventListener(UIEvents.MOUSE_LEAVE, e -> label.layout(l -> l.top(1)));
+        return button;
+    }
+
+    /**
+     * Compact inline AE2-style button using the same {@code eco-toolbar-btn} chrome and 1px hover depression
+     * as the side toolbar buttons, sized for inline controls such as {@code +} / {@code -} steppers.
+     */
+    public static Button createTextButton(Component initialText, int width, int height) {
+        Button button = new Button().noText();
+        button.addClass("eco-toolbar-btn");
+        button.layout(l -> l.width(width).height(height).paddingAll(0));
+        int faceHeight = Math.max(1, height - 2);
+        TextElement label = new TextElement();
+        label.setText(initialText);
+        label.addClass("eco-icon-layer");
+        label.addClass("eco-toolbar-text-sm");
+        label.layout(l -> l
+            .positionType(TaffyPosition.ABSOLUTE)
+            .left(0)
+            .top(0)
+            .width(width)
+            .height(faceHeight));
+        label.setAllowHitTest(false);
+        button.addChild(label);
+        button.addEventListener(UIEvents.MOUSE_ENTER, e -> label.layout(l -> l.top(1)));
+        button.addEventListener(UIEvents.MOUSE_LEAVE, e -> label.layout(l -> l.top(0)));
+        return button;
+    }
+
     public static UIElement iconChild(Button button) {
         return button.getChildren().getLast();
+    }
+
+    /**
+     * AE2-aligned Open Guide {@code ?} toolbar button using AE2's exact {@link ButtonToolTips#OpenGuide}
+     * and {@link ButtonToolTips#OpenGuideDetail} localization keys.
+     */
+    public static Button createGuideButton() {
+        return createGuideButton(() -> {});
+    }
+
+    public static Button createGuideButton(Runnable onOpenGuide) {
+        Button button = createIconButton("eco-icon-help");
+        button.setOnClick(e -> {
+            if (e.button == 0) {
+                onOpenGuide.run();
+            }
+        });
+        button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
+            ButtonToolTips.OpenGuide.text().withStyle(ChatFormatting.WHITE),
+            ButtonToolTips.OpenGuideDetail.text().withStyle(ChatFormatting.GRAY)
+        ));
+        return button;
+    }
+
+    /**
+     * Right-top docked {@code 23x30} status info tab carrying the blue {@code i} button
+     * ({@code information.png} / {@code information_highlight.png} on hover).
+     */
+    public static UIElement rightInfoTab(Supplier<List<Component>> tooltipSupplier) {
+        UIElement tab = new UIElement()
+            .addClass("eco-side-bar-right")
+            .layout(l -> l
+                .positionType(TaffyPosition.ABSOLUTE)
+                .right(-21)
+                .top(0)
+                .width(BAR_WIDTH)
+                .height(TOP_HEIGHT));
+        tab.setAllowHitTest(false);
+
+        Button infoBtn = new Button().noText();
+        infoBtn.addClass("eco-info-btn");
+        infoBtn.layout(l -> l
+            .positionType(TaffyPosition.ABSOLUTE)
+            .left(2)
+            .top(3)
+            .width(BUTTON_WIDTH)
+            .height(BUTTON_HEIGHT)
+            .paddingAll(0));
+        infoBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
+            List<Component> lines = tooltipSupplier.get();
+            if (!lines.isEmpty()) {
+                event.hoverTooltips = HoverTooltips.create(lines.toArray(Object[]::new));
+            }
+        });
+        return tab.addChild(infoBtn);
     }
 
     public static UIElement leftButtons(List<? extends Button> buttons) {

@@ -1,73 +1,165 @@
 package cn.dancingsnow.neoecoae.ui.kit;
 
-import com.lowdragmc.lowdraglib2.gui.sync.bindings.IBindable;
-import com.lowdragmc.lowdraglib2.gui.sync.bindings.IDataSource;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.BindableValue;
 import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.lowdraglib2.gui.ui.rendering.IGUIContext;
+import dev.vfyjxf.taffy.style.AlignContent;
+import dev.vfyjxf.taffy.style.AlignItems;
+import java.util.List;
+import java.util.function.DoubleSupplier;
 import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
-import org.jspecify.annotations.Nullable;
 
 /**
- * Reusable compact crafting progress bar styled via {@code .eco-progress-track} in {@code eco.lss}.
+ * Reusable arbitrary-size tiled progress and energy bar component styled exclusively via {@code eco.lss}
+ * using {@link com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture.WrapMode#REPEAT} (zero stretching, zero custom draw).
  */
 public final class EcoProgressBar {
-    private static final int BAR_WIDTH = 16;
-    private static final int BAR_HEIGHT = 4;
+    private static final int DEFAULT_WIDTH = 18;
+    private static final int DEFAULT_HEIGHT = 6;
 
     private EcoProgressBar() {
     }
 
+    /**
+     * Compact 18x6 horizontal crafting progress bar (e.g. standalone Integrated Working Station).
+     */
     public static UIElement create(IntSupplier currentSupplier, int maxSteps) {
         int safeMax = Math.max(1, maxSteps);
-        UIElement track = new UIElement()
-            .addClass("eco-progress-track")
-            .layout(l -> l.width(BAR_WIDTH + 2).height(BAR_HEIGHT + 2));
+        double[] syncedRatio = {clampRatio(currentSupplier.getAsInt() / (double) safeMax)};
+        return horizontal(
+            DEFAULT_WIDTH,
+            DEFAULT_HEIGHT,
+            "eco-progress-track",
+            "eco-progress-fill",
+            () -> currentSupplier.getAsInt() / (double) safeMax,
+            () -> List.of(Component.literal("%.0f%%".formatted(syncedRatio[0] * 100.0))),
+            syncedRatio
+        );
+    }
 
-        FillBar fill = new FillBar(safeMax);
-        fill.layout(l -> l.width(BAR_WIDTH).height(BAR_HEIGHT));
-        fill.bind(DataBindingBuilder.floatValS2C(() -> (float) currentSupplier.getAsInt()).build());
-        track.addChild(fill);
+    /**
+     * Arbitrary-size left-to-right tiled bar with 1px bordered track and repeating fill texture.
+     */
+    public static UIElement horizontal(
+        int outerWidth,
+        int outerHeight,
+        String trackClass,
+        String fillClass,
+        DoubleSupplier ratioSupplier,
+        Supplier<List<Component>> tooltipSupplier
+    ) {
+        return horizontal(outerWidth, outerHeight, trackClass, fillClass, ratioSupplier, tooltipSupplier, null);
+    }
 
-        track.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
-            float pct = fill.getValue() / safeMax * 100.0F;
-            event.hoverTooltips = HoverTooltips.empty().append(Component.literal("%.0f%%".formatted(pct)));
+    private static UIElement horizontal(
+        int outerWidth,
+        int outerHeight,
+        String trackClass,
+        String fillClass,
+        DoubleSupplier ratioSupplier,
+        Supplier<List<Component>> tooltipSupplier,
+        double[] ratioMirror
+    ) {
+        int innerW = Math.max(1, outerWidth - 2);
+        int innerH = Math.max(1, outerHeight - 2);
+
+        UIElement fill = new UIElement()
+            .addClass(fillClass)
+            .layout(l -> l.width(innerW).height(innerH).flexShrink(0));
+        fill.setAllowHitTest(false);
+
+        int initialW = Math.round(innerW * clampRatio(ratioSupplier.getAsDouble()));
+        UIElement clip = EcoLayout.row(fill)
+            .layout(l -> l.width(initialW).height(innerH).justifyContent(AlignContent.FLEX_START));
+        clip.setOverflowVisible(false);
+        clip.setAllowHitTest(false);
+
+        UIElement track = EcoLayout.row(clip)
+            .addClass(trackClass)
+            .layout(l -> l
+                .width(outerWidth)
+                .height(outerHeight)
+                .justifyContent(AlignContent.FLEX_START)
+                .alignItems(AlignItems.CENTER));
+
+        attachSyncedRatio(track, ratioSupplier, ratio -> {
+            if (ratioMirror != null) {
+                ratioMirror[0] = ratio;
+            }
+            clip.layout(l -> l.width(Math.round(innerW * ratio)));
         });
+        attachTooltip(track, tooltipSupplier);
         return track;
     }
 
-    private static final class FillBar extends UIElement implements IBindable<Float> {
-        private final int maxSteps;
-        private float value;
+    /**
+     * Arbitrary-size bottom-to-top tiled bar with 1px bordered track and repeating fill texture.
+     */
+    public static UIElement vertical(
+        int outerWidth,
+        int outerHeight,
+        String trackClass,
+        String fillClass,
+        DoubleSupplier ratioSupplier,
+        Supplier<List<Component>> tooltipSupplier
+    ) {
+        int innerW = Math.max(1, outerWidth - 2);
+        int innerH = Math.max(1, outerHeight - 2);
 
-        private FillBar(int maxSteps) {
-            this.maxSteps = maxSteps;
-        }
+        UIElement fill = new UIElement()
+            .addClass(fillClass)
+            .layout(l -> l.width(innerW).height(innerH).flexShrink(0));
+        fill.setAllowHitTest(false);
 
-        @Override
-        public IDataSource<Float> setValue(@Nullable Float next) {
-            this.value = next == null ? 0.0F : Math.clamp(next.floatValue(), 0.0F, (float) maxSteps);
-            return this;
-        }
+        int initialH = Math.round(innerH * clampRatio(ratioSupplier.getAsDouble()));
+        UIElement clip = EcoLayout.column(fill)
+            .layout(l -> l
+                .width(innerW)
+                .height(initialH)
+                .justifyContent(AlignContent.FLEX_END)
+                .alignItems(AlignItems.CENTER));
+        clip.setOverflowVisible(false);
+        clip.setAllowHitTest(false);
 
-        @Override
-        public Float getValue() {
-            return value;
-        }
+        UIElement track = EcoLayout.column(clip)
+            .addClass(trackClass)
+            .layout(l -> l
+                .width(outerWidth)
+                .height(outerHeight)
+                .justifyContent(AlignContent.FLEX_END)
+                .alignItems(AlignItems.CENTER));
 
-        @Override
-        protected void drawBackgroundAdditional(IGUIContext guiContext) {
-            int filled = Mth.floor(BAR_WIDTH * value / maxSteps);
-            if (filled > 0) {
-                guiContext.drawTexture(
-                    EcoTextures.workstationWidget(1, 1, filled, BAR_HEIGHT),
-                    getPositionX(), getPositionY(), filled, BAR_HEIGHT
-                );
+        attachSyncedRatio(track, ratioSupplier, ratio -> clip.layout(l -> l.height(Math.round(innerH * ratio))));
+        attachTooltip(track, tooltipSupplier);
+        return track;
+    }
+
+    static void attachSyncedRatio(
+        UIElement parent,
+        DoubleSupplier ratioSupplier,
+        java.util.function.Consumer<Float> onRatio
+    ) {
+        BindableValue<Float> synced = new BindableValue<>(clampRatio(ratioSupplier.getAsDouble()));
+        synced.bind(DataBindingBuilder.floatValS2C(() -> clampRatio(ratioSupplier.getAsDouble())).build());
+        synced.registerValueListener(val -> onRatio.accept(val == null ? 0.0F : Math.clamp(val, 0.0F, 1.0F)));
+        synced.setDisplay(false);
+        parent.addChild(synced);
+    }
+
+    static void attachTooltip(UIElement element, Supplier<List<Component>> tooltipSupplier) {
+        element.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
+            List<Component> lines = tooltipSupplier.get();
+            if (!lines.isEmpty()) {
+                event.hoverTooltips = HoverTooltips.create(lines.toArray(Object[]::new));
             }
-        }
+        });
+    }
+
+    static float clampRatio(double raw) {
+        return Double.isFinite(raw) ? (float) Math.clamp(raw, 0.0, 1.0) : 0.0F;
     }
 }

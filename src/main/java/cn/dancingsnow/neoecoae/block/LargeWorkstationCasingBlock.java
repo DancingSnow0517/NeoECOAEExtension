@@ -1,9 +1,12 @@
 package cn.dancingsnow.neoecoae.block;
 
+import cn.dancingsnow.neoecoae.block.entity.LargeIntegratedWorkingStationBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.LargeWorkstationCasingBlockEntity;
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
+import com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
@@ -67,7 +70,16 @@ public final class LargeWorkstationCasingBlock extends Block implements EntityBl
         Player player,
         BlockHitResult hitResult
     ) {
-        // Phase 2B-2 will forward clicks on formed casings to the Large Workstation LDLib2 UI.
+        if (level.getBlockEntity(pos) instanceof LargeWorkstationCasingBlockEntity casing) {
+            LargeIntegratedWorkingStationBlockEntity controller = casing.findController();
+            if (controller != null) {
+                if (player instanceof ServerPlayer serverPlayer) {
+                    BlockUIMenuType.openUI(serverPlayer, controller.getBlockPos());
+                    return InteractionResult.CONSUME;
+                }
+                return InteractionResult.SUCCESS;
+            }
+        }
         return InteractionResult.PASS;
     }
 

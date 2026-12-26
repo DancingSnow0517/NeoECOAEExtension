@@ -1,10 +1,14 @@
 package cn.dancingsnow.neoecoae.block;
 
+import cn.dancingsnow.neoecoae.block.entity.LargeIntegratedWorkingStationBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.LargeWorkstationInputHatchBlockEntity;
+import cn.dancingsnow.neoecoae.block.entity.LargeWorkstationMemberBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.LargeWorkstationOutputHatchBlockEntity;
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
+import com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
@@ -78,7 +82,16 @@ public final class LargeWorkstationHatchBlock extends Block implements EntityBlo
         Player player,
         BlockHitResult hitResult
     ) {
-        // Phase 2B-2 will forward clicks on formed hatches to the Large Workstation LDLib2 UI.
+        if (level.getBlockEntity(pos) instanceof LargeWorkstationMemberBlockEntity member) {
+            LargeIntegratedWorkingStationBlockEntity controller = member.findController();
+            if (controller != null) {
+                if (player instanceof ServerPlayer serverPlayer) {
+                    BlockUIMenuType.openUI(serverPlayer, controller.getBlockPos());
+                    return InteractionResult.CONSUME;
+                }
+                return InteractionResult.SUCCESS;
+            }
+        }
         return InteractionResult.PASS;
     }
 

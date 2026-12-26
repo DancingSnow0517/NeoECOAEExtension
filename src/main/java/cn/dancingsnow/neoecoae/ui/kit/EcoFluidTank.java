@@ -29,6 +29,25 @@ public final class EcoFluidTank {
         int height,
         int firstTickOffset
     ) {
+        UIElement border = createBordered(handler, tankIndex, allowFill, allowDrain, width, height, firstTickOffset);
+        UIElement frame = new UIElement().addClass("eco-tank-frame");
+        frame.addChild(border);
+        return frame;
+    }
+
+    /**
+     * White-bordered vertical fluid tank (no outer gray group frame), matching the Large Workstation
+     * and Smart Cooling tank style where the {@code width x height} includes the 1px white rim.
+     */
+    public static UIElement createBordered(
+        ResourceHandler<FluidResource> handler,
+        int tankIndex,
+        boolean allowFill,
+        boolean allowDrain,
+        int width,
+        int height,
+        int firstTickOffset
+    ) {
         FluidSlot slot = new FluidSlot();
         slot.bind(handler, tankIndex);
         slot.amountLabel.setAllowHitTest(false);
@@ -54,10 +73,7 @@ public final class EcoFluidTank {
 
         UIElement border = new UIElement().addClass("panel_border");
         border.addChild(slot);
-
-        UIElement frame = new UIElement().addClass("eco-tank-frame");
-        frame.addChild(border);
-        return frame;
+        return border;
     }
 
     public static Button clearButton(Runnable onClear) {

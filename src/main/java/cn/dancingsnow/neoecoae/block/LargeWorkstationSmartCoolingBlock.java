@@ -2,9 +2,16 @@ package cn.dancingsnow.neoecoae.block;
 
 import cn.dancingsnow.neoecoae.block.entity.LargeWorkstationSmartCoolingBlockEntity;
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
+import cn.dancingsnow.neoecoae.ui.workstation.SmartCoolingPanel;
+import com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -17,12 +24,13 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.phys.BlockHitResult;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Optional Smart Cooling Controller block occupying the upper-back-center slot of the Large Working Station.
  */
-public final class LargeWorkstationSmartCoolingBlock extends Block implements EntityBlock {
+public final class LargeWorkstationSmartCoolingBlock extends Block implements EntityBlock, BlockUIMenuType.BlockUI {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final BooleanProperty FORMED = IntegratedWorkingStationBlock.FORMED;
 
@@ -64,6 +72,32 @@ public final class LargeWorkstationSmartCoolingBlock extends Block implements En
         if (level instanceof ServerLevel serverLevel && !oldState.is(state.getBlock())) {
             IntegratedWorkingStationBlock.tryFormLargeAround(serverLevel, pos);
         }
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(
+        BlockState state,
+        Level level,
+        BlockPos pos,
+        Player player,
+        BlockHitResult hitResult
+    ) {
+        if (!(level.getBlockEntity(pos) instanceof LargeWorkstationSmartCoolingBlockEntity)) {
+            return InteractionResult.PASS;
+        }
+        if (player instanceof ServerPlayer serverPlayer) {
+            BlockUIMenuType.openUI(serverPlayer, pos);
+            return InteractionResult.CONSUME;
+        }
+        return InteractionResult.SUCCESS;
+    }
+
+    @Override
+    public ModularUI createUI(BlockUIMenuType.BlockUIHolder holder) {
+        if (holder.player.level().getBlockEntity(holder.pos) instanceof LargeWorkstationSmartCoolingBlockEntity cooling) {
+            return SmartCoolingPanel.create(cooling, holder.player);
+        }
+        return ModularUI.of(UI.empty(), holder.player);
     }
 
     @Override

@@ -13,6 +13,7 @@ import cn.dancingsnow.neoecoae.multiblock.world.LevelMultiblockRegistry;
 import cn.dancingsnow.neoecoae.multiblock.world.LevelWorldView;
 import cn.dancingsnow.neoecoae.ui.workstation.IntegratedWorkstationMenu;
 import cn.dancingsnow.neoecoae.ui.workstation.IntegratedWorkstationPanel;
+import cn.dancingsnow.neoecoae.ui.workstation.LargeWorkstationPanel;
 import com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
@@ -267,11 +268,11 @@ public final class IntegratedWorkingStationBlock extends Block
         Player player,
         BlockHitResult hitResult
     ) {
-        if (state.getValue(FORMED)) {
-            // Phase 2B-2 will attach the Large Workstation LDLib2 panel here.
-            return InteractionResult.PASS;
-        }
-        if (!(level.getBlockEntity(pos) instanceof IntegratedWorkingStationBlockEntity)) {
+        BlockEntity be = level.getBlockEntity(pos);
+        boolean valid = state.getValue(FORMED)
+            ? be instanceof LargeIntegratedWorkingStationBlockEntity
+            : be instanceof IntegratedWorkingStationBlockEntity;
+        if (!valid) {
             return InteractionResult.PASS;
         }
         if (player instanceof ServerPlayer serverPlayer) {
@@ -292,7 +293,11 @@ public final class IntegratedWorkingStationBlock extends Block
 
     @Override
     public ModularUI createUI(BlockUIMenuType.BlockUIHolder holder) {
-        if (holder.player.level().getBlockEntity(holder.pos) instanceof IntegratedWorkingStationBlockEntity station) {
+        BlockEntity be = holder.player.level().getBlockEntity(holder.pos);
+        if (be instanceof LargeIntegratedWorkingStationBlockEntity large) {
+            return LargeWorkstationPanel.create(large, holder.player);
+        }
+        if (be instanceof IntegratedWorkingStationBlockEntity station) {
             return IntegratedWorkstationPanel.create(station, holder.player);
         }
         // Never return null: simultaneous break + right-click races can invoke createUI on the client after the BE is gone.

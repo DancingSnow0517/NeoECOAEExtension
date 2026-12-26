@@ -14,11 +14,9 @@ import net.minecraft.resources.Identifier;
 
 /**
  * Shared LDLib2 textures registered into the {@code ui-eco} builtin provider for {@code lss/eco.lss}.
+ * Every texture is an independent single-file sprite under {@code textures/gui/} with zero monolithic atlases.
  */
 public final class EcoTextures {
-    public static final Identifier WORKSTATION_WIDGETS_ATLAS =
-        NeoECOAE.id("textures/guis/workstation/integrated_working_station_widget.png");
-
     public static final IGuiTexture PANEL_BG = SpriteTexture.of(NeoECOAE.id("textures/gui/common/background.png"))
         .setSpriteSize(Size.of(16, 16))
         .setBorder(2, 2, 2, 4);
@@ -30,39 +28,154 @@ public final class EcoTextures {
 
     public static final IGuiTexture BUTTON = SpriteTexture.of(NeoECOAE.id("textures/gui/common/button.png"))
         .setSpriteSize(Size.of(20, 20))
-        .setBorder(2, 2, 2, 5);
+        .setBorder(2, 2, 2, 4);
 
     public static final IGuiTexture BUTTON_HOVER = SpriteTexture.of(NeoECOAE.id("textures/gui/common/button_hover.png"))
         .setSpriteSize(Size.of(20, 20))
-        .setBorder(2, 3, 2, 5);
+        .setBorder(2, 3, 2, 3);
 
     public static final IGuiTexture BUTTON_HIGHLIGHTED =
         SpriteTexture.of(NeoECOAE.id("textures/gui/common/button_highlighted.png"))
             .setSpriteSize(Size.of(20, 20))
-            .setBorder(2, 3, 2, 5);
+            .setBorder(2, 3, 2, 3);
 
     public static final IGuiTexture ITEM_SLOT = SpriteTexture.of(NeoECOAE.id("textures/gui/common/slot.png"))
         .setSpriteSize(Size.of(18, 18))
         .setBorder(1, 2, 1, 1);
 
+    /** Matches AE2's 20% opacity disabled slot wash (Export/Import Bus locked slots). */
+    public static final IGuiTexture ITEM_SLOT_DISABLED = SpriteTexture.of(NeoECOAE.id("textures/gui/common/slot.png"))
+        .setSpriteSize(Size.of(18, 18))
+        .setBorder(1, 2, 1, 1)
+        .setColor(0x33FFFFFF);
+
     public static final IGuiTexture CRAFT_ARROW =
         SpriteTexture.of(NeoECOAE.id("textures/gui/common/craft_arrow.png"));
 
     public static final IGuiTexture PROGRESS_TRACK =
-        SpriteTexture.of(NeoECOAE.id("textures/gui/common/progress_track.png"));
+        tiledTrack("textures/gui/common/bar/horizontal_track.png", 4, 6);
+    public static final IGuiTexture PROGRESS_FILL =
+        tiledFill("textures/gui/common/bar/horizontal_fill.png", 2, 4);
+    public static final IGuiTexture ENERGY_TRACK =
+        tiledTrack("textures/gui/common/bar/vertical_track.png", 10, 4);
+    public static final IGuiTexture ENERGY_FILL =
+        tiledFill("textures/gui/common/bar/vertical_fill.png", 8, 2);
+    public static final IGuiTexture PARALLEL_TRACK =
+        tiledTrack("textures/gui/common/bar/chevron_track.png", 6, 9);
+    public static final IGuiTexture PARALLEL_FILL =
+        tiledFill("textures/gui/common/bar/chevron_fill.png", 4, 7);
 
     public static final IGuiTexture GROUP_FRAME = new ColorBorderTexture(-1, 0xFF878FA5);
 
+    public static final IGuiTexture INFO_BOX_BG = IGuiTexture.group(
+        new ColorRectTexture(0xFFB5B8C6),
+        new ColorBorderTexture(-1, 0xFF878FA5)
+    );
+
+    public static final IGuiTexture PREVIEW_VIEWPORT_BG = IGuiTexture.group(
+        new ColorRectTexture(0xFFADB0C4),
+        INVENTORY_BORDER
+    );
+
+    public static final IGuiTexture BUILDER_CARD_BG = IGuiTexture.group(
+        new ColorRectTexture(0xFFC3C5D0),
+        INVENTORY_BORDER
+    );
+
+    public static final IGuiTexture AE2_SWITCH_ON =
+        SpriteTexture.of(Identifier.fromNamespaceAndPath("ae2", "textures/gui/sprites/checkbox/checked.png"));
+    public static final IGuiTexture AE2_SWITCH_ON_HOVER =
+        SpriteTexture.of(Identifier.fromNamespaceAndPath("ae2", "textures/gui/sprites/checkbox/checked_focus.png"));
+    public static final IGuiTexture AE2_SWITCH_OFF =
+        SpriteTexture.of(Identifier.fromNamespaceAndPath("ae2", "textures/gui/sprites/checkbox/unchecked.png"));
+    public static final IGuiTexture AE2_SWITCH_OFF_HOVER =
+        SpriteTexture.of(Identifier.fromNamespaceAndPath("ae2", "textures/gui/sprites/checkbox/unchecked_focus.png"));
+
+    public static final IGuiTexture STATUS_PANEL_BG = IGuiTexture.group(
+        new ColorRectTexture(0xFF9EA2B4),
+        INVENTORY_BORDER
+    );
+
+    public static final IGuiTexture STATUS_DIVIDER = new ColorRectTexture(0xFF696D88);
+
+    public static final IGuiTexture TEXT_FIELD_BG =
+        SpriteTexture.of(Identifier.fromNamespaceAndPath("ae2", "textures/gui/sprites/inset.png"))
+            .setSpriteSize(Size.of(16, 16))
+            .setBorder(1, 3, 1, 1);
+
+    public static final IGuiTexture TASK_VIEWPORT_BG = IGuiTexture.group(
+        new ColorRectTexture(0xFF9B9EB0),
+        INVENTORY_BORDER
+    );
+
+    public static final IGuiTexture TASK_ROW_DIVIDER = new ColorRectTexture(0xFF6B6F85);
+
+    public static final IGuiTexture GAUGE_TEMP_FILL = new ColorRectTexture(0xFFE07A35);
+    public static final IGuiTexture GAUGE_OVERHEAT_FILL = new ColorRectTexture(0xFFD93838);
+    public static final IGuiTexture GAUGE_ENERGY_FILL = new ColorRectTexture(0xFF3CABFF);
+
     public static final IGuiTexture OUTPUT_SLOT_BG = IGuiTexture.group(ITEM_SLOT, INVENTORY_BORDER);
 
-    public static final IGuiTexture OUTPUTS_ICON = SpriteTexture.of(NeoECOAE.id("textures/gui/widget/outputs.png"));
+    public static final IGuiTexture OUTPUTS_ICON = sprite("textures/gui/widget/outputs.png");
+    public static final IGuiTexture INFORMATION_ICON =
+        SpriteTexture.of(NeoECOAE.id("textures/gui/widget/information.png")).setSprite(1, 0, 16, 18);
+    public static final IGuiTexture INFORMATION_HIGHLIGHT =
+        SpriteTexture.of(NeoECOAE.id("textures/gui/widget/information_highlight.png")).setSprite(1, 0, 16, 18);
+    public static final IGuiTexture MULTIBLOCK_ICON = sprite("textures/gui/widget/multiblock.png");
+    public static final IGuiTexture TEMP_UNIT_K_ICON = sprite("textures/gui/widget/temp_unit_k.png");
+    public static final IGuiTexture TEMP_UNIT_C_ICON = sprite("textures/gui/widget/temp_unit_c.png");
+    public static final IGuiTexture TEMP_UNIT_F_ICON = sprite("textures/gui/widget/temp_unit_f.png");
+    public static final IGuiTexture TEMP_UNIT_PCT_ICON = sprite("textures/gui/widget/temp_unit_pct.png");
 
-    public static final IGuiTexture SIDE_BAR_TOP =
-        SpriteTexture.of(NeoECOAE.id("textures/gui/common/side_bar/button_slot_up.png"));
-    public static final IGuiTexture SIDE_BAR_MID =
-        SpriteTexture.of(NeoECOAE.id("textures/gui/common/side_bar/button_slot_middle.png"));
-    public static final IGuiTexture SIDE_BAR_BOT =
-        SpriteTexture.of(NeoECOAE.id("textures/gui/common/side_bar/button_slot_down.png"));
+    // Workstation structural micro-sprites
+    public static final IGuiTexture HEADER_DIVIDER = sprite("textures/gui/workstation/header_divider.png");
+    public static final IGuiTexture MODULE_CARD_BG = sprite("textures/gui/workstation/module_card_bg.png");
+    public static final IGuiTexture GAUGE_CONDUITS = sprite("textures/gui/workstation/gauge_conduits.png");
+    public static final IGuiTexture TASK_CARD_BG = sprite("textures/gui/workstation/task_card_bg.png");
+
+    // Workstation buttons & switches
+    public static final IGuiTexture WORKSTATION_CLEAR = sprite("textures/gui/workstation/buttons/clear.png");
+    public static final IGuiTexture WORKSTATION_CLEAR_HOVER = sprite("textures/gui/workstation/buttons/clear_hover.png");
+    public static final IGuiTexture WORKSTATION_CLEAR_PRESSED = sprite("textures/gui/workstation/buttons/clear_pressed.png");
+    public static final IGuiTexture SCROLL_THUMB_ACTIVE =
+        SpriteTexture.of(NeoECOAE.id("textures/gui/common/scrollbar/thumb_active.png"))
+            .setSpriteSize(Size.of(6, 15))
+            .setBorder(2, 2, 2, 4);
+    public static final IGuiTexture SCROLL_THUMB_IDLE =
+        SpriteTexture.of(NeoECOAE.id("textures/gui/common/scrollbar/thumb_idle.png"))
+            .setSpriteSize(Size.of(6, 15))
+            .setBorder(2, 3, 2, 3);
+    public static final IGuiTexture TOGGLE_ON = sprite("textures/gui/workstation/buttons/toggle_on.png");
+    public static final IGuiTexture TOGGLE_ON_HOVER = sprite("textures/gui/workstation/buttons/toggle_on_hover.png");
+    public static final IGuiTexture TOGGLE_OFF = sprite("textures/gui/workstation/buttons/toggle_off.png");
+    public static final IGuiTexture TOGGLE_OFF_HOVER = sprite("textures/gui/workstation/buttons/toggle_off_hover.png");
+
+    // Workstation gauges & sliders
+    public static final IGuiTexture THERMOMETER_TRACK = sprite("textures/gui/workstation/gauges/thermometer_track.png");
+    public static final IGuiTexture THERMOMETER_FILL = sprite("textures/gui/workstation/gauges/thermometer_fill.png");
+    public static final IGuiTexture SLIDER_TRACK = sprite("textures/gui/workstation/gauges/slider_track.png");
+    public static final IGuiTexture SLIDER_HANDLE_NORMAL = sprite("textures/gui/workstation/gauges/slider_handle_normal.png");
+    public static final IGuiTexture SLIDER_HANDLE_HOVER = sprite("textures/gui/workstation/gauges/slider_handle_hover.png");
+    public static final IGuiTexture SLIDER_HANDLE_DRAG = sprite("textures/gui/workstation/gauges/slider_handle_drag.png");
+    public static final IGuiTexture COOLANT_FILTER_ARROW = sprite("textures/gui/workstation/gauges/coolant_filter_arrow.png");
+
+    // Workstation status panel sockets & tier chips
+    public static final IGuiTexture STATUS_ICON_TEMP_IDLE = sprite("textures/gui/workstation/status/socket_temp_idle.png");
+    public static final IGuiTexture STATUS_ICON_COOLANT_IDLE = sprite("textures/gui/workstation/status/socket_coolant_idle.png");
+    public static final IGuiTexture STATUS_ICON_OVERCLOCK_IDLE = sprite("textures/gui/workstation/status/socket_overclock_idle.png");
+    public static final IGuiTexture TEMP_ICON_BASE = sprite("textures/gui/workstation/status/temp_base.png");
+    public static final IGuiTexture TEMP_ICON_4 = sprite("textures/gui/workstation/status/temp_l4.png");
+    public static final IGuiTexture TEMP_ICON_6 = sprite("textures/gui/workstation/status/temp_l6.png");
+    public static final IGuiTexture TEMP_ICON_9 = sprite("textures/gui/workstation/status/temp_l9.png");
+    public static final IGuiTexture COOL_ICON_2 = sprite("textures/gui/workstation/status/coolant_l2.png");
+    public static final IGuiTexture COOL_ICON_6 = sprite("textures/gui/workstation/status/coolant_l6.png");
+    public static final IGuiTexture COOL_ICON_9 = sprite("textures/gui/workstation/status/coolant_l9.png");
+    public static final IGuiTexture OVERCLOCK_ICON_ACTIVE = sprite("textures/gui/workstation/status/overclock_active.png");
+
+    // Side bar chrome
+    public static final IGuiTexture SIDE_BAR_TOP = sprite("textures/gui/common/side_bar/button_slot_up.png");
+    public static final IGuiTexture SIDE_BAR_MID = sprite("textures/gui/common/side_bar/button_slot_middle.png");
+    public static final IGuiTexture SIDE_BAR_BOT = sprite("textures/gui/common/side_bar/button_slot_down.png");
     public static final IGuiTexture SIDE_BAR_RIGHT_SLOTS =
         SpriteTexture.of(NeoECOAE.id("textures/gui/common/side_bar/mirrored_button_slot_up.png"))
             .setSprite(0, 0, 23, 30)
@@ -77,8 +190,21 @@ public final class EcoTextures {
     private EcoTextures() {
     }
 
-    public static SpriteTexture workstationWidget(int x, int y, int width, int height) {
-        return SpriteTexture.of(WORKSTATION_WIDGETS_ATLAS).setSprite(x, y, width, height);
+    private static SpriteTexture sprite(String path) {
+        return SpriteTexture.of(NeoECOAE.id(path));
+    }
+
+    private static SpriteTexture tiledTrack(String path, int width, int height) {
+        return SpriteTexture.of(NeoECOAE.id(path))
+            .setSpriteSize(Size.of(width, height))
+            .setBorder(1)
+            .setWrapMode(SpriteTexture.WrapMode.REPEAT);
+    }
+
+    private static SpriteTexture tiledFill(String path, int width, int height) {
+        return SpriteTexture.of(NeoECOAE.id(path))
+            .setSpriteSize(Size.of(width, height))
+            .setWrapMode(SpriteTexture.WrapMode.REPEAT);
     }
 
     @SuppressWarnings("unchecked")
@@ -96,10 +222,27 @@ public final class EcoTextures {
         provider.addResource("BUTTON_HOVER", BUTTON_HOVER);
         provider.addResource("BUTTON_HIGHLIGHTED", BUTTON_HIGHLIGHTED);
         provider.addResource("ITEM_SLOT", ITEM_SLOT);
+        provider.addResource("ITEM_SLOT_DISABLED", ITEM_SLOT_DISABLED);
         provider.addResource("AE2_SLOT_HIGHLIGHT", AE2_SLOT_HIGHLIGHT);
         provider.addResource("CRAFT_ARROW", CRAFT_ARROW);
         provider.addResource("PROGRESS_TRACK", PROGRESS_TRACK);
+        provider.addResource("PROGRESS_FILL", PROGRESS_FILL);
         provider.addResource("GROUP_FRAME", GROUP_FRAME);
+        provider.addResource("INFO_BOX_BG", INFO_BOX_BG);
+        provider.addResource("PREVIEW_VIEWPORT_BG", PREVIEW_VIEWPORT_BG);
+        provider.addResource("BUILDER_CARD_BG", BUILDER_CARD_BG);
+        provider.addResource("AE2_SWITCH_ON", AE2_SWITCH_ON);
+        provider.addResource("AE2_SWITCH_ON_HOVER", AE2_SWITCH_ON_HOVER);
+        provider.addResource("AE2_SWITCH_OFF", AE2_SWITCH_OFF);
+        provider.addResource("AE2_SWITCH_OFF_HOVER", AE2_SWITCH_OFF_HOVER);
+        provider.addResource("STATUS_PANEL_BG", STATUS_PANEL_BG);
+        provider.addResource("STATUS_DIVIDER", STATUS_DIVIDER);
+        provider.addResource("TEXT_FIELD_BG", TEXT_FIELD_BG);
+        provider.addResource("TASK_VIEWPORT_BG", TASK_VIEWPORT_BG);
+        provider.addResource("TASK_ROW_DIVIDER", TASK_ROW_DIVIDER);
+        provider.addResource("GAUGE_TEMP_FILL", GAUGE_TEMP_FILL);
+        provider.addResource("GAUGE_OVERHEAT_FILL", GAUGE_OVERHEAT_FILL);
+        provider.addResource("GAUGE_ENERGY_FILL", GAUGE_ENERGY_FILL);
         provider.addResource("OUTPUT_SLOT_BG", OUTPUT_SLOT_BG);
 
         provider.addResource("SIDE_BAR_TOP", SIDE_BAR_TOP);
@@ -112,14 +255,93 @@ public final class EcoTextures {
         provider.addResource("TOOLBAR_BUTTON_HOVER", EcoIcons.TOOLBAR_BUTTON_BACKGROUND_HOVER.texture());
         provider.addResource("SLOT_BACKGROUND", EcoIcons.SLOT_BACKGROUND.texture());
         provider.addResource("UPGRADE_OVERLAY", EcoIcons.BACKGROUND_UPGRADE.texture());
+        provider.addResource("BLANK_PATTERN_OVERLAY", EcoIcons.BACKGROUND_BLANK_PATTERN.texture());
+        provider.addResource("ENCODED_PATTERN_OVERLAY", EcoIcons.BACKGROUND_ENCODED_PATTERN.texture());
+        provider.addResource("BLOCKING_MODE_YES_ICON", EcoIcons.BLOCKING_MODE_YES.texture());
+        provider.addResource("BLOCKING_MODE_NO_ICON", EcoIcons.BLOCKING_MODE_NO.texture());
+        provider.addResource("UNLOCKED_ICON", EcoIcons.UNLOCKED.texture());
+        provider.addResource("REDSTONE_ON_ICON", EcoIcons.REDSTONE_ON.texture());
+        provider.addResource("REDSTONE_OFF_ICON", EcoIcons.REDSTONE_OFF.texture());
+        provider.addResource("REDSTONE_PULSE_ICON", EcoIcons.REDSTONE_PULSE.texture());
+        provider.addResource("ENTER_ICON", EcoIcons.ENTER.texture());
+        provider.addResource("PATTERN_ACCESS_SHOW_ICON", EcoIcons.PATTERN_ACCESS_SHOW.texture());
+        provider.addResource("PATTERN_ACCESS_HIDE_ICON", EcoIcons.PATTERN_ACCESS_HIDE.texture());
+        provider.addResource("LOCKED_OVERLAY", EcoIcons.LOCKED.texture());
         provider.addResource("AUTO_EXPORT_OFF", EcoIcons.AUTO_EXPORT_OFF.texture());
         provider.addResource("AUTO_EXPORT_ON", EcoIcons.AUTO_EXPORT_ON.texture());
         provider.addResource("CLEAR_ICON", EcoIcons.CLEAR.texture());
+        provider.addResource("BACK_ICON", EcoIcons.BACK.texture());
+        provider.addResource("HELP_ICON", EcoIcons.HELP.texture());
+        provider.addResource("COG_ICON", EcoIcons.COG.texture());
+        provider.addResource("COG_DISABLED_ICON", EcoIcons.COG_DISABLED.texture());
+        provider.addResource("CRAFT_HAMMER_ICON", EcoIcons.CRAFT_HAMMER.texture());
+        provider.addResource("LEVEL_ENERGY_ICON", EcoIcons.LEVEL_ENERGY.texture());
+        provider.addResource("FLUID_FILTER_ICON", EcoIcons.TYPE_FILTER_FLUIDS.texture());
+        provider.addResource("POWER_AE_ICON", EcoIcons.POWER_UNIT_AE.texture());
+        provider.addResource("POWER_FE_ICON", EcoIcons.POWER_UNIT_FE.texture());
+        provider.addResource("PRIORITY_ICON", EcoIcons.PRIORITY.texture());
+        provider.addResource("VALID_ICON", EcoIcons.VALID.texture());
+        provider.addResource("INVALID_ICON", EcoIcons.INVALID.texture());
         provider.addResource("OUTPUTS_ICON", OUTPUTS_ICON);
+        provider.addResource("INFORMATION_ICON", INFORMATION_ICON);
+        provider.addResource("INFORMATION_HIGHLIGHT", INFORMATION_HIGHLIGHT);
+        provider.addResource("MULTIBLOCK_ICON", MULTIBLOCK_ICON);
+        provider.addResource("TEMP_UNIT_K_ICON", TEMP_UNIT_K_ICON);
+        provider.addResource("TEMP_UNIT_C_ICON", TEMP_UNIT_C_ICON);
+        provider.addResource("TEMP_UNIT_F_ICON", TEMP_UNIT_F_ICON);
+        provider.addResource("TEMP_UNIT_PCT_ICON", TEMP_UNIT_PCT_ICON);
 
-        provider.addResource("WORKSTATION_CLEAR", workstationWidget(0, 6, 12, 11));
-        provider.addResource("WORKSTATION_CLEAR_HOVER", workstationWidget(12, 6, 12, 11));
-        provider.addResource("WORKSTATION_CLEAR_PRESSED", workstationWidget(24, 6, 12, 11));
+        provider.addResource("HEADER_DIVIDER", HEADER_DIVIDER);
+        provider.addResource("PARALLEL_TRACK", PARALLEL_TRACK);
+        provider.addResource("PARALLEL_FILL", PARALLEL_FILL);
+        provider.addResource("MODULE_CARD_BG", MODULE_CARD_BG);
+        provider.addResource("THERMOMETER_TRACK", THERMOMETER_TRACK);
+        provider.addResource("THERMOMETER_FILL", THERMOMETER_FILL);
+        provider.addResource("ENERGY_TRACK", ENERGY_TRACK);
+        provider.addResource("ENERGY_FILL", ENERGY_FILL);
+        provider.addResource("GAUGE_CONDUITS", GAUGE_CONDUITS);
+        provider.addResource("STATUS_ICON_TEMP_IDLE", STATUS_ICON_TEMP_IDLE);
+        provider.addResource("STATUS_ICON_COOLANT_IDLE", STATUS_ICON_COOLANT_IDLE);
+        provider.addResource("STATUS_ICON_OVERCLOCK_IDLE", STATUS_ICON_OVERCLOCK_IDLE);
+        provider.addResource("SLIDER_TRACK", SLIDER_TRACK);
+        provider.addResource("SLIDER_HANDLE_NORMAL", SLIDER_HANDLE_NORMAL);
+        provider.addResource("SLIDER_HANDLE_HOVER", SLIDER_HANDLE_HOVER);
+        provider.addResource("SLIDER_HANDLE_DRAG", SLIDER_HANDLE_DRAG);
+        provider.addResource("COOLANT_FILTER_ARROW", COOLANT_FILTER_ARROW);
+
+        provider.addResource("WORKSTATION_CLEAR", WORKSTATION_CLEAR);
+        provider.addResource("WORKSTATION_CLEAR_HOVER", WORKSTATION_CLEAR_HOVER);
+        provider.addResource("WORKSTATION_CLEAR_PRESSED", WORKSTATION_CLEAR_PRESSED);
+        provider.addResource("TASK_CARD_BG", TASK_CARD_BG);
+        provider.addResource("SCROLL_THUMB_ACTIVE", SCROLL_THUMB_ACTIVE);
+        provider.addResource("SCROLL_THUMB_IDLE", SCROLL_THUMB_IDLE);
+        provider.addResource("TOGGLE_ON", TOGGLE_ON);
+        provider.addResource("TOGGLE_ON_HOVER", TOGGLE_ON_HOVER);
+        provider.addResource("TOGGLE_OFF", TOGGLE_OFF);
+        provider.addResource("TOGGLE_OFF_HOVER", TOGGLE_OFF_HOVER);
+
+        provider.addResource("TEMP_ICON_BASE", TEMP_ICON_BASE);
+        provider.addResource("TEMP_ICON_4", TEMP_ICON_4);
+        provider.addResource("TEMP_ICON_6", TEMP_ICON_6);
+        provider.addResource("TEMP_ICON_9", TEMP_ICON_9);
+        provider.addResource("COOL_ICON_2", COOL_ICON_2);
+        provider.addResource("COOL_ICON_6", COOL_ICON_6);
+        provider.addResource("COOL_ICON_9", COOL_ICON_9);
+        provider.addResource("OVERCLOCK_ICON_ACTIVE", OVERCLOCK_ICON_ACTIVE);
+
+        provider.addResource("MODULE_BADGE_0", sprite("textures/gui/workstation/modules/regular_badge.png"));
+        provider.addResource("MODULE_CIRCUIT_0", sprite("textures/gui/workstation/modules/regular_circuit.png"));
+        for (int i = 1; i < 8; i++) {
+            provider.addResource(
+                "MODULE_BADGE_" + i,
+                sprite("textures/gui/workstation/modules/reserved/variant_" + i + "_badge.png")
+            );
+            provider.addResource(
+                "MODULE_CIRCUIT_" + i,
+                sprite("textures/gui/workstation/modules/reserved/variant_" + i + "_circuit.png")
+            );
+        }
+
         instance.addBuiltinProvider(provider);
     }
 }

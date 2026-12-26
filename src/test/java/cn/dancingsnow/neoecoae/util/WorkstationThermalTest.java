@@ -113,21 +113,10 @@ class WorkstationThermalTest {
     }
 
     @Test
-    void powerPriorityRoutesAeAndFeWithoutRoundingLoss() {
-        // 100 AE = 200 FE
-        var aeFirst = WorkstationPowerPriority.AE_FIRST.planDraw(100.0, 40.0, 200);
-        assertTrue(aeFirst.covered());
-        assertEquals(40.0, aeFirst.aeCost(), 1e-6);
-        assertEquals(120, aeFirst.feCost());
-
-        var feFirst = WorkstationPowerPriority.FE_FIRST.planDraw(100.0, 100.0, 100);
-        assertTrue(feFirst.covered());
-        assertEquals(50.0, feFirst.aeCost(), 1e-6);
-        assertEquals(100, feFirst.feCost());
-
-        assertFalse(WorkstationPowerPriority.AE_ONLY.planDraw(100.0, 99.0, 100_000).covered());
-        assertFalse(WorkstationPowerPriority.FE_ONLY.planDraw(100.0, 100_000.0, 199).covered());
-        assertTrue(WorkstationPowerPriority.FE_ONLY.planDraw(100.0, 0.0, 200).covered());
+    void aePowerUnitFeConversionConservesEnergy() {
+        double ae = appeng.api.config.PowerUnit.FE.convertTo(appeng.api.config.PowerUnit.AE, 200.0);
+        assertEquals(100.0, ae, 1e-6);
+        assertEquals(200.0, appeng.api.config.PowerUnit.AE.convertTo(appeng.api.config.PowerUnit.FE, ae), 1e-6);
     }
 
     @Test

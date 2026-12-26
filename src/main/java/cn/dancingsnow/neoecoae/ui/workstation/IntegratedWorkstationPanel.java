@@ -4,6 +4,8 @@ import appeng.api.orientation.RelativeSide;
 import appeng.core.localization.ButtonToolTips;
 import appeng.items.tools.NetworkToolItem;
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
+import cn.dancingsnow.neoecoae.content.workstation.WorkstationStructures;
+import cn.dancingsnow.neoecoae.ui.kit.EcoBuildPanel;
 import cn.dancingsnow.neoecoae.ui.kit.EcoFluidTank;
 import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
@@ -59,6 +61,27 @@ public final class IntegratedWorkstationPanel {
         root.setOverflowVisible(true);
 
         UIElement outputSidesWindow = buildOutputSidesWindow();
+        UIElement builderWindow = EcoBuildPanel.createFloatingWindow(
+            Component.translatable("gui.neoecoae.builder.title"),
+            player,
+            vm.blockPosition(),
+            vm::frontFacing,
+            List.of(
+                new EcoBuildPanel.VariantOption(
+                    Component.translatable("gui.neoecoae.builder.variant.standard"),
+                    Component.translatable("gui.neoecoae.builder.variant.standard_desc"),
+                    () -> new ItemStack(WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_CASING.get()),
+                    WorkstationStructures::largeWorkstation
+                ),
+                new EcoBuildPanel.VariantOption(
+                    Component.translatable("gui.neoecoae.builder.variant.smart_cooling"),
+                    Component.translatable("gui.neoecoae.builder.variant.smart_cooling_desc"),
+                    () -> new ItemStack(WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_SMART_COOLING_MODULE.get()),
+                    WorkstationStructures::largeWorkstationWithSmartCooling
+                )
+            ),
+            vm::tryFormLargeMultiblock
+        );
 
         // 1. Machine title
         root.addChild(new TextElement()
@@ -118,16 +141,19 @@ public final class IntegratedWorkstationPanel {
             .layout(l -> l.gapAll(2).alignSelf(AlignItems.CENTER));
         root.addChild(invSection);
 
-        // 4. Out-of-flow side rails, optional network toolbox, and floating output-sides dialog
+        // 4. Out-of-flow side rails, optional network toolbox, and floating dialogs
         root.addChild(buildUpgradeRail());
         root.addChild(EcoSideBar.leftButtons(List.of(
+            EcoSideBar.createGuideButton(),
             buildAutoExportButton(),
-            buildOutputPanelButton(outputSidesWindow)
+            buildOutputPanelButton(outputSidesWindow),
+            buildAutoBuilderButton(builderWindow)
         )));
         if (networkTool != null) {
             root.addChild(EcoPlayerInventory.createNetworkToolbox(networkTool));
         }
         root.addChild(outputSidesWindow);
+        root.addChild(builderWindow);
         return root;
     }
 
@@ -170,6 +196,16 @@ public final class IntegratedWorkstationPanel {
         button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
             Component.translatable("gui.neoecoae.integrated_working_station.allow_outputs")
                 .withStyle(ChatFormatting.WHITE)
+        ));
+        return button;
+    }
+
+    private Button buildAutoBuilderButton(UIElement builderWindow) {
+        Button button = EcoSideBar.createIconButton("eco-icon-builder");
+        button.setOnClick(e -> builderWindow.layout(layout -> layout.display(TaffyDisplay.FLEX)));
+        button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
+            Component.translatable("gui.neoecoae.builder.title").withStyle(ChatFormatting.WHITE),
+            Component.translatable("gui.neoecoae.builder.open_hint").withStyle(ChatFormatting.GRAY)
         ));
         return button;
     }
