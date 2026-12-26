@@ -47,7 +47,7 @@ public final class ECOCraftingFastPathDispatcher {
         this.accounting = accounting;
     }
 
-    long tryExactDispatch(
+    PlannerAmount tryExactDispatch(
             ECOCraftingDispatchRequest request,
             ICraftingProvider provider,
             double singlePower,
@@ -56,17 +56,17 @@ public final class ECOCraftingFastPathDispatcher {
     ) {
         if (!(request.inventory() instanceof ECOExactInventory inventory)) {
             exactDiagnostic(request, provider, "not-an-exact-inventory", null);
-            return 0L;
+            return PlannerAmount.ZERO;
         }
 
         var target = ECOFastPathFacade.resolveProvider(provider);
         if (target == null) {
             exactDiagnostic(request, provider, "no-fast-path-adapter", null);
-            return 0L;
+            return PlannerAmount.ZERO;
         }
 
-        var initialRequest = request.job().tasks.get(request.pattern()).remainingQuantity();
-        var requested = initialRequest.min(PlannerAmount.of(request.allowedCrafts()));
+        // Task progress retains the full quantity. The runtime applies the active cycle step's allowance.
+        PlannerAmount requested = request.job().tasks.get(request.pattern()).remainingQuantity();
         exactDiagnostic(request, provider, "requested", requested);
         var runtime = request.job().executionRuntime;
         if (runtime != null) {
@@ -75,21 +75,19 @@ public final class ECOCraftingFastPathDispatcher {
         exactDiagnostic(request, provider, "after-runtime-allowance", requested);
 
         if (!Double.isFinite(singlePower) || singlePower < 0) {
-            return 0L;
+            return PlannerAmount.ZERO;
         }
 
         if (singlePower > 0) {
-            requested = PlannerAmount.of(
-                    ECOBatchCraftingHelper.maxAffordableCrafts(
-                            singlePower,
-                            requested.toBigInteger(),
-                            offer -> energyService.extractAEPower(offer, Actionable.SIMULATE, PowerMultiplier.CONFIG)
-                    )
+            var affordable = ECOBatchCraftingHelper.maxAffordableCrafts(
+                    singlePower, requested.toBigInteger(),
+                    offer -> energyService.extractAEPower(offer, Actionable.SIMULATE, PowerMultiplier.CONFIG)
             );
-            if (requested.signum() <= 0) {
-                exactDiagnostic(request, provider, "energy-limit", requested);
-                return 0L;
+            if (affordable.signum() <= 0) {
+                exactDiagnostic(request, provider, "energy-limit", PlannerAmount.ZERO);
+                return PlannerAmount.ZERO;
             }
+            requested = PlannerAmount.of(affordable);
         }
         exactDiagnostic(request, provider, "after-energy-allowance", requested);
 
@@ -112,21 +110,21 @@ public final class ECOCraftingFastPathDispatcher {
         );
         if (batch == null) {
             exactDiagnostic(request, provider, "provider-rejected-or-long-only", requested);
-            return 0L;
+            return PlannerAmount.ZERO;
         }
 
         exactDiagnostic(request, provider, "provider-admitted", batch.craftQuantity());
         var energy = energyTransaction.reserve(energyService, singlePower, batch.craftCount());
         if (energy == null) {
             exactDiagnostic(request, provider, "exact-energy-reservation-failed", batch.craftQuantity());
-            return 0L;
+            return PlannerAmount.ZERO;
         }
 
         recordAttempt.accept(provider);
         try {
             if (!batch.submit(energy)) {
                 exactDiagnostic(request, provider, "provider-commit-rejected", batch.craftQuantity());
-                return 0L;
+                return PlannerAmount.ZERO;
             }
         } catch (ECOIndeterminateBatchException failure) {
             request.job().failPermanently("INDETERMINATE_EXACT_BATCH_ACCEPTANCE");
@@ -140,7 +138,7 @@ public final class ECOCraftingFastPathDispatcher {
             throw failure;
         }
 
-        return batch.craftQuantity().longValueSaturated();
+        return batch.craftQuantity();
     }
 
     private void exactDiagnostic(

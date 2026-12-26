@@ -12,7 +12,9 @@ import cn.dancingsnow.neoecoae.crafting.execution.batch.ECOBatchAdmission;
 import cn.dancingsnow.neoecoae.integration.ae2.ECOExternalProviderBlocking;
 import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtDirectDispatch;
 import cn.dancingsnow.neoecoae.integration.mmcr.ECOMmcrPatternDispatch;
+import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
 import java.util.Iterator;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
@@ -64,10 +66,11 @@ public final class ECOCraftingProviderDispatcher {
         }
     }
 
-    long dispatchCandidate(
+    /** Return the first positive receipt so the scheduler can rotate after every accepted batch. */
+    PlannerAmount dispatchCandidate(
             ECOCraftingDispatchRequest request,
             Iterator<ICraftingProvider> providers,
-            ECOCraftingDispatchBudget budget,
+            BooleanSupplier hasTime,
             IEnergyService energyService,
             ECODispatchStallDiagnostics diagnostics,
             Consumer<ICraftingProvider> markProviderAttempt,
@@ -89,15 +92,12 @@ public final class ECOCraftingProviderDispatcher {
             boolean blocking = ECOExternalProviderBlocking.isEnabled(provider);
 
             if (!blocking && request.job().exactOrder) {
-                long accepted = fastPath.tryExactDispatch(
-                        request,
-                        provider,
-                        singlePower,
-                        energyService,
+                PlannerAmount accepted = fastPath.tryExactDispatch(
+                        request, provider,
+                        singlePower, energyService,
                         markProviderAttempt
                 );
-
-                if (accepted > 0 || request.job().suspended) {
+                if (accepted.signum() > 0 || request.job().suspended) {
                     return accepted;
                 }
             }
@@ -105,16 +105,12 @@ public final class ECOCraftingProviderDispatcher {
             var nativeBatch = blocking ? null : processing.nativeBatch(provider, request);
             if (nativeBatch != null) {
                 long accepted = processing.dispatchNative(
-                        request,
-                        provider,
-                        nativeBatch,
-                        singlePower,
-                        energyService,
+                        request, provider, nativeBatch,
+                        singlePower, energyService,
                         markProviderAttempt
                 );
-
                 if (accepted > 0 || request.job().suspended) {
-                    return accepted;
+                    return PlannerAmount.of(accepted);
                 }
 
                 continue;
@@ -137,19 +133,14 @@ public final class ECOCraftingProviderDispatcher {
 
             if (ae2LtSession != null || mmcrSession != null || canScalePattern) {
                 long accepted = processing.dispatchScaled(
-                        request,
-                        provider,
-                        singlePower,
-                        energyService,
-                        markProviderAttempt,
-                        normalPush,
-                        budget,
-                        ae2LtSession,
-                        mmcrSession
+                        request, provider,
+                        singlePower, energyService,
+                        markProviderAttempt, normalPush,
+                        hasTime,
+                        ae2LtSession, mmcrSession
                 );
-
-                if (accepted > 0) {
-                    return accepted;
+                if (accepted > 0 || request.job().suspended) {
+                    return PlannerAmount.of(accepted);
                 }
 
                 continue;
@@ -157,47 +148,36 @@ public final class ECOCraftingProviderDispatcher {
 
             if (allowGenericBatch) {
                 long accepted = fastPath.tryDispatch(
-                        request,
-                        provider,
-                        singlePower,
-                        energyService,
-                        diagnostics,
-                        markProviderAttempt
+                        request, provider,
+                        singlePower, energyService,
+                        diagnostics, markProviderAttempt
                 );
-
                 if (accepted > 0 || request.job().suspended) {
-                    return accepted;
+                    return PlannerAmount.of(accepted);
                 }
 
                 accepted = tryDispatchParallel(
-                        request,
-                        provider,
-                        singlePower,
-                        energyService,
-                        diagnostics,
-                        markNormalAttempt
+                        request, provider,
+                        singlePower, energyService,
+                        diagnostics, markNormalAttempt
                 );
-
                 if (accepted > 0 || request.job().suspended) {
-                    return accepted;
+                    return PlannerAmount.of(accepted);
                 }
             }
 
             long accepted = tryDispatchSingle(
-                    request,
-                    provider,
-                    singlePower,
-                    energyService,
+                    request, provider,
+                    singlePower, energyService,
                     diagnostics,
-                    markNormalAttempt,
-                    normalPush
+                    markNormalAttempt, normalPush
             );
             if (accepted > 0 || request.job().suspended) {
-                return accepted;
+                return PlannerAmount.of(accepted);
             }
         }
 
-        return 0L;
+        return PlannerAmount.ZERO;
     }
 
     /**

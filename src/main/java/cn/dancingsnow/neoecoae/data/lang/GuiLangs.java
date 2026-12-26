@@ -686,10 +686,10 @@ public class GuiLangs {
         provider.add("gui.neoecoae.computation.ui.switch.cycle_planning.desc", "Lets planning solve recipe routes that contain cycles.");
         provider.add("gui.neoecoae.computation.ui.switch.fast_planner.desc", "Handles crafting requests with the ECO fast planner.");
         provider.add("gui.neoecoae.computation.ui.switch.smart_doubling.limit", "Per thread per tick");
-        provider.add("gui.neoecoae.computation.ui.switch.smart_doubling.limit_value", "%s crafts");
+        provider.add("gui.neoecoae.computation.ui.switch.smart_doubling.limit_value", "%s slots");
         provider.add(
                 "gui.neoecoae.computation.ui.switch.smart_doubling.limit_note",
-                "Smart doubling groups crafts within this limit."
+                "Smart doubling uses one slot per processing batch."
         );
         provider.add("gui.neoecoae.computation.ui.switch.smart_doubling.blocking", "Blocking mode takes priority");
         provider.add("gui.neoecoae.computation.ui.switch.smart_doubling.blocking_note", "Dispatches that meet blocking conditions are still held by blocking mode.");
