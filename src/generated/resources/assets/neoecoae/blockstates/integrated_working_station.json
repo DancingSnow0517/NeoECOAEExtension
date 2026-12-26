@@ -1,33 +1,123 @@
 {
   "variants": {
-    "facing=east,working=false": {
+    "facing=east,formed=false,smart_cooling=false,working=false": {
       "model": "neoecoae:block/integrated_working_station",
       "y": 90
     },
-    "facing=east,working=true": {
+    "facing=east,formed=false,smart_cooling=false,working=true": {
       "model": "neoecoae:block/integrated_working_station_on",
       "y": 90
     },
-    "facing=north,working=false": {
+    "facing=east,formed=false,smart_cooling=true,working=false": {
+      "model": "neoecoae:block/integrated_working_station",
+      "y": 90
+    },
+    "facing=east,formed=false,smart_cooling=true,working=true": {
+      "model": "neoecoae:block/integrated_working_station_on",
+      "y": 90
+    },
+    "facing=east,formed=true,smart_cooling=false,working=false": {
+      "model": "neoecoae:block/large_integrated_working_station_off",
+      "y": 90
+    },
+    "facing=east,formed=true,smart_cooling=false,working=true": {
+      "model": "neoecoae:block/large_integrated_working_station_on",
+      "y": 90
+    },
+    "facing=east,formed=true,smart_cooling=true,working=false": {
+      "model": "neoecoae:block/large_integrated_working_station_off_smart",
+      "y": 90
+    },
+    "facing=east,formed=true,smart_cooling=true,working=true": {
+      "model": "neoecoae:block/large_integrated_working_station_on_smart",
+      "y": 90
+    },
+    "facing=north,formed=false,smart_cooling=false,working=false": {
       "model": "neoecoae:block/integrated_working_station"
     },
-    "facing=north,working=true": {
+    "facing=north,formed=false,smart_cooling=false,working=true": {
       "model": "neoecoae:block/integrated_working_station_on"
     },
-    "facing=south,working=false": {
+    "facing=north,formed=false,smart_cooling=true,working=false": {
+      "model": "neoecoae:block/integrated_working_station"
+    },
+    "facing=north,formed=false,smart_cooling=true,working=true": {
+      "model": "neoecoae:block/integrated_working_station_on"
+    },
+    "facing=north,formed=true,smart_cooling=false,working=false": {
+      "model": "neoecoae:block/large_integrated_working_station_off"
+    },
+    "facing=north,formed=true,smart_cooling=false,working=true": {
+      "model": "neoecoae:block/large_integrated_working_station_on"
+    },
+    "facing=north,formed=true,smart_cooling=true,working=false": {
+      "model": "neoecoae:block/large_integrated_working_station_off_smart"
+    },
+    "facing=north,formed=true,smart_cooling=true,working=true": {
+      "model": "neoecoae:block/large_integrated_working_station_on_smart"
+    },
+    "facing=south,formed=false,smart_cooling=false,working=false": {
       "model": "neoecoae:block/integrated_working_station",
       "y": 180
     },
-    "facing=south,working=true": {
+    "facing=south,formed=false,smart_cooling=false,working=true": {
       "model": "neoecoae:block/integrated_working_station_on",
       "y": 180
     },
-    "facing=west,working=false": {
+    "facing=south,formed=false,smart_cooling=true,working=false": {
+      "model": "neoecoae:block/integrated_working_station",
+      "y": 180
+    },
+    "facing=south,formed=false,smart_cooling=true,working=true": {
+      "model": "neoecoae:block/integrated_working_station_on",
+      "y": 180
+    },
+    "facing=south,formed=true,smart_cooling=false,working=false": {
+      "model": "neoecoae:block/large_integrated_working_station_off",
+      "y": 180
+    },
+    "facing=south,formed=true,smart_cooling=false,working=true": {
+      "model": "neoecoae:block/large_integrated_working_station_on",
+      "y": 180
+    },
+    "facing=south,formed=true,smart_cooling=true,working=false": {
+      "model": "neoecoae:block/large_integrated_working_station_off_smart",
+      "y": 180
+    },
+    "facing=south,formed=true,smart_cooling=true,working=true": {
+      "model": "neoecoae:block/large_integrated_working_station_on_smart",
+      "y": 180
+    },
+    "facing=west,formed=false,smart_cooling=false,working=false": {
       "model": "neoecoae:block/integrated_working_station",
       "y": 270
     },
-    "facing=west,working=true": {
+    "facing=west,formed=false,smart_cooling=false,working=true": {
       "model": "neoecoae:block/integrated_working_station_on",
+      "y": 270
+    },
+    "facing=west,formed=false,smart_cooling=true,working=false": {
+      "model": "neoecoae:block/integrated_working_station",
+      "y": 270
+    },
+    "facing=west,formed=false,smart_cooling=true,working=true": {
+      "model": "neoecoae:block/integrated_working_station_on",
+      "y": 270
+    },
+    "facing=west,formed=true,smart_cooling=false,working=false": {
+      "model": "neoecoae:block/large_integrated_working_station_off",
+      "y": 270
+    },
+    "facing=west,formed=true,smart_cooling=false,working=true": {
+      "model": "neoecoae:block/large_integrated_working_station_on",
+      "y": 270
+    },
+    "facing=west,formed=true,smart_cooling=true,working=false": {
+      "model": "neoecoae:block/large_integrated_working_station_off_smart",
+      "y": 270
+    },
+    "facing=west,formed=true,smart_cooling=true,working=true": {
+      "model": "neoecoae:block/large_integrated_working_station_on_smart",
       "y": 270
     }
   }

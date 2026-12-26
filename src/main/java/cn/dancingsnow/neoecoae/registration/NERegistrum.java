@@ -2,6 +2,8 @@ package cn.dancingsnow.neoecoae.registration;
 
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import dev.anvilcraft.lib.v2.registrum.AbstractRegistrum;
+import java.util.function.Supplier;
+import net.minecraft.world.level.ItemLike;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
 
@@ -39,5 +41,20 @@ public final class NERegistrum extends AbstractRegistrum<NERegistrum> {
 
     public <P> EcoTierBuilder<P> ecoTier(P parent, String name, EcoTierSpec preset) {
         return entry(name, callback -> new EcoTierBuilder<>(this, parent, name, callback, preset));
+    }
+
+    public WorkstationModuleBuilder<NERegistrum> workstationModule(
+        String name,
+        Supplier<? extends ItemLike> moduleItem
+    ) {
+        return workstationModule(self(), name, moduleItem);
+    }
+
+    public <P> WorkstationModuleBuilder<P> workstationModule(
+        P parent,
+        String name,
+        Supplier<? extends ItemLike> moduleItem
+    ) {
+        return entry(name, callback -> new WorkstationModuleBuilder<>(this, parent, name, callback, moduleItem));
     }
 }

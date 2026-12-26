@@ -1,0 +1,37 @@
+{
+  "type": "neoecoae:integrated_working_station",
+  "energy": 256000,
+  "input_items": [
+    {
+      "count": 4,
+      "ingredient": "neoecoae:black_tungsten_alloy_casing"
+    },
+    {
+      "count": 2,
+      "ingredient": "ae2:sky_stone_block"
+    },
+    {
+      "count": 2,
+      "ingredient": "ae2:engineering_processor"
+    },
+    {
+      "count": 1,
+      "ingredient": "#c:storage_blocks/energized_fluix_crystal"
+    },
+    {
+      "count": 8,
+      "ingredient": "neoecoae:energized_superconductive_ingot"
+    },
+    {
+      "count": 8,
+      "ingredient": "neoecoae:superconducting_processor"
+    },
+    {
+      "count": 8,
+      "ingredient": "neoecoae:crystal_matrix"
+    }
+  ],
+  "item_output": {
+    "id": "neoecoae:large_integrated_working_station_casing"
+  }
+}

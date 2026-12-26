@@ -2,6 +2,7 @@ package cn.dancingsnow.neoecoae.data.recipe;
 
 import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEItems;
+import appeng.core.definitions.AEParts;
 import appeng.recipes.handlers.InscriberProcessType;
 import appeng.recipes.handlers.InscriberRecipeBuilder;
 import appeng.recipes.transform.TransformCircumstance;
@@ -253,6 +254,71 @@ final class CoreRecipeData {
             .fluidOutput(CoreFluids.CRYOTHEUM_SOLUTION.get(), 1000)
             .energy(20_000)
             .save(prov, NeoECOAE.id("integrated_working_station/cryotheum_solution"));
+
+        IntegratedWorkingStationRecipe.builder()
+            .require(CoreBlocks.BLACK_TUNGSTEN_ALLOY_CASING, 4)
+            .require(AEBlocks.SKY_STONE_BLOCK, 2)
+            .require(AEItems.ENGINEERING_PROCESSOR, 2)
+            .require(items, NETags.Items.ENERGIZED_FLUIX_CRYSTAL_BLOCK, 1)
+            .require(CoreItems.ENERGIZED_SUPERCONDUCTIVE_INGOT, 8)
+            .require(CoreItems.SUPERCONDUCTING_PROCESSOR, 8)
+            .require(CoreItems.CRYSTAL_MATRIX, 8)
+            .itemOutput(WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_CASING)
+            .energy(256_000)
+            .save(prov, NeoECOAE.id("integrated_working_station/large_integrated_working_station_casing"));
+
+        IntegratedWorkingStationRecipe.builder()
+            .require(WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_CASING, 4)
+            .require(AEParts.IMPORT_BUS, 2)
+            .require(CoreBlocks.CRYOGENIC_ALUMINUM_ALLOY_CASING, 4)
+            .require(AEBlocks.SKY_STONE_TANK, 1)
+            .require(AEBlocks.INTERFACE, 1)
+            .require(CoreItems.ENERGIZED_SUPERCONDUCTIVE_INGOT, 2)
+            .require(CoreItems.SUPERCONDUCTING_PROCESSOR, 2)
+            .itemOutput(WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_INPUT_HATCH)
+            .energy(128_000)
+            .save(prov, NeoECOAE.id("integrated_working_station/large_integrated_working_station_input_hatch"));
+
+        IntegratedWorkingStationRecipe.builder()
+            .require(WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_CASING, 4)
+            .require(AEParts.EXPORT_BUS, 2)
+            .require(CoreBlocks.CRYOGENIC_ALUMINUM_ALLOY_CASING, 4)
+            .require(AEBlocks.SKY_STONE_TANK, 1)
+            .require(AEBlocks.INTERFACE, 1)
+            .require(CoreItems.ENERGIZED_SUPERCONDUCTIVE_INGOT, 2)
+            .require(CoreItems.SUPERCONDUCTING_PROCESSOR, 2)
+            .itemOutput(WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_OUTPUT_HATCH)
+            .energy(128_000)
+            .save(prov, NeoECOAE.id("integrated_working_station/large_integrated_working_station_output_hatch"));
+
+        IntegratedWorkingStationRecipe.builder()
+            .require(WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_CASING, 4)
+            .require(AEBlocks.INTERFACE, 1)
+            .require(AEBlocks.PATTERN_PROVIDER, 1)
+            .require(AEItems.SINGULARITY, 2)
+            .require(CoreItems.ENERGIZED_SUPERCONDUCTIVE_INGOT, 4)
+            .require(CoreItems.SUPERCONDUCTING_PROCESSOR, 4)
+            .itemOutput(WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_INTERFACE)
+            .energy(256_000)
+            .save(prov, NeoECOAE.id("integrated_working_station/large_integrated_working_station_interface"));
+
+        IntegratedWorkingStationRecipe.builder()
+            .require(WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_CASING, 2)
+            .require(CoreItems.PHASE_CHANGE_AIR_COOLER, 4)
+            .require(CoreItems.CRYOTHEUM_CRYSTAL, 8)
+            .require(CoreItems.SUPERCONDUCTING_PROCESSOR, 4)
+            .requireFluid(CoreFluids.CRYOTHEUM_SOLUTION.get(), 4000)
+            .itemOutput(WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_SMART_COOLING_MODULE)
+            .energy(256_000)
+            .save(prov, NeoECOAE.id("integrated_working_station/large_integrated_working_station_smart_cooling_module"));
+
+        IntegratedWorkingStationRecipe.builder()
+            .require(CoreItems.ALUMINUM_ALLOY_INGOT, 4)
+            .require(CoreItems.SUPERCONDUCTING_PROCESSOR, 2)
+            .require(AEItems.BLANK_PATTERN, 4)
+            .itemOutput(WorkstationContent.BLANK_UPGRADE_MODULE)
+            .energy(64_000)
+            .save(prov, NeoECOAE.id("integrated_working_station/blank_upgrade_module"));
     }
 
     private static void smeltAndBlast(

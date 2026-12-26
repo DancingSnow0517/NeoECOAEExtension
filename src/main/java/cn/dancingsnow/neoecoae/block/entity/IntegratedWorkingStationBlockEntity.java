@@ -147,6 +147,56 @@ public final class IntegratedWorkingStationBlockEntity extends AENetworkedPowere
     }
 
     @Override
+    public boolean isValidBlockState(BlockState state) {
+        return super.isValidBlockState(state)
+            && (!state.hasProperty(IntegratedWorkingStationBlock.FORMED)
+                || !state.getValue(IntegratedWorkingStationBlock.FORMED));
+    }
+
+    /**
+     * Ejects standalone items and upgrades before morphing into the formed 3x2x2 Large Working Station so
+     * zero items are ever lost, and returns stored AE power to hand off to the new large controller BE.
+     */
+    public double prepareMorphToLarge(ServerLevel serverLevel) {
+        double carriedEnergy = getAECurrentPower();
+        List<ItemStack> drops = new ArrayList<>();
+        for (ItemStack stack : inputInv) {
+            if (!stack.isEmpty()) {
+                drops.add(stack.copy());
+            }
+        }
+        for (ItemStack stack : outputInv) {
+            if (!stack.isEmpty()) {
+                drops.add(stack.copy());
+            }
+        }
+        for (ItemStack stack : upgrades) {
+            if (!stack.isEmpty()) {
+                drops.add(stack.copy());
+            }
+        }
+        inputInv.clear();
+        outputInv.clear();
+        upgrades.clear();
+        for (ItemStack drop : drops) {
+            net.minecraft.world.Containers.dropItemStack(
+                serverLevel,
+                worldPosition.getX() + 0.5,
+                worldPosition.getY() + 0.5,
+                worldPosition.getZ() + 0.5,
+                drop
+            );
+        }
+        return carriedEnergy;
+    }
+
+    public void acceptCarriedEnergyFromDisband(double carriedEnergy) {
+        if (carriedEnergy > 0.0) {
+            injectAEPower(Math.min(carriedEnergy, MAX_POWER_STORAGE), Actionable.MODULATE);
+        }
+    }
+
+    @Override
     public Set<Direction> getGridConnectableSides(BlockOrientation orientation) {
         return EnumSet.allOf(Direction.class);
     }

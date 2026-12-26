@@ -133,4 +133,16 @@ public final class NEServerConfig {
             ? LARGE_WORKSTATION_THERMAL_DIFFICULTY.get()
             : LARGE_WORKSTATION_THERMAL_DIFFICULTY.getDefault();
     }
+
+    public static boolean workstationIgnoreUpgradeCards() {
+        return SPEC.isLoaded()
+            ? LARGE_WORKSTATION_IGNORE_UPGRADE_CARDS.get()
+            : LARGE_WORKSTATION_IGNORE_UPGRADE_CARDS.getDefault();
+    }
+
+    public static int smartCoolingRefillThresholdPercent() {
+        return SPEC.isLoaded()
+            ? SMART_COOLING_REFILL_THRESHOLD_PERCENT.get()
+            : SMART_COOLING_REFILL_THRESHOLD_PERCENT.getDefault();
+    }
 }

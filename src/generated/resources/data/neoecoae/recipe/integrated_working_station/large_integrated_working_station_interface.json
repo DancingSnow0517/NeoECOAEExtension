@@ -1,0 +1,33 @@
+{
+  "type": "neoecoae:integrated_working_station",
+  "energy": 256000,
+  "input_items": [
+    {
+      "count": 4,
+      "ingredient": "neoecoae:large_integrated_working_station_casing"
+    },
+    {
+      "count": 1,
+      "ingredient": "ae2:interface"
+    },
+    {
+      "count": 1,
+      "ingredient": "ae2:pattern_provider"
+    },
+    {
+      "count": 2,
+      "ingredient": "ae2:singularity"
+    },
+    {
+      "count": 4,
+      "ingredient": "neoecoae:energized_superconductive_ingot"
+    },
+    {
+      "count": 4,
+      "ingredient": "neoecoae:superconducting_processor"
+    }
+  ],
+  "item_output": {
+    "id": "neoecoae:large_integrated_working_station_interface"
+  }
+}

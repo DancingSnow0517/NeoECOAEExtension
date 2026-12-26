@@ -1,0 +1,37 @@
+{
+  "type": "neoecoae:integrated_working_station",
+  "energy": 128000,
+  "input_items": [
+    {
+      "count": 4,
+      "ingredient": "neoecoae:large_integrated_working_station_casing"
+    },
+    {
+      "count": 2,
+      "ingredient": "ae2:export_bus"
+    },
+    {
+      "count": 4,
+      "ingredient": "neoecoae:cryogenic_aluminum_alloy_casing"
+    },
+    {
+      "count": 1,
+      "ingredient": "ae2:sky_stone_tank"
+    },
+    {
+      "count": 1,
+      "ingredient": "ae2:interface"
+    },
+    {
+      "count": 2,
+      "ingredient": "neoecoae:energized_superconductive_ingot"
+    },
+    {
+      "count": 2,
+      "ingredient": "neoecoae:superconducting_processor"
+    }
+  ],
+  "item_output": {
+    "id": "neoecoae:large_integrated_working_station_output_hatch"
+  }
+}

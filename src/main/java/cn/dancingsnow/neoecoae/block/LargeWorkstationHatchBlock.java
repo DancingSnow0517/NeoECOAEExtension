@@ -1,0 +1,100 @@
+package cn.dancingsnow.neoecoae.block;
+
+import cn.dancingsnow.neoecoae.block.entity.LargeWorkstationInputHatchBlockEntity;
+import cn.dancingsnow.neoecoae.block.entity.LargeWorkstationOutputHatchBlockEntity;
+import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.phys.BlockHitResult;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Fluid/coolant input or output hatch block for the Large Integrated Working Station.
+ */
+public final class LargeWorkstationHatchBlock extends Block implements EntityBlock {
+    public static final BooleanProperty FORMED = IntegratedWorkingStationBlock.FORMED;
+
+    public enum Kind {
+        INPUT,
+        OUTPUT
+    }
+
+    private final Kind kind;
+
+    public LargeWorkstationHatchBlock(Properties properties, Kind kind) {
+        super(properties.noOcclusion());
+        this.kind = kind;
+        registerDefaultState(getStateDefinition().any().setValue(FORMED, false));
+    }
+
+    public Kind kind() {
+        return kind;
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        builder.add(FORMED);
+    }
+
+    @Override
+    protected RenderShape getRenderShape(BlockState state) {
+        return state.getValue(FORMED) ? RenderShape.INVISIBLE : RenderShape.MODEL;
+    }
+
+    @Override
+    protected float getShadeBrightness(BlockState state, BlockGetter level, BlockPos pos) {
+        return state.getValue(FORMED) ? 1.0F : super.getShadeBrightness(state, level, pos);
+    }
+
+    @Override
+    protected boolean propagatesSkylightDown(BlockState state) {
+        return state.getValue(FORMED);
+    }
+
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        if (level instanceof ServerLevel serverLevel && !oldState.is(state.getBlock())) {
+            IntegratedWorkingStationBlock.tryFormLargeAround(serverLevel, pos);
+        }
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(
+        BlockState state,
+        Level level,
+        BlockPos pos,
+        Player player,
+        BlockHitResult hitResult
+    ) {
+        // Phase 2B-2 will forward clicks on formed hatches to the Large Workstation LDLib2 UI.
+        return InteractionResult.PASS;
+    }
+
+    @Override
+    public @Nullable BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return switch (kind) {
+            case INPUT -> new LargeWorkstationInputHatchBlockEntity(
+                WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_INPUT_HATCH_BE.get(),
+                pos,
+                state
+            );
+            case OUTPUT -> new LargeWorkstationOutputHatchBlockEntity(
+                WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_OUTPUT_HATCH_BE.get(),
+                pos,
+                state
+            );
+        };
+    }
+}

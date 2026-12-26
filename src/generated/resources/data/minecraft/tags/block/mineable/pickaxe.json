@@ -22,6 +22,11 @@
     "neoecoae:medium_energized_crystal_bud",
     "neoecoae:large_energized_crystal_bud",
     "neoecoae:energized_crystal_cluster",
-    "neoecoae:integrated_working_station"
+    "neoecoae:integrated_working_station",
+    "neoecoae:large_integrated_working_station_casing",
+    "neoecoae:large_integrated_working_station_input_hatch",
+    "neoecoae:large_integrated_working_station_output_hatch",
+    "neoecoae:large_integrated_working_station_interface",
+    "neoecoae:large_integrated_working_station_smart_cooling_module"
   ]
 }
