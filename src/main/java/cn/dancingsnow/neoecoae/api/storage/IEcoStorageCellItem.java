@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.api.storage;
 
+import appeng.api.storage.cells.CellState;
 import appeng.api.storage.cells.ICellWorkbenchItem;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import net.minecraft.world.item.ItemStack;
@@ -26,4 +27,14 @@ public interface IEcoStorageCellItem extends ICellWorkbenchItem {
     boolean isInfiniteStorageEligible();
 
     EcoStorageCell openCell(ItemStack stack, @Nullable Runnable onChanged);
+
+    /**
+     * Lightweight {@link CellState} lookup used by client item LED tinting without allocating a full
+     * {@link EcoStorageCell} inventory when implementations can inspect components directly.
+     */
+    default CellState getStatus(ItemStack stack) {
+        EcoStorageCell cell = openCell(stack, null);
+        CellState state = cell.getStatus();
+        return state != null ? state : CellState.ABSENT;
+    }
 }

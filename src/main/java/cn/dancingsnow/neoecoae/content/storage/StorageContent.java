@@ -23,6 +23,7 @@ import cn.dancingsnow.neoecoae.block.entity.storage.EcoEnergyCellBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.storage.EcoStorageInterfaceBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.storage.EcoStorageSystemBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.storage.StorageMemberBlockEntity;
+import cn.dancingsnow.neoecoae.client.color.EcoCellStateTintSource;
 import cn.dancingsnow.neoecoae.client.model.EcoDriveModel;
 import cn.dancingsnow.neoecoae.client.renderer.EcoDriveRenderer;
 import cn.dancingsnow.neoecoae.content.NETiers;
@@ -197,11 +198,18 @@ public final class StorageContent {
         .lang("ECO Infinite Base Resource Storage Matrix")
         .model(() -> (ctx, prov) -> prov.itemModelOutput.accept(
             ctx.get(),
-            ItemModelUtils.plainModel(ModelTemplates.FLAT_ITEM.create(
-                ctx.get(),
-                TextureMapping.layer0(new Material(NeoECOAE.id("item/eco_cells/infinite_resource_cell"))),
-                prov.modelOutput
-            ))
+            ItemModelUtils.tintedModel(
+                ModelTemplates.TWO_LAYERED_ITEM.create(
+                    ctx.get(),
+                    TextureMapping.layered(
+                        new Material(NeoECOAE.id("item/eco_cells/infinite_resource_cell")),
+                        new Material(NeoECOAE.id("item/eco_cells/cell_status_light"))
+                    ),
+                    prov.modelOutput
+                ),
+                ItemModelUtils.constantTint(0xFFFFFFFF),
+                EcoCellStateTintSource.INSTANCE
+            )
         ))
         .register();
 
@@ -214,14 +222,20 @@ public final class StorageContent {
         .lang("ECO Creative Storage Matrix")
         .model(() -> (ctx, prov) -> prov.itemModelOutput.accept(
             ctx.get(),
-            ItemModelUtils.plainModel(ModelTemplates.TWO_LAYERED_ITEM.create(
-                ctx.get(),
-                TextureMapping.layered(
-                    new Material(NeoECOAE.id("item/eco_cells/item_cell_housing")),
-                    new Material(NeoECOAE.id("item/eco_cells/cell_light_l9"))
+            ItemModelUtils.tintedModel(
+                ModelTemplates.THREE_LAYERED_ITEM.create(
+                    ctx.get(),
+                    TextureMapping.layered(
+                        new Material(NeoECOAE.id("item/eco_cells/item_cell_housing")),
+                        new Material(NeoECOAE.id("item/eco_cells/cell_light_l9")),
+                        new Material(NeoECOAE.id("item/eco_cells/cell_status_light"))
+                    ),
+                    prov.modelOutput
                 ),
-                prov.modelOutput
-            ))
+                ItemModelUtils.constantTint(0xFFFFFFFF),
+                ItemModelUtils.constantTint(0xFFFFFFFF),
+                EcoCellStateTintSource.INSTANCE
+            )
         ))
         .register();
 
@@ -527,14 +541,20 @@ public final class StorageContent {
             .lang(lang)
             .model(() -> (ctx, prov) -> prov.itemModelOutput.accept(
                 ctx.get(),
-                ItemModelUtils.plainModel(ModelTemplates.TWO_LAYERED_ITEM.create(
-                    ctx.get(),
-                    TextureMapping.layered(
-                        new Material(NeoECOAE.id("item/eco_cells/" + housingTex)),
-                        new Material(NeoECOAE.id("item/eco_cells/" + lightTex))
+                ItemModelUtils.tintedModel(
+                    ModelTemplates.THREE_LAYERED_ITEM.create(
+                        ctx.get(),
+                        TextureMapping.layered(
+                            new Material(NeoECOAE.id("item/eco_cells/" + housingTex)),
+                            new Material(NeoECOAE.id("item/eco_cells/" + lightTex)),
+                            new Material(NeoECOAE.id("item/eco_cells/cell_status_light"))
+                        ),
+                        prov.modelOutput
                     ),
-                    prov.modelOutput
-                ))
+                    ItemModelUtils.constantTint(0xFFFFFFFF),
+                    ItemModelUtils.constantTint(0xFFFFFFFF),
+                    EcoCellStateTintSource.INSTANCE
+                )
             ))
             .register();
     }

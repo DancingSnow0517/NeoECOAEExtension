@@ -5,6 +5,7 @@ import appeng.api.config.FuzzyMode;
 import appeng.api.ids.AEComponents;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.cells.CellState;
@@ -160,6 +161,40 @@ public final class EcoStandardCellInventory implements EcoStorageCell {
     @Override
     public Component getDescription() {
         return stack.getHoverName();
+    }
+
+    /**
+     * Allocation-free {@link CellState} inspection directly from {@link AEComponents#STORAGE_CELL_INV}
+     * for per-frame item LED tinting.
+     */
+    public static CellState inspectStatus(ItemStack stack, IEcoStorageCellItem cellItem) {
+        List<GenericStack> saved = stack.get(AEComponents.STORAGE_CELL_INV);
+        if (saved == null || saved.isEmpty()) {
+            return CellState.EMPTY;
+        }
+        int typeCount = 0;
+        long storedItemCount = 0L;
+        AEKeyType expected = cellItem.cellType().keyType();
+        for (GenericStack entry : saved) {
+            if (entry != null && entry.amount() > 0L && entry.what().getType() == expected) {
+                typeCount++;
+                storedItemCount = saturatingAdd(storedItemCount, entry.amount());
+            }
+        }
+        if (typeCount == 0) {
+            return CellState.EMPTY;
+        }
+        long totalBytes = cellItem.totalBytes();
+        int amountPerByte = Math.max(1, expected.getAmountPerByte());
+        long typeBytes = (long) typeCount * cellItem.bytesPerType();
+        long itemBytes = Math.ceilDiv(storedItemCount, amountPerByte);
+        if (saturatingAdd(typeBytes, itemBytes) >= totalBytes) {
+            return CellState.FULL;
+        }
+        if (typeCount >= cellItem.cellType().maxTypes()) {
+            return CellState.TYPES_FULL;
+        }
+        return CellState.NOT_EMPTY;
     }
 
     @Override

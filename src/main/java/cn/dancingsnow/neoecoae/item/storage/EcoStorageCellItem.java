@@ -2,6 +2,7 @@ package cn.dancingsnow.neoecoae.item.storage;
 
 import appeng.api.config.FuzzyMode;
 import appeng.api.ids.AEComponents;
+import appeng.api.storage.cells.CellState;
 import appeng.api.upgrades.IUpgradeInventory;
 import appeng.api.upgrades.UpgradeInventories;
 import appeng.core.localization.Tooltips;
@@ -80,6 +81,11 @@ public final class EcoStorageCellItem extends Item implements IEcoStorageCellIte
     @Override
     public EcoStorageCell openCell(ItemStack stack, @Nullable Runnable onChanged) {
         return new EcoStandardCellInventory(stack, this, onChanged);
+    }
+
+    @Override
+    public CellState getStatus(ItemStack stack) {
+        return EcoStandardCellInventory.inspectStatus(stack, this);
     }
 
     @Override

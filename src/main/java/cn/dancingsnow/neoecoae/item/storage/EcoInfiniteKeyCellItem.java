@@ -1,7 +1,10 @@
 package cn.dancingsnow.neoecoae.item.storage;
 
 import appeng.api.config.FuzzyMode;
+import appeng.api.ids.AEComponents;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.GenericStack;
+import appeng.api.storage.cells.CellState;
 import appeng.api.upgrades.IUpgradeInventory;
 import appeng.api.upgrades.UpgradeInventories;
 import appeng.items.contents.CellConfig;
@@ -142,6 +145,23 @@ public class EcoInfiniteKeyCellItem extends Item implements IEcoStorageCellItem 
     @Override
     public EcoStorageCell openCell(ItemStack stack, @Nullable Runnable onChanged) {
         return new EcoInfiniteKeyStorage(stack, this, suppliedKeys(stack));
+    }
+
+    @Override
+    public CellState getStatus(ItemStack stack) {
+        if (isCreativePartitioned()) {
+            var configured = stack.get(AEComponents.STORAGE_CELL_CONFIG_INV);
+            if (configured == null || configured.isEmpty()) {
+                return CellState.EMPTY;
+            }
+            for (GenericStack entry : configured) {
+                if (entry != null) {
+                    return CellState.NOT_EMPTY;
+                }
+            }
+            return CellState.EMPTY;
+        }
+        return suppliedKeys(stack).isEmpty() ? CellState.EMPTY : CellState.NOT_EMPTY;
     }
 
     @Override
