@@ -123,10 +123,9 @@ configurations {
 }
 
 dependencies {
-    // AnvilLib Registrum (embedded via Jar-in-Jar)
+    // AnvilLib Registrum (already bundles anvillib-util and anvillib-codec via nested JarJar)
     api("dev.anvilcraft.lib:anvillib-registrum-neoforge-26.4:${registrum_version}")
     jarJar("dev.anvilcraft.lib:anvillib-registrum-neoforge-26.4:${registrum_version}")
-    jarJar("dev.anvilcraft.lib:anvillib-util-neoforge-26.4:${registrum_version}")
 
     // Core mod dependencies
     implementation("org.appliedenergistics:appliedenergistics2:${ae2_version}") {
