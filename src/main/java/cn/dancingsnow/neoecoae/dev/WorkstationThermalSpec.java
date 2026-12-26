@@ -97,13 +97,8 @@ final class WorkstationThermalSpec {
         return (0.65 + 3.35 * r * r) * ripple(t);
     }
 
-    double fixedCooling(int tier) {
-        return switch (tier) { case 2 -> 0.1; case 6 -> 0.3; case 9 -> 0.6; default -> 0; };
-    }
-
     /** Kelvin per second of one standard circulation; Newton-scaled on MEDIUM. */
-    double cooling(int tier, double t) {
-        double rate = fixedCooling(tier);
+    double cooling(double rate, double t) {
         return medium ? rate * Math.max(0, t - FLOOR) / NEWTON_REFERENCE : rate;
     }
 
@@ -125,9 +120,11 @@ final class WorkstationThermalSpec {
     }
 
     /** One manual tick: processing heat, preheat, one coolant circulation, idle cooling, overheat recovery. */
-    Outcome step(double t, boolean overheated, int recovery, double load, double preheatFraction, int tier, boolean consumed) {
+    Outcome step(double t, boolean overheated, int recovery, double load, double preheatFraction, double coolingRate) {
         if (overheated) {
-            if (!consumed || tier != 9) return settle(latch, true, 0, 0);
+            if (coolingRate <= 0) {
+                return settle(latch, true, 0, 0);
+            }
             int next = recovery + 1;
             return next >= RECOVERY_TICKS ? settle(FLOOR, false, 0, 0) : settle(0, true, next, 0);
         }
@@ -135,16 +132,16 @@ final class WorkstationThermalSpec {
         double l = Double.isFinite(load) ? Math.max(0, load) : 0;
         double processing = heating(t) * l / 20;
         double available = t + processing + preheat - FLOOR;
-        double cool = consumed ? Math.min(available, cooling(tier, t) / 20) : 0;
+        double cool = Math.min(available, cooling(coolingRate, t) / 20);
         double idle = l == 0 && preheat == 0 ? Math.min(available - cool, IDLE_COOLING / 20) : 0;
         return settle(FLOOR + available - cool - idle, false, 0, 0);
     }
 
     /** One paid thermostat tick of the smart cooling controller, including the coolant it bills. */
-    Outcome regulate(double t, boolean overheated, int recovery, double load, double target, int tier) {
+    Outcome regulate(double t, boolean overheated, int recovery, double load, double target, double coolingRate) {
         int circulation = SMART_CIRCULATION;
         if (overheated) {
-            Outcome recovered = step(t, true, recovery, 0, 0, tier, true);
+            var recovered = step(t, true, recovery, 0, 0, coolingRate);
             return new Outcome(recovered.temperature(), recovered.overheated(), recovered.recoveryTicks(), circulation);
         }
         double l = Double.isFinite(load) ? Math.max(0, load) : 0;
@@ -152,7 +149,7 @@ final class WorkstationThermalSpec {
         double idle = l == 0 ? Math.min(t - FLOOR, IDLE_COOLING / 20) : 0;
         double baseline = t + processing - idle;
         double bounded = Math.clamp(target, FLOOR, latch - 1);
-        double perTick = (medium ? cooling(tier, t) : fixedCooling(tier)) / 20;
+        double perTick = cooling(coolingRate, t) / 20;
         double overhead = circulation / (double) STANDARD_COOLANT;
         double cool = 0;
         double next;

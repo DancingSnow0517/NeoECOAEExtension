@@ -27,6 +27,10 @@ public class CoolingRecipeBuilder implements RecipeBuilder {
     private int coolant = 0;
     @Setter
     private int maxOverclock = 9;
+    @Setter
+    private double workstationCoolingRate;
+    @Setter
+    private int workstationParallelism;
 
     public CoolingRecipeBuilder input(SizedFluidIngredient ingredient) {
         this.input = ingredient;
@@ -82,7 +86,10 @@ public class CoolingRecipeBuilder implements RecipeBuilder {
         if (maxOverclock < 0) {
             throw new IllegalStateException("maxOverclock must not be negative");
         }
-        CoolingRecipe recipe = new CoolingRecipe(input, output, coolant, maxOverclock);
+        var recipe = new CoolingRecipe(
+                input, output, coolant, maxOverclock,
+                workstationCoolingRate, workstationParallelism
+        );
         recipeOutput.accept(id, recipe, null);
     }
 }

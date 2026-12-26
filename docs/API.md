@@ -373,6 +373,21 @@ After the last step, call `session.close()` to release the positions and request
 
 [LargeWorkstationRecipes](../src/main/java/cn/dancingsnow/neoecoae/recipe/LargeWorkstationRecipes.java) `getAll` returns display representatives, `getGroups/getGroup` exposes groups and `getAvailable(level, moduleId)` returns legal card-specific variants. `availableVariants(moduleId)` retains original batch sizes/costs. Persist the actual variant ID returned by `findScaled`. A display representative grants no execution permissions or arbitrary smaller batches. Recipe/tag reloads and adapter/module changes invalidate relevant caches.
 
+### Large integrated workstation coolants
+
+Supply a `neoecoae:cooling` recipe with a positive integer `max_overclock`. The input hatch and smart cooling controller match fluids and tags. The highest matching tier wins, with recipe order breaking ties.
+
+| Optional field | Effect |
+| --- | --- |
+| `workstation_cooling_rate` | Base cooling in K/s at 100 mB per tick. MEDIUM scales it with the temperature difference. |
+| `workstation_parallelism` | Positive integer batch limit in NONE mode with both overclocking and active cooling enabled. |
+
+Each missing or zero field defaults independently to linear interpolation between tiers 0 (0 K/s, 256), 2 (0.1, 16,384), 6 (0.3, 65,536) and 9 (0.6, 262,144). Higher tiers inherit tier 9 defaults. Tier 0 is an interpolation endpoint only. Temperature mode still derives parallelism from temperature.
+
+For example, tier 8 defaults to 0.5 K/s and 196,608 parallel crafts. Override either value with `CoolingRecipe.builder().workstationCoolingRate(0.45).workstationParallelism(131072)`. The same fields are available in the KubeJS `neoecoae.cooling` schema.
+
+By default only Cryotheum Solution can clear the overheat lock. Add fluid IDs with valid cooling recipes to `data/neoecoae/tags/fluid/workstation_recovery_coolants.json` to opt in. Recovery requires 300 consecutive successful cooling ticks. The virtual crafting coolant registry is independent.
+
 ### KubeJS large integrated workstation recipes
 
 With KubeJS installed, add native recipes restricted to the large integrated workstation from `kubejs/server_scripts/`:

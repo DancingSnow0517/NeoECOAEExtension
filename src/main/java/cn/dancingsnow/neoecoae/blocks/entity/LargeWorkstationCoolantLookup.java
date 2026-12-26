@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.neoforge.fluids.FluidStack;
 import org.jetbrains.annotations.Nullable;
@@ -21,17 +20,30 @@ final class LargeWorkstationCoolantLookup {
     private final List<Candidate> custom = new ArrayList<>();
 
     @Nullable
-    RecipeHolder<CoolingRecipe> find(@Nullable Level level, FluidStack input) {
-        if (level == null || input.isEmpty()) return null;
-        var manager = level.getRecipeManager();
+    Candidate find(RecipeManager manager, FluidStack input) {
+        if (input.isEmpty()) {
+            return null;
+        }
         long currentGeneration = AE2PatternIntrospection.reloadGeneration();
         if (recipes != manager || generation != currentGeneration) {
             simple.clear();
             custom.clear();
             int order = 0;
             for (var holder : manager.getAllRecipesFor(NERecipeTypes.COOLING.get())) {
-                var candidate = new Candidate(holder, order++);
-                var ingredient = holder.value().input().ingredient();
+                var recipe = holder.value();
+                var profile = LargeWorkstationOverclock.forCoolingTier(recipe.maxOverclock());
+                if (profile == null) {
+                    continue;
+                }
+                double rate = recipe.workstationCoolingRate();
+                if (rate == 0) {
+                    rate = LargeWorkstationThermal.coolingPerSecond(recipe.maxOverclock());
+                }
+                var candidate = new Candidate(
+                        holder, order++,
+                        profile.withParallelism(recipe.workstationParallelism()), rate
+                );
+                var ingredient = recipe.input().ingredient();
                 if (ingredient.isSimple()) {
                     for (var stack : ingredient.getStacks()) {
                         simple.merge(stack.getFluid(), candidate, Candidate::better);
@@ -50,13 +62,18 @@ final class LargeWorkstationCoolantLookup {
                 best = candidate;
             }
         }
-        return best == null ? null : best.holder;
+        return best;
     }
 
-    private record Candidate(RecipeHolder<CoolingRecipe> holder, int order) {
+    record Candidate(
+            RecipeHolder<CoolingRecipe> holder,
+            int order,
+            LargeWorkstationOverclock profile,
+            double coolingRate
+    ) {
         private static Candidate better(Candidate first, Candidate second) {
-            int firstTier = first.holder.value().maxOverclock();
-            int secondTier = second.holder.value().maxOverclock();
+            int firstTier = first.profile.coolingTier();
+            int secondTier = second.profile.coolingTier();
             return firstTier > secondTier || firstTier == secondTier && first.order <= second.order ? first : second;
         }
     }

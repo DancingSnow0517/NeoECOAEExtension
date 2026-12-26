@@ -111,7 +111,7 @@ public class ECOLargeIntegratedWorkingStationInputHatchBlockEntity
     }
 
     private boolean isCoolant(FluidStack fluid) {
-        return coolantRecipes.find(level, fluid) != null;
+        return level != null && coolantRecipes.find(level.getRecipeManager(), fluid) != null;
     }
 
     private void notifyController() {
