@@ -196,6 +196,60 @@ public final class EcoTextures {
     public static final IGuiTexture MODE_OUTPUT_SELECTED = sprite("textures/gui/storage/mode_output_selected.png");
     public static final IGuiTexture MODE_OUTPUT_SELECTED_HOVER = sprite("textures/gui/storage/mode_output_selected_hover.png");
 
+    // Storage host sprites
+    public static final IGuiTexture HOST_TIER_L = sprite("textures/gui/storage/host/tier_letter_l.png");
+    public static final IGuiTexture HOST_TIER_4 = sprite("textures/gui/storage/host/tier_4.png");
+    public static final IGuiTexture HOST_TIER_6 = sprite("textures/gui/storage/host/tier_6.png");
+    public static final IGuiTexture HOST_TIER_9 = sprite("textures/gui/storage/host/tier_9.png");
+    public static final IGuiTexture HOST_ICON_BG = sprite("textures/gui/storage/host/host_icon_bg.png");
+    public static final IGuiTexture HOST_MARKER_L4_TOP = sprite("textures/gui/storage/host/marker_l4_top.png");
+    public static final IGuiTexture HOST_MARKER_L4_BOT = sprite("textures/gui/storage/host/marker_l4_bot.png");
+    public static final IGuiTexture HOST_MARKER_L6_TOP = sprite("textures/gui/storage/host/marker_l6_top.png");
+    public static final IGuiTexture HOST_MARKER_L6_BOT = sprite("textures/gui/storage/host/marker_l6_bot.png");
+    public static final IGuiTexture HOST_MARKER_L9_TOP = sprite("textures/gui/storage/host/marker_l9_top.png");
+    public static final IGuiTexture HOST_MARKER_L9_BOT = sprite("textures/gui/storage/host/marker_l9_bot.png");
+    public static final IGuiTexture HOST_DRIVE_SLOT_BG = sprite("textures/gui/storage/host/drive_slot_bg.png");
+    public static final IGuiTexture HOST_DRIVE_SLOT_ABSENT = sprite("textures/gui/storage/host/drive_slot_absent.png");
+    public static final IGuiTexture HOST_HEADER_DIVIDER = sprite("textures/gui/storage/host/header_divider.png");
+    public static final IGuiTexture HOST_CONDUITS = sprite("textures/gui/storage/host/host_conduits.png");
+    public static final IGuiTexture HOST_TYPE_CARD = sprite("textures/gui/storage/host/type_card.png");
+    public static final IGuiTexture HOST_TYPE_WELL_BG = sprite("textures/gui/storage/host/type_well_bg.png");
+    public static final IGuiTexture HOST_TYPE_SCROLLBAR_BG = sprite("textures/gui/storage/host/type_scrollbar_bg.png");
+    public static final IGuiTexture HOST_TYPE_BAR_BLUE = sprite("textures/gui/storage/host/type_bar_blue.png");
+    public static final IGuiTexture HOST_TYPE_BAR_PINK = sprite("textures/gui/storage/host/type_bar_pink.png");
+    public static final IGuiTexture HOST_ENERGY_SCALE_TILE = tiledFill("textures/gui/storage/host/energy_scale_tile.png", 2, 7);
+    public static final IGuiTexture HOST_ENERGY_TRACK = sprite("textures/gui/storage/host/energy_track_empty.png");
+    public static final IGuiTexture HOST_BAR_TRACK =
+        SpriteTexture.of(NeoECOAE.id("textures/gui/storage/host/bar_track.png"))
+            .setSpriteSize(Size.of(16, 10))
+            .setBorder(2, 2, 2, 2);
+    public static final IGuiTexture HOST_INFINITE_CONDUITS = sprite("textures/gui/storage/host/infinite_conduits.png");
+    public static final IGuiTexture HOST_INFINITE_WELL_BG = sprite("textures/gui/storage/host/infinite_well_bg.png");
+    public static final IGuiTexture HOST_INFINITE_SLOT_FRAME = sprite("textures/gui/storage/host/infinite_slot_frame.png");
+    public static final IGuiTexture HOST_SWATCH_ITEM =
+        SpriteTexture.of(NeoECOAE.id("textures/gui/storage/host/swatch_item.png")).setSprite(0, 0, 8, 8).setBorder(1, 0, 1, 0);
+    public static final IGuiTexture HOST_SWATCH_FLUID =
+        SpriteTexture.of(NeoECOAE.id("textures/gui/storage/host/swatch_fluid.png")).setSprite(0, 0, 8, 8).setBorder(1, 0, 1, 0);
+    public static final IGuiTexture HOST_SWATCH_FALLBACK =
+        SpriteTexture.of(NeoECOAE.id("textures/gui/storage/host/swatch_fallback.png")).setSprite(0, 0, 8, 8).setBorder(1, 0, 1, 0);
+    public static final IGuiTexture HOST_ICON_ITEM = sprite("textures/gui/storage/host/icon_item.png");
+    public static final IGuiTexture HOST_ICON_FLUID = sprite("textures/gui/storage/host/icon_fluid.png");
+    public static final IGuiTexture HOST_RESOURCE_HOVER = sprite("textures/gui/storage/host/resource_hover.png");
+    public static final IGuiTexture HOST_INFINITY_IDLE = sprite("textures/gui/storage/host/infinity_badge_idle.png");
+    public static final IGuiTexture HOST_INFINITY_ACTIVE = sprite("textures/gui/storage/host/infinity_badge_active.png");
+    public static final IGuiTexture HOST_INFINITE_ANIM_IDLE = sprite("textures/gui/storage/host/infinite_anim_idle.png");
+    public static final IGuiTexture HOST_INFINITE_SLOT_OVERLAY = sprite("textures/gui/storage/host/infinite_slot_overlay.png");
+    public static final IGuiTexture HOST_INFINITE_BAR_SYMBOL = sprite("textures/gui/storage/host/infinite_bar_symbol.png");
+    public static final IGuiTexture HOST_INFINITE_BAR_FILL =
+        SpriteTexture.of(NeoECOAE.id("textures/gui/storage/host/infinite_bar_fill.png"))
+            .setSprite(0, 0, 8, 8)
+            .setBorder(1, 0, 1, 0)
+            .setWrapMode(SpriteTexture.WrapMode.REPEAT);
+    public static final IGuiTexture HOST_DRIVE_BAY_WELL = IGuiTexture.group(
+        new ColorRectTexture(0xFFCBCCD4),
+        INVENTORY_BORDER
+    );
+
     // Side bar chrome
     public static final IGuiTexture SIDE_BAR_TOP = sprite("textures/gui/common/side_bar/button_slot_up.png");
     public static final IGuiTexture SIDE_BAR_MID = sprite("textures/gui/common/side_bar/button_slot_middle.png");
@@ -371,6 +425,46 @@ public final class EcoTextures {
         provider.addResource("MODE_OUTPUT_HOVER", MODE_OUTPUT_HOVER);
         provider.addResource("MODE_OUTPUT_SELECTED", MODE_OUTPUT_SELECTED);
         provider.addResource("MODE_OUTPUT_SELECTED_HOVER", MODE_OUTPUT_SELECTED_HOVER);
+
+        provider.addResource("HOST_TIER_L", HOST_TIER_L);
+        provider.addResource("HOST_TIER_4", HOST_TIER_4);
+        provider.addResource("HOST_TIER_6", HOST_TIER_6);
+        provider.addResource("HOST_TIER_9", HOST_TIER_9);
+        provider.addResource("HOST_ICON_BG", HOST_ICON_BG);
+        provider.addResource("HOST_MARKER_L4_TOP", HOST_MARKER_L4_TOP);
+        provider.addResource("HOST_MARKER_L4_BOT", HOST_MARKER_L4_BOT);
+        provider.addResource("HOST_MARKER_L6_TOP", HOST_MARKER_L6_TOP);
+        provider.addResource("HOST_MARKER_L6_BOT", HOST_MARKER_L6_BOT);
+        provider.addResource("HOST_MARKER_L9_TOP", HOST_MARKER_L9_TOP);
+        provider.addResource("HOST_MARKER_L9_BOT", HOST_MARKER_L9_BOT);
+        provider.addResource("HOST_DRIVE_SLOT_BG", HOST_DRIVE_SLOT_BG);
+        provider.addResource("HOST_DRIVE_SLOT_ABSENT", HOST_DRIVE_SLOT_ABSENT);
+        provider.addResource("HOST_HEADER_DIVIDER", HOST_HEADER_DIVIDER);
+        provider.addResource("HOST_CONDUITS", HOST_CONDUITS);
+        provider.addResource("HOST_TYPE_CARD", HOST_TYPE_CARD);
+        provider.addResource("HOST_TYPE_WELL_BG", HOST_TYPE_WELL_BG);
+        provider.addResource("HOST_TYPE_SCROLLBAR_BG", HOST_TYPE_SCROLLBAR_BG);
+        provider.addResource("HOST_TYPE_BAR_BLUE", HOST_TYPE_BAR_BLUE);
+        provider.addResource("HOST_TYPE_BAR_PINK", HOST_TYPE_BAR_PINK);
+        provider.addResource("HOST_ENERGY_SCALE_TILE", HOST_ENERGY_SCALE_TILE);
+        provider.addResource("HOST_ENERGY_TRACK", HOST_ENERGY_TRACK);
+        provider.addResource("HOST_BAR_TRACK", HOST_BAR_TRACK);
+        provider.addResource("HOST_INFINITE_CONDUITS", HOST_INFINITE_CONDUITS);
+        provider.addResource("HOST_INFINITE_WELL_BG", HOST_INFINITE_WELL_BG);
+        provider.addResource("HOST_INFINITE_SLOT_FRAME", HOST_INFINITE_SLOT_FRAME);
+        provider.addResource("HOST_SWATCH_ITEM", HOST_SWATCH_ITEM);
+        provider.addResource("HOST_SWATCH_FLUID", HOST_SWATCH_FLUID);
+        provider.addResource("HOST_SWATCH_FALLBACK", HOST_SWATCH_FALLBACK);
+        provider.addResource("HOST_ICON_ITEM", HOST_ICON_ITEM);
+        provider.addResource("HOST_ICON_FLUID", HOST_ICON_FLUID);
+        provider.addResource("HOST_RESOURCE_HOVER", HOST_RESOURCE_HOVER);
+        provider.addResource("HOST_INFINITY_IDLE", HOST_INFINITY_IDLE);
+        provider.addResource("HOST_INFINITY_ACTIVE", HOST_INFINITY_ACTIVE);
+        provider.addResource("HOST_INFINITE_ANIM_IDLE", HOST_INFINITE_ANIM_IDLE);
+        provider.addResource("HOST_INFINITE_SLOT_OVERLAY", HOST_INFINITE_SLOT_OVERLAY);
+        provider.addResource("HOST_INFINITE_BAR_SYMBOL", HOST_INFINITE_BAR_SYMBOL);
+        provider.addResource("HOST_INFINITE_BAR_FILL", HOST_INFINITE_BAR_FILL);
+        provider.addResource("HOST_DRIVE_BAY_WELL", HOST_DRIVE_BAY_WELL);
 
         provider.addResource("MODULE_BADGE_0", sprite("textures/gui/workstation/modules/regular_badge.png"));
         provider.addResource("MODULE_CIRCUIT_0", sprite("textures/gui/workstation/modules/regular_circuit.png"));

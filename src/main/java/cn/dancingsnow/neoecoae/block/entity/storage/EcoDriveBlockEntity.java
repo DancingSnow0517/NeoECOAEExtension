@@ -4,6 +4,7 @@ import appeng.api.storage.cells.CellState;
 import cn.dancingsnow.neoecoae.api.storage.EcoStorageCell;
 import cn.dancingsnow.neoecoae.api.storage.IEcoStorageCellItem;
 import cn.dancingsnow.neoecoae.block.storage.EcoDriveBlock;
+import cn.dancingsnow.neoecoae.content.NEDataComponents;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.DescSynced;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.RequireRerender;
@@ -132,6 +133,44 @@ public final class EcoDriveBlockEntity extends StorageMemberBlockEntity {
     public void invalidateCellCache() {
         persistCachedCell();
         cachedCell = null;
+    }
+
+    public int cellPriorityOffset() {
+        ItemStack stack = cellHandler.liveStack();
+        if (stack.isEmpty()) {
+            return 0;
+        }
+        Integer offset = stack.get(NEDataComponents.CELL_PRIORITY.get());
+        return offset == null ? 0 : offset;
+    }
+
+    public boolean setCellPriorityOffset(int priorityOffset) {
+        ItemStack stack = cellHandler.liveStack();
+        if (stack.isEmpty() || !(stack.getItem() instanceof IEcoStorageCellItem)) {
+            return false;
+        }
+        int current = cellPriorityOffset();
+        if (current == priorityOffset) {
+            return false;
+        }
+        persistCachedCell();
+        stack.set(NEDataComponents.CELL_PRIORITY.get(), priorityOffset);
+        reloadCellConfiguration();
+        return true;
+    }
+
+    /**
+     * Rebuilds the mounted cell inventory view after partition, fuzzy mode, upgrade, or priority edits.
+     */
+    public void reloadCellConfiguration() {
+        persistCachedCell();
+        cachedCell = null;
+        saveChanges();
+        markForUpdate();
+        EcoStorageSystemBlockEntity host = findController();
+        if (host != null) {
+            host.onDriveInventoryChanged();
+        }
     }
 
     private void persistCachedCell() {

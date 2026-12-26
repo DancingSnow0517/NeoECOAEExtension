@@ -53,7 +53,7 @@
 }
 
 .eco-title-large {
-  font-size: 7.5;
+  font-size: 9;
   text-color: #403e53;
   text-shadow: false;
   text-wrap: hover-roll;
@@ -101,7 +101,7 @@
 }
 
 .eco-material-count-ok {
-  font-size: 6;
+  font-size: 4.5;
   text-color: #55ff55;
   text-shadow: true;
   horizontal-align: right;
@@ -110,7 +110,7 @@
 }
 
 .eco-material-count-missing {
-  font-size: 6;
+  font-size: 4.5;
   text-color: #ff5555;
   text-shadow: true;
   horizontal-align: right;
@@ -139,24 +139,33 @@ button.eco-switch-off:host {
 }
 
 // ============================================================================
-// Typography Scales (LSS-only, zero inline textStyle in Java)
+// Typography Scales (pixel-grid-aligned to Minecraft font.lineHeight = 9:
+// 9 = 1.0x native pixel grid; 4.5 = 0.5x exact half-scale for micro readouts)
 // ============================================================================
 .eco-label-md {
-  font-size: 7.5;
+  font-size: 9;
   text-color: #303448;
   text-shadow: false;
   text-wrap: hover-roll;
 }
 
 .eco-label-sm {
-  font-size: 6.5;
+  font-size: 9;
   text-color: #303448;
   text-shadow: false;
   text-wrap: hover-roll;
 }
 
+.eco-label-sm-adaptive {
+  font-size: 9;
+  text-color: #303448;
+  text-shadow: false;
+  adaptive-width: true;
+  text-wrap: none;
+}
+
 .eco-label-sm-center {
-  font-size: 6.5;
+  font-size: 9;
   text-color: #303448;
   text-shadow: false;
   horizontal-align: center;
@@ -164,21 +173,21 @@ button.eco-switch-off:host {
 }
 
 .eco-label-xs {
-  font-size: 6;
+  font-size: 9;
   text-color: #596177;
   text-shadow: false;
   text-wrap: hover-roll;
 }
 
 .eco-label-xs-dark {
-  font-size: 6;
+  font-size: 9;
   text-color: #303448;
   text-shadow: false;
   text-wrap: hover-roll;
 }
 
 .eco-label-xs-center {
-  font-size: 6;
+  font-size: 9;
   text-color: #596177;
   text-shadow: false;
   horizontal-align: center;
@@ -186,15 +195,73 @@ button.eco-switch-off:host {
 }
 
 .eco-label-xxs-center {
-  font-size: 5.5;
+  font-size: 4.5;
   text-color: #303448;
   text-shadow: false;
   horizontal-align: center;
   text-wrap: hover-roll;
 }
 
+.eco-label-xxs-muted {
+  font-size: 4.5;
+  text-color: #596177;
+  text-shadow: false;
+  text-wrap: hover-roll;
+}
+
+.eco-label-xxs-muted-center {
+  font-size: 4.5;
+  text-color: #596177;
+  text-shadow: false;
+  horizontal-align: center;
+  text-wrap: hover-roll;
+}
+
+.eco-label-xxs-ok {
+  font-size: 4.5;
+  text-color: #226b58;
+  text-shadow: false;
+  text-wrap: hover-roll;
+}
+
+.eco-label-xxs-danger {
+  font-size: 4.5;
+  text-color: #9b4438;
+  text-shadow: false;
+  text-wrap: hover-roll;
+}
+
+.eco-label-xxs-accent {
+  font-size: 4.5;
+  text-color: #2f5e8e;
+  text-shadow: false;
+  text-wrap: hover-roll;
+}
+
+.eco-label-xxs-accent-center {
+  font-size: 4.5;
+  text-color: #2f5e8e;
+  text-shadow: false;
+  horizontal-align: center;
+  text-wrap: hover-roll;
+}
+
+.eco-label-light-xxs {
+  font-size: 4.5;
+  text-color: #f2f2f2;
+  text-shadow: false;
+  text-wrap: hover-roll;
+}
+
+.eco-label-light-muted-xxs {
+  font-size: 4.5;
+  text-color: #bec6dd;
+  text-shadow: false;
+  text-wrap: hover-roll;
+}
+
 .eco-label-xs-ok {
-  font-size: 6;
+  font-size: 9;
   text-color: #226b58;
   text-shadow: false;
   horizontal-align: center;
@@ -202,35 +269,35 @@ button.eco-switch-off:host {
 }
 
 .eco-label-light {
-  font-size: 7;
+  font-size: 9;
   text-color: #f2f2f2;
   text-shadow: false;
   text-wrap: hover-roll;
 }
 
 .eco-label-light-muted {
-  font-size: 6;
+  font-size: 9;
   text-color: #bec6dd;
   text-shadow: false;
   text-wrap: hover-roll;
 }
 
 .eco-label-muted {
-  font-size: 6.5;
+  font-size: 9;
   text-color: #596177;
   text-shadow: false;
   text-wrap: hover-roll;
 }
 
 .eco-label-accent {
-  font-size: 6.5;
+  font-size: 9;
   text-color: #2f5e8e;
   text-shadow: false;
   text-wrap: hover-roll;
 }
 
 .eco-label-accent-center {
-  font-size: 6.5;
+  font-size: 9;
   text-color: #2f5e8e;
   text-shadow: false;
   horizontal-align: center;
@@ -238,28 +305,28 @@ button.eco-switch-off:host {
 }
 
 .eco-label-ok {
-  font-size: 6.5;
+  font-size: 9;
   text-color: #226b58;
   text-shadow: false;
   text-wrap: hover-roll;
 }
 
 .eco-label-warn {
-  font-size: 6.5;
+  font-size: 9;
   text-color: #8a5a12;
   text-shadow: false;
   text-wrap: hover-roll;
 }
 
 .eco-label-danger {
-  font-size: 6.5;
+  font-size: 9;
   text-color: #9b4438;
   text-shadow: false;
   text-wrap: hover-roll;
 }
 
 .eco-toolbar-text {
-  font-size: 8;
+  font-size: 9;
   text-color: #f2f2f2;
   text-shadow: true;
   horizontal-align: center;
@@ -267,7 +334,7 @@ button.eco-switch-off:host {
 }
 
 .eco-toolbar-text-sm {
-  font-size: 7;
+  font-size: 9;
   text-color: #f2f2f2;
   text-shadow: true;
   horizontal-align: center;
@@ -315,7 +382,7 @@ button.eco-compact-btn:host {
 }
 
 button.eco-compact-btn .__button_text__ {
-  font-size: 7;
+  font-size: 9;
   text-color: #403e53;
   text-shadow: false;
 }
@@ -350,11 +417,11 @@ text-field.eco-text-field {
   error-color: #ff1900;
   cursor-color: #f2f2f2;
   text-shadow: true;
-  font-size: 7;
+  font-size: 9;
   focus-overlay: empty;
   padding-top: 2;
   padding-bottom: 1;
-  padding-horizontal: 2;
+  padding-horizontal: 3;
 }
 
 // ============================================================================
@@ -684,6 +751,7 @@ button.eco-clear-fluid-btn:host {
 .eco-icon-ignore-creative-off { background: built-in(ui-eco:IGNORE_CREATIVE_OFF); }
 .eco-icon-exclude-bus-on { background: built-in(ui-eco:EXCLUDE_STORAGE_BUS_ON); }
 .eco-icon-exclude-bus-off { background: built-in(ui-eco:EXCLUDE_STORAGE_BUS_OFF); }
+.eco-icon-priority { background: built-in(ui-eco:PRIORITY_ICON); }
 
 // ============================================================================
 // Storage Interface Controls
@@ -761,4 +829,157 @@ button.eco-mode-output-selected:host {
   pressed-background: built-in(ui-eco:MODE_OUTPUT_SELECTED_HOVER);
   padding-all: 0;
   height: 18;
+}
+
+// ============================================================================
+// Storage Host Panel, Priority Window & In-Place Cell Workbench
+// ============================================================================
+.eco-storage-host-root {
+  padding-top: 5;
+  padding-left: 6;
+  padding-right: 5;
+  padding-bottom: 9;
+  gap-all: 0;
+}
+
+.eco-host-tier-l { background: built-in(ui-eco:HOST_TIER_L); }
+.eco-host-tier-4 { background: built-in(ui-eco:HOST_TIER_4); }
+.eco-host-tier-6 { background: built-in(ui-eco:HOST_TIER_6); }
+.eco-host-tier-9 { background: built-in(ui-eco:HOST_TIER_9); }
+.eco-host-header-divider { background: built-in(ui-eco:HOST_HEADER_DIVIDER); }
+.eco-host-conduits { background: built-in(ui-eco:HOST_CONDUITS); }
+
+.eco-host-icon-bg { background: built-in(ui-eco:HOST_ICON_BG); }
+.eco-host-marker-l4-top { background: built-in(ui-eco:HOST_MARKER_L4_TOP); }
+.eco-host-marker-l4-bot { background: built-in(ui-eco:HOST_MARKER_L4_BOT); }
+.eco-host-marker-l6-top { background: built-in(ui-eco:HOST_MARKER_L6_TOP); }
+.eco-host-marker-l6-bot { background: built-in(ui-eco:HOST_MARKER_L6_BOT); }
+.eco-host-marker-l9-top { background: built-in(ui-eco:HOST_MARKER_L9_TOP); }
+.eco-host-marker-l9-bot { background: built-in(ui-eco:HOST_MARKER_L9_BOT); }
+
+.eco-host-drive-well {
+  background: built-in(ui-eco:HOST_DRIVE_BAY_WELL);
+  padding-all: 1;
+}
+
+.eco-host-drive-active { background: built-in(ui-eco:HOST_DRIVE_SLOT_BG); }
+.eco-host-drive-absent { background: built-in(ui-eco:HOST_DRIVE_SLOT_ABSENT); }
+
+item-slot.eco-host-drive-slot {
+  background: empty;
+  hover-overlay: built-in(ui-eco:AE2_SLOT_HIGHLIGHT);
+  padding-all: 0;
+}
+
+.eco-host-bar-track {
+  background: built-in(ui-eco:HOST_BAR_TRACK);
+  padding-all: 1;
+}
+
+.eco-host-energy-track {
+  background: built-in(ui-eco:HOST_ENERGY_TRACK);
+  padding-all: 1;
+}
+
+.eco-host-energy-fill {
+  background: built-in(ui-eco:HOST_ENERGY_SCALE_TILE);
+}
+
+.eco-host-swatch-item { background: built-in(ui-eco:HOST_SWATCH_ITEM); }
+.eco-host-swatch-fluid { background: built-in(ui-eco:HOST_SWATCH_FLUID); }
+.eco-host-swatch-fallback { background: built-in(ui-eco:HOST_SWATCH_FALLBACK); }
+
+.eco-host-icon-item { background: built-in(ui-eco:HOST_ICON_ITEM); }
+.eco-host-icon-fluid { background: built-in(ui-eco:HOST_ICON_FLUID); }
+
+.eco-host-type-well {
+  background: built-in(ui-eco:HOST_TYPE_WELL_BG);
+  padding-all: 1;
+}
+
+.eco-host-type-scrollbar {
+  background: built-in(ui-eco:HOST_TYPE_SCROLLBAR_BG);
+}
+
+.eco-host-type-card {
+  background: built-in(ui-eco:HOST_TYPE_CARD);
+}
+
+.eco-host-type-bar-blue { background: built-in(ui-eco:HOST_TYPE_BAR_BLUE); }
+.eco-host-type-bar-pink { background: built-in(ui-eco:HOST_TYPE_BAR_PINK); }
+
+.eco-host-infinite-conduits {
+  background: built-in(ui-eco:HOST_INFINITE_CONDUITS);
+}
+
+.eco-host-infinite-well {
+  background: built-in(ui-eco:HOST_INFINITE_WELL_BG);
+}
+
+.eco-host-infinite-slot-frame {
+  background: built-in(ui-eco:HOST_INFINITE_SLOT_FRAME);
+  padding-top: 2;
+  padding-left: 3;
+}
+
+.eco-host-infinite-anim-idle { background: built-in(ui-eco:HOST_INFINITE_ANIM_IDLE); }
+.eco-host-infinity-idle { background: built-in(ui-eco:HOST_INFINITY_IDLE); }
+.eco-host-infinity-active { background: built-in(ui-eco:HOST_INFINITY_ACTIVE); }
+
+item-slot.eco-host-infinite-slot {
+  background: empty;
+  hover-overlay: built-in(ui-eco:AE2_SLOT_HIGHLIGHT);
+}
+
+.eco-label-xxs {
+  font-size: 4.5;
+  text-color: #303448;
+  text-shadow: false;
+  text-wrap: hover-roll;
+}
+
+.eco-label-xxs-adaptive {
+  font-size: 4.5;
+  text-color: #303448;
+  text-shadow: false;
+  adaptive-width: true;
+  text-wrap: none;
+}
+
+.eco-label-xxs-right {
+  font-size: 4.5;
+  text-color: #303448;
+  text-shadow: false;
+  horizontal-align: right;
+  text-wrap: hover-roll;
+}
+
+.eco-label-xs-right {
+  font-size: 9;
+  text-color: #303448;
+  text-shadow: false;
+  horizontal-align: right;
+  text-wrap: hover-roll;
+}
+
+.eco-label-item-channel {
+  font-size: 4.5;
+  text-color: #ec8600;
+  text-shadow: false;
+  text-wrap: hover-roll;
+}
+
+.eco-label-fluid-channel {
+  font-size: 4.5;
+  text-color: #3894ff;
+  text-shadow: false;
+  text-wrap: hover-roll;
+}
+
+.eco-priority-window {
+  padding-top: 6;
+  padding-horizontal: 8;
+  padding-bottom: 10;
+  gap-all: 0;
+  z-index: 40;
 }

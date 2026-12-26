@@ -202,8 +202,9 @@ public final class EcoBuildPanel {
 
         // 3. Middle Row (162px = 68px Controls Card + 4px gap + 90px 5x2 Materials Grid)
         TextElement lengthLabel = new TextElement();
-        lengthLabel.addClass("eco-label-sm-center");
-        lengthLabel.layout(l -> l.width(variableLength ? 36 : 64).height(10));
+        lengthLabel.addClass("eco-label-xxs-center");
+        lengthLabel.layout(l -> l.width(variableLength ? 36 : 64).height(7));
+        lengthLabel.setOverflowVisible(false);
 
         Button decLengthBtn = EcoSideBar.createTextButton(Component.literal("-"), 13, 13);
         Button incLengthBtn = EcoSideBar.createTextButton(Component.literal("+"), 13, 13);
@@ -215,8 +216,9 @@ public final class EcoBuildPanel {
                 .layout(l -> l.width(64).height(14).justifyContent(AlignContent.CENTER).alignItems(AlignItems.CENTER));
 
         TextElement switchLabel = new TextElement();
-        switchLabel.addClass("eco-label-sm");
-        switchLabel.layout(l -> l.width(38).height(10));
+        switchLabel.addClass("eco-label-xxs");
+        switchLabel.layout(l -> l.width(38).height(7));
+        switchLabel.setOverflowVisible(false);
 
         Button optionSwitch = new Button().noText();
         optionSwitch.addClass("eco-switch-off");
@@ -261,8 +263,9 @@ public final class EcoBuildPanel {
         // 4. Footer Row (162px = Status Bar [86 or 106] + Optional Variant Icon [18x20] + Build Button [54x18])
         int statusWidth = hasOptionalVariants ? 86 : 106;
         TextElement statusText = new TextElement();
-        statusText.addClass("eco-label-ok");
-        statusText.layout(l -> l.width(statusWidth - 8).height(10));
+        statusText.addClass("eco-label-xxs-ok");
+        statusText.layout(l -> l.width(statusWidth - 8).height(7));
+        statusText.setOverflowVisible(false);
 
         UIElement statusBar = EcoLayout.row(statusText)
             .addClass("eco-builder-status-bar")
@@ -407,8 +410,8 @@ public final class EcoBuildPanel {
             }
 
             statusText.setText(statusComponent);
-            statusText.removeClass(okStatus ? "eco-label-danger" : "eco-label-ok");
-            statusText.addClass(okStatus ? "eco-label-ok" : "eco-label-danger");
+            statusText.removeClass(okStatus ? "eco-label-xxs-danger" : "eco-label-xxs-ok");
+            statusText.addClass(okStatus ? "eco-label-xxs-ok" : "eco-label-xxs-danger");
 
             currentStatusTooltip.clear();
             currentStatusTooltip.add(statusComponent.copy().withStyle(ChatFormatting.WHITE));

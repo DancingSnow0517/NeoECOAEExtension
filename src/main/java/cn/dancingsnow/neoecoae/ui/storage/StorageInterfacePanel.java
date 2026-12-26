@@ -85,10 +85,10 @@ public final class StorageInterfacePanel {
         title.layout(l -> l.width(CONTENT_WIDTH).height(9));
         root.addChild(title);
 
-        // 2. Top row: Mode Card (64x32) + Status Card (94x32), gap 4 -> 162px exact
+        // 2. Top row: Mode Card (64x34) + Status Card (94x34), gap 4 -> 162px exact
         TextElement modeCaption = new TextElement();
         modeCaption.addClass("eco-label-sm");
-        modeCaption.layout(l -> l.width(MODE_INNER_WIDTH).height(8));
+        modeCaption.layout(l -> l.width(MODE_INNER_WIDTH).height(9));
 
         Map<EcoStorageMode, Button> modeButtons = new EnumMap<>(EcoStorageMode.class);
         UIElement modeButtonRow = EcoLayout.row().layout(l -> l.width(MODE_INNER_WIDTH).height(18).gapColumn(5));
@@ -113,16 +113,19 @@ public final class StorageInterfacePanel {
             .layout(l -> l.width(MODE_CARD_WIDTH).height(TOP_CARD_HEIGHT).gapAll(2));
 
         TextElement structureStatus = new TextElement();
-        structureStatus.addClass("eco-label-xs-dark");
-        structureStatus.layout(l -> l.width(STATUS_INNER_WIDTH).height(8));
+        structureStatus.addClass("eco-label-xxs");
+        structureStatus.layout(l -> l.width(STATUS_INNER_WIDTH).height(7));
+        structureStatus.setOverflowVisible(false);
 
         TextElement networkStatus = new TextElement();
-        networkStatus.addClass("eco-label-xs-dark");
-        networkStatus.layout(l -> l.width(STATUS_INNER_WIDTH).height(8));
+        networkStatus.addClass("eco-label-xxs");
+        networkStatus.layout(l -> l.width(STATUS_INNER_WIDTH).height(7));
+        networkStatus.setOverflowVisible(false);
 
         TextElement transferStatus = new TextElement();
-        transferStatus.addClass("eco-label-xs-dark");
-        transferStatus.layout(l -> l.width(STATUS_INNER_WIDTH).height(8));
+        transferStatus.addClass("eco-label-xxs");
+        transferStatus.layout(l -> l.width(STATUS_INNER_WIDTH).height(7));
+        transferStatus.setOverflowVisible(false);
         transferStatus.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> e.hoverTooltips = HoverTooltips.create(
             Component.translatable(
                 "gui.neoecoae.storage_interface.transfer",
@@ -142,7 +145,7 @@ public final class StorageInterfacePanel {
         TextElement filterCaption = new TextElement();
         filterCaption.setText("gui.neoecoae.storage_interface.filter.title", true);
         filterCaption.addClass("eco-label-sm");
-        filterCaption.layout(l -> l.width(CONTENT_WIDTH).height(8));
+        filterCaption.layout(l -> l.width(CONTENT_WIDTH).height(9));
 
         List<EcoFilterSlot> filterSlots = new ArrayList<>(StorageFilterSlots.SLOTS);
         UIElement filterGrid = EcoLayout.column()

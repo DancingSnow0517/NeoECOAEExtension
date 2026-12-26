@@ -1,34 +1,21 @@
 package cn.dancingsnow.neoecoae.block.storage;
 
-import cn.dancingsnow.neoecoae.block.workstation.IntegratedWorkingStationBlock;
 import cn.dancingsnow.neoecoae.api.storage.EcoStorageMode;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import cn.dancingsnow.neoecoae.block.entity.storage.EcoStorageSystemBlockEntity;
+import cn.dancingsnow.neoecoae.block.workstation.IntegratedWorkingStationBlock;
 import cn.dancingsnow.neoecoae.content.storage.StorageStructures;
-import cn.dancingsnow.neoecoae.ui.kit.EcoBuildPanel;
-import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
-import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
-import cn.dancingsnow.neoecoae.ui.kit.EcoSideBar;
+import cn.dancingsnow.neoecoae.ui.storage.StorageHostPanel;
 import com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
-import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
-import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
-import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import dev.vfyjxf.taffy.style.TaffyDisplay;
-import java.util.List;
 import java.util.function.Supplier;
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -151,59 +138,7 @@ public final class EcoStorageSystemBlock extends Block implements EntityBlock, B
         if (!(holder.player.level().getBlockEntity(holder.pos) instanceof EcoStorageSystemBlockEntity host)) {
             return ModularUI.of(UI.empty(), holder.player);
         }
-        // Phase 3A interim host panel exposing variable-length + mirror EcoBuildPanel for immediate testing
-        // (replaced by full StorageHostPanel in Phase 3C).
-        UIElement root = EcoLayout.column()
-            .addClass("panel_bg")
-            .addClass("eco-panel-root")
-            .layout(l -> l.width(178).height(206));
-        root.setOverflowVisible(true);
-
-        TextElement title = new TextElement();
-        title.setText(getName());
-        title.addClass("eco-title");
-        title.layout(l -> l.width(160).height(10));
-        root.addChild(title);
-
-        TextElement status = new TextElement();
-        status.setText(Component.translatable(
-            host.isMultiblockFormed()
-                ? "gui.neoecoae.storage.status_formed"
-                : "gui.neoecoae.storage.status_unformed",
-            host.driveCount(),
-            host.energyCellCount()
-        ));
-        status.addClass(host.isMultiblockFormed() ? "eco-label-ok" : "eco-label-muted");
-        status.layout(l -> l.width(160).height(10));
-        root.addChild(status);
-
-        UIElement builderWindow = EcoBuildPanel.createFloatingWindow(
-            Component.translatable("gui.neoecoae.builder.title"),
-            holder.player,
-            holder.pos,
-            host::frontFacing,
-            List.of(new EcoBuildPanel.VariantOption(
-                getName(),
-                () -> new ItemStack(this),
-                () -> StorageStructures.storageSystem(host.tier())
-            )),
-            () -> {
-                if (host.getLevel() instanceof ServerLevel serverLevel) {
-                    host.recheckStructure(serverLevel);
-                }
-            }
-        );
-        builderWindow.layout(l -> l.display(TaffyDisplay.FLEX));
-        root.addChild(builderWindow);
-
-        Button builderBtn = EcoSideBar.createIconButton("eco-icon-builder");
-        builderBtn.setOnClick(e -> builderWindow.layout(l -> l.display(TaffyDisplay.FLEX)));
-        builderBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
-            Component.translatable("gui.neoecoae.builder.title").withStyle(ChatFormatting.WHITE)
-        ));
-        root.addChild(EcoSideBar.leftButtons(List.of(EcoSideBar.createGuideButton(), builderBtn)));
-
-        return EcoModularUI.create(root, holder.player);
+        return StorageHostPanel.create(host, holder.player);
     }
 
     @Override

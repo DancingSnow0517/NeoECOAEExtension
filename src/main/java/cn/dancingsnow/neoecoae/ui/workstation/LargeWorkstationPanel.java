@@ -115,8 +115,9 @@ public final class LargeWorkstationPanel {
 
         TextElement emptyHint = new TextElement();
         emptyHint.setText("gui.neoecoae.large_workstation.queue_empty_hint", true);
-        emptyHint.addClass("eco-label-xs-center");
-        emptyHint.layout(l -> l.width(69).height(8));
+        emptyHint.addClass("eco-label-xxs-muted-center");
+        emptyHint.layout(l -> l.width(69).height(6));
+        emptyHint.setOverflowVisible(false);
 
         UIElement emptyOverlay = EcoLayout.column(emptyTitle, emptyHint)
             .layout(l -> l.widthPercent(100).heightPercent(100).gapAll(2)
@@ -134,12 +135,14 @@ public final class LargeWorkstationPanel {
         for (int r = 0; r < VISIBLE_TASK_ROWS; r++) {
             final int rowIdx = r;
             TextElement rTitle = new TextElement();
-            rTitle.addClass("eco-label-xs");
-            rTitle.layout(l -> l.width(50).height(8));
+            rTitle.addClass("eco-label-xxs");
+            rTitle.layout(l -> l.width(50).height(6));
+            rTitle.setOverflowVisible(false);
 
             TextElement rDetail = new TextElement();
-            rDetail.addClass("eco-label-xs");
-            rDetail.layout(l -> l.width(50).height(8));
+            rDetail.addClass("eco-label-xxs-muted");
+            rDetail.layout(l -> l.width(50).height(6));
+            rDetail.setOverflowVisible(false);
 
             Button cancelBtn = new Button().noText();
             cancelBtn.addClass("eco-clear-fluid-btn");
@@ -184,10 +187,13 @@ public final class LargeWorkstationPanel {
             .layout(l -> l.width(82).height(99));
 
         // 2b. Middle Controls Column (65px wide = 3px pad + 59px parallelBar + 3px pad, symmetric margins!)
-        TextElement parallelTitle = label("gui.neoecoae.large_workstation.parallel_title", "eco-label-sm", 8);
+        TextElement parallelTitle = label("gui.neoecoae.large_workstation.parallel_title", "eco-label-xxs", 6);
+        parallelTitle.layout(l -> l.width(59));
+        parallelTitle.setOverflowVisible(false);
         TextElement parallelCounter = new TextElement();
         parallelCounter.addClass("eco-label-md");
-        parallelCounter.layout(l -> l.height(9));
+        parallelCounter.layout(l -> l.width(59).height(9));
+        parallelCounter.setOverflowVisible(false);
 
         UIElement parallelBar = EcoGauge.parallelBar(
             () -> {
@@ -197,18 +203,19 @@ public final class LargeWorkstationPanel {
             this::parallelTooltip
         );
 
-        // 2 + 8 + 1 + 9 + 1 + 9 + 2 = 32px -> spans y=9..41
+        // 2 + 6 + 1 + 9 + 1 + 9 + 2 = 30px inside 32px -> spans y=9..41
         UIElement parallelCard = EcoLayout.column(parallelTitle, parallelCounter, parallelBar)
             .addClass("eco-group-frame-compact")
             .layout(l -> l.width(65).height(32).marginTop(9).gapAll(1));
 
-        TextElement controlsTitle = label("gui.neoecoae.large_workstation.controls_heading", "eco-label-sm", 7);
-        controlsTitle.layout(l -> l.marginTop(2));
+        TextElement controlsTitle = label("gui.neoecoae.large_workstation.controls_heading", "eco-label-xxs", 6);
+        controlsTitle.layout(l -> l.width(59));
+        controlsTitle.setOverflowVisible(false);
 
-        TextElement ocLabel = sizedLabel("gui.neoecoae.large_workstation.overclock_short", 15, "eco-label-xs-center", 7);
+        TextElement ocLabel = sizedLabel("gui.neoecoae.large_workstation.overclock_short", 15, "eco-label-xxs-center", 5);
         Button ocSwitch = new Button().noText();
         ocSwitch.addClass(controller.isOverclockEnabled() ? "eco-toggle-on" : "eco-toggle-off");
-        ocSwitch.layout(l -> l.width(15).height(26).paddingAll(0));
+        ocSwitch.layout(l -> l.width(15).height(26).marginTop(1).paddingAll(0));
         ocSwitch.setOnServerClick(e -> {
             if (e.button == 1) {
                 controller.togglePreheat();
@@ -224,12 +231,12 @@ public final class LargeWorkstationPanel {
             Component.translatable("gui.neoecoae.large_workstation.overclock_hint").withStyle(ChatFormatting.GRAY)
         ));
         UIElement ocCol = EcoLayout.column(ocLabel, ocSwitch)
-            .layout(l -> l.width(15).gapAll(1).alignItems(AlignItems.CENTER));
+            .layout(l -> l.width(15).alignItems(AlignItems.CENTER));
 
-        TextElement coolLabel = sizedLabel("gui.neoecoae.large_workstation.cooling_short", 15, "eco-label-xs-center", 7);
+        TextElement coolLabel = sizedLabel("gui.neoecoae.large_workstation.cooling_short", 15, "eco-label-xxs-center", 5);
         Button coolSwitch = new Button().noText();
         coolSwitch.addClass(controller.isActiveCoolingEnabled() ? "eco-toggle-on" : "eco-toggle-off");
-        coolSwitch.layout(l -> l.width(15).height(26).paddingAll(0));
+        coolSwitch.layout(l -> l.width(15).height(26).marginTop(1).paddingAll(0));
         coolSwitch.setOnServerClick(e -> controller.setActiveCoolingEnabled(!controller.isActiveCoolingEnabled()));
         coolSwitch.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
             Component.translatable("gui.neoecoae.large_workstation.active_cooling").withStyle(ChatFormatting.WHITE),
@@ -238,19 +245,23 @@ public final class LargeWorkstationPanel {
                 : "gui.neoecoae.common.disabled").withStyle(ChatFormatting.GRAY)
         ));
         UIElement coolCol = EcoLayout.column(coolLabel, coolSwitch)
-            .layout(l -> l.width(15).gapAll(1).alignItems(AlignItems.CENTER));
+            .layout(l -> l.width(15).alignItems(AlignItems.CENTER));
 
-        // 2 + 7 + 1 + 26 + 2 = 38px -> spans y=51..89 (bottom aligns flush with queueBox!)
-        UIElement controlsCard = EcoLayout.row(ocCol, coolCol)
-            .addClass("eco-group-frame-compact")
-            .layout(l -> l.width(65).height(38).marginTop(1).gapColumn(10)
+        UIElement switchesRow = EcoLayout.row(ocCol, coolCol)
+            .layout(l -> l.width(59).marginTop(2).gapColumn(10)
                 .justifyContent(AlignContent.CENTER).alignItems(AlignItems.CENTER));
 
-        TextElement bandCaption = new TextElement();
-        bandCaption.addClass("eco-label-xs-center");
-        bandCaption.layout(l -> l.width(65).height(8).marginTop(2));
+        // 2 + 6 + 2 + 32 + 2 = 44px inside 46px -> spans y=43..89 (2px below parallelCard, flush with queueBox!)
+        UIElement controlsCard = EcoLayout.column(controlsTitle, switchesRow)
+            .addClass("eco-group-frame-compact")
+            .layout(l -> l.width(65).height(46).marginTop(2));
 
-        UIElement centerCol = EcoLayout.column(parallelCard, controlsTitle, controlsCard, bandCaption)
+        TextElement bandCaption = new TextElement();
+        bandCaption.addClass("eco-label-xxs-muted-center");
+        bandCaption.layout(l -> l.width(65).height(6).marginTop(3));
+        bandCaption.setOverflowVisible(false);
+
+        UIElement centerCol = EcoLayout.column(parallelCard, controlsCard, bandCaption)
             .layout(l -> l.width(65).height(99));
 
         // 82 (queue) + 10 (gap) + 65 (center) = 157px inside 162px -> 10px gap to thermometer on the right too!
@@ -266,18 +277,22 @@ public final class LargeWorkstationPanel {
 
         // ---- RIGHT COLUMN (72px wide, right-aligned to 70px module & status cards) ----
         // 2c. Module Dark Tech Card (70x32) — starts at y=9 flush with queueBox & parallelCard!
-        TextElement moduleHeading = label("gui.neoecoae.large_workstation.module_slot", "eco-label-sm", 8);
+        TextElement moduleHeading = label("gui.neoecoae.large_workstation.module_slot", "eco-label-xxs", 6);
+        moduleHeading.layout(l -> l.width(70).marginTop(2));
+        moduleHeading.setOverflowVisible(false);
 
         TextElement moduleNameText = new TextElement();
-        moduleNameText.addClass("eco-label-light");
-        moduleNameText.layout(l -> l.width(40).height(9));
+        moduleNameText.addClass("eco-label-light-xxs");
+        moduleNameText.layout(l -> l.width(42).height(7));
+        moduleNameText.setOverflowVisible(false);
 
         TextElement moduleStateText = new TextElement();
-        moduleStateText.addClass("eco-label-light-muted");
-        moduleStateText.layout(l -> l.width(40).height(8));
+        moduleStateText.addClass("eco-label-light-muted-xxs");
+        moduleStateText.layout(l -> l.width(42).height(7));
+        moduleStateText.setOverflowVisible(false);
 
         UIElement moduleTextCol = EcoLayout.column(moduleNameText, moduleStateText)
-            .layout(l -> l.width(44).paddingLeft(5).paddingTop(5).gapAll(2));
+            .layout(l -> l.width(46).paddingLeft(5).paddingTop(8).gapAll(2));
 
         UIElement circuitOverlay = new UIElement()
             .addClass("eco-module-circuit-1")
@@ -349,12 +364,14 @@ public final class LargeWorkstationPanel {
             .addClass("eco-status-icon-temp-idle")
             .layout(l -> l.width(18).height(16).paddingLeft(2).justifyContent(AlignContent.CENTER).alignItems(AlignItems.CENTER));
         TextElement tempRowTitle = new TextElement();
-        tempRowTitle.addClass("eco-label-sm");
-        tempRowTitle.layout(l -> l.width(45).height(8));
+        tempRowTitle.addClass("eco-label-xxs");
+        tempRowTitle.layout(l -> l.width(45).height(6));
+        tempRowTitle.setOverflowVisible(false);
         TextElement tempRowSub = new TextElement();
-        tempRowSub.addClass("eco-label-xs");
-        tempRowSub.layout(l -> l.width(45).height(8));
-        UIElement tempStatusRow = EcoLayout.row(tempSocket, EcoLayout.column(tempRowTitle, tempRowSub).layout(l -> l.gapAll(1)))
+        tempRowSub.addClass("eco-label-xxs-muted");
+        tempRowSub.layout(l -> l.width(45).height(6));
+        tempRowSub.setOverflowVisible(false);
+        UIElement tempStatusRow = EcoLayout.row(tempSocket, EcoLayout.column(tempRowTitle, tempRowSub).layout(l -> l.gapAll(2)))
             .layout(l -> l.width(68).height(24).gapColumn(2).alignItems(AlignItems.CENTER));
         tempStatusRow.addEventListener(UIEvents.HOVER_TOOLTIPS, e ->
             e.hoverTooltips = HoverTooltips.create(temperatureTooltip().toArray(Object[]::new)));
@@ -366,12 +383,14 @@ public final class LargeWorkstationPanel {
             .addClass("eco-status-icon-coolant-idle")
             .layout(l -> l.width(18).height(16).paddingLeft(2).justifyContent(AlignContent.CENTER).alignItems(AlignItems.CENTER));
         TextElement coolRowTitle = new TextElement();
-        coolRowTitle.addClass("eco-label-sm");
-        coolRowTitle.layout(l -> l.width(45).height(8));
+        coolRowTitle.addClass("eco-label-xxs");
+        coolRowTitle.layout(l -> l.width(45).height(6));
+        coolRowTitle.setOverflowVisible(false);
         TextElement coolRowSub = new TextElement();
-        coolRowSub.addClass("eco-label-xs");
-        coolRowSub.layout(l -> l.width(45).height(8));
-        UIElement coolStatusRow = EcoLayout.row(coolSocket, EcoLayout.column(coolRowTitle, coolRowSub).layout(l -> l.gapAll(1)))
+        coolRowSub.addClass("eco-label-xxs-muted");
+        coolRowSub.layout(l -> l.width(45).height(6));
+        coolRowSub.setOverflowVisible(false);
+        UIElement coolStatusRow = EcoLayout.row(coolSocket, EcoLayout.column(coolRowTitle, coolRowSub).layout(l -> l.gapAll(2)))
             .layout(l -> l.width(68).height(24).gapColumn(2).alignItems(AlignItems.CENTER));
         coolStatusRow.addEventListener(UIEvents.HOVER_TOOLTIPS, e ->
             e.hoverTooltips = HoverTooltips.create(coolingTooltip().toArray(Object[]::new)));
@@ -383,12 +402,14 @@ public final class LargeWorkstationPanel {
             .addClass("eco-status-icon-overclock-idle")
             .layout(l -> l.width(18).height(16).paddingLeft(2).justifyContent(AlignContent.CENTER).alignItems(AlignItems.CENTER));
         TextElement ocRowTitle = new TextElement();
-        ocRowTitle.addClass("eco-label-sm");
-        ocRowTitle.layout(l -> l.width(45).height(8));
+        ocRowTitle.addClass("eco-label-xxs");
+        ocRowTitle.layout(l -> l.width(45).height(6));
+        ocRowTitle.setOverflowVisible(false);
         TextElement ocRowSub = new TextElement();
-        ocRowSub.addClass("eco-label-xs");
-        ocRowSub.layout(l -> l.width(45).height(8));
-        UIElement ocStatusRow = EcoLayout.row(ocSocket, EcoLayout.column(ocRowTitle, ocRowSub).layout(l -> l.gapAll(1)))
+        ocRowSub.addClass("eco-label-xxs-muted");
+        ocRowSub.layout(l -> l.width(45).height(6));
+        ocRowSub.setOverflowVisible(false);
+        UIElement ocStatusRow = EcoLayout.row(ocSocket, EcoLayout.column(ocRowTitle, ocRowSub).layout(l -> l.gapAll(2)))
             .layout(l -> l.width(68).height(24).gapColumn(2).alignItems(AlignItems.CENTER));
         ocStatusRow.addEventListener(UIEvents.HOVER_TOOLTIPS, e ->
             e.hoverTooltips = HoverTooltips.create(overclockTooltip().toArray(Object[]::new)));
@@ -485,8 +506,8 @@ public final class LargeWorkstationPanel {
                 default -> "eco-temp-icon-base";
             });
             tempRowTitle.setText(bandName);
-            tempRowTitle.removeClass(overheated ? "eco-label-sm" : "eco-label-danger");
-            tempRowTitle.addClass(overheated ? "eco-label-danger" : "eco-label-sm");
+            tempRowTitle.removeClass(overheated ? "eco-label-xxs" : "eco-label-xxs-danger");
+            tempRowTitle.addClass(overheated ? "eco-label-xxs-danger" : "eco-label-xxs");
             tempRowSub.setText(tempOn
                 ? Component.translatable("gui.neoecoae.large_workstation.temp_short",
                     TemperatureFormat.format(kelvin, unit, diff))
@@ -515,8 +536,8 @@ public final class LargeWorkstationPanel {
             ocRowTitle.setText(Component.translatable(overclock
                 ? "gui.neoecoae.large_workstation.overclock_on"
                 : "gui.neoecoae.large_workstation.overclock_off"));
-            ocRowTitle.removeClass(overclock ? "eco-label-sm" : "eco-label-ok");
-            ocRowTitle.addClass(overclock ? "eco-label-ok" : "eco-label-sm");
+            ocRowTitle.removeClass(overclock ? "eco-label-xxs" : "eco-label-xxs-ok");
+            ocRowTitle.addClass(overclock ? "eco-label-xxs-ok" : "eco-label-xxs");
             ocRowSub.setText(Component.translatable("gui.neoecoae.large_workstation.parallel_cap_short",
                 formatCompact(parallelMax)));
         };

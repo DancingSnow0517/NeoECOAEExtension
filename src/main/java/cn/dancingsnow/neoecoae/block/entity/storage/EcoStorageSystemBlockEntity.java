@@ -23,6 +23,7 @@ import cn.dancingsnow.neoecoae.block.storage.EcoStorageCasingBlock;
 import cn.dancingsnow.neoecoae.block.storage.EcoStorageInterfaceBlock;
 import cn.dancingsnow.neoecoae.block.storage.EcoStorageSystemBlock;
 import cn.dancingsnow.neoecoae.block.storage.EcoStorageVentBlock;
+import cn.dancingsnow.neoecoae.content.storage.StorageContent;
 import cn.dancingsnow.neoecoae.content.storage.StorageStructures;
 import cn.dancingsnow.neoecoae.multiblock.MultiblockInstance;
 import cn.dancingsnow.neoecoae.multiblock.MultiblockInstance.Transition;
@@ -33,6 +34,8 @@ import cn.dancingsnow.neoecoae.multiblock.world.LevelMultiblockRegistry;
 import cn.dancingsnow.neoecoae.multiblock.world.LevelWorldView;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.DescSynced;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -42,10 +45,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Containers;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -65,7 +72,45 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
     @DescSynced
     private int priority = 0;
 
+    /**
+     * Number of repeatable storage slices formed (low-frequency topology integer synced only on structure transitions).
+     * Combined with {@code FORMED}, {@code FACING}, and {@code MIRRORED}, allows both server and client to resolve
+     * every mounted {@link EcoDriveBlockEntity} and {@link EcoEnergyCellBlockEntity} deterministically.
+     */
+    @DescSynced
+    private int syncedRepeats = 0;
+
+    @Persisted(key = "infinite_components")
+    private final ItemStacksResourceHandler infiniteComponentSlot = new ItemStacksResourceHandler(1) {
+        @Override
+        public boolean isValid(int index, ItemResource resource) {
+            return index == 0
+                && !resource.isEmpty()
+                && tierSupplier.get().level() >= 9
+                && resource.getItem() == StorageContent.ECO_INFINITE_CELL_COMPONENT.get();
+        }
+
+        @Override
+        protected void onContentsChanged(int index, ItemStack previousContents) {
+            saveChanges();
+        }
+    };
+
     private boolean disbanding = false;
+
+    /**
+     * Minimal open-UI-only snapshot of this Storage Subsystem's own energy cells and idle drain (24 bytes).
+     * Drive bays, bytes, types, and channel distribution are computed directly on the client from synced drives.
+     */
+    public record EnergySnapshot(double storedEnergy, double maxEnergy, double idleDrain) {
+        public static final EnergySnapshot EMPTY = new EnergySnapshot(0.0D, 0.0D, 0.0D);
+
+        public static final Codec<EnergySnapshot> CODEC = RecordCodecBuilder.create(i -> i.group(
+            Codec.DOUBLE.fieldOf("s").forGetter(EnergySnapshot::storedEnergy),
+            Codec.DOUBLE.fieldOf("m").forGetter(EnergySnapshot::maxEnergy),
+            Codec.DOUBLE.fieldOf("d").forGetter(EnergySnapshot::idleDrain)
+        ).apply(i, EnergySnapshot::new));
+    }
 
     public EcoStorageSystemBlockEntity(
         BlockEntityType<?> type,
@@ -92,25 +137,56 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
     }
 
     public boolean isMultiblockFormed() {
+        if (level != null && level.isClientSide()) {
+            BlockState state = getBlockState();
+            return state.hasProperty(EcoStorageSystemBlock.FORMED) && state.getValue(EcoStorageSystemBlock.FORMED);
+        }
         return multiblock.isFormed();
     }
 
     public boolean isMirrored() {
+        if (level != null && level.isClientSide()) {
+            BlockState state = getBlockState();
+            return state.hasProperty(EcoStorageSystemBlock.MIRRORED) && state.getValue(EcoStorageSystemBlock.MIRRORED);
+        }
         StructureOrientation orientation = multiblock.orientation();
         return orientation != null && orientation.mirrored();
     }
 
     public int driveCount() {
+        if (level != null && level.isClientSide()) {
+            return isMultiblockFormed() ? syncedRepeats * 3 : 0;
+        }
         return multiblock.isFormed() ? multiblock.positionsWithRole(SlotRole.DRIVE).size() : 0;
     }
 
     public int energyCellCount() {
+        if (level != null && level.isClientSide()) {
+            return isMultiblockFormed() ? syncedRepeats * 2 : 0;
+        }
         return multiblock.isFormed() ? multiblock.positionsWithRole(SlotRole.ENERGY_CELL).size() : 0;
     }
 
     public List<EcoDriveBlockEntity> mountedDrives() {
-        if (level == null || !multiblock.isFormed()) {
+        if (level == null || !isMultiblockFormed()) {
             return List.of();
+        }
+        if (level.isClientSide()) {
+            if (syncedRepeats <= 0) {
+                return List.of();
+            }
+            StructureOrientation orientation = StructureOrientation.of(frontFacing(), isMirrored());
+            List<EcoDriveBlockEntity> drives = new ArrayList<>(syncedRepeats * 3);
+            for (int i = 0; i < syncedRepeats; i++) {
+                int localX = -2 - i;
+                for (int y = 1; y >= -1; y--) {
+                    BlockPos pos = orientation.localToWorld(worldPosition, new BlockPos(localX, y, 0));
+                    if (level.isLoaded(pos) && level.getBlockEntity(pos) instanceof EcoDriveBlockEntity drive) {
+                        drives.add(drive);
+                    }
+                }
+            }
+            return drives;
         }
         StructureOrientation orientation = multiblock.orientation();
         List<BlockPos> positions = new ArrayList<>(multiblock.positionsWithRole(SlotRole.DRIVE));
@@ -128,9 +204,46 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
         return drives;
     }
 
+    public List<EcoEnergyCellBlockEntity> mountedEnergyCells() {
+        if (level == null || !isMultiblockFormed()) {
+            return List.of();
+        }
+        if (level.isClientSide()) {
+            if (syncedRepeats <= 0) {
+                return List.of();
+            }
+            StructureOrientation orientation = StructureOrientation.of(frontFacing(), isMirrored());
+            List<EcoEnergyCellBlockEntity> cells = new ArrayList<>(syncedRepeats * 2);
+            for (int i = 0; i < syncedRepeats; i++) {
+                int localX = -2 - i;
+                for (int y : new int[]{1, -1}) {
+                    BlockPos pos = orientation.localToWorld(worldPosition, new BlockPos(localX, y, 1));
+                    if (level.isLoaded(pos) && level.getBlockEntity(pos) instanceof EcoEnergyCellBlockEntity cell) {
+                        cells.add(cell);
+                    }
+                }
+            }
+            return cells;
+        }
+        List<EcoEnergyCellBlockEntity> cells = new ArrayList<>();
+        for (BlockPos pos : multiblock.positionsWithRole(SlotRole.ENERGY_CELL)) {
+            if (level.isLoaded(pos) && level.getBlockEntity(pos) instanceof EcoEnergyCellBlockEntity cell) {
+                cells.add(cell);
+            }
+        }
+        return cells;
+    }
+
     public @Nullable EcoStorageInterfaceBlockEntity findInterface() {
-        if (level == null || !multiblock.isFormed()) {
+        if (level == null || !isMultiblockFormed()) {
             return null;
+        }
+        if (level.isClientSide()) {
+            StructureOrientation orientation = StructureOrientation.of(frontFacing(), isMirrored());
+            BlockPos pos = orientation.localToWorld(worldPosition, new BlockPos(1, 0, 1));
+            return level.isLoaded(pos) && level.getBlockEntity(pos) instanceof EcoStorageInterfaceBlockEntity iface
+                ? iface
+                : null;
         }
         for (BlockPos pos : multiblock.positionsWithRole(SlotRole.INTERFACE)) {
             if (level.isLoaded(pos) && level.getBlockEntity(pos) instanceof EcoStorageInterfaceBlockEntity iface) {
@@ -158,8 +271,77 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
         if (this.priority != priority) {
             this.priority = priority;
             saveChanges();
+            markForUpdate();
             IStorageProvider.requestUpdate(getMainNode());
         }
+    }
+
+    public void changePriority(int delta) {
+        int next = (int) Math.clamp((long) this.priority + (long) delta, Integer.MIN_VALUE, Integer.MAX_VALUE);
+        setPriority(next);
+    }
+
+    public ItemStacksResourceHandler infiniteComponentSlot() {
+        return infiniteComponentSlot;
+    }
+
+    public @Nullable EcoDriveBlockEntity findMountedDrive(BlockPos drivePos) {
+        for (EcoDriveBlockEntity drive : mountedDrives()) {
+            if (drive.getBlockPos().equals(drivePos)) {
+                return drive;
+            }
+        }
+        return null;
+    }
+
+    public int getCellPriorityOffset(BlockPos drivePos) {
+        EcoDriveBlockEntity drive = findMountedDrive(drivePos);
+        return drive == null ? 0 : drive.cellPriorityOffset();
+    }
+
+    public boolean setCellPriorityOffset(BlockPos drivePos, int priorityOffset) {
+        EcoDriveBlockEntity drive = findMountedDrive(drivePos);
+        return drive != null && drive.setCellPriorityOffset(priorityOffset);
+    }
+
+    public boolean changeCellPriorityOffset(BlockPos drivePos, int delta) {
+        EcoDriveBlockEntity drive = findMountedDrive(drivePos);
+        if (drive == null) {
+            return false;
+        }
+        int next = (int) Math.clamp((long) drive.cellPriorityOffset() + (long) delta, Integer.MIN_VALUE, Integer.MAX_VALUE);
+        return drive.setCellPriorityOffset(next);
+    }
+
+    /**
+     * Computes live energy storage strictly from this Storage Subsystem's own {@link EcoEnergyCellBlockEntity}
+     * members and this subsystem's own idle power usage (never the entire ME network).
+     */
+    public EnergySnapshot snapshotEnergy() {
+        if (!isMultiblockFormed()) {
+            return EnergySnapshot.EMPTY;
+        }
+        double stored = 0.0D;
+        double max = 0.0D;
+        for (EcoEnergyCellBlockEntity cell : mountedEnergyCells()) {
+            stored += cell.getAECurrentPower();
+            max += cell.getAEMaxPower();
+        }
+        return new EnergySnapshot(stored, max, computeIdlePowerUsage());
+    }
+
+    public double computeIdlePowerUsage() {
+        if (!isMultiblockFormed()) {
+            return 0.0D;
+        }
+        double drain = tier().componentIdlePower();
+        for (EcoDriveBlockEntity drive : mountedDrives()) {
+            EcoStorageCell cell = drive.mountedCell(this);
+            if (cell != null) {
+                drain += cell.getIdleDrain();
+            }
+        }
+        return drain;
     }
 
     /**
@@ -313,6 +495,7 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
         }
         switch (transition.kind()) {
             case FORMED, RESUMED, RECONFIGURED -> {
+                syncedRepeats = multiblock.positionsWithRole(SlotRole.DRIVE).size() / 3;
                 restoreMembers(serverLevel, transition.removedMembers());
                 applyFormedMembers(serverLevel, multiblock.members().keySet());
                 syncInternalGridLinks();
@@ -320,6 +503,7 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
                 updateIdlePowerUsage();
                 IStorageProvider.requestUpdate(getMainNode());
                 refreshDriveLedStates();
+                markForUpdate();
                 EcoStorageInterfaceBlockEntity iface = findInterface();
                 if (iface != null) {
                     iface.refreshOnlineState();
@@ -336,11 +520,13 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
                 }
             }
             case DISBANDED -> {
+                syncedRepeats = 0;
                 clearInternalGridLinks();
                 restoreMembers(serverLevel, transition.removedMembers());
                 syncControllerBlockState();
                 updateIdlePowerUsage();
                 IStorageProvider.requestUpdate(getMainNode());
+                markForUpdate();
             }
             case UNCHANGED -> {
             }
@@ -432,17 +618,7 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
     }
 
     private void updateIdlePowerUsage() {
-        double drain = 0.0D;
-        if (multiblock.isFormed()) {
-            drain = tier().componentIdlePower();
-            for (EcoDriveBlockEntity drive : mountedDrives()) {
-                EcoStorageCell cell = drive.mountedCell(this);
-                if (cell != null) {
-                    drain += cell.getIdleDrain();
-                }
-            }
-        }
-        getMainNode().setIdlePowerUsage(drain);
+        getMainNode().setIdlePowerUsage(computeIdlePowerUsage());
     }
 
     private void clearInternalGridLinks() {
@@ -482,6 +658,18 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
         disbanding = true;
         clearInternalGridLinks();
         if (level instanceof ServerLevel serverLevel) {
+            int count = (int) Math.min(Integer.MAX_VALUE, infiniteComponentSlot.getAmountAsLong(0));
+            if (count > 0) {
+                ItemStack drop = infiniteComponentSlot.getResource(0).toStack(count);
+                infiniteComponentSlot.set(0, ItemResource.EMPTY, 0);
+                Containers.dropItemStack(
+                    serverLevel,
+                    pos.getX() + 0.5,
+                    pos.getY() + 0.5,
+                    pos.getZ() + 0.5,
+                    drop
+                );
+            }
             Set<BlockPos> members = Set.copyOf(multiblock.members().keySet());
             multiblock.onMemberBroken(worldPosition, LevelMultiblockRegistry.forLevel(serverLevel));
             restoreMembers(serverLevel, members);

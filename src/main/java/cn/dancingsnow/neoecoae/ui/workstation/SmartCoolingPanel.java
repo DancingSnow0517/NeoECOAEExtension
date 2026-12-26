@@ -120,12 +120,13 @@ public final class SmartCoolingPanel {
             }
         });
 
-        TextElement currentLabel = sizedLabel("gui.neoecoae.smart_cooling.current_label", "eco-label-sm", 44, 7);
+        TextElement currentLabel = sizedLabel("gui.neoecoae.smart_cooling.current_label", "eco-label-xxs", 44, 6);
         TextElement currentValue = new TextElement();
-        currentValue.addClass("eco-label-accent");
-        currentValue.layout(l -> l.width(44).height(8));
+        currentValue.addClass("eco-label-xxs-accent");
+        currentValue.layout(l -> l.width(44).height(7));
+        currentValue.setOverflowVisible(false);
 
-        TextElement targetLabel = sizedLabel("gui.neoecoae.smart_cooling.target_label", "eco-label-sm", 44, 7);
+        TextElement targetLabel = sizedLabel("gui.neoecoae.smart_cooling.target_label", "eco-label-xxs", 44, 6);
         TextField targetField = new TextField();
         targetField.addClass("eco-text-field");
         targetField.setTextRegexValidator("-?\\d{0,4}(\\.\\d{0,2})?");
@@ -195,7 +196,7 @@ public final class SmartCoolingPanel {
         ).layout(l -> l.width(79).gapAll(1));
 
         // 2. Right Card: Coolant (79px wide) with reusable fluid-only EcoFilterSlot
-        TextElement filterLabel = sizedLabel("gui.neoecoae.smart_cooling.filter_label", "eco-label-sm-center", 48, 8);
+        TextElement filterLabel = sizedLabel("gui.neoecoae.smart_cooling.filter_label", "eco-label-xxs-center", 48, 6);
 
         UIElement filterArrow = new UIElement()
             .addClass("eco-coolant-filter-arrow")
@@ -227,8 +228,9 @@ public final class SmartCoolingPanel {
         UIElement filterFrame = EcoLayout.row(coolantFilter.element()).addClass("panel_border");
 
         TextElement usageValue = new TextElement();
-        usageValue.addClass("eco-label-accent-center");
-        usageValue.layout(l -> l.width(48).height(8));
+        usageValue.addClass("eco-label-xxs-accent-center");
+        usageValue.layout(l -> l.width(48).height(7));
+        usageValue.setOverflowVisible(false);
 
         UIElement coolantLeftCol = EcoLayout.column(filterLabel, filterFrame, usageValue)
             .layout(l -> l.width(48).gapAll(3).alignItems(AlignItems.CENTER).justifyContent(AlignContent.CENTER));
@@ -257,6 +259,7 @@ public final class SmartCoolingPanel {
         TextElement statusLine = new TextElement();
         statusLine.addClass("eco-label-ok");
         statusLine.layout(l -> l.width(162).height(9));
+        statusLine.setOverflowVisible(false);
         root.addChild(statusLine);
 
         // 4. Player inventory (162x76)
@@ -319,8 +322,9 @@ public final class SmartCoolingPanel {
     private static TextElement headerLabel(String key, int width) {
         TextElement t = new TextElement();
         t.setText(key, true);
-        t.addClass("eco-label-sm");
-        t.layout(l -> l.width(width).height(8));
+        t.addClass("eco-label-xxs");
+        t.layout(l -> l.width(width).height(6));
+        t.setOverflowVisible(false);
         return t;
     }
 
