@@ -1,10 +1,16 @@
 package cn.dancingsnow.neoecoae.integration.ae2;
 
 import appeng.api.crafting.IPatternDetails;
-import appeng.api.stacks.*;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.GenericStack;
+import appeng.api.stacks.KeyCounter;
+import appeng.crafting.pattern.AEProcessingPattern;
 import cn.dancingsnow.neoecoae.api.me.pattern.ECOPatternWrappers;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.ECOBatchCraftingHelper;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 import net.minecraft.world.level.Level;
 
 /** An execution-only view. The multiplier is chosen by ECO, never by provider settings. */
@@ -20,26 +26,97 @@ public final class ECOProcessingExecutionPattern implements IPatternDetails, ECO
         if (copies < 1) throw new IllegalArgumentException("Non-positive batch");
         this.original = original;
         this.copies = copies;
-        this.targetCopies = copies;
     }
 
-    /** Each AE2 adapter simulates every input independently. Only retain whole copies for this side. */
+    public static boolean hasMultipleItems(KeyCounter[] inputs) {
+        boolean found = false;
+        for (var input : inputs) {
+            for (var entry : input) {
+                if (entry.getKey() instanceof AEItemKey && entry.getLongValue() > 0) {
+                    if (found) {
+                        return true;
+                    }
+                    found = true;
+                }
+            }
+        }
+        return false;
+    }
+
+    public boolean simulateTarget(KeyCounter[] totals, Predicate<KeyCounter[]> acceptsAll) {
+        targetCopies = copies;
+        if (!hasMultipleItems(totals)) {
+            return finishTarget(acceptsAll.test(totals), false);
+        }
+
+        var ordered = totals;
+        if (needsEmissionOrder(totals.length)) {
+            // Keep the aggregate check for stores without slots before replaying repeated keys in emission order.
+            boolean accepted = acceptsAll.test(totals);
+            if (!accepted || targetCopies < copies) {
+                return finishTarget(accepted, false);
+            }
+            ordered = orderedInputs(totals);
+        }
+
+        try (var slots = new ECOItemSlotSimulation()) {
+            boolean accepted = acceptsAll.test(ordered);
+            return finishTarget(accepted, slots.encounteredSharedSlot());
+        }
+    }
+
+    private boolean needsEmissionOrder(int inputCount) {
+        if (original.getClass() != AEProcessingPattern.class) {
+            return true;
+        }
+
+        // AE2 preserves first occurrence order. Empty positions alone do not require a second simulation.
+        int occupied = 0;
+        for (var stack : ((AEProcessingPattern) original).getSparseInputs()) {
+            if (stack != null && ++occupied > inputCount) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private KeyCounter[] orderedInputs(KeyCounter[] totals) {
+        var ordered = new ArrayList<KeyCounter>(totals.length);
+        pushInputsToExternalInventory(totals, (key, amount) -> {
+            var input = new KeyCounter();
+            input.add(key, amount);
+            ordered.add(input);
+        });
+        return ordered.toArray(KeyCounter[]::new);
+    }
+
+    /** A zero insertion already stops AE2. Keep any tighter upper bound from earlier inputs for a retry. */
     public void observeSimulation(long requested, long inserted) {
-        if (inserted >= requested) return;
+        if (inserted == 0 || inserted >= requested) {
+            return;
+        }
+
         long available = requested % copies == 0 && requested >= copies
                 ? Math.max(0L, inserted) / (requested / copies) : 0L;
         targetCopies = Math.min(targetCopies, available);
     }
 
     /** Never combine capacities from different sides. A retry goes through AE2 again. */
-    public boolean finishTarget(boolean accepted) {
+    private boolean finishTarget(boolean accepted, boolean sharedSlot) {
         long capacity = targetCopies;
-        targetCopies = copies;
-        if (!accepted) return false;
-        if (capacity == copies) {
+        if (accepted && capacity == copies) {
             retryCopies = 0;
             return true;
         }
+
+        if (!accepted && !sharedSlot) {
+            return false;
+        }
+        if (sharedSlot && (capacity == 0 || capacity == copies)) {
+            // Earlier inputs may have taken every free slot. Shrinking them can make the next input fit.
+            capacity = copies / 2;
+        }
+
         retryCopies = Math.max(retryCopies, capacity);
         return false;
     }
