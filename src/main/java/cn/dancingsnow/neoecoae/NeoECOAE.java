@@ -3,6 +3,7 @@ package cn.dancingsnow.neoecoae;
 import cn.dancingsnow.neoecoae.config.NEClientConfig;
 import cn.dancingsnow.neoecoae.config.NEServerConfig;
 import cn.dancingsnow.neoecoae.content.NEContent;
+import cn.dancingsnow.neoecoae.multiblock.world.LevelMultiblockRegistry;
 import cn.dancingsnow.neoecoae.network.ECONetwork;
 import cn.dancingsnow.neoecoae.registration.NERegistrum;
 import com.mojang.logging.LogUtils;
@@ -11,6 +12,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.neoforge.common.NeoForge;
 import org.slf4j.Logger;
 
 @Mod(NeoECOAE.MOD_ID)
@@ -24,6 +26,7 @@ public final class NeoECOAE {
 
         NEContent.register(modBus);
         modBus.addListener(ECONetwork::register);
+        NeoForge.EVENT_BUS.addListener(LevelMultiblockRegistry::onLevelUnload);
 
         modContainer.registerConfig(ModConfig.Type.SYNCED, NEServerConfig.SPEC, "neoeco/server.toml");
         modContainer.registerConfig(ModConfig.Type.CLIENT, NEClientConfig.SPEC, "neoeco/client.toml");
