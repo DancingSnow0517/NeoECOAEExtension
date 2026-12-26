@@ -190,15 +190,22 @@ public class ECOCraftingWorkerBlockEntity extends cn.dancingsnow.neoecoae.blocks
     }
 
     public void reconcileJobTermination() {
-        for (ECOCraftingThread thread : craftingThreads) thread.reconcileJobTermination();
-        if (isWorking()) wakeTickingDevice();
+        reconcileJobTermination(craftingThreads);
     }
 
     public void recoverTerminatedJob(UUID craftingJobId) {
         var threads = threadsByJob.get(craftingJobId);
-        if (threads == null) return;
-        for (var thread : threads) thread.reconcileJobTermination();
-        wakeTickingDevice();
+        if (threads != null) {
+            reconcileJobTermination(threads);
+        }
+    }
+
+    private void reconcileJobTermination(Iterable<ECOCraftingThread> threads) {
+        for (var thread : threads) {
+            thread.reconcileJobTermination();
+        }
+
+        requestNextTickIfWorking();
     }
 
     public void terminateRunningJobs() {
@@ -486,7 +493,7 @@ public class ECOCraftingWorkerBlockEntity extends cn.dancingsnow.neoecoae.blocks
         trackThread(thread, jobId);
         onThreadAvailabilityChanged();
         setChanged();
-        wakeTickingDevice();
+        requestNextTickIfWorking();
     }
 
     @Override
@@ -543,15 +550,19 @@ public class ECOCraftingWorkerBlockEntity extends cn.dancingsnow.neoecoae.blocks
     }
 
     public boolean recoverJobToNetwork(UUID craftingJobId, MEStorage storage) {
-        boolean recoveredAll = true;
         var threads = threadsByJob.get(craftingJobId);
-        if (threads == null) return true;
+        if (threads == null) {
+            return true;
+        }
+
+        boolean recoveredAll = true;
         for (var thread : List.copyOf(threads)) {
             if (thread.belongsToJob(craftingJobId) && !thread.recoverInputsToNetwork(storage)) {
                 recoveredAll = false;
             }
         }
-        if (isWorking()) wakeTickingDevice();
+
+        requestNextTickIfWorking();
         return recoveredAll;
     }
 
@@ -588,8 +599,13 @@ public class ECOCraftingWorkerBlockEntity extends cn.dancingsnow.neoecoae.blocks
 
     public record ClearResult(int threadCount, Set<UUID> jobIds) {}
 
-    private void wakeTickingDevice() {
-        getMainNode().ifPresent((grid, node) -> grid.getTickManager().wakeDevice(node));
+    private void requestNextTickIfWorking() {
+        if (!isWorking()) {
+            return;
+        }
+
+        // wakeDevice preserves the initial or idle interval even when a batch is ready to start or resume.
+        getMainNode().ifPresent((grid, node) -> grid.getTickManager().alertDevice(node));
     }
 
     @Override
