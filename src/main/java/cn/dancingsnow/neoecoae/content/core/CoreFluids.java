@@ -18,6 +18,7 @@ public final class CoreFluids {
             NeoECOAE.id("block/cryotheum_solution_flow")
         )
         .tag(NETags.Fluids.CRYOTHEUM_SOLUTION)
+        .dynamicBucketModel()
         .register();
 
     private CoreFluids() {

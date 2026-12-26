@@ -23,6 +23,7 @@ sourceSets.main.resources {
 }
 
 repositories {
+    def localRepo = mavenLocal()
     mavenCentral()
     exclusiveContent {
         forRepository {
@@ -56,6 +57,12 @@ repositories {
         filter {
             includeGroup 'maven.modrinth'
         }
+    }
+    // Keep mavenLocal() ahead of repositories injected by ModDev (e.g. NeoForge's AE2 mirror)
+    // while still falling back to remote mirrors cleanly on CI when mavenLocal is empty.
+    afterEvaluate {
+        remove(localRepo)
+        addFirst(localRepo)
     }
 }
 
