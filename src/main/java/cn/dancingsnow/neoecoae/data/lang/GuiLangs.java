@@ -268,17 +268,23 @@ public class GuiLangs {
         provider.add("gui.neoecoae.large_integrated_working_station.parallel_and_energy", "Parallel %s · Energy x%s");
         provider.add("gui.neoecoae.large_integrated_working_station.temperature", "Temperature: %s%%");
         provider.add("gui.neoecoae.large_integrated_working_station.temperature_disabled", "Coolant mode: temperature disabled");
-        provider.add("gui.neoecoae.large_integrated_working_station.recovery", "Temperature: %s%% · Cryotheum %s / 15 s");
+        provider.add("gui.neoecoae.large_integrated_working_station.recovery", "Temperature %s%% · Recovery %s / 15 s");
         provider.add("gui.neoecoae.large_integrated_working_station.selected_tier", "Current temperature band: %s (automatic)");
         provider.add("gui.neoecoae.large_integrated_working_station.preheat.on", "Preheating: on (cooling disabled)");
         provider.add("gui.neoecoae.large_integrated_working_station.preheat.off", "Preheat to the next threshold (uses AE; click to start)");
         provider.add("gui.neoecoae.large_integrated_working_station.pause.temperature_low", "Paused: Temperature below batch requirement; preheat manually");
-        provider.add("gui.neoecoae.large_integrated_working_station.pause.overheated", "Overheated: 15 s uninterrupted active cryotheum cooling required");
+        provider.add(
+                "gui.neoecoae.large_integrated_working_station.pause.overheated",
+                "Overheated. Supply recovery coolant for 15 s without interruption (default is Cryotheum Solution)."
+        );
         provider.add("gui.neoecoae.large_integrated_working_station.pause.none", "Status: OK");
         provider.add("gui.neoecoae.large_integrated_working_station.pause.overclock_disabled", "Paused: OC off");
         provider.add("gui.neoecoae.large_integrated_working_station.pause.cooling_disabled", "Paused: Cooling off");
         provider.add("gui.neoecoae.large_integrated_working_station.pause.coolant_missing", "Cooling: No coolant");
-        provider.add("gui.neoecoae.large_integrated_working_station.pause.coolant_tier_low", "Cooling: Unsupported coolant tier");
+        provider.add(
+                "gui.neoecoae.large_integrated_working_station.pause.coolant_tier_low",
+                "Coolant tier or batch limit too low"
+        );
         provider.add("gui.neoecoae.large_integrated_working_station.pause.coolant_insufficient", "Cooling: Insufficient coolant");
         provider.add("gui.neoecoae.large_integrated_working_station.pause.coolant_output_blocked", "Cooling: Coolant output blocked");
         provider.add("gui.neoecoae.large_integrated_working_station.pause.power_missing", "Paused: Low power");
@@ -325,7 +331,9 @@ public class GuiLangs {
         provider.add("gui.neoecoae.workstation.card.cooling", "Active cooling");
         provider.add("gui.neoecoae.workstation.card.natural", "Natural cooling");
         provider.add("gui.neoecoae.workstation.card.overheat_warning", "100% triggers the overheat lock");
-        provider.add("gui.neoecoae.workstation.card.overheat_recovery", "Feed cryotheum for %s seconds in a row to unlock");
+        provider.add(
+                "gui.neoecoae.workstation.card.overheat_recovery", "Supply recovery coolant for %s s continuously"
+        );
         provider.add("gui.neoecoae.workstation.card.temperature_footer", "Bands follow the temperature · rates use the last second");
         provider.add("gui.neoecoae.workstation.card.target_temperature", "Target temperature");
         provider.add("gui.neoecoae.workstation.card.smart_constant", "Smart thermostat");
@@ -433,8 +441,11 @@ public class GuiLangs {
         provider.add("gui.neoecoae.workstation.temperature_unit.hint", "Left-click to cycle; affects only your display");
         provider.add("gui.neoecoae.workstation.temperature_setting", "Temperature and automatic bands");
         provider.add("gui.neoecoae.workstation.temperature_band_limits", "Band %s: at least %s%% · %s parallel");
-        provider.add("gui.neoecoae.workstation.temperature_overheat_hint", "At 100%, recovery needs 15 seconds of continuous cryotheum cooling.");
-        provider.add("gui.neoecoae.workstation.recovery_progress", "Cryotheum recovery: %s / %s s");
+        provider.add(
+                "gui.neoecoae.workstation.temperature_overheat_hint",
+                "At 100%, supply recovery coolant continuously for 15 seconds to restart."
+        );
+        provider.add("gui.neoecoae.workstation.recovery_progress", "Overheat recovery %s / %s s");
         provider.add("gui.neoecoae.workstation.thermal_disabled_hint", "Temperature and preheating are disabled in coolant mode.");
         provider.add("gui.neoecoae.workstation.thermal_disabled_short", "Heat disabled");
         provider.add("gui.neoecoae.workstation.thermal_mode", "Temp. mode");

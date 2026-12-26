@@ -83,16 +83,27 @@ public final class DevWorkstationProbe {
         (thermalTick ? s.thermalNanos : s.requestNanos).add(elapsed);
     }
 
-    public static void manualThermal(Object workstation, LargeWorkstationThermal.State before, double load,
-        double preheatFraction, int tier, boolean consumed, LargeWorkstationThermal.State after) {
+    public static void manualThermal(
+            Object workstation,
+            LargeWorkstationThermal.State before,
+            double load,
+            double preheatFraction,
+            double coolingRate,
+            LargeWorkstationThermal.State after
+    ) {
         Session s = session;
         if (s == null || s.target != workstation) return;
         s.continuity(before);
         s.checkLoad(load);
-        var expected = s.spec.step(before.temperature(), before.overheated(), before.recoveryTicks(),
-            load, preheatFraction, tier, consumed);
-        s.compareThermal("manual", before, after, expected, String.format(Locale.ROOT,
-            "load=%.0f preheat=%.4f tier=%d consumed=%b", load, preheatFraction, tier, consumed), -1);
+        var expected = s.spec.step(
+                before.temperature(), before.overheated(), before.recoveryTicks(),
+                load, preheatFraction, coolingRate
+        );
+        String inputs = String.format(
+                Locale.ROOT, "load=%.0f preheat=%.4f rate=%g",
+                load, preheatFraction, coolingRate
+        );
+        s.compareThermal("manual", before, after, expected, inputs, -1);
         s.lastAfter = after.temperature();
     }
 
@@ -100,17 +111,31 @@ public final class DevWorkstationProbe {
      * @param regulated true when the thermostat tick was paid and applied; otherwise the passive step ran
      * @param coolant   coolant the workstation billed for the tick, or -1 when not regulated
      */
-    public static void smartThermal(Object workstation, LargeWorkstationThermal.State before, double load,
-        boolean regulated, double target, int tier, int coolant, LargeWorkstationThermal.State after) {
+    public static void smartThermal(
+            Object workstation,
+            LargeWorkstationThermal.State before,
+            double load,
+            boolean regulated,
+            double target,
+            double coolingRate,
+            int coolant,
+            LargeWorkstationThermal.State after
+    ) {
         Session s = session;
         if (s == null || s.target != workstation) return;
         s.continuity(before);
         s.checkLoad(load);
-        WorkstationThermalSpec.Outcome expected = regulated
-            ? s.spec.regulate(before.temperature(), before.overheated(), before.recoveryTicks(), load, target, tier)
-            : s.spec.step(before.temperature(), before.overheated(), before.recoveryTicks(), load, 0, 0, false);
-        s.compareThermal(regulated ? "smart" : "smart-passive", before, after, expected, String.format(Locale.ROOT,
-            "load=%.0f target=%.2f tier=%d", load, target, tier), regulated ? coolant : -1);
+        var expected = regulated
+                ? s.spec.regulate(
+                        before.temperature(), before.overheated(), before.recoveryTicks(),
+                        load, target, coolingRate
+                )
+                : s.spec.step(before.temperature(), before.overheated(), before.recoveryTicks(), load, 0, 0);
+        String inputs = String.format(Locale.ROOT, "load=%.0f target=%.2f rate=%g", load, target, coolingRate);
+        s.compareThermal(
+                regulated ? "smart" : "smart-passive", before, after,
+                expected, inputs, regulated ? coolant : -1
+        );
         s.lastAfter = after.temperature();
     }
 

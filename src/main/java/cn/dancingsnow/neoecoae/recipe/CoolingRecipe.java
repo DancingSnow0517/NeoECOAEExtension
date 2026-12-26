@@ -18,7 +18,26 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
 import org.jetbrains.annotations.Contract;
 
-public record CoolingRecipe(SizedFluidIngredient input, FluidStack output, int coolant, int maxOverclock) implements Recipe<CoolingRecipe.Input> {
+public record CoolingRecipe(
+        SizedFluidIngredient input,
+        FluidStack output,
+        int coolant,
+        int maxOverclock,
+        double workstationCoolingRate,
+        int workstationParallelism
+) implements Recipe<CoolingRecipe.Input> {
+
+    public CoolingRecipe {
+        if (!Double.isFinite(workstationCoolingRate) || workstationCoolingRate < 0
+                || workstationCoolingRate > Float.MAX_VALUE || workstationParallelism < 0) {
+            throw new IllegalArgumentException("Invalid workstation cooling rate or parallelism");
+        }
+    }
+
+    /** Recipes using the original constructor inherit both workstation settings from max_overclock. */
+    public CoolingRecipe(SizedFluidIngredient input, FluidStack output, int coolant, int maxOverclock) {
+        this(input, output, coolant, maxOverclock, 0, 0);
+    }
 
     @Contract("-> new")
     public static CoolingRecipeBuilder builder() {
@@ -68,7 +87,11 @@ public record CoolingRecipe(SizedFluidIngredient input, FluidStack output, int c
             SizedFluidIngredient.FLAT_CODEC.fieldOf("input").forGetter(CoolingRecipe::input),
             FluidStack.OPTIONAL_CODEC.fieldOf("output").forGetter(CoolingRecipe::output),
             Codec.INT.fieldOf("coolant").forGetter(CoolingRecipe::coolant),
-            Codec.INT.optionalFieldOf("max_overclock", 0).forGetter(CoolingRecipe::maxOverclock)
+            Codec.INT.optionalFieldOf("max_overclock", 0).forGetter(CoolingRecipe::maxOverclock),
+            Codec.doubleRange(0, Float.MAX_VALUE).optionalFieldOf("workstation_cooling_rate", 0.0)
+                    .forGetter(CoolingRecipe::workstationCoolingRate),
+            Codec.intRange(0, Integer.MAX_VALUE).optionalFieldOf("workstation_parallelism", 0)
+                    .forGetter(CoolingRecipe::workstationParallelism)
         ).apply(ins, CoolingRecipe::new));
 
         private static final StreamCodec<RegistryFriendlyByteBuf, CoolingRecipe> STREAM_CODEC = StreamCodec.composite(
@@ -80,6 +103,10 @@ public record CoolingRecipe(SizedFluidIngredient input, FluidStack output, int c
             CoolingRecipe::coolant,
             ByteBufCodecs.VAR_INT,
             CoolingRecipe::maxOverclock,
+            ByteBufCodecs.DOUBLE,
+            CoolingRecipe::workstationCoolingRate,
+            ByteBufCodecs.VAR_INT,
+            CoolingRecipe::workstationParallelism,
             CoolingRecipe::new
         );
 

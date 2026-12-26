@@ -3,7 +3,7 @@ package cn.dancingsnow.neoecoae.blocks.entity;
 /** Server-wide thermal rule set for the large integrated workstation; fixed for the lifetime of a world. */
 public enum LargeWorkstationThermalDifficulty {
     /**
-     * No temperature mechanic: coolant mode, where the coolant tier alone selects the parallel limit. The saved
+     * No temperature mechanic: coolant mode, where the coolant recipe selects the parallel limit. The saved
      * temperature is frozen; the widest latch keeps loading from clamping or latching it before rules return.
      */
     NONE(LargeWorkstationThermal.ZERO_CELSIUS + 125),

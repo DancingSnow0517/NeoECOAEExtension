@@ -373,6 +373,21 @@ root.addChild(priority.window()); // 客户端和服务端都添加到同一位�
 
 [LargeWorkstationRecipes](../src/main/java/cn/dancingsnow/neoecoae/recipe/LargeWorkstationRecipes.java) 的 `getAll` 返回展示代表，`getGroups/getGroup` 提供组，`getAvailable(level, moduleId)` 返回卡片合法变体。`availableVariants(moduleId)` 保留原始批量与费用；`findScaled` 的实际变体 ID 用于保存任务。展示代表不能代替执行权限或将大批量配方缩为任意小批量。适配器、模块与配方/标签重载会使相关缓存失效。
 
+### 大型集成工作站冷却液
+
+使用 `neoecoae:cooling` 配方，`max_overclock` 须为正整数。普通输入仓和智能冷却控制器都按流体或标签匹配。同一流体匹配多个配方时优先采用最高档位，同档沿用配方顺序。
+
+| 可选字段 | 单位和作用 |
+| --- | --- |
+| `workstation_cooling_rate` | 每刻循环 100 mB 时的基础降温速率，单位 K/s。MEDIUM 仍按温差缩放。 |
+| `workstation_parallelism` | NONE 模式下同时开启超频与主动冷却时的单批并行上限，取正整数。 |
+
+任一字段省略或为 0 时，该项按档位线性插值。基准点为 0 档（0 K/s、256）、2 档（0.1、16,384）、6 档（0.3、65,536）和 9 档（0.6、262,144）。超过 9 档时默认沿用 9 档数值。0 档只用于插值。温度模式的并行档位仍由温度决定。
+
+例如，8 档配方的默认值为 0.5 K/s 和 196,608 并行。可通过 `CoolingRecipe.builder().workstationCoolingRate(0.45).workstationParallelism(131072)` 单独设置。KubeJS 的 `neoecoae.cooling` 也支持上述字段。
+
+默认仅凛冰溶液能解除过热锁定。要指定其他恢复用冷却液，可将具有有效冷却配方的流体 ID 添加到 `data/neoecoae/tags/fluid/workstation_recovery_coolants.json`。恢复要求连续成功冷却 300 刻。虚拟合成的冷却液注册表独立生效。
+
 ### KubeJS 大型集成工作站配方
 
 安装 KubeJS 后，在 `kubejs/server_scripts/` 中使用以下接口添加仅供大型集成工作站执行的原生配方：

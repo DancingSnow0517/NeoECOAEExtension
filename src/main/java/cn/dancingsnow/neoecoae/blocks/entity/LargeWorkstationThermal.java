@@ -195,17 +195,15 @@ public final class LargeWorkstationThermal {
 
     /** Fixed EASY rate of one standard coolant circulation, in kelvin per second. */
     public static double coolingPerSecond(int tier) {
-        return switch (tier) {
-            case 2 -> 0.1;
-            case 6 -> 0.3;
-            case 9 -> 0.6;
-            default -> 0;
-        };
+        return LargeWorkstationOverclock.interpolate(tier, 0, 1, 3, 6) / 10;
     }
 
     /** Kelvin per second removed by one standard coolant circulation at the given temperature. */
     public static double coolingPerSecond(int tier, double temperature) {
-        double rate = coolingPerSecond(tier);
+        return scaledCoolingRate(coolingPerSecond(tier), temperature);
+    }
+
+    static double scaledCoolingRate(double rate, double temperature) {
         if (!mediumRules()) {
             return rate;
         }
@@ -220,7 +218,7 @@ public final class LargeWorkstationThermal {
         return new State(state.temperature + heatingPerSecond(state.temperature) * load / TICKS_PER_SECOND, false, 0);
     }
 
-    /** Recovery credits only a successfully consumed cryotheum tick. An interruption resets all credit. */
+    /** Compatibility entry point for simulations without a fluid registry. */
     public static State tick(State state, double preheatFraction, int coolantTier, boolean consumedCoolant) {
         return tick(state, 0, preheatFraction, coolantTier, consumedCoolant);
     }
@@ -251,18 +249,18 @@ public final class LargeWorkstationThermal {
             State state,
             double processingLoad,
             double target,
-            int coolantTier,
+            double coolingRate,
             int circulation
     ) {
-        if (coolingPerSecond(coolantTier) <= 0 || circulation <= 0) {
+        if (coolingRate <= 0 || circulation <= 0) {
             throw new IllegalArgumentException("Regulation requires a supported coolant and positive circulation");
         }
         if (state.overheated) {
-            return new RegulationPlan(circulation, step(state, 0, 0, coolantTier, true));
+            return new RegulationPlan(circulation, stepWithCooling(state, 0, 0, coolingRate));
         }
 
         boolean medium = mediumRules();
-        double coolingPerTick = coolingPerSecond(coolantTier, state.temperature) / TICKS_PER_SECOND;
+        double coolingPerTick = scaledCoolingRate(coolingRate, state.temperature) / TICKS_PER_SECOND;
         double load = Double.isFinite(processingLoad) ? Math.max(0, processingLoad) : 0;
         double processing = heatingPerSecond(state.temperature) * load / TICKS_PER_SECOND;
         double natural = load == 0
@@ -306,8 +304,20 @@ public final class LargeWorkstationThermal {
             int coolantTier,
             boolean consumedCoolant
     ) {
+        // Tier-only callers have no fluid stack to test against the recovery tag.
+        boolean active = consumedCoolant && (!state.overheated || coolantTier == 9);
+        return stepWithCooling(state, processingLoad, preheatFraction, active ? coolingPerSecond(coolantTier) : 0);
+    }
+
+    /** The controller supplies a positive rate only for paid, recovery-eligible cooling while locked. */
+    static TickResult stepWithCooling(
+            State state,
+            double processingLoad,
+            double preheatFraction,
+            double coolingRate
+    ) {
         if (state.overheated) {
-            if (!consumedCoolant || coolantTier != 9) {
+            if (coolingRate <= 0) {
                 return new TickResult(new State(overheatTemperature(), true, 0), 0, 0, 0, 0);
             }
             int next = state.recoveryTicks + 1;
@@ -322,9 +332,7 @@ public final class LargeWorkstationThermal {
         double load = Double.isFinite(processingLoad) ? Math.max(0, processingLoad) : 0;
         double processing = heatingPerSecond(state.temperature) * load / TICKS_PER_SECOND;
         double availableHeat = state.temperature + processing + preheat - MIN_TEMPERATURE;
-        double cooling = consumedCoolant
-                ? Math.min(availableHeat, coolingPerSecond(coolantTier, state.temperature) / TICKS_PER_SECOND)
-                : 0;
+        double cooling = Math.min(availableHeat, scaledCoolingRate(coolingRate, state.temperature) / TICKS_PER_SECOND);
         double naturalCooling = load == 0 && preheat == 0
                 ? Math.min(availableHeat - cooling, IDLE_COOLING_PER_SECOND / TICKS_PER_SECOND)
                 : 0;
