@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:blasting",
+  "cookingtime": 100,
+  "experience": 0.7,
+  "ingredient": "neoecoae:aluminum_alloy_dust",
+  "result": {
+    "id": "neoecoae:aluminum_alloy_ingot"
+  }
+}

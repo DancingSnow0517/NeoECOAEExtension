@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:smithing_transform",
+  "addition": "#c:ingots/aluminum_alloy",
+  "base": "neoecoae:aluminum_pickaxe",
+  "result": {
+    "id": "neoecoae:aluminum_alloy_pickaxe"
+  },
+  "template": "neoecoae:aluminum_alloy_upgrade_smithing_template"
+}

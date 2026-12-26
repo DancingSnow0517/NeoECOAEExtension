@@ -224,7 +224,10 @@ public final class CoreBlocks {
         return REGISTRUM.block(name, p -> new CertusQuartzClusterBlock(height, aabbOffset, p))
             .initialProperties(() -> Blocks.AMETHYST_CLUSTER)
             .properties(p -> p.sound(sound).lightLevel(state -> lightLevel))
-            .blockstate(() -> (ctx, prov) -> prov.createCrystalCluster(ctx.get()))
+            .blockstate(() -> (ctx, prov) -> {
+                prov.createCrystalCluster(ctx.get());
+                prov.registerSimpleFlatItemModel(ctx.get());
+            })
             .loot((prov, block) -> {
                 if (fullCluster) {
                     addClusterLoot(prov, block);

@@ -1,0 +1,10 @@
+{
+  "type": "ae2:transform",
+  "ingredients": [
+    "neoecoae:chipped_budding_energized_crystal",
+    "#c:gems/energized_crystal"
+  ],
+  "result": {
+    "id": "neoecoae:flawed_budding_energized_crystal"
+  }
+}

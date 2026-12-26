@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "neoecoae:raw_aluminum_block"
+  ],
+  "result": {
+    "count": 9,
+    "id": "neoecoae:raw_aluminum_ore"
+  }
+}

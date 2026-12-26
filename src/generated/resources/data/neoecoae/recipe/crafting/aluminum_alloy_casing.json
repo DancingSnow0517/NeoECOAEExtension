@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "A": "#c:ingots/aluminum_alloy",
+    "B": "ae2:quartz_vibrant_glass",
+    "C": "neoecoae:crystal_ingot"
+  },
+  "pattern": [
+    "ABA",
+    "BCB",
+    "ABA"
+  ],
+  "result": {
+    "id": "neoecoae:aluminum_alloy_casing"
+  }
+}

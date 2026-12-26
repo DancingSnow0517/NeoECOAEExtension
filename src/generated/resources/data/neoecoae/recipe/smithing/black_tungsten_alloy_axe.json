@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:smithing_transform",
+  "addition": "#c:ingots/black_tungsten_alloy",
+  "base": "neoecoae:tungsten_axe",
+  "result": {
+    "id": "neoecoae:black_tungsten_alloy_axe"
+  },
+  "template": "neoecoae:black_tungsten_alloy_upgrade_smithing_template"
+}

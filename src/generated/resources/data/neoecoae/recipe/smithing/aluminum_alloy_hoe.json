@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:smithing_transform",
+  "addition": "#c:ingots/aluminum_alloy",
+  "base": "neoecoae:aluminum_hoe",
+  "result": {
+    "id": "neoecoae:aluminum_alloy_hoe"
+  },
+  "template": "neoecoae:aluminum_alloy_upgrade_smithing_template"
+}

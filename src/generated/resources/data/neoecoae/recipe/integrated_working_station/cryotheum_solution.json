@@ -1,0 +1,18 @@
+{
+  "type": "neoecoae:integrated_working_station",
+  "energy": 20000,
+  "fluid_output": {
+    "amount": 1000,
+    "id": "neoecoae:cryotheum_solution"
+  },
+  "input_fluid": {
+    "amount": 1000,
+    "ingredient": "#minecraft:water"
+  },
+  "input_items": [
+    {
+      "count": 4,
+      "ingredient": "neoecoae:cryotheum"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "type": "neoecoae:cooling",
+  "coolant": 1500,
+  "input": {
+    "amount": 100,
+    "ingredient": "#minecraft:water"
+  },
+  "max_overclock": 2
+}

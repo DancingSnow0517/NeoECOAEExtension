@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:smelting",
+  "cookingtime": 200,
+  "experience": 0.35,
+  "ingredient": "neoecoae:iron_dust",
+  "result": {
+    "id": "minecraft:iron_ingot"
+  }
+}

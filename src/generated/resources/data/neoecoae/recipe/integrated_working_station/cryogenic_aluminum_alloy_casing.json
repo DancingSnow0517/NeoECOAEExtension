@@ -1,0 +1,25 @@
+{
+  "type": "neoecoae:integrated_working_station",
+  "energy": 50000,
+  "input_fluid": {
+    "amount": 2000,
+    "ingredient": "neoecoae:cryotheum_solution"
+  },
+  "input_items": [
+    {
+      "count": 4,
+      "ingredient": "neoecoae:aluminum_alloy_casing"
+    },
+    {
+      "count": 8,
+      "ingredient": "neoecoae:cryotheum_crystal"
+    },
+    {
+      "count": 8,
+      "ingredient": "#c:dusts/energized_crystal"
+    }
+  ],
+  "item_output": {
+    "id": "neoecoae:cryogenic_aluminum_alloy_casing"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:blasting",
+  "cookingtime": 100,
+  "experience": 1.0,
+  "ingredient": "neoecoae:black_tungsten_alloy_dust",
+  "result": {
+    "id": "neoecoae:black_tungsten_alloy_ingot"
+  }
+}

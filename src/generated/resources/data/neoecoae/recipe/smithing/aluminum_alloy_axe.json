@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:smithing_transform",
+  "addition": "#c:ingots/aluminum_alloy",
+  "base": "neoecoae:aluminum_axe",
+  "result": {
+    "id": "neoecoae:aluminum_alloy_axe"
+  },
+  "template": "neoecoae:aluminum_alloy_upgrade_smithing_template"
+}
