@@ -67,3 +67,7 @@ Detailed rules and verified workarounds for building themeable, pixel-accurate A
 ### Pitfall E: Headless Layout Unit Tests (`LDLib2.isServer()`)
 - **Gotcha**: `UIElement.layout(Consumer)` returns early when `LDLib2.isServer()` is true (including NeoForge's `unitTest` server distribution).
 - **Rule**: In headless JUnit layout tests (see `WorkstationLayoutTest`), mutate layout via `element.getLayout()` directly, parse `assets/neoecoae/lss/eco.lss` via `Stylesheet.parse(lss)`, run `mui.init(854, 480)`, and assert exact computed coordinates and sizes.
+
+### Pitfall F: Never Return `null` from `BlockUI#createUI` (Simultaneous Break + Right-Click Crash)
+- **Bug**: LDLib2 26.4's `ModularUIContainerMenu.<init>` calls `setModularUI(createUI(holder))` unconditionally and throws `NullPointerException` (disconnecting the client) if `createUI` returns `null`. When a player presses left-click (break) and right-click (open UI) simultaneously, the server can send `OpenMenu` right before the client breaks the block, causing `level.getBlockEntity(pos)` to be `null` on the client.
+- **Rule**: Verify the target BE exists in `useWithoutItem` before calling `BlockUIMenuType.openUI`, AND **never** return `null` from `BlockUI#createUI(holder)` — always return `ModularUI.of(UI.empty(), holder.player)` as a non-null fallback when the BE is absent or mismatched.
