@@ -1,6 +1,11 @@
 package cn.dancingsnow.neoecoae.content;
 
 import cn.dancingsnow.neoecoae.api.registry.NERegistries;
+import cn.dancingsnow.neoecoae.content.core.CoreBlocks;
+import cn.dancingsnow.neoecoae.content.core.CoreFluids;
+import cn.dancingsnow.neoecoae.content.core.CoreItems;
+import cn.dancingsnow.neoecoae.content.core.CoreTools;
+import cn.dancingsnow.neoecoae.data.worldgen.NEWorldgen;
 import net.neoforged.bus.api.IEventBus;
 
 /**
@@ -12,6 +17,12 @@ public final class NEContent {
 
     public static void register(IEventBus modBus) {
         modBus.addListener(NERegistries::onNewRegistry);
+        NECreativeTabs.init();
         NETiers.init();
+        CoreBlocks.init();
+        CoreItems.init();
+        CoreTools.init();
+        CoreFluids.init();
+        NEWorldgen.init();
     }
 }

@@ -1,0 +1,26 @@
+{
+  "values": [
+    "neoecoae:aluminum_ore",
+    "neoecoae:raw_aluminum_block",
+    "neoecoae:aluminum_block",
+    "neoecoae:tungsten_ore",
+    "neoecoae:raw_tungsten_block",
+    "neoecoae:tungsten_block",
+    "neoecoae:aluminum_alloy_block",
+    "neoecoae:black_tungsten_alloy_block",
+    "neoecoae:aluminum_alloy_casing",
+    "neoecoae:cryogenic_aluminum_alloy_casing",
+    "neoecoae:black_tungsten_alloy_casing",
+    "neoecoae:energized_crystal_block",
+    "neoecoae:energized_fluix_crystal_block",
+    "neoecoae:energized_superconductive_block",
+    "neoecoae:damaged_budding_energized_crystal",
+    "neoecoae:chipped_budding_energized_crystal",
+    "neoecoae:flawed_budding_energized_crystal",
+    "neoecoae:flawless_budding_energized_crystal",
+    "neoecoae:small_energized_crystal_bud",
+    "neoecoae:medium_energized_crystal_bud",
+    "neoecoae:large_energized_crystal_bud",
+    "neoecoae:energized_crystal_cluster"
+  ]
+}

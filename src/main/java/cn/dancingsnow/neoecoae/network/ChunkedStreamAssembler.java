@@ -2,6 +2,7 @@ package cn.dancingsnow.neoecoae.network;
 
 import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Versioned chunked byte-stream reassembler used for large menu payloads
@@ -16,7 +17,7 @@ public final class ChunkedStreamAssembler {
 
     private long activeRevision = Long.MIN_VALUE;
     private int expectedChunks;
-    private byte[][] chunks;
+    private byte @Nullable [] @Nullable [] chunks;
     private int receivedChunks;
     private int receivedBytes;
     private boolean completed;

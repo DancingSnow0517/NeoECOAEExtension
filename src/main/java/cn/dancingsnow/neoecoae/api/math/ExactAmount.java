@@ -2,6 +2,7 @@ package cn.dancingsnow.neoecoae.api.math;
 
 import java.math.BigInteger;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Immutable non-negative exact integer amount with three internal representations:
@@ -21,9 +22,9 @@ public final class ExactAmount implements Comparable<ExactAmount> {
 
     private final long high;
     private final long low;
-    private final BigInteger big;
+    private final @Nullable BigInteger big;
 
-    private ExactAmount(long high, long low, BigInteger big) {
+    private ExactAmount(long high, long low, @Nullable BigInteger big) {
         this.high = high;
         this.low = low;
         this.big = big;

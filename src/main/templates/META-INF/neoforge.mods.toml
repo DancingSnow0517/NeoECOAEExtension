@@ -6,9 +6,12 @@ modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
 displayURL="https://github.com/DancingSnow0517/NeoECOAEExtension"
-logoFile="icon.png"
+iconFile="icon.png"
 authors="${mod_authors}"
 description='''${mod_description}'''
+
+[[mixins]]
+config="neoecoae.mixins.json"
 
 [[dependencies.${mod_id}]]
     modId="neoforge"
