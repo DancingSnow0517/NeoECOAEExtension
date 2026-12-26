@@ -4,6 +4,7 @@ import appeng.api.stacks.GenericStack;
 import cn.dancingsnow.neoecoae.api.component.AutoExportSides;
 import cn.dancingsnow.neoecoae.api.math.ExactAmount;
 import cn.dancingsnow.neoecoae.block.entity.workstation.LargeIntegratedWorkingStationBlockEntity;
+import cn.dancingsnow.neoecoae.util.StorageFilterSlots;
 import cn.dancingsnow.neoecoae.util.WorkstationThermal;
 import com.lowdragmc.lowdraglib2.plugin.ILDLibPlugin;
 import com.lowdragmc.lowdraglib2.plugin.LDLibPlugin;
@@ -70,6 +71,12 @@ public final class NeoECOAELDLibPlugin implements ILDLibPlugin {
         AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(LargeIntegratedWorkingStationBlockEntity.Telemetry.class)
             .codec(LargeIntegratedWorkingStationBlockEntity.Telemetry.CODEC)
             .streamCodec(ByteBufCodecs.fromCodecWithRegistries(LargeIntegratedWorkingStationBlockEntity.Telemetry.CODEC))
+            .copyMark(Function.identity())
+            .build());
+
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(StorageFilterSlots.class)
+            .codec(StorageFilterSlots.CODEC)
+            .streamCodec(StorageFilterSlots.STREAM_CODEC)
             .copyMark(Function.identity())
             .build());
     }

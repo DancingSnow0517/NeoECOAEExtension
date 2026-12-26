@@ -23,6 +23,8 @@ import cn.dancingsnow.neoecoae.block.entity.storage.EcoEnergyCellBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.storage.EcoStorageInterfaceBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.storage.EcoStorageSystemBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.storage.StorageMemberBlockEntity;
+import cn.dancingsnow.neoecoae.client.model.EcoDriveModel;
+import cn.dancingsnow.neoecoae.client.renderer.EcoDriveRenderer;
 import cn.dancingsnow.neoecoae.content.NETiers;
 import cn.dancingsnow.neoecoae.item.storage.EcoInfiniteKeyCellItem;
 import cn.dancingsnow.neoecoae.item.storage.EcoStorageCellItem;
@@ -41,6 +43,8 @@ import net.minecraft.client.data.models.blockstates.PropertyDispatch;
 import net.minecraft.client.data.models.model.ItemModelUtils;
 import net.minecraft.client.data.models.model.ModelTemplates;
 import net.minecraft.client.data.models.model.TextureMapping;
+import net.minecraft.client.renderer.block.dispatch.Variant;
+import net.minecraft.client.renderer.block.dispatch.VariantMutator;
 import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.network.chat.Component;
 import net.minecraft.tags.BlockTags;
@@ -53,6 +57,8 @@ import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.client.model.generators.blockstate.CustomBlockStateModelBuilder;
+import net.neoforged.neoforge.client.model.generators.blockstate.UnbakedMutator;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 
 /**
@@ -280,13 +286,35 @@ public final class StorageContent {
         .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
         .lang("ECO Storage Drive")
         .blockstate(() -> (ctx, prov) -> {
-            MultiVariant empty = BlockModelGenerators.plainVariant(NeoECOAE.id("block/eco_drive_empty"));
-            MultiVariant full = BlockModelGenerators.plainVariant(NeoECOAE.id("block/eco_drive_full"));
+            MultiVariant empty = MultiVariant.of(
+                new CustomBlockStateModelBuilder.Simple(
+                    new EcoDriveModel.Unbaked(new Variant(NeoECOAE.id("block/eco_drive_empty")))
+                )
+            );
+            MultiVariant full = MultiVariant.of(
+                new CustomBlockStateModelBuilder.Simple(
+                    new EcoDriveModel.Unbaked(new Variant(NeoECOAE.id("block/eco_drive_full")))
+                )
+            );
+            PropertyDispatch<UnbakedMutator> facingDispatch = PropertyDispatch
+                .modifyUnbaked(EcoDriveBlock.FACING)
+                .generate(facing -> {
+                    VariantMutator mutator = switch (facing) {
+                        case EAST -> BlockModelGenerators.Y_ROT_90;
+                        case SOUTH -> BlockModelGenerators.Y_ROT_180;
+                        case WEST -> BlockModelGenerators.Y_ROT_270;
+                        default -> BlockModelGenerators.NOP;
+                    };
+                    return UnbakedMutator.builder()
+                        .add(EcoDriveModel.Unbaked.class, u -> new EcoDriveModel.Unbaked(u.variant().with(mutator)))
+                        .build();
+                });
             prov.blockStateOutput.accept(
                 MultiVariantGenerator.dispatch(ctx.get())
                     .with(PropertyDispatch.initial(EcoDriveBlock.HAS_CELL)
-                        .generate(has -> has ? full : empty))
-                    .with(BlockModelGenerators.ROTATION_HORIZONTAL_FACING)
+                        .select(false, empty)
+                        .select(true, full))
+                    .withUnbaked(facingDispatch)
             );
             prov.registerSimpleItemModel(ctx.get(), NeoECOAE.id("block/eco_drive_empty"));
         })
@@ -348,6 +376,7 @@ public final class StorageContent {
     public static final BlockEntityEntry<EcoDriveBlockEntity> ECO_DRIVE_BE = REGISTRUM
         .blockEntity("eco_drive", EcoDriveBlockEntity::new)
         .validBlock(ECO_DRIVE)
+        .renderer(() -> EcoDriveRenderer::new)
         .onRegister(type -> AEBaseBlockEntity.registerBlockEntityItem(type, ECO_DRIVE.get().asItem()))
         .registerCapability(event -> event.registerBlockEntity(
             Capabilities.Item.BLOCK,
@@ -405,6 +434,35 @@ public final class StorageContent {
         REGISTRUM.addRawLang("tooltip.neoecoae.creative_cell.configured", "Configured Keys: %s");
         REGISTRUM.addRawLang("gui.neoecoae.storage.status_formed", "Formed: %s Drives, %s Energy Cells");
         REGISTRUM.addRawLang("gui.neoecoae.storage.status_unformed", "Unformed (use Auto-Builder to assemble)");
+        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.title", "Storage Subsystem I/O Port");
+        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.mode.storage", "Storage");
+        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.mode.input", "Input");
+        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.mode.output", "Output");
+        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.structure", "Infinite");
+        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.infinite_ready", "Ready");
+        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.infinite_unavailable", "Not ready");
+        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.network", "Network");
+        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.connected", "Online");
+        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.disconnected", "Offline");
+        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.transfer", "Transfer: %s/tick");
+        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.filter.title", "Resource Filters");
+        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.filter.hint", "Left-click: Set | Right-click: Clear");
+        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.filter.edit",
+            "Left-click with a sample to set; right-click to clear. Fluid containers select the fluid; Shift selects the item.");
+        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.filter.rule",
+            "Input/output: an empty list allows all resources; otherwise only exact matches pass. Storage mode does not use this filter.");
+        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.filter.unavailable",
+            "This saved resource is unavailable. Clear or replace the filter to change it.");
+        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.ignore_creative.on", "Ignore creative cell input: On");
+        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.ignore_creative.off", "Ignore creative cell input: Off");
+        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.ignore_creative.description",
+            "Input mode only: skip resources whose stored amount does not change after extraction");
+        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.exclude_storage_bus.on",
+            "Exclude storage bus containers: On");
+        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.exclude_storage_bus.off",
+            "Exclude storage bus containers: Off");
+        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.exclude_storage_bus.description",
+            "Input and output modes: skip storage exposed through ME storage buses");
     }
 
     private StorageContent() {

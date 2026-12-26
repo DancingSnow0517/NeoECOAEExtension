@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.block.entity.storage;
 
+import appeng.api.storage.cells.CellState;
 import cn.dancingsnow.neoecoae.api.storage.EcoStorageCell;
 import cn.dancingsnow.neoecoae.api.storage.IEcoStorageCellItem;
 import cn.dancingsnow.neoecoae.block.storage.EcoDriveBlock;
@@ -30,6 +31,12 @@ public final class EcoDriveBlockEntity extends StorageMemberBlockEntity {
     @RequireRerender
     private final DriveCellHandler cellHandler = new DriveCellHandler();
 
+    @DescSynced
+    private CellState syncedCellState = CellState.ABSENT;
+
+    @DescSynced
+    private boolean syncedOnline = false;
+
     private @Nullable EcoStorageCell cachedCell;
 
     public EcoDriveBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
@@ -43,6 +50,48 @@ public final class EcoDriveBlockEntity extends StorageMemberBlockEntity {
     public ItemStack cellStack() {
         persistCachedCell();
         return cellHandler.liveStack();
+    }
+
+    public CellState syncedCellState() {
+        return syncedCellState;
+    }
+
+    public boolean syncedOnline() {
+        return syncedOnline;
+    }
+
+    public boolean isMounted() {
+        return controllerPos() != null;
+    }
+
+    /**
+     * Updates the low-frequency client-synced LED fields only when online or fill state changes.
+     */
+    public void refreshLedState(@Nullable EcoStorageSystemBlockEntity host, boolean online) {
+        if (level == null || level.isClientSide()) {
+            return;
+        }
+        CellState nextState = CellState.ABSENT;
+        if (host != null) {
+            EcoStorageCell cell = mountedCell(host);
+            if (cell != null) {
+                nextState = cell.getStatus();
+            }
+        }
+        boolean nextOnline = host != null && online;
+        if (this.syncedCellState != nextState || this.syncedOnline != nextOnline) {
+            this.syncedCellState = nextState;
+            this.syncedOnline = nextOnline;
+            markForUpdate();
+        }
+    }
+
+    @Override
+    public void bindController(@Nullable BlockPos pos) {
+        super.bindController(pos);
+        if (pos == null) {
+            refreshLedState(null, false);
+        }
     }
 
     public boolean canInsertCell(ItemStack stack) {
@@ -94,6 +143,10 @@ public final class EcoDriveBlockEntity extends StorageMemberBlockEntity {
     private void onCellMutated() {
         persistCachedCell();
         saveChanges();
+        EcoStorageSystemBlockEntity host = findController();
+        if (host != null) {
+            refreshLedState(host, host.isMultiblockFormed() && host.getMainNode().isOnline());
+        }
     }
 
     private boolean isCompatibleCellResource(ItemResource resource) {
@@ -184,6 +237,8 @@ public final class EcoDriveBlockEntity extends StorageMemberBlockEntity {
             EcoStorageSystemBlockEntity host = findController();
             if (host != null) {
                 host.onDriveInventoryChanged();
+            } else {
+                refreshLedState(null, false);
             }
         }
     }

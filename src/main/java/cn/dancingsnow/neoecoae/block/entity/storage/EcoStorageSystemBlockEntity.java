@@ -1,12 +1,17 @@
 package cn.dancingsnow.neoecoae.block.entity.storage;
 
 import cn.dancingsnow.neoecoae.block.entity.EcoNetworkedBlockEntity;
+import appeng.api.config.Actionable;
 import appeng.api.networking.GridHelper;
 import appeng.api.networking.IGridConnection;
 import appeng.api.networking.IGridNode;
+import appeng.api.networking.security.IActionSource;
 import appeng.api.orientation.BlockOrientation;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.IStorageMounts;
 import appeng.api.storage.IStorageProvider;
+import appeng.api.storage.MEStorage;
 import appeng.api.util.AECableType;
 import appeng.blockentity.grid.AENetworkedBlockEntity;
 import cn.dancingsnow.neoecoae.api.storage.EcoStorageCell;
@@ -35,6 +40,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -53,6 +59,7 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
     private final Supplier<EcoTierSpec> tierSupplier;
     private final MultiblockInstance<BlockState> multiblock;
     private final List<IGridConnection> internalConnections = new ArrayList<>();
+    private final MEStorage hostStorageView = new CombinedHostStorage();
 
     @Persisted(key = "priority")
     @DescSynced
@@ -163,9 +170,28 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
         return (int) Math.clamp((long) hostPriority + (long) cellOffset, Integer.MIN_VALUE, Integer.MAX_VALUE);
     }
 
+    public EcoStorageMode activeStorageMode() {
+        EcoStorageInterfaceBlockEntity iface = findInterface();
+        return iface != null ? iface.storageMode() : EcoStorageMode.STORAGE;
+    }
+
+    public void onStorageModeChanged() {
+        syncControllerBlockState();
+        IStorageProvider.requestUpdate(getMainNode());
+        refreshDriveLedStates();
+    }
+
+    /**
+     * Direct priority-ordered view over this host's mounted drives, used by the Storage Interface
+     * fast-transfer engine while the drives are unmounted from the ME network in INPUT/OUTPUT mode.
+     */
+    public MEStorage combinedHostStorage() {
+        return hostStorageView;
+    }
+
     @Override
     public void mountInventories(IStorageMounts storageMounts) {
-        if (!multiblock.isFormed()) {
+        if (!multiblock.isFormed() || activeStorageMode() != EcoStorageMode.STORAGE) {
             return;
         }
         for (EcoDriveBlockEntity drive : mountedDrives()) {
@@ -179,6 +205,27 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
     public void onDriveInventoryChanged() {
         IStorageProvider.requestUpdate(getMainNode());
         updateIdlePowerUsage();
+        refreshDriveLedStates();
+        EcoStorageInterfaceBlockEntity iface = findInterface();
+        if (iface != null) {
+            iface.wakeTransferTick();
+        }
+    }
+
+    public void refreshDriveLedStates() {
+        if (level == null || level.isClientSide()) {
+            return;
+        }
+        boolean online = multiblock.isFormed() && getMainNode().isOnline();
+        for (EcoDriveBlockEntity drive : mountedDrives()) {
+            drive.refreshLedState(this, online);
+        }
+    }
+
+    @Override
+    public void onMainNodeStateChanged(appeng.api.networking.IGridNodeListener.State reason) {
+        super.onMainNodeStateChanged(reason);
+        refreshDriveLedStates();
     }
 
     public void recheckStructure(ServerLevel serverLevel) {
@@ -272,10 +319,21 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
                 syncControllerBlockState();
                 updateIdlePowerUsage();
                 IStorageProvider.requestUpdate(getMainNode());
+                refreshDriveLedStates();
+                EcoStorageInterfaceBlockEntity iface = findInterface();
+                if (iface != null) {
+                    iface.refreshOnlineState();
+                    iface.wakeTransferTick();
+                }
             }
             case HIBERNATED -> {
                 clearInternalGridLinks();
                 IStorageProvider.requestUpdate(getMainNode());
+                refreshDriveLedStates();
+                EcoStorageInterfaceBlockEntity iface = findInterface();
+                if (iface != null) {
+                    iface.refreshOnlineState();
+                }
             }
             case DISBANDED -> {
                 clearInternalGridLinks();
@@ -429,5 +487,82 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
             restoreMembers(serverLevel, members);
         }
         super.preRemoveSideEffects(pos, state);
+    }
+
+    private record PrioritizedCell(EcoStorageCell cell, int effectivePriority) {
+    }
+
+    private final class CombinedHostStorage implements MEStorage {
+        private List<PrioritizedCell> snapshotDescending() {
+            if (!multiblock.isFormed()) {
+                return List.of();
+            }
+            List<EcoDriveBlockEntity> drives = mountedDrives();
+            List<PrioritizedCell> cells = new ArrayList<>(drives.size());
+            for (EcoDriveBlockEntity drive : drives) {
+                EcoStorageCell cell = drive.mountedCell(EcoStorageSystemBlockEntity.this);
+                if (cell != null) {
+                    cells.add(new PrioritizedCell(cell, effectiveMountPriority(priority, cell.priority())));
+                }
+            }
+            cells.sort((a, b) -> Integer.compare(b.effectivePriority(), a.effectivePriority()));
+            return cells;
+        }
+
+        @Override
+        public long insert(AEKey what, long amount, Actionable mode, IActionSource source) {
+            if (amount <= 0L) {
+                return 0L;
+            }
+            List<PrioritizedCell> cells = snapshotDescending();
+            long remaining = amount;
+            List<EcoStorageCell> secondPass = new ArrayList<>(cells.size());
+            int index = 0;
+            while (index < cells.size() && remaining > 0L) {
+                int groupPriority = cells.get(index).effectivePriority();
+                secondPass.clear();
+                while (index < cells.size() && cells.get(index).effectivePriority() == groupPriority && remaining > 0L) {
+                    EcoStorageCell cell = cells.get(index++).cell();
+                    if (cell.isPreferredStorageFor(what, source)) {
+                        remaining -= cell.insert(what, remaining, mode, source);
+                    } else {
+                        secondPass.add(cell);
+                    }
+                }
+                for (EcoStorageCell cell : secondPass) {
+                    if (remaining <= 0L) {
+                        break;
+                    }
+                    remaining -= cell.insert(what, remaining, mode, source);
+                }
+            }
+            return amount - remaining;
+        }
+
+        @Override
+        public long extract(AEKey what, long amount, Actionable mode, IActionSource source) {
+            if (amount <= 0L) {
+                return 0L;
+            }
+            List<PrioritizedCell> cells = snapshotDescending();
+            long remaining = amount;
+            // Extract from lowest priority first, matching AE2's NetworkStorage semantics.
+            for (int i = cells.size() - 1; i >= 0 && remaining > 0L; i--) {
+                remaining -= cells.get(i).cell().extract(what, remaining, mode, source);
+            }
+            return amount - remaining;
+        }
+
+        @Override
+        public void getAvailableStacks(KeyCounter out) {
+            for (PrioritizedCell entry : snapshotDescending()) {
+                entry.cell().getAvailableStacks(out);
+            }
+        }
+
+        @Override
+        public Component getDescription() {
+            return getBlockState().getBlock().getName();
+        }
     }
 }

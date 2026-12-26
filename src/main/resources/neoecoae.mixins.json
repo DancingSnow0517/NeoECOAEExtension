@@ -2,9 +2,12 @@
   "required": true,
   "minVersion": "0.8",
   "package": "cn.dancingsnow.neoecoae.mixins",
+  "plugin": "cn.dancingsnow.neoecoae.mixins.ECOMixinLoadConfig",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
-    "minecraft.LightningBoltMixin"
+    "minecraft.LightningBoltMixin",
+    "ae2.NetworkStorageMixin",
+    "ae2.StorageBusInventoryMixin"
   ],
   "client": [],
   "injectors": {

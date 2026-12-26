@@ -11,6 +11,7 @@ import appeng.api.storage.cells.CellState;
 import appeng.api.upgrades.IUpgradeInventory;
 import appeng.core.definitions.AEItems;
 import appeng.util.ConfigInventory;
+import cn.dancingsnow.neoecoae.api.math.ExactAmount;
 import cn.dancingsnow.neoecoae.api.storage.EcoCellType;
 import cn.dancingsnow.neoecoae.api.storage.EcoStorageCell;
 import cn.dancingsnow.neoecoae.api.storage.IEcoStorageCellItem;
@@ -243,6 +244,11 @@ public final class EcoStandardCellInventory implements EcoStorageCell {
     @Override
     public boolean isInfinite() {
         return false;
+    }
+
+    @Override
+    public ExactAmount exactAmount(AEKey key) {
+        return ExactAmount.of(Math.max(0L, stored.getLong(key)));
     }
 
     private boolean matchesPartition(AEKey what) {

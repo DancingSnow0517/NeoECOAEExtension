@@ -1,11 +1,13 @@
 package cn.dancingsnow.neoecoae.ui.workstation;
 
+import appeng.api.stacks.AEFluidKey;
 import cn.dancingsnow.neoecoae.block.entity.workstation.LargeIntegratedWorkingStationBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.workstation.LargeWorkstationInputHatchBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.workstation.LargeWorkstationSmartCoolingBlockEntity;
 import cn.dancingsnow.neoecoae.config.NEClientConfig;
 import cn.dancingsnow.neoecoae.config.NEClientConfig.TemperatureUnit;
 import cn.dancingsnow.neoecoae.config.NEServerConfig.ThermalDifficulty;
+import cn.dancingsnow.neoecoae.ui.kit.EcoFilterSlot;
 import cn.dancingsnow.neoecoae.ui.kit.EcoFluidTank;
 import cn.dancingsnow.neoecoae.ui.kit.EcoGauge;
 import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
@@ -21,24 +23,18 @@ import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.BindableValue;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.FluidSlot;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.AlignItems;
-import dev.vfyjxf.taffy.style.TaffyDisplay;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.transfer.access.ItemAccess;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.fluid.FluidStacksResourceHandler;
 
@@ -198,7 +194,7 @@ public final class SmartCoolingPanel {
             tempCard
         ).layout(l -> l.width(79).gapAll(1));
 
-        // 2. Right Card: Coolant (79px wide) with REAL LDLib2 phantom FluidSlot
+        // 2. Right Card: Coolant (79px wide) with reusable fluid-only EcoFilterSlot
         TextElement filterLabel = sizedLabel("gui.neoecoae.smart_cooling.filter_label", "eco-label-sm-center", 48, 8);
 
         UIElement filterArrow = new UIElement()
@@ -209,72 +205,26 @@ public final class SmartCoolingPanel {
                 .top(6)
                 .width(6)
                 .height(7));
-        filterArrow.setAllowHitTest(false);
 
-        FluidSlot phantomFilter = new FluidSlot();
-        phantomFilter.setAllowClickFilled(false);
-        phantomFilter.setAllowClickDrained(false);
-        phantomFilter.amountLabel.setDisplay(false);
-        phantomFilter.setCapacity(1000);
-        phantomFilter.layout(l -> l.width(18).height(18).paddingAll(1));
-        phantomFilter.addChild(filterArrow);
-
-        phantomFilter.bind(DataBindingBuilder.fluidStack(
-            () -> toDisplayStack(host.markedCoolant()),
-            stack -> {
-                if (!host.isRemoved()) {
-                    host.setMarkedCoolant(stack == null || stack.isEmpty() ? FluidResource.EMPTY : FluidResource.of(stack));
-                }
+        EcoFilterSlot coolantFilter = EcoFilterSlot.fluidOnly(
+            player,
+            () -> host.markedCoolant().isEmpty() ? null : AEFluidKey.of(host.markedCoolant()),
+            key -> host.setMarkedCoolant(key == null ? FluidResource.EMPTY : key.toResource()),
+            () -> !host.isRemoved(),
+            "eco-coolant-filter-slot",
+            filterArrow,
+            () -> {
+                FluidResource marked = host.markedCoolant();
+                String name = marked.isEmpty() ? "-" : marked.toStack(1000).getHoverName().getString();
+                return HoverTooltips.create(
+                    Component.translatable("gui.neoecoae.smart_cooling.marked_coolant", name)
+                        .withStyle(ChatFormatting.WHITE),
+                    Component.translatable("gui.neoecoae.smart_cooling.marked_coolant_hint")
+                        .withStyle(ChatFormatting.GRAY)
+                );
             }
-        ).build());
-        if (player.level().isClientSide()) {
-            phantomFilter.xeiPhantom();
-        }
-
-        RPCEmitter filterClickRpc = phantomFilter.addRPCEvent(RPCEventBuilder.simple(Integer.class, button -> {
-            if (button == null || host.isRemoved()) {
-                return;
-            }
-            if (button == 1) {
-                host.setMarkedCoolant(FluidResource.EMPTY);
-                return;
-            }
-            ItemStack carried = player.containerMenu.getCarried();
-            if (carried.isEmpty()) {
-                host.setMarkedCoolant(FluidResource.EMPTY);
-                return;
-            }
-            var fluidCap = ItemAccess.forPlayerCursor(player, player.containerMenu).getCapability(Capabilities.Fluid.ITEM);
-            if (fluidCap != null && fluidCap.size() > 0 && !fluidCap.getResource(0).isEmpty()) {
-                host.setMarkedCoolant(fluidCap.getResource(0));
-            }
-        }));
-        phantomFilter.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-            if (e.button == 0 || e.button == 1) {
-                filterClickRpc.send(e.button);
-                e.hasHandler = true;
-                e.stopImmediatePropagation();
-            }
-        });
-
-        Runnable refreshFilterArrow = () -> {
-            boolean empty = phantomFilter.getValue().isEmpty();
-            filterArrow.layout(l -> l.display(empty ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
-        };
-        phantomFilter.registerValueListener(val -> refreshFilterArrow.run());
-        refreshFilterArrow.run();
-
-        phantomFilter.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
-            FluidStack marked = phantomFilter.getValue();
-            String name = marked.isEmpty() ? "-" : marked.getHoverName().getString();
-            event.hoverTooltips = HoverTooltips.create(
-                Component.translatable("gui.neoecoae.smart_cooling.marked_coolant", name)
-                    .withStyle(ChatFormatting.WHITE),
-                Component.translatable("gui.neoecoae.smart_cooling.marked_coolant_hint")
-                    .withStyle(ChatFormatting.GRAY)
-            );
-        });
-        UIElement filterFrame = EcoLayout.row(phantomFilter).addClass("panel_border");
+        );
+        UIElement filterFrame = EcoLayout.row(coolantFilter.element()).addClass("panel_border");
 
         TextElement usageValue = new TextElement();
         usageValue.addClass("eco-label-accent-center");
@@ -332,7 +282,7 @@ public final class SmartCoolingPanel {
                 : "gui.neoecoae.smart_cooling.status_disabled"));
             statusLine.removeClass(enabled ? "eco-label-warn" : "eco-label-ok");
             statusLine.addClass(enabled ? "eco-label-ok" : "eco-label-warn");
-            refreshFilterArrow.run();
+            coolantFilter.refresh();
         };
         refresh.run();
 
@@ -358,10 +308,6 @@ public final class SmartCoolingPanel {
     private double readCurrentKelvin() {
         LargeIntegratedWorkingStationBlockEntity controller = host.findController();
         return controller == null ? WorkstationThermal.MIN_TEMPERATURE : controller.thermalState().temperature();
-    }
-
-    private static FluidStack toDisplayStack(FluidResource resource) {
-        return resource.isEmpty() ? FluidStack.EMPTY : resource.toStack(1000);
     }
 
     private static Button stepButton(String label, int sign, RPCEmitter adjust) {

@@ -1,10 +1,17 @@
 package cn.dancingsnow.neoecoae.block.storage;
 
-import cn.dancingsnow.neoecoae.block.workstation.IntegratedWorkingStationBlock;
 import cn.dancingsnow.neoecoae.block.entity.storage.EcoStorageInterfaceBlockEntity;
+import cn.dancingsnow.neoecoae.block.workstation.IntegratedWorkingStationBlock;
 import cn.dancingsnow.neoecoae.content.storage.StorageContent;
+import cn.dancingsnow.neoecoae.ui.storage.StorageInterfacePanel;
+import com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -14,13 +21,14 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.phys.BlockHitResult;
 import org.jspecify.annotations.Nullable;
 
 /**
  * ME Storage Interface block for the ECO Storage Subsystem.
- * Sole external ME cable connection point for a formed storage multiblock.
+ * Sole external ME cable connection point and IO-Port control UI entry point.
  */
-public final class EcoStorageInterfaceBlock extends Block implements EntityBlock {
+public final class EcoStorageInterfaceBlock extends Block implements EntityBlock, BlockUIMenuType.BlockUI {
     public static final BooleanProperty FORMED = IntegratedWorkingStationBlock.FORMED;
 
     public EcoStorageInterfaceBlock(Properties properties) {
@@ -46,6 +54,36 @@ public final class EcoStorageInterfaceBlock extends Block implements EntityBlock
     @Override
     protected boolean propagatesSkylightDown(BlockState state) {
         return state.getValue(FORMED);
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(
+        BlockState state,
+        Level level,
+        BlockPos pos,
+        Player player,
+        BlockHitResult hit
+    ) {
+        if (player.isShiftKeyDown()) {
+            return InteractionResult.PASS;
+        }
+        if (level.isClientSide()) {
+            return InteractionResult.SUCCESS;
+        }
+        if (player instanceof ServerPlayer serverPlayer
+            && level.getBlockEntity(pos) instanceof EcoStorageInterfaceBlockEntity) {
+            BlockUIMenuType.openUI(serverPlayer, pos);
+            return InteractionResult.CONSUME;
+        }
+        return InteractionResult.PASS;
+    }
+
+    @Override
+    public ModularUI createUI(BlockUIMenuType.BlockUIHolder holder) {
+        if (holder.player.level().getBlockEntity(holder.pos) instanceof EcoStorageInterfaceBlockEntity iface) {
+            return StorageInterfacePanel.create(iface, holder.player);
+        }
+        return ModularUI.of(UI.empty(), holder.player);
     }
 
     @Override

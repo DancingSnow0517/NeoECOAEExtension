@@ -1,6 +1,9 @@
 package cn.dancingsnow.neoecoae.api.storage;
 
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.cells.StorageCell;
+import cn.dancingsnow.neoecoae.api.math.ExactAmount;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 
 /**
@@ -22,6 +25,15 @@ public interface EcoStorageCell extends StorageCell {
     int priority();
 
     boolean isInfinite();
+
+    /**
+     * Exact stored amount for {@code key}, returning {@link ExactAmount#INFINITE} for unbounded sources.
+     */
+    default ExactAmount exactAmount(AEKey key) {
+        KeyCounter stacks = new KeyCounter();
+        getAvailableStacks(stacks);
+        return ExactAmount.of(Math.max(0L, stacks.get(key)));
+    }
 
     /**
      * Whether this cell can satisfy the L9 Infinite Storage Domain's 12-empty-L9-matrix requirement.

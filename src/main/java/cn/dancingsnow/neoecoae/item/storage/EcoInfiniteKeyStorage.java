@@ -5,6 +5,7 @@ import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.cells.CellState;
+import cn.dancingsnow.neoecoae.api.math.ExactAmount;
 import cn.dancingsnow.neoecoae.api.storage.EcoCellType;
 import cn.dancingsnow.neoecoae.api.storage.EcoStorageCell;
 import cn.dancingsnow.neoecoae.api.storage.IEcoStorageCellItem;
@@ -112,6 +113,11 @@ public final class EcoInfiniteKeyStorage implements EcoStorageCell {
     @Override
     public boolean isInfinite() {
         return true;
+    }
+
+    @Override
+    public ExactAmount exactAmount(AEKey key) {
+        return suppliedKeys.contains(key) ? ExactAmount.of(REPORTED_INFINITE_AMOUNT) : ExactAmount.ZERO;
     }
 
     @Override

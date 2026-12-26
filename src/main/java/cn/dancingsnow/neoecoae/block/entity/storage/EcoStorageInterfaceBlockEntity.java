@@ -1,11 +1,22 @@
 package cn.dancingsnow.neoecoae.block.entity.storage;
 
-import cn.dancingsnow.neoecoae.block.entity.EcoNetworkedBlockEntity;
 import appeng.api.networking.GridFlags;
+import appeng.api.networking.IGrid;
+import appeng.api.networking.IGridNode;
+import appeng.api.networking.IGridNodeListener;
+import appeng.api.networking.security.IActionSource;
+import appeng.api.networking.ticking.IGridTickable;
+import appeng.api.networking.ticking.TickRateModulation;
+import appeng.api.networking.ticking.TickingRequest;
 import appeng.api.orientation.BlockOrientation;
+import appeng.api.stacks.AEKey;
 import appeng.api.util.AECableType;
 import cn.dancingsnow.neoecoae.api.storage.EcoStorageMode;
+import cn.dancingsnow.neoecoae.block.entity.EcoNetworkedBlockEntity;
 import cn.dancingsnow.neoecoae.block.storage.EcoStorageSystemBlock;
+import cn.dancingsnow.neoecoae.config.NEServerConfig;
+import cn.dancingsnow.neoecoae.util.EcoStorageTransferEngine;
+import cn.dancingsnow.neoecoae.util.StorageFilterSlots;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.DescSynced;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import java.util.EnumSet;
@@ -18,11 +29,18 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Sole ME cable connection point for an ECO Storage Subsystem.
- * Carries {@link GridFlags#REQUIRE_CHANNEL} and stores the interface operating mode
- * (fast-transfer engine and Storage Interface UI wired in Phase 3B).
+ * Sole ME cable connection point and IO-Port-style fast-transfer port for an ECO Storage Subsystem.
+ *
+ * <p>Implements {@link IGridTickable} so it sleeps in {@link EcoStorageMode#STORAGE} mode and wakes
+ * immediately when switched to {@link EcoStorageMode#INPUT} or {@link EcoStorageMode#OUTPUT}.
+ * High-frequency {@code transferredLastTick} is intentionally non-{@code @DescSynced} and synced only
+ * while the Storage Interface UI is open.
  */
-public final class EcoStorageInterfaceBlockEntity extends EcoNetworkedBlockEntity implements StorageMember {
+public final class EcoStorageInterfaceBlockEntity extends EcoNetworkedBlockEntity
+    implements StorageMember, IGridTickable {
+    private final IActionSource actionSource = IActionSource.ofMachine(this);
+    private final EcoStorageTransferEngine transferEngine = new EcoStorageTransferEngine();
+
     @Persisted(key = "controller_pos")
     @DescSynced
     private @Nullable BlockPos controllerPos;
@@ -31,12 +49,31 @@ public final class EcoStorageInterfaceBlockEntity extends EcoNetworkedBlockEntit
     @DescSynced
     private EcoStorageMode storageMode = EcoStorageMode.STORAGE;
 
+    @Persisted(key = "ignore_creative_input")
+    @DescSynced
+    private boolean ignoreCreativeInput = true;
+
+    @Persisted(key = "exclude_storage_buses")
+    @DescSynced
+    private boolean excludeStorageBuses = true;
+
+    @Persisted(key = "filters")
+    @DescSynced
+    private StorageFilterSlots filters = StorageFilterSlots.EMPTY;
+
+    @DescSynced
+    private boolean syncedOnline = false;
+
+    // High-frequency per-tick telemetry: never @DescSynced; read via open-UI S2C binding only.
+    private long transferredLastTick = 0L;
+
     public EcoStorageInterfaceBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
         this.getMainNode()
             .setFlags(GridFlags.REQUIRE_CHANNEL)
             .setIdlePowerUsage(2.0D)
-            .setVisualRepresentation(state.getBlock());
+            .setVisualRepresentation(state.getBlock())
+            .addService(IGridTickable.class, this);
     }
 
     @Override
@@ -62,7 +99,11 @@ public final class EcoStorageInterfaceBlockEntity extends EcoNetworkedBlockEntit
             return;
         }
         this.controllerPos = immutable;
+        this.transferEngine.reset();
+        this.transferredLastTick = 0L;
+        refreshOnlineState();
         saveChanges();
+        wakeTransferTick();
     }
 
     public EcoStorageMode storageMode() {
@@ -70,14 +111,88 @@ public final class EcoStorageInterfaceBlockEntity extends EcoNetworkedBlockEntit
     }
 
     public void setStorageMode(EcoStorageMode mode) {
-        if (this.storageMode != mode) {
-            this.storageMode = mode;
-            saveChanges();
-            EcoStorageSystemBlockEntity host = findController();
-            if (host != null) {
-                host.syncControllerBlockState();
-            }
+        if (this.storageMode == mode) {
+            return;
         }
+        this.storageMode = mode;
+        this.transferEngine.reset();
+        this.transferredLastTick = 0L;
+        saveChanges();
+        EcoStorageSystemBlockEntity host = findController();
+        if (host != null) {
+            host.onStorageModeChanged();
+        }
+        wakeTransferTick();
+    }
+
+    public boolean isIgnoringCreativeInput() {
+        return ignoreCreativeInput;
+    }
+
+    public void toggleIgnoreCreativeInput() {
+        this.ignoreCreativeInput = !this.ignoreCreativeInput;
+        this.transferEngine.reset();
+        saveChanges();
+        wakeTransferTick();
+    }
+
+    public boolean isExcludingStorageBuses() {
+        return excludeStorageBuses;
+    }
+
+    public void toggleExcludeStorageBuses() {
+        this.excludeStorageBuses = !this.excludeStorageBuses;
+        this.transferEngine.reset();
+        saveChanges();
+        wakeTransferTick();
+    }
+
+    public StorageFilterSlots filters() {
+        return filters;
+    }
+
+    public void setFilterSlot(int slot, @Nullable AEKey key) {
+        StorageFilterSlots updated = this.filters.withSlot(slot, key);
+        if (!updated.equals(this.filters)) {
+            this.filters = updated;
+            this.transferEngine.reset();
+            saveChanges();
+            wakeTransferTick();
+        }
+    }
+
+    public long transferredLastTick() {
+        return transferredLastTick;
+    }
+
+    public boolean isTargetOnline() {
+        if (level != null && level.isClientSide()) {
+            return syncedOnline;
+        }
+        EcoStorageSystemBlockEntity host = findController();
+        return host != null && host.isMultiblockFormed() && getMainNode().isOnline();
+    }
+
+    public void refreshOnlineState() {
+        if (level == null || level.isClientSide()) {
+            return;
+        }
+        boolean online = isTargetOnline();
+        if (this.syncedOnline != online) {
+            this.syncedOnline = online;
+            markForUpdate();
+        }
+    }
+
+    /**
+     * Hook for Phase 3D's L9 Infinite Storage Domain readiness display in the Storage Interface panel.
+     */
+    public boolean isInfiniteTransferAvailable() {
+        return false;
+    }
+
+    public void wakeTransferTick() {
+        getMainNode().ifPresent((grid, node) -> grid.getTickManager().alertDevice(node));
     }
 
     public @Nullable EcoStorageSystemBlockEntity findController() {
@@ -91,6 +206,57 @@ public final class EcoStorageInterfaceBlockEntity extends EcoNetworkedBlockEntit
     }
 
     @Override
+    public TickingRequest getTickingRequest(IGridNode node) {
+        return new TickingRequest(1, 20, storageMode == EcoStorageMode.STORAGE);
+    }
+
+    @Override
+    public TickRateModulation tickingRequest(IGridNode node, int ticksSinceLastCall) {
+        if (storageMode == EcoStorageMode.STORAGE) {
+            transferredLastTick = 0L;
+            return TickRateModulation.SLEEP;
+        }
+        if (!node.isOnline() || !(level instanceof ServerLevel serverLevel)) {
+            transferredLastTick = 0L;
+            return TickRateModulation.SLEEP;
+        }
+        EcoStorageSystemBlockEntity host = findController();
+        if (host == null || !host.isMultiblockFormed()) {
+            transferredLastTick = 0L;
+            return TickRateModulation.SLEEP;
+        }
+        IGrid grid = node.getGrid();
+        boolean fillHost = storageMode == EcoStorageMode.INPUT;
+        long moved = transferEngine.transfer(
+            grid,
+            host.combinedHostStorage(),
+            fillHost,
+            ignoreCreativeInput,
+            excludeStorageBuses,
+            actionSource,
+            filters,
+            serverLevel.getGameTime(),
+            NEServerConfig.storageOutputTransferIntervalTicks(),
+            NEServerConfig.storageOutputFlushThreshold()
+        );
+        transferredLastTick = moved;
+        if (moved > 0L) {
+            host.refreshDriveLedStates();
+            return TickRateModulation.URGENT;
+        }
+        return TickRateModulation.SLOWER;
+    }
+
+    @Override
+    public void onMainNodeStateChanged(IGridNodeListener.State reason) {
+        super.onMainNodeStateChanged(reason);
+        refreshOnlineState();
+        if (storageMode != EcoStorageMode.STORAGE) {
+            wakeTransferTick();
+        }
+    }
+
+    @Override
     public void onReady() {
         super.onReady();
         onGridConnectableSidesChanged();
@@ -101,6 +267,10 @@ public final class EcoStorageInterfaceBlockEntity extends EcoNetworkedBlockEntit
                 host.syncInternalGridLinks();
             } else {
                 EcoStorageSystemBlock.tryFormAround(serverLevel, worldPosition);
+            }
+            refreshOnlineState();
+            if (storageMode != EcoStorageMode.STORAGE) {
+                wakeTransferTick();
             }
         }
     }

@@ -145,4 +145,16 @@ public final class NEServerConfig {
             ? SMART_COOLING_REFILL_THRESHOLD_PERCENT.get()
             : SMART_COOLING_REFILL_THRESHOLD_PERCENT.getDefault();
     }
+
+    public static int storageOutputTransferIntervalTicks() {
+        return SPEC.isLoaded()
+            ? STORAGE_OUTPUT_TRANSFER_INTERVAL_TICKS.get()
+            : STORAGE_OUTPUT_TRANSFER_INTERVAL_TICKS.getDefault();
+    }
+
+    public static long storageOutputFlushThreshold() {
+        return SPEC.isLoaded()
+            ? STORAGE_OUTPUT_FLUSH_THRESHOLD.get()
+            : STORAGE_OUTPUT_FLUSH_THRESHOLD.getDefault();
+    }
 }

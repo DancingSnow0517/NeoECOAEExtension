@@ -26,6 +26,11 @@ public final class EcoTextures {
             .setSpriteSize(Size.of(16, 16))
             .setBorder(1, 1, 1, 1);
 
+    public static final IGuiTexture CARD_BACKGROUND =
+        SpriteTexture.of(NeoECOAE.id("textures/gui/common/card_background.png"))
+            .setSpriteSize(Size.of(16, 16))
+            .setBorder(2, 3, 2, 2);
+
     public static final IGuiTexture BUTTON = SpriteTexture.of(NeoECOAE.id("textures/gui/common/button.png"))
         .setSpriteSize(Size.of(20, 20))
         .setBorder(2, 2, 2, 4);
@@ -172,6 +177,25 @@ public final class EcoTextures {
     public static final IGuiTexture COOL_ICON_9 = sprite("textures/gui/workstation/status/coolant_l9.png");
     public static final IGuiTexture OVERCLOCK_ICON_ACTIVE = sprite("textures/gui/workstation/status/overclock_active.png");
 
+    // Storage interface sprites
+    public static final IGuiTexture EMPTY_FILTER = sprite("textures/gui/storage/empty_filter.png");
+    public static final IGuiTexture IGNORE_CREATIVE_ON = sprite("textures/gui/storage/ignore_creative_on.png");
+    public static final IGuiTexture IGNORE_CREATIVE_OFF = sprite("textures/gui/storage/ignore_creative_off.png");
+    public static final IGuiTexture EXCLUDE_STORAGE_BUS_ON = sprite("textures/gui/storage/exclude_storage_bus_on.png");
+    public static final IGuiTexture EXCLUDE_STORAGE_BUS_OFF = sprite("textures/gui/storage/exclude_storage_bus_off.png");
+    public static final IGuiTexture MODE_STORAGE_IDLE = sprite("textures/gui/storage/mode_storage_idle.png");
+    public static final IGuiTexture MODE_STORAGE_HOVER = sprite("textures/gui/storage/mode_storage_hover.png");
+    public static final IGuiTexture MODE_STORAGE_SELECTED = sprite("textures/gui/storage/mode_storage_selected.png");
+    public static final IGuiTexture MODE_STORAGE_SELECTED_HOVER = sprite("textures/gui/storage/mode_storage_selected_hover.png");
+    public static final IGuiTexture MODE_INPUT_IDLE = sprite("textures/gui/storage/mode_input_idle.png");
+    public static final IGuiTexture MODE_INPUT_HOVER = sprite("textures/gui/storage/mode_input_hover.png");
+    public static final IGuiTexture MODE_INPUT_SELECTED = sprite("textures/gui/storage/mode_input_selected.png");
+    public static final IGuiTexture MODE_INPUT_SELECTED_HOVER = sprite("textures/gui/storage/mode_input_selected_hover.png");
+    public static final IGuiTexture MODE_OUTPUT_IDLE = sprite("textures/gui/storage/mode_output_idle.png");
+    public static final IGuiTexture MODE_OUTPUT_HOVER = sprite("textures/gui/storage/mode_output_hover.png");
+    public static final IGuiTexture MODE_OUTPUT_SELECTED = sprite("textures/gui/storage/mode_output_selected.png");
+    public static final IGuiTexture MODE_OUTPUT_SELECTED_HOVER = sprite("textures/gui/storage/mode_output_selected_hover.png");
+
     // Side bar chrome
     public static final IGuiTexture SIDE_BAR_TOP = sprite("textures/gui/common/side_bar/button_slot_up.png");
     public static final IGuiTexture SIDE_BAR_MID = sprite("textures/gui/common/side_bar/button_slot_middle.png");
@@ -218,6 +242,7 @@ public final class EcoTextures {
         BuiltinResourceProvider<IGuiTexture> provider = new BuiltinResourceProvider<>("ui-eco", instance);
         provider.addResource("BACKGROUND", PANEL_BG);
         provider.addResource("INVENTORY_BORDER", INVENTORY_BORDER);
+        provider.addResource("CARD_BACKGROUND", CARD_BACKGROUND);
         provider.addResource("BUTTON", BUTTON);
         provider.addResource("BUTTON_HOVER", BUTTON_HOVER);
         provider.addResource("BUTTON_HIGHLIGHTED", BUTTON_HIGHLIGHTED);
@@ -328,6 +353,24 @@ public final class EcoTextures {
         provider.addResource("COOL_ICON_6", COOL_ICON_6);
         provider.addResource("COOL_ICON_9", COOL_ICON_9);
         provider.addResource("OVERCLOCK_ICON_ACTIVE", OVERCLOCK_ICON_ACTIVE);
+
+        provider.addResource("EMPTY_FILTER", EMPTY_FILTER);
+        provider.addResource("IGNORE_CREATIVE_ON", IGNORE_CREATIVE_ON);
+        provider.addResource("IGNORE_CREATIVE_OFF", IGNORE_CREATIVE_OFF);
+        provider.addResource("EXCLUDE_STORAGE_BUS_ON", EXCLUDE_STORAGE_BUS_ON);
+        provider.addResource("EXCLUDE_STORAGE_BUS_OFF", EXCLUDE_STORAGE_BUS_OFF);
+        provider.addResource("MODE_STORAGE_IDLE", MODE_STORAGE_IDLE);
+        provider.addResource("MODE_STORAGE_HOVER", MODE_STORAGE_HOVER);
+        provider.addResource("MODE_STORAGE_SELECTED", MODE_STORAGE_SELECTED);
+        provider.addResource("MODE_STORAGE_SELECTED_HOVER", MODE_STORAGE_SELECTED_HOVER);
+        provider.addResource("MODE_INPUT_IDLE", MODE_INPUT_IDLE);
+        provider.addResource("MODE_INPUT_HOVER", MODE_INPUT_HOVER);
+        provider.addResource("MODE_INPUT_SELECTED", MODE_INPUT_SELECTED);
+        provider.addResource("MODE_INPUT_SELECTED_HOVER", MODE_INPUT_SELECTED_HOVER);
+        provider.addResource("MODE_OUTPUT_IDLE", MODE_OUTPUT_IDLE);
+        provider.addResource("MODE_OUTPUT_HOVER", MODE_OUTPUT_HOVER);
+        provider.addResource("MODE_OUTPUT_SELECTED", MODE_OUTPUT_SELECTED);
+        provider.addResource("MODE_OUTPUT_SELECTED_HOVER", MODE_OUTPUT_SELECTED_HOVER);
 
         provider.addResource("MODULE_BADGE_0", sprite("textures/gui/workstation/modules/regular_badge.png"));
         provider.addResource("MODULE_CIRCUIT_0", sprite("textures/gui/workstation/modules/regular_circuit.png"));

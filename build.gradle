@@ -137,6 +137,7 @@ dependencies {
     testImplementation("dev.vfyjxf:taffy:${taffy_version}")
 
     // Unit testing
+    testImplementation("net.neoforged:testframework:${neo_version}")
     testImplementation(platform('org.junit:junit-bom:5.11.4'))
     testImplementation('org.junit.jupiter:junit-jupiter')
     testRuntimeOnly('org.junit.platform:junit-platform-launcher')

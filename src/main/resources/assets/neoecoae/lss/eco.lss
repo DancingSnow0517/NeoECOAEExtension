@@ -170,6 +170,13 @@ button.eco-switch-off:host {
   text-wrap: hover-roll;
 }
 
+.eco-label-xs-dark {
+  font-size: 6;
+  text-color: #303448;
+  text-shadow: false;
+  text-wrap: hover-roll;
+}
+
 .eco-label-xs-center {
   font-size: 6;
   text-color: #596177;
@@ -673,3 +680,85 @@ button.eco-clear-fluid-btn:host {
 .eco-icon-enter { background: built-in(ui-eco:ENTER_ICON); }
 .eco-icon-pattern-access-show { background: built-in(ui-eco:PATTERN_ACCESS_SHOW_ICON); }
 .eco-icon-pattern-access-hide { background: built-in(ui-eco:PATTERN_ACCESS_HIDE_ICON); }
+.eco-icon-ignore-creative-on { background: built-in(ui-eco:IGNORE_CREATIVE_ON); }
+.eco-icon-ignore-creative-off { background: built-in(ui-eco:IGNORE_CREATIVE_OFF); }
+.eco-icon-exclude-bus-on { background: built-in(ui-eco:EXCLUDE_STORAGE_BUS_ON); }
+.eco-icon-exclude-bus-off { background: built-in(ui-eco:EXCLUDE_STORAGE_BUS_OFF); }
+
+// ============================================================================
+// Storage Interface Controls
+// ============================================================================
+.eco-card-bg {
+  background: built-in(ui-eco:CARD_BACKGROUND);
+  padding-top: 3;
+  padding-bottom: 2;
+  padding-horizontal: 4;
+}
+
+.eco-storage-mode-card {
+  background: built-in(ui-eco:GROUP_FRAME);
+  padding-horizontal: 3;
+  padding-vertical: 3;
+}
+
+.eco-storage-status-box {
+  background: built-in(ui-eco:CARD_BACKGROUND);
+  padding-top: 5;
+  padding-bottom: 3;
+  padding-horizontal: 4;
+}
+
+item-slot.eco-filter-slot {
+  background: built-in(ui-eco:ITEM_SLOT);
+  slot-overlay: built-in(ui-eco:EMPTY_FILTER);
+  show-slot-overlay-only-empty: true;
+  hover-overlay: built-in(ui-eco:AE2_SLOT_HIGHLIGHT);
+}
+
+button.eco-mode-storage-idle:host {
+  base-background: built-in(ui-eco:MODE_STORAGE_IDLE);
+  hover-background: built-in(ui-eco:MODE_STORAGE_HOVER);
+  pressed-background: built-in(ui-eco:MODE_STORAGE_SELECTED_HOVER);
+  padding-all: 0;
+  height: 18;
+}
+
+button.eco-mode-storage-selected:host {
+  base-background: built-in(ui-eco:MODE_STORAGE_SELECTED);
+  hover-background: built-in(ui-eco:MODE_STORAGE_SELECTED_HOVER);
+  pressed-background: built-in(ui-eco:MODE_STORAGE_SELECTED_HOVER);
+  padding-all: 0;
+  height: 18;
+}
+
+button.eco-mode-input-idle:host {
+  base-background: built-in(ui-eco:MODE_INPUT_IDLE);
+  hover-background: built-in(ui-eco:MODE_INPUT_HOVER);
+  pressed-background: built-in(ui-eco:MODE_INPUT_SELECTED_HOVER);
+  padding-all: 0;
+  height: 18;
+}
+
+button.eco-mode-input-selected:host {
+  base-background: built-in(ui-eco:MODE_INPUT_SELECTED);
+  hover-background: built-in(ui-eco:MODE_INPUT_SELECTED_HOVER);
+  pressed-background: built-in(ui-eco:MODE_INPUT_SELECTED_HOVER);
+  padding-all: 0;
+  height: 18;
+}
+
+button.eco-mode-output-idle:host {
+  base-background: built-in(ui-eco:MODE_OUTPUT_IDLE);
+  hover-background: built-in(ui-eco:MODE_OUTPUT_HOVER);
+  pressed-background: built-in(ui-eco:MODE_OUTPUT_SELECTED_HOVER);
+  padding-all: 0;
+  height: 18;
+}
+
+button.eco-mode-output-selected:host {
+  base-background: built-in(ui-eco:MODE_OUTPUT_SELECTED);
+  hover-background: built-in(ui-eco:MODE_OUTPUT_SELECTED_HOVER);
+  pressed-background: built-in(ui-eco:MODE_OUTPUT_SELECTED_HOVER);
+  padding-all: 0;
+  height: 18;
+}
