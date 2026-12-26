@@ -1,6 +1,8 @@
 package cn.dancingsnow.neoecoae.crafting.execution;
 
+import cn.dancingsnow.neoecoae.config.NEConfig;
 import cn.dancingsnow.neoecoae.integration.thunderbolt.ThunderboltApi;
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.networking.crafting.ICraftingRequester;
@@ -13,13 +15,16 @@ import appeng.me.service.CraftingService;
 import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOCraftingPlanDiagnostics;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlanningResultRegistry;
 import cn.dancingsnow.neoecoae.crafting.execution.worker.ECOCraftingJobLifecycle;
+import cn.dancingsnow.neoecoae.crafting.adapter.ae2.ECOExactCraftingPlan;
 import cn.dancingsnow.neoecoae.api.me.lifecycle.ECOCraftingJobResult;
 import cn.dancingsnow.neoecoae.api.me.lifecycle.ECOCraftingLifecycle;
 import appeng.core.AELog;
 import appeng.core.network.clientbound.CraftingJobStatusPacket;
+import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
 import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Map;
 import java.util.UUID;
 
 /** Coordinates CPU job ownership, attachment lifetime and terminal transitions. */
@@ -48,26 +53,27 @@ final class ECOCraftingJobLifecycleController {
         var contract = ECOPlanningResultRegistry.resolveContract(plan, attachedPlanningResult);
         var executionPlan = contract == null ? ECOPlanningResultRegistry.resolveExecutionPlan(plan)
                 : contract.executionPlan();
-        if (plan instanceof cn.dancingsnow.neoecoae.crafting.adapter.ae2.ECOExactCraftingPlan exact)
+        if (plan instanceof ECOExactCraftingPlan exact) {
             executionPlan = exact.execution();
-
-        // Imported automatic wrappers must be validated before taking network materials.
-        var patterns = plan.patternTimes().keySet();
-        if (executionPlan == null && !(plan instanceof cn.dancingsnow.neoecoae.crafting.adapter.ae2.ECOExactCraftingPlan)) {
-            try {
-                patterns = cn.dancingsnow.neoecoae.integration.extendedaeplus.ECOExternalPatternNormalization
-                        .normalizeQuantities(plan.patternTimes()).keySet();
-            } catch (RuntimeException invalidWrapper) {
-                AELog.warn("Cannot normalize imported crafting plan: %s", invalidWrapper.getMessage());
-                return CraftingSubmitResult.INCOMPLETE_PLAN;
-            }
         }
 
+        // Validate before extracting materials and give the job the exact counts we checked.
+        Map<IPatternDetails, PlannerAmount> importedTasks;
+        try {
+            importedTasks = ExecutingCraftingJob.importedTasks(plan, executionPlan);
+        } catch (RuntimeException invalidWrapper) {
+            if (NEConfig.ecoCraftSubmissionDebug) {
+                AELog.warn("Cannot normalize imported crafting plan: %s", invalidWrapper.getMessage());
+            }
+            return CraftingSubmitResult.INCOMPLETE_PLAN;
+        }
+
+        var patterns = importedTasks == null ? plan.patternTimes().keySet() : importedTasks.keySet();
         if (ThunderboltApi.containsTianshuLoop(patterns)) {
             return CraftingSubmitResult.NO_CPU_FOUND;
         }
 
-        host.exactInventory().setEnabled(plan instanceof cn.dancingsnow.neoecoae.crafting.adapter.ae2.ECOExactCraftingPlan);
+        host.exactInventory().setEnabled(plan instanceof ECOExactCraftingPlan);
         var missingIngredient = host.extractInitialItems(plan, grid, src);
         if (missingIngredient != null) {
             return CraftingSubmitResult.missingIngredient(missingIngredient);
@@ -81,7 +87,9 @@ final class ECOCraftingJobLifecycleController {
         ECOCraftingJobLifecycle.startNewJob(host.cpu.getLevel(), craftId);
         var linkCpu = new CraftingLink(craftId, requester == null, host.cpu);
         var job = new ExecutingCraftingJob(
-                plan, executionPlan, host::postChange, linkCpu, playerId);
+                plan, executionPlan, importedTasks,
+                host::postChange, linkCpu, playerId
+        );
         if (contract != null) job.fuzzyPlanningItemIds = contract.fuzzyPlanningItemIds();
         if (contract != null && attachedPlanningResult != null
                 && contract.planningId().equals(attachedPlanningResult.planningId())) {
@@ -89,8 +97,9 @@ final class ECOCraftingJobLifecycleController {
             if (job.improvements != null && !job.improvements.belongsTo(grid.getCraftingService()))
                 job.improvements = null;
         }
-        if (plan instanceof cn.dancingsnow.neoecoae.crafting.adapter.ae2.ECOExactCraftingPlan exact)
+        if (plan instanceof ECOExactCraftingPlan exact) {
             job.fuzzyPlanningItemIds = exact.fuzzyPlanningItemIds();
+        }
         host.setJobFromLifecycle(job);
         if (job.exactOrder && linkCpu.isStandalone())
             linkCpu.setNexus(new appeng.crafting.CraftingLinkNexus(linkCpu.getCraftingID()));
