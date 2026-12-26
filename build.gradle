@@ -134,6 +134,7 @@ dependencies {
     implementation("org.appliedenergistics:guideme:${guideme_version}")
     implementation("com.lowdragmc.ldlib2:ldlib2-neoforge-26.4:${ldlib2_version}")
     compileOnly("dev.vfyjxf:taffy:${taffy_version}")
+    testImplementation("dev.vfyjxf:taffy:${taffy_version}")
 
     // Unit testing
     testImplementation(platform('org.junit:junit-bom:5.11.4'))

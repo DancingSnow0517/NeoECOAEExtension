@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_superconducting_processor": {
+      "conditions": {
+        "items": [
+          {
+            "items": "neoecoae:superconducting_processor"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipes": "neoecoae:crafting/integrated_working_station"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_superconducting_processor"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "neoecoae:crafting/integrated_working_station"
+    ]
+  }
+}

@@ -5,6 +5,7 @@ import cn.dancingsnow.neoecoae.content.core.CoreBlocks;
 import cn.dancingsnow.neoecoae.content.core.CoreFluids;
 import cn.dancingsnow.neoecoae.content.core.CoreItems;
 import cn.dancingsnow.neoecoae.content.core.CoreTools;
+import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
 import cn.dancingsnow.neoecoae.data.recipe.NERecipeData;
 import cn.dancingsnow.neoecoae.data.worldgen.NEWorldgen;
 import net.neoforged.bus.api.IEventBus;
@@ -18,13 +19,16 @@ public final class NEContent {
 
     public static void register(IEventBus modBus) {
         modBus.addListener(NERegistries::onNewRegistry);
+        modBus.addListener(WorkstationContent::onCommonSetup);
         NECreativeTabs.init();
         NETiers.init();
+        NEDataComponents.init();
         NERecipes.init();
         CoreBlocks.init();
         CoreItems.init();
         CoreTools.init();
         CoreFluids.init();
+        WorkstationContent.init();
         NEWorldgen.init();
         NERecipeData.init();
     }

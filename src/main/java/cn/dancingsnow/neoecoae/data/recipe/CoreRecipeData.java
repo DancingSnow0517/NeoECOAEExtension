@@ -12,6 +12,7 @@ import cn.dancingsnow.neoecoae.content.core.CoreBlocks;
 import cn.dancingsnow.neoecoae.content.core.CoreFluids;
 import cn.dancingsnow.neoecoae.content.core.CoreItems;
 import cn.dancingsnow.neoecoae.content.core.CoreTools;
+import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
 import cn.dancingsnow.neoecoae.recipe.IntegratedWorkingStationRecipe;
 import dev.anvilcraft.lib.v2.registrum.providers.generators.RegistrumRecipeProvider;
 import net.minecraft.core.registries.Registries;
@@ -139,6 +140,21 @@ final class CoreRecipeData {
             .define('D', AEItems.ENGINEERING_PROCESSOR)
             .unlockedBy("has_energized_crystal", prov.has(NETags.Items.ENERGIZED_CRYSTAL))
             .save(prov, recipeKey("crafting/network_pull_card"));
+
+        prov.shaped(RecipeCategory.MISC, WorkstationContent.INTEGRATED_WORKING_STATION)
+            .pattern("ABC")
+            .pattern("DEF")
+            .pattern("GBH")
+            .define('A', AEBlocks.MOLECULAR_ASSEMBLER)
+            .define('B', CoreItems.SUPERCONDUCTING_PROCESSOR)
+            .define('C', AEBlocks.CRAFTING_STORAGE_256K)
+            .define('D', AEBlocks.CELL_WORKBENCH)
+            .define('E', CoreBlocks.ALUMINUM_ALLOY_CASING)
+            .define('F', AEBlocks.CONDENSER)
+            .define('G', AEBlocks.INSCRIBER)
+            .define('H', AEBlocks.CHARGER)
+            .unlockedBy("has_superconducting_processor", prov.has(CoreItems.SUPERCONDUCTING_PROCESSOR))
+            .save(prov, recipeKey("crafting/integrated_working_station"));
     }
 
     private static void generateAe2Recipes(RegistrumRecipeProvider prov) {

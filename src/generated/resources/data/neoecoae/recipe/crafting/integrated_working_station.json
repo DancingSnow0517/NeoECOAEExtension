@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "A": "ae2:molecular_assembler",
+    "B": "neoecoae:superconducting_processor",
+    "C": "ae2:256k_crafting_storage",
+    "D": "ae2:cell_workbench",
+    "E": "neoecoae:aluminum_alloy_casing",
+    "F": "ae2:condenser",
+    "G": "ae2:inscriber",
+    "H": "ae2:charger"
+  },
+  "pattern": [
+    "ABC",
+    "DEF",
+    "GBH"
+  ],
+  "result": {
+    "id": "neoecoae:integrated_working_station"
+  }
+}

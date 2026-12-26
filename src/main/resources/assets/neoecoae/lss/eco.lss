@@ -1,0 +1,182 @@
+// ============================================================================
+// ECO Base Theme & Common Controls
+// ============================================================================
+.panel_bg {
+  background: built-in(ui-eco:BACKGROUND);
+  padding-all: 5;
+  gap-all: 4;
+}
+
+.eco-panel-root {
+  padding-top: 6;
+  padding-horizontal: 8;
+  padding-bottom: 10;
+  gap-all: 4;
+}
+
+.panel_border, .__inventory_main__, .__inventory_hotbar__ {
+  background: built-in(ui-eco:INVENTORY_BORDER);
+}
+
+.eco-input-group-frame {
+  background: built-in(ui-eco:GROUP_FRAME);
+  padding-all: 2;
+}
+
+.eco-tank-frame {
+  background: built-in(ui-eco:GROUP_FRAME);
+  padding-all: 1;
+}
+
+.eco-title {
+  text-color: #403e53;
+  text-shadow: false;
+  text-wrap: hover-roll;
+}
+
+.eco-title-adaptive {
+  adaptive-height: true;
+}
+
+.eco-floating-window {
+  z-index: 20;
+}
+
+.eco-icon-layer {
+  z-index: 3;
+}
+
+// ============================================================================
+// Buttons & Toggles
+// ============================================================================
+button:host {
+  base-background: built-in(ui-eco:BUTTON);
+  hover-background: built-in(ui-eco:BUTTON_HOVER);
+  pressed-background: built-in(ui-eco:BUTTON_HIGHLIGHTED);
+  padding-all: 3;
+  height: 16;
+}
+
+button.__disabled__ .__button_text__ {
+  text-color: #666;
+  text-shadow: false;
+}
+
+.__toggle_button__ {
+  base-background: built-in(ui-eco:BUTTON);
+  hover-background: built-in(ui-eco:BUTTON_HOVER);
+  pressed-background: built-in(ui-eco:BUTTON_HIGHLIGHTED);
+}
+
+.eco-output-side-enabled .__toggle_button__ {
+  base-background: built-in(ui-eco:BUTTON_HIGHLIGHTED);
+  hover-background: built-in(ui-eco:BUTTON_HIGHLIGHTED);
+  pressed-background: built-in(ui-eco:BUTTON_HIGHLIGHTED);
+}
+
+.eco-output-side-disabled .__toggle_button__ {
+  base-background: built-in(ui-eco:BUTTON);
+  hover-background: built-in(ui-eco:BUTTON_HIGHLIGHTED);
+  pressed-background: built-in(ui-eco:BUTTON_HIGHLIGHTED);
+}
+
+// ============================================================================
+// Slots, Fluid Tanks & Progress Indicators
+// ============================================================================
+item-slot {
+  background: built-in(ui-eco:ITEM_SLOT);
+  hover-overlay: built-in(ui-eco:AE2_SLOT_HIGHLIGHT);
+}
+
+fluid-slot {
+  background: built-in(ui-eco:ITEM_SLOT);
+  hover-overlay: built-in(ui-eco:AE2_SLOT_HIGHLIGHT);
+  fill-direction: down-to-up;
+}
+
+item-slot.eco-upgrade-slot {
+  background: built-in(ui-eco:SLOT_BACKGROUND);
+  slot-overlay: built-in(ui-eco:UPGRADE_OVERLAY);
+  show-slot-overlay-only-empty: true;
+}
+
+.eco-toolbox-panel {
+  background: built-in(ui-eco:SIDE_BAR_RIGHT_SLOTS);
+  padding-top: 5;
+  padding-right: 5;
+  padding-bottom: 7;
+  padding-left: 0;
+}
+
+item-slot.eco-toolbox-slot {
+  slot-overlay: built-in(ui-eco:UPGRADE_OVERLAY);
+  show-slot-overlay-only-empty: true;
+}
+
+.eco-craft-arrow {
+  background: built-in(ui-eco:CRAFT_ARROW);
+}
+
+.eco-output-slot {
+  background: built-in(ui-eco:OUTPUT_SLOT_BG);
+}
+
+item-slot.eco-output-slot-inner {
+  background: empty;
+}
+
+.eco-progress-track {
+  background: built-in(ui-eco:PROGRESS_TRACK);
+  padding-all: 1;
+}
+
+// ============================================================================
+// AE2-Style Side Button & Upgrade Rails
+// ============================================================================
+.eco-side-bar-seg-top {
+  background: built-in(ui-eco:SIDE_BAR_TOP);
+}
+
+.eco-side-bar-seg-mid {
+  background: built-in(ui-eco:SIDE_BAR_MID);
+}
+
+.eco-side-bar-seg-bot {
+  background: built-in(ui-eco:SIDE_BAR_BOT);
+}
+
+.eco-side-bar-right {
+  background: built-in(ui-eco:SIDE_BAR_RIGHT_SLOTS);
+}
+
+.eco-side-bar-column {
+  background: built-in(ui-eco:SIDE_BAR_SLOT_FRAME);
+}
+
+button.eco-toolbar-btn:host {
+  base-background: built-in(ui-eco:TOOLBAR_BUTTON);
+  hover-background: built-in(ui-eco:TOOLBAR_BUTTON_HOVER);
+  pressed-background: built-in(ui-eco:TOOLBAR_BUTTON_HOVER);
+}
+
+.eco-icon-auto-export-off {
+  background: built-in(ui-eco:AUTO_EXPORT_OFF);
+}
+
+.eco-icon-auto-export-on {
+  background: built-in(ui-eco:AUTO_EXPORT_ON);
+}
+
+.eco-icon-outputs {
+  background: built-in(ui-eco:OUTPUTS_ICON);
+}
+
+.eco-icon-clear {
+  background: built-in(ui-eco:CLEAR_ICON);
+}
+
+button.eco-clear-fluid-btn:host {
+  base-background: built-in(ui-eco:WORKSTATION_CLEAR);
+  hover-background: built-in(ui-eco:WORKSTATION_CLEAR_HOVER);
+  pressed-background: built-in(ui-eco:WORKSTATION_CLEAR_PRESSED);
+}
