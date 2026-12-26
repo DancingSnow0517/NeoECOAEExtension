@@ -75,6 +75,9 @@ public abstract class PatternProviderDiagnosticsMixin implements ECOPatternPushD
         var previous = neoecoae$batch;
         boolean observing = neoecoae$observingPush;
         neoecoae$batch = pattern instanceof ECOProcessingExecutionPattern batch ? batch : null;
+        if (neoecoae$batch != null) {
+            pattern = neoecoae$batch.patternForPush();
+        }
         try {
             if (!NEConfig.ecoDispatchWatchdogDebug) {
                 return original.call(pattern, inputs);
@@ -146,18 +149,21 @@ public abstract class PatternProviderDiagnosticsMixin implements ECOPatternPushD
         return inserted;
     }
 
-    @Inject(method = "adapterAcceptsAll", at = @At("RETURN"), cancellable = true)
-    private void neoecoae$observeInputRejection(
+    @WrapMethod(method = "adapterAcceptsAll")
+    private boolean neoecoae$checkInputs(
             PatternProviderTarget target,
             KeyCounter[] inputs,
-            CallbackInfoReturnable<Boolean> cir
+            Operation<Boolean> original
     ) {
-        if (neoecoae$batch != null && !neoecoae$batch.finishTarget(cir.getReturnValueZ())) {
-            cir.setReturnValue(false);
-        }
-        if (neoecoae$observingPush && !cir.getReturnValue()) {
+        var batch = neoecoae$batch;
+        boolean accepted = batch == null
+                ? original.call(target, inputs)
+                : batch.simulateTarget(inputs, ordered -> original.call(target, ordered));
+
+        if (neoecoae$observingPush && !accepted) {
             neoecoae$rejectReasons.add(Reason.TARGET_REJECTED_INPUT);
         }
+        return accepted;
     }
 
     @Unique private void neoecoae$recordSide(Direction direction) {
