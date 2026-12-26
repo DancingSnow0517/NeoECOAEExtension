@@ -33,7 +33,7 @@ public final class ECOProcessingExecutionPattern implements IPatternDetails, ECO
         this.inputScaling = inputScaling;
     }
 
-    private static boolean hasMultipleItems(KeyCounter[] inputs) {
+    public static boolean hasMultipleItems(KeyCounter[] inputs) {
         boolean found = false;
         for (var input : inputs) {
             for (var entry : input) {
@@ -46,6 +46,11 @@ public final class ECOProcessingExecutionPattern implements IPatternDetails, ECO
             }
         }
         return false;
+    }
+
+    /** Keep the original pattern visible to machines even when a one-copy retry needs joint slot checks. */
+    public IPatternDetails patternForPush() {
+        return copies == 1 ? original : this;
     }
 
     public boolean simulateTarget(KeyCounter[] totals, Predicate<KeyCounter[]> acceptsAll) {

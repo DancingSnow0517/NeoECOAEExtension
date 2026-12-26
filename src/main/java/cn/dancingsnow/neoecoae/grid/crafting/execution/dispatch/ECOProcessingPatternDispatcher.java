@@ -192,6 +192,7 @@ final class ECOProcessingPatternDispatcher {
 
         boolean gtBatch = ECOGregTechProcessingDispatch.isBatchProvider(provider);
         Object logic = gtBatch ? provider : providerLogic(provider);
+        boolean nativePush = !gtBatch && !ECOAdvancedAEPatternScaling.isProvider(logic);
         Object target = logic == null ? provider : logic;
         var scaling = ECOGregTechProcessingDispatch.inputScaling(target);
         var prepared = linear.prepareProcessing(request, provider, onePower, service, scaling);
@@ -233,7 +234,7 @@ final class ECOProcessingPatternDispatcher {
             }
 
             long offer = plan.craftCount();
-            var executionPattern = executionPattern(request.pattern(), offer, scaling);
+            var executionPattern = executionPattern(request, offer, scaling, nativePush);
             var admission = prepared.executeProcessing(
                     plan, Path.SCALED, overload,
                     batch -> {
@@ -336,11 +337,14 @@ final class ECOProcessingPatternDispatcher {
 
 
     private static IPatternDetails executionPattern(
-            IPatternDetails pattern,
+            ECOCraftingDispatchRequest request,
             long offer,
-            ECOBatchInputScaling scaling
+            ECOBatchInputScaling scaling,
+            boolean nativePush
     ) {
-        if (offer == 1) {
+        var pattern = request.pattern();
+        // Even one copy can put two different items in competition for the last slot.
+        if (offer == 1 && (!nativePush || !ECOProcessingExecutionPattern.hasMultipleItems(request.inputs()))) {
             return pattern;
         }
         if (ECOAdvancedAEPatternScaling.isAdvancedPattern(pattern)) {
