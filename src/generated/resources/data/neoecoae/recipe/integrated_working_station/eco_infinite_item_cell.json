@@ -1,0 +1,29 @@
+{
+  "type": "neoecoae:integrated_working_station",
+  "energy": 1024000,
+  "input_items": [
+    {
+      "count": 1,
+      "ingredient": "neoecoae:eco_item_cell_housing"
+    },
+    {
+      "count": 1,
+      "ingredient": "neoecoae:eco_cell_component_256m"
+    },
+    {
+      "count": 2,
+      "ingredient": "minecraft:water_bucket"
+    },
+    {
+      "count": 2,
+      "ingredient": "minecraft:lava_bucket"
+    },
+    {
+      "count": 64,
+      "ingredient": "minecraft:cobblestone"
+    }
+  ],
+  "item_output": {
+    "id": "neoecoae:eco_infinite_item_cell"
+  }
+}

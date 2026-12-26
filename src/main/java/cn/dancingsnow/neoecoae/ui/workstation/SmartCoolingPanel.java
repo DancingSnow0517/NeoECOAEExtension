@@ -1,8 +1,8 @@
 package cn.dancingsnow.neoecoae.ui.workstation;
 
-import cn.dancingsnow.neoecoae.block.entity.LargeIntegratedWorkingStationBlockEntity;
-import cn.dancingsnow.neoecoae.block.entity.LargeWorkstationInputHatchBlockEntity;
-import cn.dancingsnow.neoecoae.block.entity.LargeWorkstationSmartCoolingBlockEntity;
+import cn.dancingsnow.neoecoae.block.entity.workstation.LargeIntegratedWorkingStationBlockEntity;
+import cn.dancingsnow.neoecoae.block.entity.workstation.LargeWorkstationInputHatchBlockEntity;
+import cn.dancingsnow.neoecoae.block.entity.workstation.LargeWorkstationSmartCoolingBlockEntity;
 import cn.dancingsnow.neoecoae.config.NEClientConfig;
 import cn.dancingsnow.neoecoae.config.NEClientConfig.TemperatureUnit;
 import cn.dancingsnow.neoecoae.config.NEServerConfig.ThermalDifficulty;
@@ -14,7 +14,6 @@ import cn.dancingsnow.neoecoae.ui.kit.EcoPlayerInventory;
 import cn.dancingsnow.neoecoae.ui.kit.EcoSideBar;
 import cn.dancingsnow.neoecoae.util.TemperatureFormat;
 import cn.dancingsnow.neoecoae.util.WorkstationThermal;
-import com.lowdragmc.lowdraglib2.gui.sync.bindings.IBinding;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
 import com.lowdragmc.lowdraglib2.gui.sync.rpc.RPCEmitter;
 import com.lowdragmc.lowdraglib2.gui.sync.rpc.RPCEventBuilder;
@@ -33,7 +32,6 @@ import dev.vfyjxf.taffy.style.TaffyDisplay;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
@@ -53,18 +51,12 @@ public final class SmartCoolingPanel {
     private static final int SLIDER_TRAVEL = 48 - HANDLE_HEIGHT;
 
     private final LargeWorkstationSmartCoolingBlockEntity host;
-    private boolean syncedEnabled;
-    private double syncedCurrentKelvin;
-    private double syncedTargetKelvin;
-    private int syncedCirculation;
+    private double currentKelvin;
     private boolean draggingSlider;
 
     private SmartCoolingPanel(LargeWorkstationSmartCoolingBlockEntity host) {
         this.host = host;
-        this.syncedEnabled = host.isEnabled();
-        this.syncedCurrentKelvin = readCurrentKelvin();
-        this.syncedTargetKelvin = host.targetKelvin();
-        this.syncedCirculation = host.circulation();
+        this.currentKelvin = readCurrentKelvin();
     }
 
     public static ModularUI create(LargeWorkstationSmartCoolingBlockEntity host, Player player) {
@@ -97,7 +89,7 @@ public final class SmartCoolingPanel {
             () -> WorkstationThermal.temperatureEnabled(diff)
                 ? WorkstationThermal.toPercent(readCurrentKelvin(), diff) / 100.0
                 : 0.0,
-            () -> List.of(Component.literal(TemperatureFormat.format(syncedCurrentKelvin, unit, diff)))
+            () -> List.of(Component.literal(TemperatureFormat.format(currentKelvin, unit, diff)))
         );
 
         UIElement sliderHandle = new UIElement()
@@ -105,7 +97,7 @@ public final class SmartCoolingPanel {
             .layout(l -> l
                 .positionType(TaffyPosition.ABSOLUTE)
                 .left(0)
-                .top(handleTop(syncedTargetKelvin, diff))
+                .top(handleTop(host.targetKelvin(), diff))
                 .width(12)
                 .height(HANDLE_HEIGHT));
         sliderHandle.setAllowHitTest(false);
@@ -141,13 +133,12 @@ public final class SmartCoolingPanel {
         TextField targetField = new TextField();
         targetField.addClass("eco-text-field");
         targetField.setTextRegexValidator("-?\\d{0,4}(\\.\\d{0,2})?");
-        targetField.setText(formatNumber(syncedTargetKelvin, unit, diff), false);
+        targetField.setText(formatNumber(host.targetKelvin(), unit, diff), false);
         targetField.layout(l -> l.width(44).height(12));
         targetField.setTextResponder(raw -> {
             try {
                 double parsed = Double.parseDouble(raw);
                 double kelvin = toKelvin(parsed, unit, diff);
-                syncedTargetKelvin = kelvin;
                 sliderHandle.layout(l -> l.top(handleTop(kelvin, diff)));
                 assignTarget.send(kelvin);
             } catch (NumberFormatException ignored) {
@@ -169,7 +160,6 @@ public final class SmartCoolingPanel {
             sliderHandle.addClass("eco-slider-handle-drag");
             double localY = e.y - sliderControl.getPositionY() - HANDLE_HEIGHT / 2.0;
             double kelvin = kelvinFromSliderY(localY, diff);
-            syncedTargetKelvin = kelvin;
             sliderHandle.layout(l -> l.top(handleTop(kelvin, diff)));
             targetField.setText(formatNumber(kelvin, unit, diff), false);
             assignTarget.send(kelvin);
@@ -182,7 +172,6 @@ public final class SmartCoolingPanel {
         sliderControl.addEventListener(UIEvents.DRAG_SOURCE_UPDATE, e -> {
             double localY = e.y - sliderControl.getPositionY() - HANDLE_HEIGHT / 2.0;
             double kelvin = kelvinFromSliderY(localY, diff);
-            syncedTargetKelvin = kelvin;
             sliderHandle.layout(l -> l.top(handleTop(kelvin, diff)));
             targetField.setText(formatNumber(kelvin, unit, diff), false);
             assignTarget.send(kelvin);
@@ -329,43 +318,39 @@ public final class SmartCoolingPanel {
         root.addChild(EcoSideBar.leftButtons(List.of(EcoSideBar.createGuideButton())));
 
         Runnable refresh = () -> {
-            currentValue.setText(Component.literal(TemperatureFormat.format(syncedCurrentKelvin, unit, diff)));
+            boolean enabled = host.isEnabled();
+            double targetKelvin = host.targetKelvin();
+            int circulation = host.circulation();
+            currentValue.setText(Component.literal(TemperatureFormat.format(currentKelvin, unit, diff)));
             if (!targetField.isFocused() && !draggingSlider) {
-                targetField.setText(formatNumber(syncedTargetKelvin, unit, diff), false);
-                sliderHandle.layout(l -> l.top(handleTop(syncedTargetKelvin, diff)));
+                targetField.setText(formatNumber(targetKelvin, unit, diff), false);
+                sliderHandle.layout(l -> l.top(handleTop(targetKelvin, diff)));
             }
-            usageValue.setText(Component.translatable("gui.neoecoae.smart_cooling.rate", syncedCirculation));
-            statusLine.setText(Component.translatable(syncedEnabled
+            usageValue.setText(Component.translatable("gui.neoecoae.smart_cooling.rate", circulation));
+            statusLine.setText(Component.translatable(enabled
                 ? "gui.neoecoae.smart_cooling.status_active"
                 : "gui.neoecoae.smart_cooling.status_disabled"));
-            statusLine.removeClass(syncedEnabled ? "eco-label-warn" : "eco-label-ok");
-            statusLine.addClass(syncedEnabled ? "eco-label-ok" : "eco-label-warn");
+            statusLine.removeClass(enabled ? "eco-label-warn" : "eco-label-ok");
+            statusLine.addClass(enabled ? "eco-label-ok" : "eco-label-warn");
             refreshFilterArrow.run();
         };
         refresh.run();
 
-        addHiddenSync(root, DataBindingBuilder.boolS2C(host::isEnabled).build(), v -> {
-            syncedEnabled = Boolean.TRUE.equals(v);
-            refresh.run();
-        });
-        addHiddenSync(root, DataBindingBuilder.floatValS2C(() -> (float) readCurrentKelvin()).build(), v -> {
+        // Sync high-frequency temperature only while this screen is open
+        BindableValue<Double> tempSync = new BindableValue<>(currentKelvin);
+        tempSync.bind(DataBindingBuilder.doubleValS2C(this::readCurrentKelvin).build());
+        tempSync.registerValueListener(v -> {
             if (v != null) {
-                syncedCurrentKelvin = v;
+                currentKelvin = v;
                 refresh.run();
             }
         });
-        addHiddenSync(root, DataBindingBuilder.floatValS2C(() -> (float) host.targetKelvin()).build(), v -> {
-            if (v != null) {
-                syncedTargetKelvin = v;
-                refresh.run();
-            }
-        });
-        addHiddenSync(root, DataBindingBuilder.intValS2C(host::circulation).build(), v -> {
-            if (v != null) {
-                syncedCirculation = v;
-                refresh.run();
-            }
-        });
+        tempSync.setDisplay(false);
+        root.addChild(tempSync);
+
+        if (player.level().isClientSide()) {
+            root.addEventListener(UIEvents.TICK, e -> refresh.run());
+        }
 
         return root;
     }
@@ -432,17 +417,5 @@ public final class SmartCoolingPanel {
             case FAHRENHEIT -> (displayed - 32.0) * 5.0 / 9.0 + 273.15;
             case PERCENT -> WorkstationThermal.fromPercent(displayed, diff);
         };
-    }
-
-    private static <T> void addHiddenSync(
-        UIElement parent,
-        IBinding<T> binding,
-        Consumer<T> listener
-    ) {
-        BindableValue<T> node = new BindableValue<>(null);
-        node.bind(binding);
-        node.registerValueListener(listener);
-        node.setDisplay(false);
-        parent.addChild(node);
     }
 }

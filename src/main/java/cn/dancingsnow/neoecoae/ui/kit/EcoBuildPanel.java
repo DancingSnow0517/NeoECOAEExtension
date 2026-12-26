@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.ui.kit;
 
+import cn.dancingsnow.neoecoae.client.multiblock.ClientConflictHighlighter;
 import cn.dancingsnow.neoecoae.client.multiblock.ClientMultiblockScene;
 import cn.dancingsnow.neoecoae.multiblock.BuildPlan;
 import cn.dancingsnow.neoecoae.multiblock.BuildPlanner;
@@ -37,6 +38,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Reusable floating LDLib2 multiblock builder window driven directly by {@link StructureSpec}{@code <BlockState>}.
@@ -83,13 +85,31 @@ public final class EcoBuildPanel {
         boolean hasOptionalVariants = variants.size() > 1;
 
         AtomicInteger selectedVariant = new AtomicInteger(0);
-        AtomicInteger selectedRepeats = new AtomicInteger(initialSpec.minRepeats());
+        AtomicInteger selectedRepeats = new AtomicInteger(initialSpec.maxRepeats());
         AtomicBoolean selectedMirrored = new AtomicBoolean(false);
+        // If a variable-length / mirrorable structure is already formed at controllerPos, seed the controls from it.
+        if (variableLength || mirrorable) {
+            LevelWorldView initWorld = new LevelWorldView(player.level());
+            Direction initFacing = frontFacingSupplier.get();
+            Integer normalRep = detectCurrentRepeats(initialSpec, initWorld, controllerPos, StructureOrientation.of(initFacing, false));
+            if (normalRep != null) {
+                selectedRepeats.set(normalRep);
+                selectedMirrored.set(false);
+            } else if (mirrorable) {
+                Integer mirroredRep = detectCurrentRepeats(initialSpec, initWorld, controllerPos, StructureOrientation.of(initFacing, true));
+                if (mirroredRep != null) {
+                    selectedRepeats.set(mirroredRep);
+                    selectedMirrored.set(true);
+                }
+            }
+        }
         AtomicInteger materialRowOffset = new AtomicInteger(0);
         AtomicInteger previewRevision = new AtomicInteger(0);
 
         List<RequiredMaterial> currentMaterials = new ArrayList<>();
         List<Component> currentStatusTooltip = new ArrayList<>();
+        List<BlockPos> currentConflicts = new ArrayList<>();
+        List<BlockPos> currentUnloaded = new ArrayList<>();
 
         UIElement window = EcoLayout.column()
             .addClass("panel_bg")
@@ -114,13 +134,15 @@ public final class EcoBuildPanel {
             StructureOrientation orientation = StructureOrientation.of(frontFacingSupplier.get(), mirrored);
 
             ServerLevel serverLevel = serverPlayer.level();
+            LevelWorldView serverWorld = new LevelWorldView(serverLevel);
+            Integer currentRepeats = detectCurrentRepeats(spec, serverWorld, controllerPos, orientation);
             BuildPlan<BlockState> plan = BuildPlanner.plan(
                 spec,
-                new LevelWorldView(serverLevel),
+                serverWorld,
                 controllerPos,
                 orientation,
                 repeats,
-                null,
+                currentRepeats,
                 state -> state.isAir() || state.canBeReplaced()
             );
             List<RequiredMaterial> mats = RequiredMaterial.summarize(plan);
@@ -142,7 +164,7 @@ public final class EcoBuildPanel {
         UIElement titleBar = EcoLayout.row(titleLabel)
             .layout(l -> l.width(162).height(11).alignItems(AlignItems.CENTER));
         window.addChild(titleBar);
-        WindowDragHelper.setDragMove(titleBar, window, null, null);
+        WindowDragHelper.setDragMove(titleBar, window, e -> true, e -> {});
 
         Button closeBtn = EcoSideBar.createIconButton("eco-icon-back");
         closeBtn.layout(l -> l
@@ -338,20 +360,34 @@ public final class EcoBuildPanel {
             }
 
             Level level = player.level();
+            LevelWorldView levelView = new LevelWorldView(level);
             StructureOrientation orientation = StructureOrientation.of(frontFacingSupplier.get(), mirrored);
+            Integer currentRepeats = detectCurrentRepeats(spec, levelView, controllerPos, orientation);
             BuildPlan<BlockState> plan = BuildPlanner.plan(
                 spec,
-                new LevelWorldView(level),
+                levelView,
                 controllerPos,
                 orientation,
                 repeats,
-                null,
+                currentRepeats,
                 state -> state.isAir() || state.canBeReplaced()
             );
 
             currentMaterials.clear();
             currentMaterials.addAll(RequiredMaterial.summarize(plan));
+            currentConflicts.clear();
+            currentConflicts.addAll(plan.conflicts());
+            currentUnloaded.clear();
+            currentUnloaded.addAll(plan.unloadedPositions());
             refreshMaterialsGrid.run();
+
+            if (level.isClientSide()) {
+                if (!currentConflicts.isEmpty() || !currentUnloaded.isEmpty()) {
+                    highlightConflictsClient(level, currentConflicts, currentUnloaded);
+                } else {
+                    clearConflictsClient();
+                }
+            }
 
             boolean hasItems = WorldBuildExecutor.hasAllMaterials(player, currentMaterials);
             boolean okStatus;
@@ -394,8 +430,20 @@ public final class EcoBuildPanel {
                         pos.getX() + ", " + pos.getY() + ", " + pos.getZ()
                     ).withStyle(ChatFormatting.GRAY));
                 }
+                currentStatusTooltip.add(Component.translatable(
+                    "gui.neoecoae.builder.click_highlight"
+                ).withStyle(ChatFormatting.GRAY));
             }
         };
+
+        statusBar.addEventListener(UIEvents.MOUSE_DOWN, e -> {
+            if (e.button == 0
+                && player.level().isClientSide()
+                && (!currentConflicts.isEmpty() || !currentUnloaded.isEmpty())) {
+                highlightConflictsClient(player.level(), currentConflicts, currentUnloaded);
+                player.closeContainer();
+            }
+        });
 
         // Wire controls
         decLengthBtn.setOnClick(e -> {
@@ -442,6 +490,16 @@ public final class EcoBuildPanel {
             refreshAll.run();
         });
         buildBtn.setOnClick(e -> {
+            if (!currentConflicts.isEmpty() || !currentUnloaded.isEmpty()) {
+                if (player.level().isClientSide()) {
+                    highlightConflictsClient(player.level(), currentConflicts, currentUnloaded);
+                    player.closeContainer();
+                }
+                return;
+            }
+            if (player.level().isClientSide()) {
+                clearConflictsClient();
+            }
             int packed = (selectedVariant.get() & 0xFF)
                 | ((selectedRepeats.get() & 0xFFFF) << 8)
                 | ((selectedMirrored.get() ? 1 : 0) << 24);
@@ -478,6 +536,43 @@ public final class EcoBuildPanel {
 
         refreshAll.run();
         return window;
+    }
+
+    private static @Nullable Integer detectCurrentRepeats(
+        StructureSpec<BlockState> spec,
+        LevelWorldView world,
+        BlockPos controllerPos,
+        StructureOrientation orientation
+    ) {
+        if (spec.maxRepeats() <= spec.minRepeats()) {
+            return null;
+        }
+        for (int rep = spec.maxRepeats(); rep >= spec.minRepeats(); rep--) {
+            boolean allMatch = true;
+            for (var slot : spec.resolveSlots(rep)) {
+                BlockPos pos = orientation.localToWorld(controllerPos, slot.localPos());
+                if (!world.isLoaded(pos) || !slot.rule().matches(world.get(pos))) {
+                    allMatch = false;
+                    break;
+                }
+            }
+            if (allMatch) {
+                return rep;
+            }
+        }
+        return null;
+    }
+
+    private static void highlightConflictsClient(
+        Level level,
+        List<BlockPos> conflicts,
+        List<BlockPos> unloaded
+    ) {
+        ClientConflictHighlighter.highlight(level.dimension(), conflicts, unloaded);
+    }
+
+    private static void clearConflictsClient() {
+        ClientConflictHighlighter.clear();
     }
 
     /**

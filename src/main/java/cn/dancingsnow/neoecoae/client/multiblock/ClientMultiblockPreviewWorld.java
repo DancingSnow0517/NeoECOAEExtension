@@ -27,7 +27,7 @@ public final class ClientMultiblockPreviewWorld {
     }
 
     public void clear() {
-        world.setBlockFilter(null);
+        world.setBlockFilter(pos -> true);
         world.clear();
     }
 
@@ -57,7 +57,7 @@ public final class ClientMultiblockPreviewWorld {
             blocks.put(entry.getKey(), new BlockInfo(entry.getValue(), false));
         }
 
-        world.setBlockFilter(null);
+        world.setBlockFilter(pos -> true);
         world.clear();
         world.addBlocks(blocks);
         Set<BlockPos> positions = Set.copyOf(blocks.keySet());

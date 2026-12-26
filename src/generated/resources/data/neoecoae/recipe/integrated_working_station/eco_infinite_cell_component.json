@@ -1,0 +1,25 @@
+{
+  "type": "neoecoae:integrated_working_station",
+  "energy": 16000000,
+  "input_items": [
+    {
+      "count": 64,
+      "ingredient": "neoecoae:eco_cell_component_256m"
+    },
+    {
+      "count": 2,
+      "ingredient": "neoecoae:storage_system_l9"
+    },
+    {
+      "count": 16,
+      "ingredient": "neoecoae:energized_superconductive_ingot"
+    },
+    {
+      "count": 16,
+      "ingredient": "neoecoae:crystal_matrix"
+    }
+  ],
+  "item_output": {
+    "id": "neoecoae:eco_infinite_cell_component"
+  }
+}

@@ -18,5 +18,6 @@ public final class NERecipeData {
     private static void generate(RegistrumRecipeProvider prov) {
         CoolingRecipeData.generate(prov);
         CoreRecipeData.generate(prov);
+        StorageRecipeData.generate(prov);
     }
 }

@@ -6,18 +6,15 @@ import appeng.api.crafting.PatternDetailsHelper;
 import appeng.core.localization.ButtonToolTips;
 import appeng.core.localization.GuiText;
 import appeng.items.tools.NetworkToolItem;
-import cn.dancingsnow.neoecoae.block.entity.LargeWorkstationInterfaceBlockEntity;
+import cn.dancingsnow.neoecoae.block.entity.workstation.LargeWorkstationInterfaceBlockEntity;
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
 import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
 import cn.dancingsnow.neoecoae.ui.kit.EcoPlayerInventory;
 import cn.dancingsnow.neoecoae.ui.kit.EcoSideBar;
 import com.lowdragmc.lowdraglib2.gui.slot.ItemResourceHandlerSlot;
-import com.lowdragmc.lowdraglib2.gui.sync.bindings.IBinding;
-import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.BindableValue;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ItemSlot;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
@@ -26,7 +23,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.entity.player.Player;
@@ -42,17 +38,9 @@ public final class LargeWorkstationInterfacePanel {
     private static final int ROWS = 7;
 
     private final LargeWorkstationInterfaceBlockEntity host;
-    private int syncedUnlocked;
-    private YesNo syncedBlocking;
-    private LockCraftingMode syncedLockMode;
-    private YesNo syncedShowTerminal;
 
     private LargeWorkstationInterfacePanel(LargeWorkstationInterfaceBlockEntity host) {
         this.host = host;
-        this.syncedUnlocked = host.unlockedPatternSlots();
-        this.syncedBlocking = host.getBlockingMode();
-        this.syncedLockMode = host.getLockCraftingMode();
-        this.syncedShowTerminal = host.getShowInAccessTerminal();
     }
 
     public static ModularUI create(LargeWorkstationInterfaceBlockEntity host, Player player) {
@@ -92,9 +80,10 @@ public final class LargeWorkstationInterfacePanel {
         root.addChild(grid);
 
         Runnable applyUnlocked = () -> {
+            int unlocked = host.unlockedPatternSlots();
             for (int i = 0; i < patternSlots.size(); i++) {
                 ItemSlot slot = patternSlots.get(i);
-                boolean open = i < syncedUnlocked;
+                boolean open = i < unlocked;
                 slot.removeClass(open ? "eco-pattern-slot-locked" : "eco-pattern-slot");
                 slot.addClass(open ? "eco-pattern-slot" : "eco-pattern-slot-locked");
             }
@@ -138,52 +127,43 @@ public final class LargeWorkstationInterfacePanel {
             root.addChild(EcoPlayerInventory.createNetworkToolbox(networkTool));
         }
 
-        // 6. Live S2C sync bindings
-        addHiddenSync(root, DataBindingBuilder.intValS2C(host::unlockedPatternSlots).build(), val -> {
-            syncedUnlocked = val == null ? LargeWorkstationInterfaceBlockEntity.BASE_PATTERN_SLOTS : val;
+        // 6. Live refresh directly from @DescSynced client BE fields
+        Runnable refreshAll = () -> {
             applyUnlocked.run();
-        });
-        addHiddenSync(root, DataBindingBuilder.boolS2C(() -> host.getBlockingMode() == YesNo.YES).build(), val -> {
-            syncedBlocking = Boolean.TRUE.equals(val) ? YesNo.YES : YesNo.NO;
-            refreshBlockingIcon(EcoSideBar.iconChild(blockingBtn), syncedBlocking);
-        });
-        addHiddenSync(root, DataBindingBuilder.intValS2C(() -> host.getLockCraftingMode().ordinal()).build(), val -> {
-            LockCraftingMode[] values = LockCraftingMode.values();
-            int idx = val == null ? 0 : Math.clamp(val, 0, values.length - 1);
-            syncedLockMode = values[idx];
-            refreshLockIcon(EcoSideBar.iconChild(lockBtn), syncedLockMode);
-        });
-        addHiddenSync(root, DataBindingBuilder.boolS2C(() -> host.getShowInAccessTerminal() == YesNo.YES).build(), val -> {
-            syncedShowTerminal = Boolean.TRUE.equals(val) ? YesNo.YES : YesNo.NO;
-            refreshTerminalIcon(EcoSideBar.iconChild(terminalBtn), syncedShowTerminal);
-        });
+            refreshBlockingIcon(EcoSideBar.iconChild(blockingBtn), host.getBlockingMode());
+            refreshLockIcon(EcoSideBar.iconChild(lockBtn), host.getLockCraftingMode());
+            refreshTerminalIcon(EcoSideBar.iconChild(terminalBtn), host.getShowInAccessTerminal());
+        };
+        if (player.level().isClientSide()) {
+            root.addEventListener(UIEvents.TICK, e -> refreshAll.run());
+        }
 
         return root;
     }
 
     private Button buildBlockingButton() {
-        Button button = EcoSideBar.createIconButton(blockingIconClass(syncedBlocking));
+        Button button = EcoSideBar.createIconButton(blockingIconClass(host.getBlockingMode()));
         button.setOnServerClick(e -> host.toggleBlockingMode());
         button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
             ButtonToolTips.InterfaceBlockingMode.text().withStyle(ChatFormatting.WHITE),
-            (syncedBlocking == YesNo.YES ? ButtonToolTips.Blocking : ButtonToolTips.NonBlocking)
+            (host.getBlockingMode() == YesNo.YES ? ButtonToolTips.Blocking : ButtonToolTips.NonBlocking)
                 .text().withStyle(ChatFormatting.GRAY)
         ));
         return button;
     }
 
     private Button buildLockCraftingButton() {
-        Button button = EcoSideBar.createIconButton(lockIconClass(syncedLockMode));
+        Button button = EcoSideBar.createIconButton(lockIconClass(host.getLockCraftingMode()));
         button.setOnServerClick(e -> host.cycleLockCraftingMode(e.button == 1));
         button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
             ButtonToolTips.LockCraftingMode.text().withStyle(ChatFormatting.WHITE),
-            lockTooltipDetail(syncedLockMode).withStyle(ChatFormatting.GRAY)
+            lockTooltipDetail(host.getLockCraftingMode()).withStyle(ChatFormatting.GRAY)
         ));
         return button;
     }
 
     private Button buildPatternAccessButton() {
-        Button button = EcoSideBar.createIconButton(terminalIconClass(syncedShowTerminal));
+        Button button = EcoSideBar.createIconButton(terminalIconClass(host.getShowInAccessTerminal()));
         button.setOnServerClick(e -> host.togglePatternAccessTerminal());
         button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
             GuiText.PatternAccessTerminal.text().withStyle(ChatFormatting.WHITE),
@@ -239,17 +219,5 @@ public final class LargeWorkstationInterfacePanel {
 
     private static String terminalIconClass(YesNo show) {
         return show == YesNo.YES ? "eco-icon-pattern-access-show" : "eco-icon-pattern-access-hide";
-    }
-
-    private static <T> void addHiddenSync(
-        UIElement parent,
-        IBinding<T> binding,
-        Consumer<T> listener
-    ) {
-        BindableValue<T> node = new BindableValue<>(null);
-        node.bind(binding);
-        node.registerValueListener(listener);
-        node.setDisplay(false);
-        parent.addChild(node);
     }
 }

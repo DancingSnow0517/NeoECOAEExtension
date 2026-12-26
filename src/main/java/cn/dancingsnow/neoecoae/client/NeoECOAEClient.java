@@ -2,8 +2,9 @@ package cn.dancingsnow.neoecoae.client;
 
 import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.api.workstation.WorkstationModule;
-import cn.dancingsnow.neoecoae.block.IntegratedWorkingStationBlock;
-import cn.dancingsnow.neoecoae.block.entity.LargeIntegratedWorkingStationBlockEntity;
+import cn.dancingsnow.neoecoae.block.workstation.IntegratedWorkingStationBlock;
+import cn.dancingsnow.neoecoae.block.entity.workstation.LargeIntegratedWorkingStationBlockEntity;
+import cn.dancingsnow.neoecoae.client.multiblock.ClientConflictHighlighter;
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
 import cn.dancingsnow.neoecoae.ui.kit.EcoTextures;
@@ -34,6 +35,9 @@ public final class NeoECOAEClient {
         modBus.addListener(EcoTextures::onLoadBuiltinResource);
         modBus.addListener(NeoECOAEClient::onRegisterBlockTintSources);
         NeoForge.EVENT_BUS.addListener(NeoECOAEClient::onScreenRenderBackground);
+        NeoForge.EVENT_BUS.addListener(ClientConflictHighlighter::onSubmitCustomGeometry);
+        NeoForge.EVENT_BUS.addListener(ClientConflictHighlighter::onClientTick);
+        NeoForge.EVENT_BUS.addListener(ClientConflictHighlighter::onLoggingOut);
     }
 
     private static void onRegisterBlockTintSources(RegisterColorHandlersEvent.BlockTintSources event) {

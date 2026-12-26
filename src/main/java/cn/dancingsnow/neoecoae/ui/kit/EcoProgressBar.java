@@ -12,6 +12,7 @@ import java.util.function.DoubleSupplier;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Reusable arbitrary-size tiled progress and energy bar component styled exclusively via {@code eco.lss}
@@ -62,7 +63,7 @@ public final class EcoProgressBar {
         String fillClass,
         DoubleSupplier ratioSupplier,
         Supplier<List<Component>> tooltipSupplier,
-        double[] ratioMirror
+        double @Nullable [] ratioMirror
     ) {
         int innerW = Math.max(1, outerWidth - 2);
         int innerH = Math.max(1, outerHeight - 2);

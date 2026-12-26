@@ -1,6 +1,7 @@
 package cn.dancingsnow.neoecoae.api.registry;
 
 import cn.dancingsnow.neoecoae.NeoECOAE;
+import cn.dancingsnow.neoecoae.api.storage.EcoCellType;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import cn.dancingsnow.neoecoae.api.workstation.WorkstationModule;
 import net.minecraft.core.Registry;
@@ -25,12 +26,18 @@ public final class NERegistries {
             .sync(true)
             .create();
 
+    public static final Registry<EcoCellType> ECO_CELL_TYPE =
+        new RegistryBuilder<>(Keys.ECO_CELL_TYPE)
+            .sync(true)
+            .create();
+
     private NERegistries() {
     }
 
     public static void onNewRegistry(NewRegistryEvent event) {
         event.register(ECO_TIER);
         event.register(WORKSTATION_MODULE);
+        event.register(ECO_CELL_TYPE);
     }
 
     public static final class Keys {
@@ -39,6 +46,9 @@ public final class NERegistries {
 
         public static final ResourceKey<Registry<WorkstationModule>> WORKSTATION_MODULE =
             ResourceKey.createRegistryKey(NeoECOAE.id("workstation_module"));
+
+        public static final ResourceKey<Registry<EcoCellType>> ECO_CELL_TYPE =
+            ResourceKey.createRegistryKey(NeoECOAE.id("eco_cell_type"));
 
         private Keys() {
         }

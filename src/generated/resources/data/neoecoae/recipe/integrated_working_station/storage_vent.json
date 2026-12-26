@@ -1,0 +1,17 @@
+{
+  "type": "neoecoae:integrated_working_station",
+  "energy": 32000,
+  "input_items": [
+    {
+      "count": 1,
+      "ingredient": "neoecoae:storage_casing"
+    },
+    {
+      "count": 2,
+      "ingredient": "neoecoae:phase_change_air_cooler"
+    }
+  ],
+  "item_output": {
+    "id": "neoecoae:storage_vent"
+  }
+}

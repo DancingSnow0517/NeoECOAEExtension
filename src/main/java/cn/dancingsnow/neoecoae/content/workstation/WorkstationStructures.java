@@ -7,14 +7,15 @@ import cn.dancingsnow.neoecoae.multiblock.world.BlockSlotRule;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Authoritative {@link StructureSpec} definitions for the 3x2x2 Large Integrated Working Station.
  * Shared identically by formation matching, auto-building, and future LDLib2/JEI virtual previews.
  */
 public final class WorkstationStructures {
-    private static volatile StructureSpec<BlockState> largeWorkstation;
-    private static volatile StructureSpec<BlockState> largeWorkstationSmartCooling;
+    private static volatile @Nullable StructureSpec<BlockState> largeWorkstation;
+    private static volatile @Nullable StructureSpec<BlockState> largeWorkstationSmartCooling;
 
     private WorkstationStructures() {
     }

@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.registration;
 
+import appeng.api.stacks.AEKeyType;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import dev.anvilcraft.lib.v2.registrum.AbstractRegistrum;
 import java.util.function.Supplier;
@@ -56,5 +57,13 @@ public final class NERegistrum extends AbstractRegistrum<NERegistrum> {
         Supplier<? extends ItemLike> moduleItem
     ) {
         return entry(name, callback -> new WorkstationModuleBuilder<>(this, parent, name, callback, moduleItem));
+    }
+
+    public EcoCellTypeBuilder<NERegistrum> ecoCellType(String name, AEKeyType keyType) {
+        return ecoCellType(self(), name, keyType);
+    }
+
+    public <P> EcoCellTypeBuilder<P> ecoCellType(P parent, String name, AEKeyType keyType) {
+        return entry(name, callback -> new EcoCellTypeBuilder<>(this, parent, name, callback, keyType));
     }
 }

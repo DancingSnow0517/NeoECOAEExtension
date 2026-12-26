@@ -1,0 +1,21 @@
+{
+  "type": "neoecoae:integrated_working_station",
+  "energy": 64000,
+  "input_items": [
+    {
+      "count": 2,
+      "ingredient": "neoecoae:storage_casing"
+    },
+    {
+      "count": 2,
+      "ingredient": "ae2:dense_energy_cell"
+    },
+    {
+      "count": 4,
+      "ingredient": "neoecoae:aluminum_alloy_ingot"
+    }
+  ],
+  "item_output": {
+    "id": "neoecoae:energy_cell_l4"
+  }
+}

@@ -13,11 +13,11 @@ Follow these repository-wide standards on every change in the 26.4 rewrite. For 
 ## 1. Package Layout & Separation of Concerns
 
 - `api/component/` — Reusable immutable `DataComponent` records with `Codec` and `StreamCodec` (e.g., `AutoExportSides`).
-- `block/` — `Block` subclasses only. Plain full-cube casings use vanilla `Block` directly without custom subclasses.
-- `block/entity/` — `BlockEntity` subclasses only (no per-feature top-level `workstation/` package). Keep BEs strictly free of UI layout code; expose a clean ViewModel interface for UI screens.
+- `block/` & `block/<subsystem>/` — `Block` subclasses organized by subsystem (`workstation`, `storage`, `crafting`, `computation`); shared core worldgen blocks live in `block/`. Plain full-cube casings use vanilla `Block` directly without custom subclasses.
+- `block/entity/` & `block/entity/<subsystem>/` — Shared managed bases (`EcoNetworkedBlockEntity`, `EcoNetworkedPoweredBlockEntity`) live in `block/entity/`, while subsystem BEs live in `block/entity/<subsystem>/` (`workstation`, `storage`, `crafting`, `computation`). Keep BEs strictly free of UI layout code; UI panels read low-frequency `@DescSynced` state directly from the BE and bind high-frequency runtime telemetry only while open.
 - `content/<subsystem>/` — Registrum registration declarations, capabilities, and `FMLCommonSetupEvent` hooks (e.g., `content/core/`, `content/workstation/`).
 - `ui/kit/` — Reusable, themeable LDLib2 UI building blocks (`EcoModularUI`, `EcoTextures`, `EcoIcons`, `EcoLayout`, `EcoSideBar`, `EcoFluidTank`, `EcoSlotGrid`, `EcoOutputSlot`, `EcoProgressBar`, `EcoGauge`, `EcoScrollBar`, `EcoScrollContainer`, `EcoBuildPanel`, `EcoPlayerInventory`).
-- `ui/<subsystem>/` — Screen viewmodels, `ModularUIContainerMenu` subclasses, and component-composed panels.
+- `ui/<subsystem>/` — Component-composed LDLib2 panels reading directly from their BEs (`@DescSynced` for low-frequency state, open-UI bindings for high-frequency runtime telemetry).
 - `util/` — Pure stateless math/logic helpers (e.g., `EnergizedCrystalConversion`, `WorkstationSpeedCurve`).
 - `client/` — `@Mod(value = NeoECOAE.MOD_ID, dist = Dist.CLIENT)` client-only hooks and `client/multiblock/` pure-client virtual preview helpers (`ClientMultiblockPreviewWorld`, `ClientMultiblockScene`). Never import `net.minecraft.client.*`, `ModularUIContainerScreen`/`ModularUIScreen`, or instantiate `TrackedDummyWorld`/`Scene` on the server.
 
@@ -35,7 +35,8 @@ Follow these repository-wide standards on every change in the 26.4 rewrite. For 
 - **Transfer & Persistence API**:
   - Capabilities: `Capabilities.Item.BLOCK` (`ResourceHandler<ItemResource>`), `Capabilities.Fluid.BLOCK` (`ResourceHandler<FluidResource>`), `Capabilities.Energy.BLOCK` (`EnergyHandler`), `AECapabilities.IN_WORLD_GRID_NODE_HOST`.
   - Fluid tanks use `FluidStacksResourceHandler` with atomic `Transaction.openRoot()` mutations.
-  - `BlockEntity` persistence uses `ValueInput` / `ValueOutput` (`store`, `read`, `child`, `childOrEmpty`).
+  - `BlockEntity` persistence and client sync use LDLib2's `FieldManagedStorage` (`EcoNetworkedBlockEntity` / `EcoNetworkedPoweredBlockEntity` implementing `ISyncPersistRPCBlockEntity` with `@Persisted` / `@DescSynced` / `@RequireRerender` and custom value types registered in `integration/ldlib2/NeoECOAELDLibPlugin#onLoad`); AE2 internal inventories (`AppEngInternalInventory`, `IUpgradeInventory`, `IConfigManager`) persist inside `saveCustomPersistedData` / `loadCustomPersistedData`.
+  - **Strict `@DescSynced` vs UI-only sync separation**: Annotate ONLY low-frequency configuration, multiblock topology, or world-rendering fields with `@DescSynced`. **NEVER** annotate high-frequency per-tick runtime fields (`progressStep`, `activeTotalSteps`, `storedAe`, `internalAePower`, `thermalState`, `activeJobs`, active fluid `tank`s, cooling rates) with `@DescSynced`; sync those exclusively while a player has the UI open via compact LDLib2 UI bindings / `FluidSlot`.
   - Recipes use `ItemStackTemplate` / `FluidStackTemplate` and `ServerLevel#recipeAccess().getRecipeFor(...)`.
   - Vanilla `Slot` requires 5 arguments including `Slot.Section`. Clamp floats with `Math.clamp(...)`.
 

@@ -3,6 +3,7 @@ package cn.dancingsnow.neoecoae.ui.workstation;
 import appeng.api.orientation.RelativeSide;
 import appeng.core.localization.ButtonToolTips;
 import appeng.items.tools.NetworkToolItem;
+import cn.dancingsnow.neoecoae.block.entity.workstation.IntegratedWorkingStationBlockEntity;
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationStructures;
 import cn.dancingsnow.neoecoae.ui.kit.EcoBuildPanel;
@@ -15,12 +16,10 @@ import cn.dancingsnow.neoecoae.ui.kit.EcoProgressBar;
 import cn.dancingsnow.neoecoae.ui.kit.EcoSideBar;
 import cn.dancingsnow.neoecoae.ui.kit.EcoSlotGrid;
 import com.lowdragmc.lowdraglib2.gui.slot.ItemResourceHandlerSlot;
-import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.ItemStackTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.BindableValue;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ItemSlot;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
@@ -44,13 +43,13 @@ import net.minecraft.world.item.ItemStack;
  * Built entirely from reusable {@code ui/kit/} components styled by {@code eco.lss} (no baked panel background).
  */
 public final class IntegratedWorkstationPanel {
-    private final IntegratedWorkstationViewModel vm;
+    private final IntegratedWorkingStationBlockEntity vm;
 
-    private IntegratedWorkstationPanel(IntegratedWorkstationViewModel vm) {
+    private IntegratedWorkstationPanel(IntegratedWorkingStationBlockEntity vm) {
         this.vm = vm;
     }
 
-    public static ModularUI create(IntegratedWorkstationViewModel vm, Player player) {
+    public static ModularUI create(IntegratedWorkingStationBlockEntity vm, Player player) {
         return EcoModularUI.create(new IntegratedWorkstationPanel(vm).buildRoot(player), player);
     }
 
@@ -171,16 +170,11 @@ public final class IntegratedWorkstationPanel {
         button.setOnServerClick(e -> vm.setAutoExportEnabled(!vm.isAutoExportEnabled()));
 
         UIElement icon = EcoSideBar.iconChild(button);
-        BindableValue<Boolean> synced = new BindableValue<>(vm.isAutoExportEnabled());
-        synced.bind(DataBindingBuilder.boolS2C(vm::isAutoExportEnabled).build());
-        synced.registerValueListener(on -> {
-            boolean enabled = Boolean.TRUE.equals(on);
-            vm.syncClientAutoExport(enabled);
+        button.addEventListener(UIEvents.TICK, e -> {
+            boolean enabled = vm.isAutoExportEnabled();
             icon.removeClass(enabled ? "eco-icon-auto-export-off" : "eco-icon-auto-export-on");
             icon.addClass(enabled ? "eco-icon-auto-export-on" : "eco-icon-auto-export-off");
         });
-        synced.setDisplay(false);
-        button.addChild(synced);
 
         button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
             ButtonToolTips.AutoExport.text().withStyle(ChatFormatting.WHITE),
@@ -241,7 +235,7 @@ public final class IntegratedWorkstationPanel {
             .alignItems(AlignItems.CENTER)
             .gapAll(2));
         window.addChild(titleBar);
-        WindowDragHelper.setDragMove(titleBar, window, null, null);
+        WindowDragHelper.setDragMove(titleBar, window, e -> true, e -> {});
 
         UIElement grid = new UIElement().layout(layout -> layout
             .display(TaffyDisplay.GRID)
@@ -285,12 +279,14 @@ public final class IntegratedWorkstationPanel {
             btn.setOnServerClick(e -> vm.toggleOutputSide(machineSide));
         });
         toggle.layout(l -> l.width(20).height(20).paddingAll(0));
-        toggle.bind(DataBindingBuilder.boolS2C(() -> vm.isOutputAllowed(machineSide)).build());
-        toggle.setOnToggleChanged(on -> {
-            vm.syncClientOutputSide(machineSide, on);
-            applySideStateClass(toggle, on);
-        });
         applySideStateClass(toggle, vm.isOutputAllowed(machineSide));
+        toggle.addEventListener(UIEvents.TICK, e -> {
+            boolean allowed = vm.isOutputAllowed(machineSide);
+            if (toggle.getValue() != allowed) {
+                toggle.setValue(allowed, false);
+            }
+            applySideStateClass(toggle, allowed);
+        });
 
         toggle.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
             boolean enabled = vm.isOutputAllowed(machineSide);

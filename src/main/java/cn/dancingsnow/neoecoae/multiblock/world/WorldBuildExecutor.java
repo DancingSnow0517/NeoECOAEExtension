@@ -79,7 +79,9 @@ public final class WorldBuildExecutor {
         boolean allowedReplace = existing.isAir()
             || existing.canBeReplaced()
             || slot.rule().canUpgradeFrom(existing)
-            || (slot.isReplacement() && existing.equals(slot.replacedState()));
+            || (slot.isReplacement()
+                && slot.replacedState() != null
+                && existing.is(slot.replacedState().getBlock()));
         if (!allowedReplace) {
             return false;
         }

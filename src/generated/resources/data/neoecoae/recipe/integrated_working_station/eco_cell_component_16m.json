@@ -1,0 +1,21 @@
+{
+  "type": "neoecoae:integrated_working_station",
+  "energy": 128000,
+  "input_items": [
+    {
+      "count": 12,
+      "ingredient": "ae2:cell_component_256k"
+    },
+    {
+      "count": 4,
+      "ingredient": "neoecoae:aluminum_alloy_ingot"
+    },
+    {
+      "count": 4,
+      "ingredient": "neoecoae:energized_crystal"
+    }
+  ],
+  "item_output": {
+    "id": "neoecoae:eco_cell_component_16m"
+  }
+}

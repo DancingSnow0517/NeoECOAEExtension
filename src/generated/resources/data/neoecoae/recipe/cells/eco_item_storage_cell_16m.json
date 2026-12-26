@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "neoecoae:eco_item_cell_housing",
+    "neoecoae:eco_cell_component_16m"
+  ],
+  "result": {
+    "id": "neoecoae:eco_item_storage_cell_16m"
+  }
+}

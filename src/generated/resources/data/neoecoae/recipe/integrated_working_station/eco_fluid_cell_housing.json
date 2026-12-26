@@ -1,0 +1,21 @@
+{
+  "type": "neoecoae:integrated_working_station",
+  "energy": 32000,
+  "input_items": [
+    {
+      "count": 4,
+      "ingredient": "neoecoae:aluminum_alloy_ingot"
+    },
+    {
+      "count": 2,
+      "ingredient": "ae2:fluid_cell_housing"
+    },
+    {
+      "count": 4,
+      "ingredient": "ae2:quartz_glass"
+    }
+  ],
+  "item_output": {
+    "id": "neoecoae:eco_fluid_cell_housing"
+  }
+}

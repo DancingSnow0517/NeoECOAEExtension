@@ -5,10 +5,11 @@ import appeng.core.AEConfig;
 import appeng.core.localization.ButtonToolTips;
 import cn.dancingsnow.neoecoae.api.registry.NERegistries;
 import cn.dancingsnow.neoecoae.api.workstation.WorkstationModule;
-import cn.dancingsnow.neoecoae.block.entity.LargeIntegratedWorkingStationBlockEntity;
-import cn.dancingsnow.neoecoae.block.entity.LargeIntegratedWorkingStationBlockEntity.ActiveJob;
-import cn.dancingsnow.neoecoae.block.entity.LargeWorkstationInputHatchBlockEntity;
-import cn.dancingsnow.neoecoae.block.entity.LargeWorkstationOutputHatchBlockEntity;
+import cn.dancingsnow.neoecoae.block.entity.workstation.LargeIntegratedWorkingStationBlockEntity;
+import cn.dancingsnow.neoecoae.block.entity.workstation.LargeIntegratedWorkingStationBlockEntity.ActiveJob;
+import cn.dancingsnow.neoecoae.block.entity.workstation.LargeIntegratedWorkingStationBlockEntity.Telemetry;
+import cn.dancingsnow.neoecoae.block.entity.workstation.LargeWorkstationInputHatchBlockEntity;
+import cn.dancingsnow.neoecoae.block.entity.workstation.LargeWorkstationOutputHatchBlockEntity;
 import cn.dancingsnow.neoecoae.config.NEClientConfig;
 import cn.dancingsnow.neoecoae.config.NEClientConfig.TemperatureUnit;
 import cn.dancingsnow.neoecoae.config.NEServerConfig.ThermalDifficulty;
@@ -24,7 +25,7 @@ import cn.dancingsnow.neoecoae.util.TemperatureFormat;
 import cn.dancingsnow.neoecoae.util.WorkstationOverclock;
 import cn.dancingsnow.neoecoae.util.WorkstationThermal;
 import com.lowdragmc.lowdraglib2.gui.slot.ItemResourceHandlerSlot;
-import com.lowdragmc.lowdraglib2.gui.sync.bindings.IBinding;
+import com.lowdragmc.lowdraglib2.gui.sync.bindings.SyncStrategy;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -42,7 +43,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
@@ -58,38 +58,11 @@ public final class LargeWorkstationPanel {
 
     private final LargeIntegratedWorkingStationBlockEntity controller;
     private final AtomicReference<TemperatureUnit> clientUnit = new AtomicReference<>(NEClientConfig.temperatureUnit());
-
-    private double syncedKelvin;
-    private boolean syncedOverheated;
-    private int syncedParallelMax;
-    private long syncedParallelUsed;
-    private int syncedJobCount;
-    private double syncedAe;
-    private boolean syncedOverclock;
-    private boolean syncedCooling;
-    private int syncedPreheatTier;
-    private int syncedCoolantTier;
-    private double syncedCoolingPerSec;
-    private double syncedNaturalCoolingPerSec;
-    private boolean syncedModuleInstalled;
-    private String syncedModuleTitle;
+    private Telemetry telemetry;
 
     private LargeWorkstationPanel(LargeIntegratedWorkingStationBlockEntity controller) {
         this.controller = controller;
-        this.syncedKelvin = controller.thermalState().temperature();
-        this.syncedOverheated = controller.thermalState().overheated();
-        this.syncedParallelMax = controller.currentMaxParallelism();
-        this.syncedParallelUsed = controller.currentParallelUsed();
-        this.syncedJobCount = controller.activeJobs().size();
-        this.syncedAe = controller.internalAePower();
-        this.syncedOverclock = controller.isOverclockEnabled();
-        this.syncedCooling = controller.isActiveCoolingEnabled();
-        this.syncedPreheatTier = controller.preheatTargetTier();
-        this.syncedCoolantTier = controller.currentCoolantTier();
-        this.syncedCoolingPerSec = controller.lastCoolingPerSecond();
-        this.syncedNaturalCoolingPerSec = controller.lastNaturalCoolingPerSecond();
-        this.syncedModuleInstalled = !controller.moduleInventory().getStackInSlot(0).isEmpty();
-        this.syncedModuleTitle = resolveModuleTitle();
+        this.telemetry = controller.snapshotTelemetry();
     }
 
     public static ModularUI create(LargeIntegratedWorkingStationBlockEntity controller, Player player) {
@@ -217,7 +190,10 @@ public final class LargeWorkstationPanel {
         parallelCounter.layout(l -> l.height(9));
 
         UIElement parallelBar = EcoGauge.parallelBar(
-            () -> syncedParallelMax > 0 ? syncedParallelUsed / (double) syncedParallelMax : 0.0,
+            () -> {
+                int max = controller.currentMaxParallelism();
+                return max > 0 ? controller.currentParallelUsed() / (double) max : 0.0;
+            },
             this::parallelTooltip
         );
 
@@ -231,7 +207,7 @@ public final class LargeWorkstationPanel {
 
         TextElement ocLabel = sizedLabel("gui.neoecoae.large_workstation.overclock_short", 15, "eco-label-xs-center", 7);
         Button ocSwitch = new Button().noText();
-        ocSwitch.addClass(syncedOverclock ? "eco-toggle-on" : "eco-toggle-off");
+        ocSwitch.addClass(controller.isOverclockEnabled() ? "eco-toggle-on" : "eco-toggle-off");
         ocSwitch.layout(l -> l.width(15).height(26).paddingAll(0));
         ocSwitch.setOnServerClick(e -> {
             if (e.button == 1) {
@@ -242,7 +218,7 @@ public final class LargeWorkstationPanel {
         });
         ocSwitch.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
             Component.translatable("gui.neoecoae.large_workstation.overclock").withStyle(ChatFormatting.WHITE),
-            Component.translatable(syncedOverclock
+            Component.translatable(controller.isOverclockEnabled()
                 ? "gui.neoecoae.common.enabled"
                 : "gui.neoecoae.common.disabled").withStyle(ChatFormatting.GRAY),
             Component.translatable("gui.neoecoae.large_workstation.overclock_hint").withStyle(ChatFormatting.GRAY)
@@ -252,12 +228,12 @@ public final class LargeWorkstationPanel {
 
         TextElement coolLabel = sizedLabel("gui.neoecoae.large_workstation.cooling_short", 15, "eco-label-xs-center", 7);
         Button coolSwitch = new Button().noText();
-        coolSwitch.addClass(syncedCooling ? "eco-toggle-on" : "eco-toggle-off");
+        coolSwitch.addClass(controller.isActiveCoolingEnabled() ? "eco-toggle-on" : "eco-toggle-off");
         coolSwitch.layout(l -> l.width(15).height(26).paddingAll(0));
         coolSwitch.setOnServerClick(e -> controller.setActiveCoolingEnabled(!controller.isActiveCoolingEnabled()));
         coolSwitch.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
             Component.translatable("gui.neoecoae.large_workstation.active_cooling").withStyle(ChatFormatting.WHITE),
-            Component.translatable(syncedCooling
+            Component.translatable(controller.isActiveCoolingEnabled()
                 ? "gui.neoecoae.common.enabled"
                 : "gui.neoecoae.common.disabled").withStyle(ChatFormatting.GRAY)
         ));
@@ -307,7 +283,7 @@ public final class LargeWorkstationPanel {
             .addClass("eco-module-circuit-1")
             .layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(41).top(3).width(28).height(28));
         circuitOverlay.setAllowHitTest(false);
-        circuitOverlay.layout(l -> l.display(syncedModuleInstalled ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
+        circuitOverlay.layout(l -> l.display(controller.hasInstalledModule() ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
 
         ItemSlot moduleSlot = new ItemSlot(new ItemResourceHandlerSlot(
             controller.moduleInventory().toResourceHandler(), 0
@@ -433,17 +409,29 @@ public final class LargeWorkstationPanel {
             .layout(l -> l.width(239).gapColumn(5).alignItems(AlignItems.FLEX_START));
         root.addChild(bodyRow);
 
-        // ---- Live refresh callback ----
+        // ---- Live refresh callback (high-frequency telemetry via single UI binding; low-frequency config via @DescSynced) ----
         Runnable refreshAll = () -> {
             ThermalDifficulty diff = WorkstationThermal.activeDifficulty();
             boolean tempOn = WorkstationThermal.temperatureEnabled(diff);
             TemperatureUnit unit = clientUnit.get();
 
-            // Parallel & queue
-            parallelCounter.setText(Component.literal(formatCompact(syncedParallelUsed) + " / " + formatCompact(syncedParallelMax)));
-            queueCountText.setText(Component.translatable("gui.neoecoae.large_workstation.task_count", syncedJobCount));
+            Telemetry t = this.telemetry;
+            double kelvin = t.temperature();
+            boolean overheated = t.overheated();
+            int parallelMax = t.parallelMax();
+            long parallelUsed = t.parallelUsed();
+            boolean overclock = controller.isOverclockEnabled();
+            boolean cooling = controller.isActiveCoolingEnabled();
+            int coolantTier = controller.currentCoolantTier();
+            double coolingPerSec = t.coolingPerSecond();
+            double naturalCoolingPerSec = t.naturalCoolingPerSecond();
+            boolean moduleInstalled = controller.hasInstalledModule();
+            List<ActiveJob> jobs = t.activeJobs();
 
-            List<ActiveJob> jobs = controller.activeJobs();
+            // Parallel & queue
+            parallelCounter.setText(Component.literal(formatCompact(parallelUsed) + " / " + formatCompact(parallelMax)));
+            queueCountText.setText(Component.translatable("gui.neoecoae.large_workstation.task_count", jobs.size()));
+
             queueScroll.scrollBar().setRange(jobs.size(), VISIBLE_TASK_ROWS);
             int baseOffset = queueScroll.scrollBar().offset();
             emptyOverlay.layout(l -> l.display(jobs.isEmpty() ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
@@ -465,10 +453,10 @@ public final class LargeWorkstationPanel {
             }
 
             // Controls switches
-            ocSwitch.removeClass(syncedOverclock ? "eco-toggle-off" : "eco-toggle-on");
-            ocSwitch.addClass(syncedOverclock ? "eco-toggle-on" : "eco-toggle-off");
-            coolSwitch.removeClass(syncedCooling ? "eco-toggle-off" : "eco-toggle-on");
-            coolSwitch.addClass(syncedCooling ? "eco-toggle-on" : "eco-toggle-off");
+            ocSwitch.removeClass(overclock ? "eco-toggle-off" : "eco-toggle-on");
+            ocSwitch.addClass(overclock ? "eco-toggle-on" : "eco-toggle-off");
+            coolSwitch.removeClass(cooling ? "eco-toggle-off" : "eco-toggle-on");
+            coolSwitch.addClass(cooling ? "eco-toggle-on" : "eco-toggle-off");
 
             Component bandName = temperatureBandName(tempOn, diff);
             bandCaption.setText(tempOn
@@ -476,16 +464,16 @@ public final class LargeWorkstationPanel {
                 : Component.translatable("gui.neoecoae.large_workstation.coolant_mode"));
 
             // Module card
-            moduleNameText.setText(Component.literal(syncedModuleTitle));
-            moduleStateText.setText(Component.translatable(syncedModuleInstalled
+            moduleNameText.setText(Component.literal(resolveModuleTitle()));
+            moduleStateText.setText(Component.translatable(moduleInstalled
                 ? "gui.neoecoae.large_workstation.module_installed"
                 : "gui.neoecoae.large_workstation.module_empty"));
-            circuitOverlay.layout(l -> l.display(syncedModuleInstalled ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
-            moduleBadge.removeClass(syncedModuleInstalled ? "eco-module-badge-0" : "eco-module-badge-1");
-            moduleBadge.addClass(syncedModuleInstalled ? "eco-module-badge-1" : "eco-module-badge-0");
+            circuitOverlay.layout(l -> l.display(moduleInstalled ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
+            moduleBadge.removeClass(moduleInstalled ? "eco-module-badge-0" : "eco-module-badge-1");
+            moduleBadge.addClass(moduleInstalled ? "eco-module-badge-1" : "eco-module-badge-0");
 
             // Status row 1: temperature
-            int band = temperatureBand(syncedKelvin);
+            int band = temperatureBand(kelvin);
             tempChip.removeClass("eco-temp-icon-base");
             tempChip.removeClass("eco-temp-icon-4");
             tempChip.removeClass("eco-temp-icon-6");
@@ -497,19 +485,19 @@ public final class LargeWorkstationPanel {
                 default -> "eco-temp-icon-base";
             });
             tempRowTitle.setText(bandName);
-            tempRowTitle.removeClass(syncedOverheated ? "eco-label-sm" : "eco-label-danger");
-            tempRowTitle.addClass(syncedOverheated ? "eco-label-danger" : "eco-label-sm");
+            tempRowTitle.removeClass(overheated ? "eco-label-sm" : "eco-label-danger");
+            tempRowTitle.addClass(overheated ? "eco-label-danger" : "eco-label-sm");
             tempRowSub.setText(tempOn
                 ? Component.translatable("gui.neoecoae.large_workstation.temp_short",
-                    TemperatureFormat.format(syncedKelvin, unit, diff))
+                    TemperatureFormat.format(kelvin, unit, diff))
                 : Component.translatable("gui.neoecoae.large_workstation.coolant_mode"));
 
             // Status row 2: coolant
             coolChip.removeClass("eco-cool-icon-2");
             coolChip.removeClass("eco-cool-icon-6");
             coolChip.removeClass("eco-cool-icon-9");
-            if (syncedCoolantTier > 0) {
-                coolChip.addClass(switch (syncedCoolantTier) {
+            if (coolantTier > 0) {
+                coolChip.addClass(switch (coolantTier) {
                     case 6 -> "eco-cool-icon-6";
                     case 9 -> "eco-cool-icon-9";
                     default -> "eco-cool-icon-2";
@@ -518,98 +506,41 @@ public final class LargeWorkstationPanel {
             } else {
                 coolChip.layout(l -> l.display(TaffyDisplay.NONE));
             }
-            coolRowTitle.setText(coolantName(syncedCoolantTier));
+            coolRowTitle.setText(coolantName(coolantTier));
             coolRowSub.setText(Component.literal(formatCoolingRate(
-                syncedCoolingPerSec + syncedNaturalCoolingPerSec, unit, diff)));
+                coolingPerSec + naturalCoolingPerSec, unit, diff)));
 
             // Status row 3: overclock
-            ocChip.layout(l -> l.display(syncedOverclock ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
-            ocRowTitle.setText(Component.translatable(syncedOverclock
+            ocChip.layout(l -> l.display(overclock ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
+            ocRowTitle.setText(Component.translatable(overclock
                 ? "gui.neoecoae.large_workstation.overclock_on"
                 : "gui.neoecoae.large_workstation.overclock_off"));
-            ocRowTitle.removeClass(syncedOverclock ? "eco-label-sm" : "eco-label-ok");
-            ocRowTitle.addClass(syncedOverclock ? "eco-label-ok" : "eco-label-sm");
+            ocRowTitle.removeClass(overclock ? "eco-label-sm" : "eco-label-ok");
+            ocRowTitle.addClass(overclock ? "eco-label-ok" : "eco-label-sm");
             ocRowSub.setText(Component.translatable("gui.neoecoae.large_workstation.parallel_cap_short",
-                formatCompact(syncedParallelMax)));
+                formatCompact(parallelMax)));
         };
         refreshAll.run();
         queueScroll.scrollBar().onScroll(ignored -> refreshAll.run());
 
-        // S2C bindings
-        addHiddenSync(root, DataBindingBuilder.floatValS2C(() -> (float) controller.thermalState().temperature()).build(), v -> {
+        // Single open-UI-only S2C binding for high-frequency runtime telemetry (zero idle network traffic when UI closed)
+        BindableValue<Telemetry> telemetrySync = new BindableValue<>(telemetry);
+        telemetrySync.bind(DataBindingBuilder.create(controller::snapshotTelemetry, v -> {})
+            .syncType(Telemetry.class)
+            .c2sStrategy(SyncStrategy.NONE)
+            .build());
+        telemetrySync.registerValueListener(v -> {
             if (v != null) {
-                syncedKelvin = v;
+                telemetry = v;
                 refreshAll.run();
             }
         });
-        addHiddenSync(root, DataBindingBuilder.boolS2C(() -> controller.thermalState().overheated()).build(), v -> {
-            syncedOverheated = Boolean.TRUE.equals(v);
-            refreshAll.run();
-        });
-        addHiddenSync(root, DataBindingBuilder.intValS2C(controller::currentMaxParallelism).build(), v -> {
-            if (v != null) {
-                syncedParallelMax = v;
-                refreshAll.run();
-            }
-        });
-        addHiddenSync(root, DataBindingBuilder.intValS2C(() -> (int) Math.min(Integer.MAX_VALUE, controller.currentParallelUsed())).build(), v -> {
-            if (v != null) {
-                syncedParallelUsed = v;
-                refreshAll.run();
-            }
-        });
-        addHiddenSync(root, DataBindingBuilder.intValS2C(() -> controller.activeJobs().size()).build(), v -> {
-            if (v != null) {
-                syncedJobCount = v;
-                refreshAll.run();
-            }
-        });
-        addHiddenSync(root, DataBindingBuilder.floatValS2C(() -> (float) controller.internalAePower()).build(), v -> {
-            if (v != null) {
-                syncedAe = v;
-            }
-        });
-        addHiddenSync(root, DataBindingBuilder.boolS2C(controller::isOverclockEnabled).build(), v -> {
-            syncedOverclock = Boolean.TRUE.equals(v);
-            refreshAll.run();
-        });
-        addHiddenSync(root, DataBindingBuilder.boolS2C(controller::isActiveCoolingEnabled).build(), v -> {
-            syncedCooling = Boolean.TRUE.equals(v);
-            refreshAll.run();
-        });
-        addHiddenSync(root, DataBindingBuilder.intValS2C(controller::preheatTargetTier).build(), v -> {
-            if (v != null) {
-                syncedPreheatTier = v;
-            }
-        });
-        addHiddenSync(root, DataBindingBuilder.intValS2C(controller::currentCoolantTier).build(), v -> {
-            if (v != null) {
-                syncedCoolantTier = v;
-                refreshAll.run();
-            }
-        });
-        addHiddenSync(root, DataBindingBuilder.floatValS2C(() -> (float) controller.lastCoolingPerSecond()).build(), v -> {
-            if (v != null) {
-                syncedCoolingPerSec = v;
-                refreshAll.run();
-            }
-        });
-        addHiddenSync(root, DataBindingBuilder.floatValS2C(() -> (float) controller.lastNaturalCoolingPerSecond()).build(), v -> {
-            if (v != null) {
-                syncedNaturalCoolingPerSec = v;
-                refreshAll.run();
-            }
-        });
-        addHiddenSync(root, DataBindingBuilder.boolS2C(() -> !controller.moduleInventory().getStackInSlot(0).isEmpty()).build(), v -> {
-            syncedModuleInstalled = Boolean.TRUE.equals(v);
-            refreshAll.run();
-        });
-        addHiddenSync(root, DataBindingBuilder.stringS2C(this::resolveModuleTitle).build(), v -> {
-            if (v != null) {
-                syncedModuleTitle = v;
-                refreshAll.run();
-            }
-        });
+        telemetrySync.setDisplay(false);
+        root.addChild(telemetrySync);
+
+        if (player.level().isClientSide()) {
+            root.addEventListener(UIEvents.TICK, e -> refreshAll.run());
+        }
 
         // 3. Out-of-flow Left 3-button rail (?, AE/FE display unit, K/°C/°F/%) + Right-top blue info tab
         root.addChild(EcoSideBar.leftButtons(List.of(
@@ -672,18 +603,20 @@ public final class LargeWorkstationPanel {
 
     private List<Component> statusInfoTooltip() {
         List<Component> lines = new ArrayList<>();
+        int jobCount = telemetry.activeJobs().size();
+        int preheatTier = controller.preheatTargetTier();
         lines.add(Component.translatable("gui.neoecoae.large_workstation.machine_status").withStyle(ChatFormatting.WHITE));
-        if (syncedOverheated) {
+        if (telemetry.overheated()) {
             lines.add(Component.translatable("gui.neoecoae.large_workstation.status_overheated").withStyle(ChatFormatting.RED));
-        } else if (syncedPreheatTier > 0) {
-            lines.add(Component.translatable("gui.neoecoae.large_workstation.preheat_active", syncedPreheatTier)
+        } else if (preheatTier > 0) {
+            lines.add(Component.translatable("gui.neoecoae.large_workstation.preheat_active", preheatTier)
                 .withStyle(ChatFormatting.GRAY));
-        } else if (syncedJobCount > 0) {
+        } else if (jobCount > 0) {
             lines.add(Component.translatable("gui.neoecoae.large_workstation.status_running").withStyle(ChatFormatting.GRAY));
         } else {
             lines.add(Component.translatable("gui.neoecoae.large_workstation.status_idle").withStyle(ChatFormatting.GRAY));
         }
-        lines.add(Component.translatable("gui.neoecoae.large_workstation.task_count", syncedJobCount)
+        lines.add(Component.translatable("gui.neoecoae.large_workstation.task_count", jobCount)
             .withStyle(ChatFormatting.GRAY));
         return lines;
     }
@@ -691,7 +624,7 @@ public final class LargeWorkstationPanel {
     private List<Component> parallelTooltip() {
         return List.of(
             Component.translatable("gui.neoecoae.large_workstation.parallel_title").withStyle(ChatFormatting.WHITE),
-            Component.literal(formatCompact(syncedParallelUsed) + " / " + formatCompact(syncedParallelMax))
+            Component.literal(formatCompact(telemetry.parallelUsed()) + " / " + formatCompact(telemetry.parallelMax()))
                 .withStyle(ChatFormatting.GRAY)
         );
     }
@@ -713,11 +646,12 @@ public final class LargeWorkstationPanel {
         if (!WorkstationThermal.temperatureEnabled(diff)) {
             return List.of(Component.translatable("gui.neoecoae.large_workstation.coolant_mode").withStyle(ChatFormatting.WHITE));
         }
+        boolean overheated = telemetry.overheated();
         List<Component> lines = new ArrayList<>();
         lines.add(Component.translatable(
             "gui.neoecoae.large_workstation.temp_tooltip",
-            TemperatureFormat.format(syncedKelvin, clientUnit.get(), diff)
-        ).withStyle(syncedOverheated ? ChatFormatting.RED : ChatFormatting.WHITE));
+            TemperatureFormat.format(telemetry.temperature(), clientUnit.get(), diff)
+        ).withStyle(overheated ? ChatFormatting.RED : ChatFormatting.WHITE));
         lines.add(Component.translatable(
             "gui.neoecoae.large_workstation.current_band",
             temperatureBandName(true, diff)
@@ -730,20 +664,20 @@ public final class LargeWorkstationPanel {
         TemperatureUnit unit = clientUnit.get();
         List<Component> lines = new ArrayList<>();
         lines.add(Component.translatable("gui.neoecoae.large_workstation.active_cooling").withStyle(ChatFormatting.WHITE));
-        lines.add(Component.translatable(syncedCooling
+        lines.add(Component.translatable(controller.isActiveCoolingEnabled()
             ? "gui.neoecoae.common.enabled"
             : "gui.neoecoae.common.disabled").withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable(
             "gui.neoecoae.large_workstation.coolant_tooltip",
-            coolantName(syncedCoolantTier)
+            coolantName(controller.currentCoolantTier())
         ).withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable(
             "gui.neoecoae.large_workstation.cooling_rate_tooltip",
-            formatCoolingRate(syncedCoolingPerSec, unit, diff)
+            formatCoolingRate(telemetry.coolingPerSecond(), unit, diff)
         ).withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable(
             "gui.neoecoae.large_workstation.passive_cooling_tooltip",
-            formatCoolingRate(syncedNaturalCoolingPerSec, unit, diff)
+            formatCoolingRate(telemetry.naturalCoolingPerSecond(), unit, diff)
         ).withStyle(ChatFormatting.GRAY));
         return lines;
     }
@@ -759,24 +693,25 @@ public final class LargeWorkstationPanel {
 
     private List<Component> overclockTooltip() {
         ThermalDifficulty diff = WorkstationThermal.activeDifficulty();
-        double energyMult = WorkstationThermal.energyMultiplier(syncedKelvin, diff);
+        double energyMult = WorkstationThermal.energyMultiplier(telemetry.temperature(), diff);
+        int preheatTier = controller.preheatTargetTier();
         List<Component> lines = new ArrayList<>();
         lines.add(Component.translatable("gui.neoecoae.large_workstation.overclock").withStyle(ChatFormatting.WHITE));
-        lines.add(Component.translatable(syncedOverclock
+        lines.add(Component.translatable(controller.isOverclockEnabled()
             ? "gui.neoecoae.common.enabled"
             : "gui.neoecoae.common.disabled").withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable(
             "gui.neoecoae.large_workstation.parallel_limit_tooltip",
-            formatCompact(syncedParallelMax)
+            formatCompact(telemetry.parallelMax())
         ).withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable(
             "gui.neoecoae.large_workstation.energy_mult_tooltip",
             String.format(Locale.ROOT, "%.2f", energyMult)
         ).withStyle(ChatFormatting.GRAY));
-        if (syncedPreheatTier > 0) {
+        if (preheatTier > 0) {
             lines.add(Component.translatable(
                 "gui.neoecoae.large_workstation.preheat_active",
-                syncedPreheatTier
+                preheatTier
             ).withStyle(ChatFormatting.GRAY));
         }
         return lines;
@@ -784,7 +719,7 @@ public final class LargeWorkstationPanel {
 
     private List<Component> energyTooltip() {
         PowerUnit unit = selectedPowerUnit();
-        double stored = PowerUnit.AE.convertTo(unit, syncedAe);
+        double stored = PowerUnit.AE.convertTo(unit, telemetry.internalAePower());
         double capacity = PowerUnit.AE.convertTo(unit, LargeIntegratedWorkingStationBlockEntity.MAX_AE_STORAGE);
         return List.of(
             Component.translatable(
@@ -812,10 +747,10 @@ public final class LargeWorkstationPanel {
         if (!tempOn) {
             return Component.translatable("gui.neoecoae.large_workstation.coolant_mode");
         }
-        if (syncedOverheated) {
+        if (telemetry.overheated()) {
             return Component.translatable("gui.neoecoae.large_workstation.status_overheated");
         }
-        int band = temperatureBand(syncedKelvin);
+        int band = temperatureBand(telemetry.temperature());
         return band == 0
             ? Component.translatable("gui.neoecoae.large_workstation.band_regular")
             : Component.literal("L" + band);
@@ -890,18 +825,6 @@ public final class LargeWorkstationPanel {
             }
         }
         return false;
-    }
-
-    private static <T> void addHiddenSync(
-        UIElement parent,
-        IBinding<T> binding,
-        Consumer<T> listener
-    ) {
-        BindableValue<T> node = new BindableValue<>(null);
-        node.bind(binding);
-        node.registerValueListener(listener);
-        node.setDisplay(false);
-        parent.addChild(node);
     }
 
     private static String formatCompact(double value) {

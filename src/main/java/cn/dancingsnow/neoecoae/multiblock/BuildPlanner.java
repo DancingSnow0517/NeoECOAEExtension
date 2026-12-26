@@ -30,7 +30,8 @@ public final class BuildPlanner {
     ) {
         BlockPos origin = controllerPos.immutable();
         Map<BlockPos, StructureSlot<T>> previousByLocal = new HashMap<>();
-        if (currentRepeats != null) {
+        boolean isIncrementalExpansion = currentRepeats != null && targetRepeats > currentRepeats;
+        if (isIncrementalExpansion) {
             for (StructureSlot<T> oldSlot : spec.resolveSlots(currentRepeats)) {
                 previousByLocal.put(oldSlot.localPos(), oldSlot);
             }
@@ -83,7 +84,10 @@ public final class BuildPlanner {
             }
 
             StructureSlot<T> oldSlot = previousByLocal.get(slot.localPos());
-            if (oldSlot != null && oldSlot.rule().matches(existing)) {
+            if (isIncrementalExpansion
+                && oldSlot != null
+                && oldSlot.role() == SlotRole.CASING
+                && oldSlot.rule().matches(existing)) {
                 replacements.add(new BuildPlan.PlannedSlot<>(
                     worldPos,
                     slot.localPos(),
