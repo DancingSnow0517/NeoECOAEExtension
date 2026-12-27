@@ -112,7 +112,7 @@ A module only appears once its mod is installed.
   <IsometricCamera yaw="185" pitch="20" />
 </GameScene>
 
-> The `largeWorkstationIgnoreUpgradeCards` config defaults to `false`. Set it to `true` and re-enter the world or restart the server to use every compatible recipe without installing a module.
+> Administrators can run `/neoecoae workstation ignore_upgrade_cards true` to let every large workstation use all supported recipes without a module. Use `false` to restore the default card requirements. The command takes effect immediately and saves `largeWorkstationIgnoreUpgradeCards`. Manual file edits require reopening the world or restarting the server.
 
 ---
 
@@ -208,7 +208,9 @@ The <ItemLink id="neoecoae:large_integrated_working_station_smart_cooling_module
 
 > This part gets deep
 
-The server config `largeWorkstationThermalDifficulty` sets the difficulty of the temperature mechanic, with `NONE` / `EASY` / `MEDIUM` available and **MEDIUM** as the default; re-enter the world or restart the server after changing it. `NONE` disables the whole temperature mechanic, see the next section. The heating, cooling, overheating and smart cooling values above and below are all **EASY** rules; MEDIUM differs from it as follows:
+Administrators can run `/neoecoae workstation` to check the server's temperature and upgrade card settings. Run `/neoecoae workstation temperature medium` to change the difficulty immediately and save it to `largeWorkstationThermalDifficulty`. The last argument accepts `none`, `easy`, or `medium` (default). Manual file edits require reopening the world or restarting the server.
+
+The table compares **EASY** and **MEDIUM**. Other sections describe heating, cooling, overheating and smart cooling under **EASY** rules.
 
 |      | EASY                                | MEDIUM (default)                                                                      |
 |------|-------------------------------------|---------------------------------------------------------------------------------|
@@ -230,7 +232,7 @@ Processing heat inside the overheat zone also fluctuates with temperature, which
 
 ## Disabling the Temperature Mechanic: Coolant Mode
 
-After setting `largeWorkstationThermalDifficulty` to `NONE` and re-entering the world or restarting the server, the workstation switches to **coolant mode**: no heating is needed and it cannot overheat, and the parallel limit is set directly by the coolant tier.
+Run `/neoecoae workstation temperature none` to switch immediately to **coolant mode**. The workstation needs no heating and cannot overheat. Coolant tier determines the overclocked parallel limit.
 
 | Coolant                |  Parallel limit per batch |
 |--------------------|--------:|

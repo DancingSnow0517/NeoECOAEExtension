@@ -138,6 +138,8 @@
   "command.neoecoae.storage_recover.select_host": "Right-click a formed host that supports infinite storage.",
   "command.neoecoae.storage_recover.success": "Infinite storage recovered: %s",
   "command.neoecoae.storage_recover.unhealthy": "Recovery refused: the domain or its association is not ready, or legacy evidence is unresolved.",
+  "command.neoecoae.workstation.save_failed": "Could not save large workstation settings. Check the server log.",
+  "command.neoecoae.workstation.settings": "Large workstation temperature = %s, ignore upgrade cards = %s",
   "config.jade.plugin_neoecoae.eco_computation_drive": "ECO Computation Drive",
   "config.jade.plugin_neoecoae.eco_computation_system": "ECO Computation System",
   "config.jade.plugin_neoecoae.eco_crafting_system": "ECO Crafting System",

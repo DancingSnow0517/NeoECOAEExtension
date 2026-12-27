@@ -138,6 +138,8 @@
   "command.neoecoae.storage_recover.select_host": "˙ǝbɐɹoʇs ǝʇıuıɟuı sʇɹoddns ʇɐɥʇ ʇsoɥ pǝɯɹoɟ ɐ ʞɔıןɔ-ʇɥbıᴚ",
   "command.neoecoae.storage_recover.success": "%1$s :pǝɹǝʌoɔǝɹ ǝbɐɹoʇs ǝʇıuıɟuI",
   "command.neoecoae.storage_recover.unhealthy": "˙pǝʌןosǝɹun sı ǝɔuǝpıʌǝ ʎɔɐbǝן ɹo 'ʎpɐǝɹ ʇou sı uoıʇɐıɔossɐ sʇı ɹo uıɐɯop ǝɥʇ :pǝsnɟǝɹ ʎɹǝʌoɔǝᴚ",
+  "command.neoecoae.workstation.save_failed": "˙boן ɹǝʌɹǝs ǝɥʇ ʞɔǝɥƆ ˙sbuıʇʇǝs uoıʇɐʇsʞɹoʍ ǝbɹɐן ǝʌɐs ʇou pןnoƆ",
+  "command.neoecoae.workstation.settings": "%2$s = spɹɐɔ ǝpɐɹbdn ǝɹoubı '%1$s = ǝɹnʇɐɹǝdɯǝʇ uoıʇɐʇsʞɹoʍ ǝbɹɐꞀ",
   "config.jade.plugin_neoecoae.eco_computation_drive": "ǝʌıɹᗡ uoıʇɐʇndɯoƆ OƆƎ",
   "config.jade.plugin_neoecoae.eco_computation_system": "ɯǝʇsʎS uoıʇɐʇndɯoƆ OƆƎ",
   "config.jade.plugin_neoecoae.eco_crafting_system": "ɯǝʇsʎS buıʇɟɐɹƆ OƆƎ",

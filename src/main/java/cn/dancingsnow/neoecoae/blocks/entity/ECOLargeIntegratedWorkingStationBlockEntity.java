@@ -138,6 +138,8 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     private long pendingOutputStackCount;
     private final LargeWorkstationCoolantLookup coolantRecipes = new LargeWorkstationCoolantLookup();
     private int lastParallelLimit = -1;
+    private LargeWorkstationThermalDifficulty lastDifficulty = LargeWorkstationThermal.difficulty();
+    private boolean lastIgnoreUpgradeCards = NEConfig.largeWorkstationIgnoreUpgradeCards;
     @Nullable
     private NEIntegratedWorkingStationCluster cluster;
     @DescSynced
@@ -493,7 +495,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
     /** Maximum craft count advertised to AE2 for one newly submitted batch. */
     public int getMaxBatchParallelism() {
-        return isTemperatureEnabled() && overheated ? 0 : penalizedParallelism(getCurrentBatchProfile());
+        return isOverheated() ? 0 : penalizedParallelism(getCurrentBatchProfile());
     }
 
     /** MEDIUM overheat penalty on the parallel cap; stepped so AE2 is only woken when a step changes. */
@@ -573,7 +575,10 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         settingsChanged();
     }
 
-    public boolean isOverheated() { return isTemperatureEnabled() && overheated; }
+    public boolean isOverheated() {
+        // A command can lower the shutdown threshold before the next thermal tick latches it.
+        return isTemperatureEnabled() && (overheated || temperature >= LargeWorkstationThermal.overheatTemperature());
+    }
 
     private boolean hasSmartCoolingModule() {
         return cluster != null && cluster.getSmartCoolingController() != null;
@@ -791,7 +796,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 : Component.translatable(PauseReason.MODULE_MISMATCH.translationKey);
         }
         boolean thermal = isTemperatureEnabled();
-        if (thermal && overheated) {
+        if (isOverheated()) {
             return Component.translatable(PauseReason.OVERHEATED.translationKey);
         }
         if (thermal && preheating) {
@@ -842,7 +847,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         } else if (matches && batch.awaitingRecipeOutputs != null) {
             state = State.WAITING;
             reason = getPauseReasonText();
-        } else if (isTemperatureEnabled() && overheated) {
+        } else if (isOverheated()) {
             // Admission is blocked even if this output has never entered the queue.
             state = State.WAITING;
             reason = getPauseReasonText();
@@ -856,7 +861,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                     || pause == PauseReason.TEMPERATURE_LOW.ordinal())) {
                     pause = PauseReason.NONE.ordinal();
                 }
-                boolean blocked = pause != PauseReason.NONE.ordinal() || isTemperatureEnabled() && overheated;
+                boolean blocked = pause != PauseReason.NONE.ordinal() || isOverheated();
                 state = blocked ? State.WAITING : State.RUNNING;
                 if (blocked) {
                     reason = getPauseReasonText();
@@ -1047,7 +1052,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         double parallel = thermal ? LargeWorkstationThermal.parallelMultiplier(parallelPenaltyStep) : 1;
         snapshot.putBoolean("temperatureEnabled", thermal);
         snapshot.putBoolean("preheating", thermal && preheating);
-        snapshot.putBoolean("overheated", thermal && overheated);
+        snapshot.putBoolean("overheated", isOverheated());
         snapshot.putInt("recoveryTicks", thermal ? recoveryTicks : 0);
         snapshot.putBoolean("ignoreUpgradeCards", NEConfig.largeWorkstationIgnoreUpgradeCards);
         snapshot.putInt("currentTier", profile.coolingTier());
@@ -1473,7 +1478,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
     public boolean canAcceptPattern() {
         return formed
-            && (!isTemperatureEnabled() || !overheated)
+            && !isOverheated()
             && getMainNode().isActive()
             && pendingBatches.size() < MAX_PENDING_BATCHES
             && pendingOutputStackCount < MAX_PENDING_OUTPUT_STACKS;
@@ -1700,7 +1705,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     }
 
     private boolean prepareBatchInputs(PendingBatch batch, boolean thermal) {
-        if (thermal && overheated) {
+        if (isOverheated()) {
             setPauseReason(PauseReason.OVERHEATED);
             return false;
         }
@@ -2323,6 +2328,17 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     }
 
     private void tickThermalBody(Level tickLevel) {
+        var difficulty = LargeWorkstationThermal.difficulty();
+        boolean ignoreCards = NEConfig.largeWorkstationIgnoreUpgradeCards;
+        if (lastDifficulty != difficulty || lastIgnoreUpgradeCards != ignoreCards) {
+            lastDifficulty = difficulty;
+            lastIgnoreUpgradeCards = ignoreCards;
+            if (formed && !pendingBatches.isEmpty()) {
+                // A paused batch can be awake but polling slowly. Retry on the next grid tick.
+                getMainNode().ifPresent((grid, node) -> grid.getTickManager().alertDevice(node));
+            }
+        }
+
         double processingLoad = LargeWorkstationThermal.processingLoad(pendingProcessingCrafts);
         pendingProcessingCrafts = 0;
         if (formed && hasSmartCoolingModule() && cluster.getInputHatch() != null) {
@@ -2429,7 +2445,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             coolingProblemId = PauseReason.COOLANT_MISSING.ordinal();
             return null;
         }
-        if (overheated && !getInputTank().getFluid().is(NETags.Fluids.WORKSTATION_RECOVERY_COOLANTS)) {
+        if (isOverheated() && !getInputTank().getFluid().is(NETags.Fluids.WORKSTATION_RECOVERY_COOLANTS)) {
             coolingProblemId = PauseReason.OVERHEATED.ordinal();
             return null;
         }

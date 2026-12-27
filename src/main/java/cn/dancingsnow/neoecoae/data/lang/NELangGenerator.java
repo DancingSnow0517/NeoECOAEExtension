@@ -21,6 +21,14 @@ public class NELangGenerator {
         provider.add("advancement.neoecoae.eco.large_integrated_formed.title", "The Complete Package");
         provider.add("advancement.neoecoae.eco.large_integrated_formed.description", "Form a Large Integrated Working Station for the first time");
 
+        provider.add(
+                "command.neoecoae.workstation.settings",
+                "Large workstation temperature = %s, ignore upgrade cards = %s"
+        );
+        provider.add(
+                "command.neoecoae.workstation.save_failed",
+                "Could not save large workstation settings. Check the server log."
+        );
         provider.add("command.neoecoae.storage_recover.select_host", "Right-click a formed host that supports infinite storage.");
         provider.add("command.neoecoae.storage_recover.success", "Infinite storage recovered: %s");
         provider.add("command.neoecoae.storage_recover.not_found", "No saved infinite storage domain exists for UUID %s.");

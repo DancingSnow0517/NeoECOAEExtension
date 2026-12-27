@@ -265,8 +265,9 @@ public class NEConfig {
     public static long storageOutputFlushThreshold = 64;
     public static int smartCoolingRefillThresholdPercent = 100;
     public static boolean postCraftingEvent;
-    public static boolean largeWorkstationIgnoreUpgradeCards = false;
-    public static LargeWorkstationThermalDifficulty largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.MEDIUM;
+    public static volatile boolean largeWorkstationIgnoreUpgradeCards = false;
+    public static volatile LargeWorkstationThermalDifficulty largeWorkstationThermalDifficulty =
+            LargeWorkstationThermalDifficulty.MEDIUM;
     public static int craftingPatternBusPages = 1;
     public static int ecoFastPathCacheSize = 512;
     public static int ecoPlanningMaxMillis = 120_000;
@@ -316,6 +317,31 @@ public class NEConfig {
         ecoCraftSubmissionDebug = ECO_CRAFT_SUBMISSION_DEBUG.get();
         ecoDispatchWatchdogDebug = ECO_DISPATCH_WATCHDOG_DEBUG.get();
         ecoCraftingOutputDeliveryDebug = ECO_CRAFTING_OUTPUT_DELIVERY_DEBUG.get();
+    }
+
+    public static void setLargeWorkstationThermalDifficulty(LargeWorkstationThermalDifficulty difficulty) {
+        largeWorkstationThermalDifficulty = saveWorkstationSetting(LARGE_WORKSTATION_THERMAL_DIFFICULTY, difficulty);
+    }
+
+    public static void setLargeWorkstationIgnoreUpgradeCards(boolean ignore) {
+        largeWorkstationIgnoreUpgradeCards = saveWorkstationSetting(LARGE_WORKSTATION_IGNORE_UPGRADE_CARDS, ignore);
+    }
+
+    private static <T> T saveWorkstationSetting(ModConfigSpec.ConfigValue<T> setting, T value) {
+        T previous = setting.getRaw();
+        if (!previous.equals(value)) {
+            setting.set(value);
+            try {
+                setting.save();
+            } catch (RuntimeException failure) {
+                setting.set(previous);
+                throw failure;
+            }
+        }
+
+        // worldRestart keeps manual edits pending. Only activate the option named by this command.
+        setting.clearCache();
+        return setting.get();
     }
 
     public static int getCraftingPatternBusPages() {

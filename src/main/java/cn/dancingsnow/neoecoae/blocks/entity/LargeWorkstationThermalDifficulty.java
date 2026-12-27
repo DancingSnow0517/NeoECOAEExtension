@@ -1,6 +1,6 @@
 package cn.dancingsnow.neoecoae.blocks.entity;
 
-/** Server-wide thermal rule set for the large integrated workstation; fixed for the lifetime of a world. */
+/** Server-wide thermal rules for the large integrated workstation. */
 public enum LargeWorkstationThermalDifficulty {
     /**
      * No temperature mechanic: coolant mode, where the coolant recipe selects the parallel limit. The saved

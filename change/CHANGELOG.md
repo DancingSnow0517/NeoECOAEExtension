@@ -1,7 +1,8 @@
 # 更新日志
 ## 未发布
 
-暂无未发布内容
+### 新增
+- 管理员可用 `/neoecoae workstation` 查看大型集成工作站设置，通过 `temperature <none|easy|medium>` 调整温度难度，或通过 `ignore_upgrade_cards <true|false>` 切换升级卡限制。修改立即对全服生效并写入原有服务器配置。
 
 ## 21.3.3
 

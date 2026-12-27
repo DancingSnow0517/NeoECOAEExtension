@@ -1,8 +1,11 @@
 package cn.dancingsnow.neoecoae.command;
 
+import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
 
 import appeng.api.networking.IGrid;
+import cn.dancingsnow.neoecoae.blocks.entity.LargeWorkstationThermalDifficulty;
+import cn.dancingsnow.neoecoae.config.NEConfig;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationSystemBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingWorkerBlockEntity;
@@ -11,13 +14,18 @@ import cn.dancingsnow.neoecoae.blocks.entity.storage.ECOStorageSystemBlockEntity
 import cn.dancingsnow.neoecoae.blocks.storage.ECOStorageSystemBlock;
 import cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageDomains;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NEComputationCluster;
+import cn.dancingsnow.neoecoae.network.ECOWorkstationSettingsS2CPacket;
+import com.mojang.brigadier.arguments.BoolArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ReferenceSet;
 import java.util.HashSet;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.commands.arguments.UuidArgument;
 import net.minecraft.server.level.ServerPlayer;
@@ -27,6 +35,8 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+import org.slf4j.LoggerFactory;
 import cn.dancingsnow.neoecoae.integration.ae2.ECOGridMachineFinder;
 
 public final class NECommands {
@@ -37,6 +47,7 @@ public final class NECommands {
     public static void register(RegisterCommandsEvent event) {
         event.getDispatcher().register(literal("neoecoae")
             .requires(source -> source.hasPermission(2))
+            .then(workstation())
             .then(literal("network_report").executes(context -> {
                 context.getSource().sendSuccess(() -> Component.literal(
                     cn.dancingsnow.neoecoae.network.MenuDataTransport.report()), false);
@@ -70,6 +81,57 @@ public final class NECommands {
                 .then(net.minecraft.commands.Commands.argument("pos", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos())
                     .executes(context -> storageReport(context.getSource(),
                         net.minecraft.commands.arguments.coordinates.BlockPosArgument.getLoadedBlockPos(context, "pos"))))));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> workstation() {
+        var temperature = literal("temperature");
+        for (var difficulty : LargeWorkstationThermalDifficulty.values()) {
+            var mode = literal(difficulty.name().toLowerCase(Locale.ROOT));
+            temperature.then(mode.executes(context -> changeWorkstationSettings(
+                    context.getSource(), () -> NEConfig.setLargeWorkstationThermalDifficulty(difficulty)
+            )));
+        }
+
+        var cards = argument("ignore", BoolArgumentType.bool()).executes(context -> {
+            boolean ignore = BoolArgumentType.getBool(context, "ignore");
+            return changeWorkstationSettings(
+                    context.getSource(), () -> NEConfig.setLargeWorkstationIgnoreUpgradeCards(ignore)
+            );
+        });
+        return literal("workstation")
+                .executes(context -> showWorkstationSettings(
+                        context.getSource(), ECOWorkstationSettingsS2CPacket.current(), false
+                ))
+                .then(temperature)
+                .then(literal("ignore_upgrade_cards").then(cards));
+    }
+
+    private static int changeWorkstationSettings(CommandSourceStack source, Runnable update) {
+        var before = ECOWorkstationSettingsS2CPacket.current();
+        try {
+            update.run();
+        } catch (RuntimeException failure) {
+            LoggerFactory.getLogger(NECommands.class).error("Failed to save workstation settings", failure);
+            source.sendFailure(Component.translatable("command.neoecoae.workstation.save_failed"));
+            return 0;
+        }
+
+        var current = ECOWorkstationSettingsS2CPacket.current();
+        boolean changed = !current.equals(before);
+        if (changed) {
+            PacketDistributor.sendToAllPlayers(current);
+        }
+        return showWorkstationSettings(source, current, changed);
+    }
+
+    private static int showWorkstationSettings(
+            CommandSourceStack source, ECOWorkstationSettingsS2CPacket settings, boolean broadcast
+    ) {
+        source.sendSuccess(() -> Component.translatable(
+                "command.neoecoae.workstation.settings",
+                settings.difficulty().name(), Boolean.toString(settings.ignoreUpgradeCards())
+        ), broadcast);
+        return 1;
     }
 
     public static void onStorageRecoverClick(PlayerInteractEvent.RightClickBlock event) {
