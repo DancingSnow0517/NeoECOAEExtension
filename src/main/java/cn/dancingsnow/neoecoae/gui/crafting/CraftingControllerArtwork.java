@@ -18,7 +18,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.util.DrawerHelperClient;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.IGUIContext;
-import cn.dancingsnow.neoecoae.gui.NEGuiColors;
+import cn.dancingsnow.neoecoae.gui.common.GuiDraw;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.util.List;
 import java.util.function.Function;
@@ -32,21 +33,15 @@ import net.neoforged.neoforge.fluids.FluidStack;
 final class CraftingControllerArtwork extends UIElement {
     private static final int[] PLUS_X = {1, 13, 25};
     private static final int[] STATUS_CORNER_X = {19, 35, 51};
-    private static final int PRIMARY = 0xFFE4E4EE;
-    private static final int SECONDARY = 0xFFB4B6CC;
-    private static final int QUEUE_VALUE_COLOR = 0xB4E2FF;
+    private static final int INK = 0xFF19182D;
+    private static final int PRIMARY = 0xFFF4F4FC;
+    private static final int SECONDARY = 0xFFD7DAED;
+    private static final int QUEUE_VALUE_COLOR = 0x07365E;
     private static final int NORMAL_SWITCH_COLOR = 0xFFB4E2FF;
-    private static final int HIGH_ENERGY_SWITCH_COLOR = 0xFFFF7A6B;
-    private static final int PARALLEL_VALUE_COLOR = 0xFFC2ED;
-    private static final int OVERFLOW_VALUE_COLOR = 0xFFDB99;
-    private static final float INFO_TEXT_SCALE = 0.75F;
-    private static final float INFO_TEXT_GAP = 4.0F;
-    private static final int INFO_TEXT_X = 196;
-    private static final int INFO_TEXT_WIDTH = 48;
-    private static final int INFO_ROW_HEIGHT = 24;
+    private static final int HIGH_ENERGY_SWITCH_COLOR = 0xFFFFC1B9;
+    private static final int PARALLEL_VALUE_COLOR = 0x570C48;
+    private static final int OVERFLOW_VALUE_COLOR = 0x542700;
     private static final int GAUGE_INTERIOR_HEIGHT = 46;
-    private static final float SECTION_TEXT_SCALE = 0.75F;
-    private static final float STAT_TEXT_SCALE = 0.75F;
     private static final int STAT_TEXT_Y = 81;
     private static final int STAT_LINE_SPACING = 8;
     private static final int QUEUE_COLUMN_X = 65;
@@ -136,16 +131,23 @@ final class CraftingControllerArtwork extends UIElement {
     }
 
     private void drawHeader(GUIContext context) {
-        drawText(context, config.title().get(), HostText.TITLE_X, HostText.TITLE_Y, 105, PRIMARY);
-        drawCenteredText(context, Component.literal(HostPanelElements.formatPerformanceCornerValue(view.performanceAverageNanos)),
-            210, 10, 39, PRIMARY);
+        GuiDraw.hostText(
+                context.graphics, config.title().get(),
+                getPositionX() + HostText.TITLE_X, getPositionY() + HostText.TITLE_Y,
+                HostText.TITLE_WIDTH, INK, Horizontal.LEFT
+        );
+        var time = Component.literal(HostPanelElements.formatPerformanceCornerValue(view.performanceAverageNanos));
+        GuiDraw.hostText(
+                context.graphics, time,
+                getPositionX() + 205, getPositionY() + HostText.TITLE_Y, 44, INK, Horizontal.CENTER
+        );
         drawSectionHeadings(context);
     }
 
     private void drawSectionHeadings(GUIContext context) {
         drawSectionHeading(context, "control_heading", 9, 68, 43);
-        drawSectionHeading(context, "cooling_short", 10, 84, 15);
-        drawSectionHeading(context, "overclock_short", 37, 84, 15);
+        drawSectionHeading(context, "cooling_short", 7, 84, 21);
+        drawSectionHeading(context, "overclock_short", 34, 84, 21);
         drawSectionHeading(context, "queue_heading", QUEUE_COLUMN_X, 68, STAT_COLUMN_WIDTH);
         drawSectionHeading(context, "parallel_heading", PARALLEL_COLUMN_X, 68, STAT_COLUMN_WIDTH);
         drawSectionHeading(context, "energy_heading", 169, 68, 22);
@@ -154,18 +156,18 @@ final class CraftingControllerArtwork extends UIElement {
     }
 
     private void drawSectionHeading(GUIContext context, String key, int x, int y, int width) {
-        drawStatisticText(context, Component.translatable("gui.neoecoae.crafting.ui." + key),
-            x, y, width, SECTION_TEXT_SCALE, true);
+        var heading = Component.translatable("gui.neoecoae.crafting.ui." + key);
+        GuiDraw.hostText(context.graphics, heading, getPositionX() + x, getPositionY() + y, width, INK, Horizontal.CENTER);
     }
 
     private void drawInfoRows(GUIContext context) {
         drawInfoRow(context,
-            statisticNumbers(INFO_TEXT_WIDTH, INFO_TEXT_SCALE, values -> Component.translatable(
+            statisticNumbers(HostText.INFO_WIDTH, values -> Component.translatable(
                 "gui.neoecoae.crafting.ui.fx_short", values[0], values[1]), view.activeWorkerCores, view.workerCores),
-            statisticNumbers(INFO_TEXT_WIDTH, INFO_TEXT_SCALE, values -> Component.translatable(
+            statisticNumbers(HostText.INFO_WIDTH, values -> Component.translatable(
                 "gui.neoecoae.crafting.ui.ft_short", values[0]), view.ftParallelCapacity), 130);
         Component coolantName = tooltips.coolantVisible()
-            ? view.coolantFluid.getHoverName() : Component.translatable("ldlib.fluid.empty");
+            ? Component.literal(view.coolantFluid.getHoverName().getString()) : Component.translatable("ldlib.fluid.empty");
         drawInfoRow(context, coolantName,
             Component.translatable("gui.neoecoae.crafting.ui.coolant_overclock", Math.max(0, view.coolantMaxOverclock)), 155);
         if (view.normalSwitchCount == 0 && view.highEnergySwitchCount == 0) {
@@ -185,46 +187,13 @@ final class CraftingControllerArtwork extends UIElement {
         drawInfoRow(context, first, PRIMARY, second, SECONDARY, y);
     }
 
-    private void drawInfoRow(GUIContext context, Component first, int firstColor, Component second, int secondColor,
-                             int y) {
-        Font font = Minecraft.getInstance().font;
-        float textHeight = (font.lineHeight - 1) * INFO_TEXT_SCALE;
-        float firstY = y + (INFO_ROW_HEIGHT - textHeight * 2 - INFO_TEXT_GAP) / 2.0F;
-        drawInfoText(context, font, first, firstY, firstColor);
-        drawInfoText(context, font, second, firstY + textHeight + INFO_TEXT_GAP, secondColor);
-    }
-
-    private void drawInfoText(GUIContext context, Font font, Component text, float y, int color) {
-        String value = text == null ? "" : text.getString();
-        if (value.isEmpty()) return;
-        float scale = Math.min(INFO_TEXT_SCALE, (INFO_TEXT_WIDTH - 1.0F) / Math.max(1, font.width(value)));
-        float textY = y + (font.lineHeight - 1) * (INFO_TEXT_SCALE - scale) / 2.0F;
-        var pose = context.graphics.pose();
-        pose.pushMatrix();
-        try {
-            pose.translate(getPositionX() + INFO_TEXT_X, getPositionY() + textY);
-            pose.scale(scale, scale);
-            context.graphics.text(font, value, 0, 0, NEGuiColors.textColor(color), true);
-        } finally {
-            pose.popMatrix();
-        }
-    }
-
-    private void drawText(GUIContext context, Component text, int x, int y, int width, int color) {
-        String value = text == null ? "" : text.getString();
-        if (value.isEmpty()) return;
-        Font font = Minecraft.getInstance().font;
-        value = font.plainSubstrByWidth(value, width);
-        context.graphics.text(font, value, Math.round(getPositionX()) + x,
-            Math.round(getPositionY()) + y, NEGuiColors.textColor(color), true);
-    }
-
-    private void drawCenteredText(GUIContext context, Component text, int x, int y, int width, int color) {
-        Font font = Minecraft.getInstance().font;
-        String value = font.plainSubstrByWidth(text.getString(), width);
-        int left = x + Math.max(0, (width - font.width(value)) / 2);
-        context.graphics.text(font, value, Math.round(getPositionX()) + left,
-            Math.round(getPositionY()) + y, NEGuiColors.textColor(color), true);
+    private void drawInfoRow(
+            GUIContext context, Component first, int firstColor, Component second, int secondColor, int y
+    ) {
+        GuiDraw.hostInfoRow(
+                context.graphics, getPositionX() + 196, getPositionY() + y,
+                first, firstColor, second, secondColor
+        );
     }
 
     private void drawTier(GUIContext context, int tier) {
@@ -310,10 +279,10 @@ final class CraftingControllerArtwork extends UIElement {
     private void drawStatistics(GUIContext context) {
         // Every row uses the same scale and spacing; compact numbers instead of shrinking text.
         drawStatisticLines(context, QUEUE_COLUMN_X, List.of(
-            statisticNumbers(STAT_COLUMN_WIDTH, STAT_TEXT_SCALE,
+            statisticNumbers(STAT_COLUMN_WIDTH,
                 values -> Component.translatable("gui.neoecoae.crafting.ui.queue_count_short", values[0]),
                 view.queuedCraftCount),
-            statisticNumbers(STAT_COLUMN_WIDTH, STAT_TEXT_SCALE,
+            statisticNumbers(STAT_COLUMN_WIDTH,
                 values -> Component.translatable("gui.neoecoae.crafting.ui.queue_capacity_short",
                     view.batchCapacity == Long.MAX_VALUE ? "∞" : values[0]), view.batchCapacity),
             Component.translatable("gui.neoecoae.crafting.ui.queue_used_short",
@@ -328,14 +297,14 @@ final class CraftingControllerArtwork extends UIElement {
             return;
         }
         drawStatisticLines(context, PARALLEL_COLUMN_X, List.of(
-            statisticNumbers(STAT_COLUMN_WIDTH, STAT_TEXT_SCALE,
+            statisticNumbers(STAT_COLUMN_WIDTH,
                 values -> Component.translatable("gui.neoecoae.crafting.ui.parallel_count_short",
                     Component.literal(values[0]).withColor(PARALLEL_VALUE_COLOR)),
                 view.ftParallelCapacity),
-            statisticNumbers(STAT_COLUMN_WIDTH, STAT_TEXT_SCALE,
+            statisticNumbers(STAT_COLUMN_WIDTH,
                 values -> Component.translatable("gui.neoecoae.crafting.ui.parallel_limit_short", values[0]),
                 tooltips.parallelLimit()),
-            statisticNumbers(STAT_COLUMN_WIDTH, STAT_TEXT_SCALE,
+            statisticNumbers(STAT_COLUMN_WIDTH,
                 values -> Component.translatable("gui.neoecoae.crafting.ui.parallel_overflow_short", values[0]),
                 view.overflowCapacity),
             Component.translatable("gui.neoecoae.crafting.ui.parallel_overflow_percent_short",
@@ -345,48 +314,30 @@ final class CraftingControllerArtwork extends UIElement {
     }
 
     private void drawStatisticLines(GUIContext context, int x, List<Component> lines) {
-        Font font = Minecraft.getInstance().font;
-        var pose = context.graphics.pose();
         for (int row = 0; row < lines.size(); row++) {
-            pose.pushMatrix();
-            try {
-                pose.translate(getPositionX() + x, getPositionY() + STAT_TEXT_Y + row * STAT_LINE_SPACING);
-                pose.scale(STAT_TEXT_SCALE, STAT_TEXT_SCALE);
-                context.graphics.text(font, lines.get(row), 0, 0, PRIMARY, true);
-            } finally {
-                pose.popMatrix();
-            }
+            GuiDraw.hostText(
+                    context.graphics, lines.get(row),
+                    getPositionX() + x, getPositionY() + STAT_TEXT_Y + row * STAT_LINE_SPACING,
+                    STAT_COLUMN_WIDTH, INK, Horizontal.LEFT
+            );
         }
     }
 
-    private Component statisticNumbers(int width, float scale, Function<String[], Component> formatter, long... numbers) {
+    private Component statisticNumbers(int width, Function<String[], Component> formatter, long... numbers) {
         Font font = Minecraft.getInstance().font;
+        int limit = (int) (width / GuiDraw.hostTextScale());
         String[] values = new String[numbers.length];
-        Component text = Component.empty();
-        for (int decimalPlaces = 2; decimalPlaces >= 0; decimalPlaces--) {
+        for (int i = 0; i < numbers.length; i++) {
+            values[i] = DisplayNumbers.grouped(numbers[i]);
+        }
+        var text = formatter.apply(values);
+        for (int decimals = 2; decimals >= 0 && font.width(text) > limit; decimals--) {
             for (int i = 0; i < numbers.length; i++) {
-                values[i] = decimalPlaces == 2 ? DisplayNumbers.grouped(numbers[i]) : DisplayNumbers.compact(Math.max(0L, numbers[i]), decimalPlaces);
+                values[i] = DisplayNumbers.compact(Math.max(0L, numbers[i]), decimals);
             }
             text = formatter.apply(values);
-            if (font.width(text) * scale <= width - 1) break;
         }
         return text;
-    }
-
-    private void drawStatisticText(GUIContext context, Component text, int x, int y, int width,
-                                   float preferredScale, boolean centered) {
-        Font font = Minecraft.getInstance().font;
-        float scale = Math.min(preferredScale, (width - 1.0F) / Math.max(1, font.width(text)));
-        float left = x + (centered ? (width - font.width(text) * scale) / 2.0F : 0);
-        var pose = context.graphics.pose();
-        pose.pushMatrix();
-        try {
-            pose.translate(getPositionX() + left, getPositionY() + y);
-            pose.scale(scale, scale);
-            context.graphics.text(font, text, 0, 0, PRIMARY, true);
-        } finally {
-            pose.popMatrix();
-        }
     }
 
     private void drawFluidGauge(GUIContext context, int x, FluidStack fluid, int amount, int capacity, int tickX) {

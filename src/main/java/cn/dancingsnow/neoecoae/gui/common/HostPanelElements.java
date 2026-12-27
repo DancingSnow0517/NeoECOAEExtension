@@ -31,7 +31,10 @@ public final class HostPanelElements {
         if (micros < 1_000L) {
             return DisplayNumbers.grouped(micros) + " us";
         }
-        return DisplayNumbers.grouped(BigDecimal.valueOf(safeNanos, 6).setScale(3, RoundingMode.HALF_UP)) + " ms";
+        if (micros < 1_000_000L) {
+            return DisplayNumbers.grouped(BigDecimal.valueOf(micros, 3)) + " ms";
+        }
+        return DisplayNumbers.compact(BigDecimal.valueOf(micros, 6)) + " s";
     }
 
     public static String formatPerformanceValue(long averageNanos) {
