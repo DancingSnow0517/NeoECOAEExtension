@@ -1,10 +1,13 @@
 package cn.dancingsnow.neoecoae.grid.crafting.planner.compile;
 
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 public record CompiledNetwork(
     AEKey goal,
@@ -66,6 +69,45 @@ public record CompiledNetwork(
     public Set<AEKey> keys() { return producers.keySet(); }
     public List<CompiledPattern> producersOf(AEKey key) { return producers.getOrDefault(key, List.of()); }
     public List<CompiledPattern> fastProducersOf(AEKey key) { return fastProducers.getOrDefault(key, List.of()); }
+
+    /** A cheaper plan may reduce demand, but must not replace preferred supply with a lower tier. */
+    public boolean preservesPriorities(
+            Function<IPatternDetails, PlannerAmount> previous,
+            Map<IPatternDetails, PlannerAmount> replacement
+    ) {
+        if (!multiplePaths) {
+            return true;
+        }
+        for (var producers : fastProducers.values()) {
+            if (producers.size() < 2 || producers.getFirst().priority() == producers.getLast().priority()) {
+                continue;
+            }
+            int index = 0;
+            while (index < producers.size()) {
+                int priority = producers.get(index).priority();
+                var difference = PlannerAmount.ZERO;
+                do {
+                    var producer = producers.get(index++);
+                    var pattern = producer.details();
+                    var count = replacement.getOrDefault(pattern, PlannerAmount.ZERO);
+                    var delta = count.subtract(previous.apply(pattern));
+                    difference = difference.add(delta.multiply(producer.outputPerPattern()));
+                } while (index < producers.size() && priority == producers.get(index).priority());
+                if (difference.signum() > 0) {
+                    break;
+                }
+                if (difference.signum() < 0) {
+                    while (index < producers.size()) {
+                        var lower = producers.get(index++).details();
+                        if (replacement.getOrDefault(lower, PlannerAmount.ZERO).signum() > 0) {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        return true;
+    }
 
     /** Read-only producer table owned by a compiled network; its type marks it as already normalized. */
     private static final class Frozen<K, V> extends java.util.AbstractMap<K, V> {

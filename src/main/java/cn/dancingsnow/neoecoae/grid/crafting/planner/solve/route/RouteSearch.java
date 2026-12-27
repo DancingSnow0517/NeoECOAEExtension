@@ -145,7 +145,7 @@ public final class RouteSearch {
             var pattern = step.edge();
             AEKey key = pattern.producedKey();
             var candidates = network.fastProducersOf(key);
-            if (candidates.size() <= 2) {
+            if (candidates.size() <= 2 || candidates.getFirst().priority() != candidates.getLast().priority()) {
                 continue;
             }
             int offset = Math.floorMod(candidates.indexOf(pattern) - choice(key), candidates.size());

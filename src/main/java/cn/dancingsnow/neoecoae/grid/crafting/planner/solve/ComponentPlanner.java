@@ -2125,7 +2125,7 @@ public final class ComponentPlanner {
                                 cancellation
                         );
                 if (optimized != preferred
-                        && (!executable || betterRoute(optimized, preferred))
+                        && (!executable || betterRoute(network, optimized, preferred))
                         && offerCandidate(optimized, listener)) {
                     preferred = optimized;
                     executable = true;
@@ -2318,7 +2318,7 @@ public final class ComponentPlanner {
                         "attempt=" + attempts + " changed=" + routes.changedChoices() + " status="
                                 + alternative.status()
                 );
-                if ((!success || betterRoute(alternative, best)) && offerCandidate(alternative, listener)) {
+                if ((!success || betterRoute(network, alternative, best)) && offerCandidate(alternative, listener)) {
                     success = true;
                     best = alternative;
                     resultTrace = alternative.trace();
@@ -2597,7 +2597,7 @@ public final class ComponentPlanner {
         return minimum != null && minimum.equals(JointRouteOptimizer.cost(route.state()));
     }
 
-    private static boolean betterRoute(Outcome candidate, Outcome incumbent) {
+    private static boolean betterRoute(CompiledNetwork network, Outcome candidate, Outcome incumbent) {
         if (!candidate.completeCandidate()) {
             return false;
         }
@@ -2607,7 +2607,7 @@ public final class ComponentPlanner {
             return false;
         }
 
-        return JointRouteOptimizer.cost(candidate.state()).compareTo(JointRouteOptimizer.cost(incumbent.state())) < 0;
+        return JointRouteOptimizer.improves(network, incumbent.state(), candidate.state());
     }
 
     private static Outcome incompleteSearch(Outcome preferred) {

@@ -479,6 +479,11 @@ public final class ECOCraftingPlannerService {
         PlannerInventorySnapshot initialInventory() { return inventorySnapshot; }
         boolean belongsTo(ICraftingService service) { return craftingService == service; }
 
+        @org.jetbrains.annotations.Nullable CompiledNetwork currentNetwork() {
+            var current = structure;
+            return isStructureCurrent(current) ? current.network() : null;
+        }
+
         boolean isStructureCurrent() {
             return isStructureCurrent(structure);
         }

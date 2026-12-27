@@ -1,10 +1,13 @@
 package cn.dancingsnow.neoecoae.grid.crafting.planner;
 
-import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOCancellation;
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.KeyCounter;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOCancellation;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ECOPlanningResult;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.PlannerInventorySnapshot;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import java.math.BigInteger;
+import java.util.Map;
 import java.util.concurrent.Future;
 import org.jetbrains.annotations.Nullable;
 
@@ -32,6 +35,14 @@ public final class ECOPlanningImprovements {
             };
             return source.fork(snapshot, cancellation, true).plan(amount, false, cancellation);
         });
+    }
+
+    public boolean preservesPriorities(Map<IPatternDetails, BigInteger> remaining, ECOPlanningResult candidate) {
+        var network = source.currentNetwork();
+        return network != null && network.preservesPriorities(
+                pattern -> PlannerAmount.of(remaining.getOrDefault(pattern, BigInteger.ZERO)),
+                candidate.exactPatternTimes()
+        );
     }
 
     public static BigInteger firings(ECOPlanningResult result) {
