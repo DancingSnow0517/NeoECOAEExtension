@@ -1,5 +1,7 @@
 {
   "gui.neoecoae.storage.cell.occupied_by_infinite_domain": "被無限儲存域占用",
+  "command.neoecoae.workstation.save_failed": "無法儲存大型集成工作站設定，請查看伺服器日誌。",
+  "command.neoecoae.workstation.settings": "大型集成工作站的溫度難度為 %s，忽略升級卡限制為 %s",
   "advancement.neoecoae.eco.root.title": "Neo ECO AE Extension",
   "advancement.neoecoae.eco.root.description": "從盈能水晶到無限儲存，建立你的 ECO 網絡",
   "advancement.neoecoae.eco.energized_crystal_lightning.title": "你看，它亮閃閃的",

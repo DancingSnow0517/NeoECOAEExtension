@@ -14,6 +14,8 @@
   "advancement.neoecoae.eco.integrated_working_station.description": "第一次获得集成工作站",
   "advancement.neoecoae.eco.large_integrated_formed.title": "集大成者",
   "advancement.neoecoae.eco.large_integrated_formed.description": "第一次让大型集成工作站成型",
+  "command.neoecoae.workstation.save_failed": "无法保存大型集成工作站配置，请查看服务端日志。",
+  "command.neoecoae.workstation.settings": "大型集成工作站温度难度为 %s，忽略升级卡限制为 %s",
   "advancement.neoecoae.eco.root.title": "Neo ECO AE Extension",
   "advancement.neoecoae.eco.root.description": "从盈能水晶到无限存储，构建你的 ECO 网络",
   "command.neoecoae.storage_recover.select_host": "请右键已成型且支持无限存储的主机。",

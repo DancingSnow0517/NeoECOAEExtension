@@ -33,6 +33,7 @@ import cn.dancingsnow.neoecoae.util.DrainOnlyFluidHandler;
 import cn.dancingsnow.neoecoae.items.ECOStorageCellItem;
 import cn.dancingsnow.neoecoae.grid.storage.cell.ECOCreativeCell;
 import cn.dancingsnow.neoecoae.network.ECONetwork;
+import cn.dancingsnow.neoecoae.network.ECOWorkstationSettingsS2CPacket;
 import cn.dancingsnow.neoecoae.menu.LargeIntegratedWorkingStationPatternProviderMenu;
 import cn.dancingsnow.neoecoae.registration.NERegistrate;
 import com.tterrag.registrate.util.entry.ItemEntry;
@@ -128,6 +129,7 @@ public class NeoECOAE {
         NeoForge.EVENT_BUS.addListener(cn.dancingsnow.neoecoae.network.MenuDataTransport::stopped);
         NeoForge.EVENT_BUS.addListener(NETooltips::register);
         NeoForge.EVENT_BUS.addListener(NECommands::register);
+        NeoForge.EVENT_BUS.addListener(ECOWorkstationSettingsS2CPacket::onPlayerLoggedIn);
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, NECommands::onStorageRecoverClick);
         NeoForge.EVENT_BUS.addListener(NECommands::onPlayerLoggedOut);
         NeoForge.EVENT_BUS.addListener(NECommands::onServerStopped);
