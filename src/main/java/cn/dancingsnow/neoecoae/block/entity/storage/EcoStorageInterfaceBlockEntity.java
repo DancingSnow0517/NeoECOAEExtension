@@ -64,6 +64,9 @@ public final class EcoStorageInterfaceBlockEntity extends EcoNetworkedBlockEntit
     @DescSynced
     private boolean syncedOnline = false;
 
+    @DescSynced
+    private boolean syncedInfiniteReady = false;
+
     // High-frequency per-tick telemetry: never @DescSynced; read via open-UI S2C binding only.
     private long transferredLastTick = 0L;
 
@@ -178,17 +181,24 @@ public final class EcoStorageInterfaceBlockEntity extends EcoNetworkedBlockEntit
             return;
         }
         boolean online = isTargetOnline();
-        if (this.syncedOnline != online) {
+        EcoStorageSystemBlockEntity host = findController();
+        boolean infiniteReady = host != null && host.isMultiblockFormed() && host.isInfiniteModeActive();
+        if (this.syncedOnline != online || this.syncedInfiniteReady != infiniteReady) {
             this.syncedOnline = online;
+            this.syncedInfiniteReady = infiniteReady;
             markForUpdate();
         }
     }
 
     /**
-     * Hook for Phase 3D's L9 Infinite Storage Domain readiness display in the Storage Interface panel.
+     * Reports whether the bound Storage Subsystem Host currently has an active L9 Infinite Storage Domain.
      */
     public boolean isInfiniteTransferAvailable() {
-        return false;
+        if (level != null && level.isClientSide()) {
+            return syncedInfiniteReady;
+        }
+        EcoStorageSystemBlockEntity host = findController();
+        return host != null && host.isMultiblockFormed() && host.isInfiniteModeActive();
     }
 
     public void wakeTransferTick() {

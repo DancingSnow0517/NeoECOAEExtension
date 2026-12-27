@@ -3,13 +3,15 @@ package cn.dancingsnow.neoecoae.ui.storage;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.core.localization.Tooltips;
+import cn.dancingsnow.neoecoae.api.math.ExactAmount;
 import cn.dancingsnow.neoecoae.api.registry.NERegistries;
 import cn.dancingsnow.neoecoae.api.storage.EcoCellType;
 import cn.dancingsnow.neoecoae.api.storage.EcoStorageCell;
 import cn.dancingsnow.neoecoae.api.storage.IEcoStorageCellItem;
 import cn.dancingsnow.neoecoae.block.entity.storage.EcoDriveBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.storage.EcoStorageSystemBlockEntity;
-import cn.dancingsnow.neoecoae.block.entity.storage.EcoStorageSystemBlockEntity.EnergySnapshot;
+import cn.dancingsnow.neoecoae.block.entity.storage.EcoStorageSystemBlockEntity.HostSnapshot;
+import cn.dancingsnow.neoecoae.block.entity.storage.EcoStorageSystemBlockEntity.InfiniteChannelStats;
 import cn.dancingsnow.neoecoae.content.storage.StorageContent;
 import cn.dancingsnow.neoecoae.content.storage.StorageStructures;
 import cn.dancingsnow.neoecoae.item.storage.EcoInfiniteKeyCellItem;
@@ -94,7 +96,7 @@ public final class StorageHostPanel {
         Identifier channelId,
         long usedTypes,
         long totalTypes,
-        long usedBytes,
+        ExactAmount usedBytes,
         long totalBytes,
         boolean unbounded,
         int infiniteSuppliedCount
@@ -102,13 +104,13 @@ public final class StorageHostPanel {
     }
 
     private record LocalStats(
-        long totalUsedBytes,
+        ExactAmount totalUsedBytes,
         long totalMaxBytes,
         boolean unbounded,
         List<ChannelStats> channels,
         List<AEKey> infiniteKeys
     ) {
-        static final LocalStats EMPTY = new LocalStats(0L, 0L, false, List.of(), List.of());
+        static final LocalStats EMPTY = new LocalStats(ExactAmount.ZERO, 0L, false, List.of(), List.of());
 
         int totalCards() {
             return channels.size() + (infiniteKeys.isEmpty() ? 0 : 1);
@@ -127,8 +129,9 @@ public final class StorageHostPanel {
     }
 
     static UIElement buildRoot(EcoStorageSystemBlockEntity host, Player player) {
-        AtomicReference<EnergySnapshot> energyRef = new AtomicReference<>(host.snapshotEnergy());
-        AtomicReference<LocalStats> statsRef = new AtomicReference<>(computeLocalStats(host));
+        HostSnapshot initialSnapshot = host.snapshotHost();
+        AtomicReference<HostSnapshot> snapshotRef = new AtomicReference<>(initialSnapshot);
+        AtomicReference<LocalStats> statsRef = new AtomicReference<>(computeLocalStats(host, host.mountedDrives(), initialSnapshot));
         AtomicInteger drivePageOffset = new AtomicInteger(0);
         AtomicInteger typeScrollOffset = new AtomicInteger(0);
         AtomicReference<@Nullable BlockPos> selectedPriorityDrive = new AtomicReference<>(null);
@@ -153,11 +156,11 @@ public final class StorageHostPanel {
         }));
 
         int tierLevel = host.tier().level();
-        String tierDigitClass = tierLevel >= 9 ? "eco-host-tier-9" : (tierLevel >= 6 ? "eco-host-tier-6" : "eco-host-tier-4");
-        String markerTopClass = tierLevel >= 9 ? "eco-host-marker-l9-top"
-            : (tierLevel >= 6 ? "eco-host-marker-l6-top" : "eco-host-marker-l4-top");
-        String markerBotClass = tierLevel >= 9 ? "eco-host-marker-l9-bot"
-            : (tierLevel >= 6 ? "eco-host-marker-l6-bot" : "eco-host-marker-l4-bot");
+        String tierDigitClass = tierLevel >= 3 ? "eco-host-tier-9" : (tierLevel >= 2 ? "eco-host-tier-6" : "eco-host-tier-4");
+        String markerTopClass = tierLevel >= 3 ? "eco-host-marker-l9-top"
+            : (tierLevel >= 2 ? "eco-host-marker-l6-top" : "eco-host-marker-l4-top");
+        String markerBotClass = tierLevel >= 3 ? "eco-host-marker-l9-bot"
+            : (tierLevel >= 2 ? "eco-host-marker-l6-bot" : "eco-host-marker-l4-bot");
 
         // ---------------------------------------------------------------------
         // 1. Header Row (y=5..22, 242 x 18): L4/L6/L9 + Storage Controller + angled tech divider
@@ -327,6 +330,10 @@ public final class StorageHostPanel {
                         }
                         lines.add(line);
                     }
+                    if (drive.isInfiniteMember()) {
+                        lines.add(Component.translatable("gui.neoecoae.storage.host.infinite_member_hint")
+                            .withStyle(ChatFormatting.LIGHT_PURPLE));
+                    }
                     lines.add(Component.translatable(
                         "gui.neoecoae.storage.host.cell_priority_tooltip",
                         EcoHostFormat.signedOffset(offset),
@@ -374,7 +381,7 @@ public final class StorageHostPanel {
                 .height(9)
                 .alignItems(AlignItems.CENTER)
                 .justifyContent(AlignContent.SPACE_BETWEEN));
-        energyCaptionRow.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> e.hoverTooltips = energyTooltip(energyRef.get()));
+        energyCaptionRow.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> e.hoverTooltips = energyTooltip(snapshotRef.get()));
 
         TextElement capacityBytesLabel = new TextElement();
         capacityBytesLabel.addClass("eco-label-sm-adaptive");
@@ -388,12 +395,34 @@ public final class StorageHostPanel {
             .layout(l -> l
                 .width(162)
                 .height(9)
-                .marginTop(2)
+                .marginTop(1)
                 .alignItems(AlignItems.CENTER)
                 .justifyContent(AlignContent.SPACE_BETWEEN));
         capacityCaptionRow.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> e.hoverTooltips = capacityTooltip(statsRef.get()));
 
-        UIElement capacityBar = EcoLayout.row()
+        UIElement infiniteBarLeftFill = new UIElement()
+            .addClass("eco-host-infinite-bar-fill")
+            .layout(l -> l.flexGrow(1).height(8));
+        infiniteBarLeftFill.setAllowHitTest(false);
+        UIElement infiniteBarSymbol = new UIElement()
+            .addClass("eco-host-infinite-bar-symbol")
+            .layout(l -> l.width(16).height(8));
+        infiniteBarSymbol.setAllowHitTest(false);
+        UIElement infiniteBarRightFill = new UIElement()
+            .addClass("eco-host-infinite-bar-fill")
+            .layout(l -> l.flexGrow(1).height(8));
+        infiniteBarRightFill.setAllowHitTest(false);
+        UIElement infiniteCapacityOverlay = EcoLayout.row(infiniteBarLeftFill, infiniteBarSymbol, infiniteBarRightFill)
+            .layout(l -> l
+                .positionType(TaffyPosition.ABSOLUTE)
+                .left(1)
+                .top(1)
+                .width(BAR_INNER_WIDTH)
+                .height(8)
+                .display(TaffyDisplay.NONE));
+        infiniteCapacityOverlay.setAllowHitTest(false);
+
+        UIElement capacityBar = EcoLayout.row(infiniteCapacityOverlay)
             .addClass("eco-host-bar-track")
             .layout(l -> l.width(162).height(10).marginTop(1));
         capacityBar.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> e.hoverTooltips = capacityTooltip(statsRef.get()));
@@ -432,7 +461,8 @@ public final class StorageHostPanel {
             resourceBar.addChild(resSeg);
         }
 
-        UIElement playerInventory = EcoPlayerInventory.createPlayerInventory(player.getInventory(), null);
+        var playerInventory = EcoPlayerInventory.createPlayerInventory(player.getInventory(), null);
+        playerInventory.hotbar.layout(l -> l.marginTop(4));
         playerInventory.layout(l -> l.marginTop(2));
 
         UIElement leftCol = EcoLayout.column(
@@ -451,7 +481,7 @@ public final class StorageHostPanel {
         UIElement energyBar = EcoLayout.row(energyFill)
             .addClass("eco-host-energy-track")
             .layout(l -> l.width(76).height(9));
-        energyBar.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> e.hoverTooltips = energyTooltip(energyRef.get()));
+        energyBar.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> e.hoverTooltips = energyTooltip(snapshotRef.get()));
 
         // 3-slot channel well (70x89) + scrollbar track (6x89) with always-visible 6x15 slider thumb
         UIElement typeWell = EcoLayout.column()
@@ -514,6 +544,11 @@ public final class StorageHostPanel {
         infiniteConduits.setAllowHitTest(false);
 
         // Bottom-right Infinite Well (50x23) + 2px gap + Infinite Component Slot Frame (24x23) = 76x23
+        UIElement infActiveAnim = new UIElement()
+            .addClass("eco-host-infinite-anim-active")
+            .layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(5).top(5).width(12).height(12).display(TaffyDisplay.NONE));
+        infActiveAnim.setAllowHitTest(false);
+
         UIElement infActiveBadge = new UIElement()
             .addClass("eco-host-infinity-active")
             .layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(22).top(6).width(24).height(10).display(TaffyDisplay.NONE));
@@ -522,7 +557,7 @@ public final class StorageHostPanel {
         UIElement infStatusWell = new UIElement()
             .addClass("eco-host-infinite-well")
             .layout(l -> l.width(50).height(23))
-            .addChild(infActiveBadge);
+            .addChildren(infActiveAnim, infActiveBadge);
         infStatusWell.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> e.hoverTooltips = domainTooltip(host, statsRef.get()));
 
         ItemSlot infiniteCompSlot = new ItemSlot(new ItemResourceHandlerSlot(host.infiniteComponentSlot(), 0));
@@ -691,9 +726,9 @@ public final class StorageHostPanel {
         Runnable refreshDashboard = () -> {
             boolean formed = host.isMultiblockFormed();
             List<EcoDriveBlockEntity> drives = host.mountedDrives();
-            LocalStats stats = computeLocalStats(host, drives);
+            HostSnapshot snapshot = snapshotRef.get();
+            LocalStats stats = computeLocalStats(host, drives, snapshot);
             statsRef.set(stats);
-            EnergySnapshot energy = energyRef.get();
 
             int driveCount = drives.size();
             int totalPages = Math.max(1, (driveCount + PAGE_SIZE - 1) / PAGE_SIZE);
@@ -716,9 +751,9 @@ public final class StorageHostPanel {
             }
 
             // Subsystem energy captions + ribbed energy scale
-            long storedAe = Math.round(energy.storedEnergy());
-            long maxAe = Math.round(energy.maxEnergy());
-            long drainAe = Math.round(energy.idleDrain());
+            long storedAe = Math.round(snapshot.storedEnergy());
+            long maxAe = Math.round(snapshot.maxEnergy());
+            long drainAe = Math.round(snapshot.idleDrain());
             energyStoredLabel.setText(Component.translatable(
                 "gui.neoecoae.storage.host.energy_short",
                 EcoHostFormat.compactAmount(storedAe),
@@ -736,7 +771,7 @@ public final class StorageHostPanel {
             // Capacity captions using AE2's native ratio color scale
             double usage = stats.unbounded()
                 ? 1.0D
-                : EcoHostFormat.usageRatio(stats.totalUsedBytes(), stats.totalMaxBytes());
+                : EcoHostFormat.usageRatio(stats.totalUsedBytes().toLongClamped(), stats.totalMaxBytes());
             Component usedComp = stats.unbounded()
                 ? Component.literal(EcoHostFormat.compactAmount(stats.totalUsedBytes())).withColor(COLOR_TOTAL_PURPLE)
                 : Component.literal(EcoHostFormat.compactAmount(stats.totalUsedBytes()))
@@ -750,14 +785,19 @@ public final class StorageHostPanel {
             ));
             capacityPctLabel.setText(Component.literal(stats.unbounded() ? "∞" : EcoHostFormat.percent(usage)));
 
-            int capWidth = stats.unbounded()
-                ? BAR_INNER_WIDTH
-                : (stats.totalUsedBytes() > 0L
+            if (stats.unbounded()) {
+                infiniteCapacityOverlay.layout(l -> l.display(TaffyDisplay.FLEX));
+                applyStackedSegments(0, capSegments, stats);
+            } else {
+                infiniteCapacityOverlay.layout(l -> l.display(TaffyDisplay.NONE));
+                int capWidth = stats.totalUsedBytes().isPositive()
                     ? Math.max(2, Math.round(BAR_INNER_WIDTH * (float) usage))
-                    : 0);
-            applyStackedSegments(capWidth, capSegments, stats);
+                    : 0;
+                applyStackedSegments(capWidth, capSegments, stats);
+            }
             applyStackedSegments(BAR_INNER_WIDTH, resSegments, stats);
 
+            infActiveAnim.layout(l -> l.display(stats.unbounded() ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
             infActiveBadge.layout(l -> l.display(stats.unbounded() ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
             infiniteResourcesWindow.updateKeys(stats.infiniteKeys());
             if (stats.infiniteKeys().isEmpty() && infiniteResourcesWindow.isOpen()) {
@@ -786,19 +826,19 @@ public final class StorageHostPanel {
             e.stopImmediatePropagation();
         });
 
-        BindableValue<EnergySnapshot> energySync = new BindableValue<>(energyRef.get());
-        energySync.bind(DataBindingBuilder.create(host::snapshotEnergy, v -> {})
-            .syncType(EnergySnapshot.class)
+        BindableValue<HostSnapshot> snapshotSync = new BindableValue<>(snapshotRef.get());
+        snapshotSync.bind(DataBindingBuilder.create(host::snapshotHost, v -> {})
+            .syncType(HostSnapshot.class)
             .c2sStrategy(SyncStrategy.NONE)
             .build());
-        energySync.registerValueListener(synced -> {
+        snapshotSync.registerValueListener(synced -> {
             if (synced != null) {
-                energyRef.set(synced);
+                snapshotRef.set(synced);
                 refreshDashboard.run();
             }
         });
-        energySync.setDisplay(false);
-        root.addChild(energySync);
+        snapshotSync.setDisplay(false);
+        root.addChild(snapshotSync);
 
         if (player.level().isClientSide()) {
             root.addEventListener(UIEvents.TICK, e -> refreshDashboard.run());
@@ -808,30 +848,48 @@ public final class StorageHostPanel {
         return root;
     }
 
-    private static LocalStats computeLocalStats(EcoStorageSystemBlockEntity host) {
-        return computeLocalStats(host, host.mountedDrives());
+    private static final class ChannelAccumulator {
+        long usedTypes = 0L;
+        long totalTypes = 0L;
+        ExactAmount usedBytes = ExactAmount.ZERO;
+        long totalBytes = 0L;
+        boolean unbounded = false;
     }
 
     private static LocalStats computeLocalStats(
         EcoStorageSystemBlockEntity host,
-        List<EcoDriveBlockEntity> drives
+        List<EcoDriveBlockEntity> drives,
+        HostSnapshot snapshot
     ) {
         if (!host.isMultiblockFormed() || drives.isEmpty()) {
             return LocalStats.EMPTY;
         }
-        Map<Identifier, long[]> channelAcc = new LinkedHashMap<>();
+        boolean infiniteActive = snapshot.infiniteActive() || host.isInfiniteModeActive();
+        Map<Identifier, ChannelAccumulator> channelAcc = new LinkedHashMap<>();
         Map<AEKeyType, Identifier> keyTypeToChannel = new LinkedHashMap<>();
         for (EcoCellType registered : NERegistries.ECO_CELL_TYPE) {
             Identifier id = NERegistries.ECO_CELL_TYPE.getKey(registered);
             if (id != null) {
-                channelAcc.put(id, new long[4]);
+                channelAcc.put(id, new ChannelAccumulator());
                 keyTypeToChannel.putIfAbsent(registered.keyType(), id);
             }
         }
 
-        long totalUsedBytes = 0L;
+        ExactAmount totalUsedBytes = infiniteActive ? snapshot.infiniteUsedBytes() : ExactAmount.ZERO;
         long totalMaxBytes = 0L;
         Set<AEKey> infiniteKeySet = new LinkedHashSet<>();
+
+        if (infiniteActive) {
+            for (InfiniteChannelStats infCh : snapshot.infiniteChannels()) {
+                ChannelAccumulator acc = channelAcc.computeIfAbsent(infCh.channelId(), k -> new ChannelAccumulator());
+                acc.usedTypes = saturatingAdd(acc.usedTypes, Math.max(0L, infCh.storedTypes()));
+                acc.usedBytes = acc.usedBytes.add(infCh.usedBytes());
+                acc.unbounded = true;
+            }
+            for (ChannelAccumulator acc : channelAcc.values()) {
+                acc.unbounded = true;
+            }
+        }
 
         for (EcoDriveBlockEntity drive : drives) {
             ItemStack stack = drive.cellStack();
@@ -846,6 +904,9 @@ public final class StorageHostPanel {
                 }
                 continue;
             }
+            if (infiniteActive && drive.isInfiniteMember()) {
+                continue;
+            }
             EcoStorageCell cell = drive.mountedCell(host);
             if (cell == null || cell.isInfinite()) {
                 continue;
@@ -855,16 +916,16 @@ public final class StorageHostPanel {
             long ut = Math.max(0L, cell.usedTypes());
             long tt = Math.max(0L, cell.totalTypes());
 
-            totalUsedBytes = saturatingAdd(totalUsedBytes, ub);
+            totalUsedBytes = totalUsedBytes.add(ub);
             totalMaxBytes = saturatingAdd(totalMaxBytes, tb);
 
             Identifier channelId = NERegistries.ECO_CELL_TYPE.getKey(cell.cellType());
             if (channelId != null) {
-                long[] acc = channelAcc.computeIfAbsent(channelId, k -> new long[4]);
-                acc[0] = saturatingAdd(acc[0], ut);
-                acc[1] = saturatingAdd(acc[1], tt);
-                acc[2] = saturatingAdd(acc[2], ub);
-                acc[3] = saturatingAdd(acc[3], tb);
+                ChannelAccumulator acc = channelAcc.computeIfAbsent(channelId, k -> new ChannelAccumulator());
+                acc.usedTypes = saturatingAdd(acc.usedTypes, ut);
+                acc.totalTypes = saturatingAdd(acc.totalTypes, tt);
+                acc.usedBytes = acc.usedBytes.add(ub);
+                acc.totalBytes = saturatingAdd(acc.totalBytes, tb);
             }
         }
 
@@ -878,20 +939,23 @@ public final class StorageHostPanel {
 
         List<ChannelStats> channels = new ArrayList<>(channelAcc.size());
         for (var entry : channelAcc.entrySet()) {
-            long[] acc = entry.getValue();
-            if (acc[0] > 0L || acc[1] > 0L || acc[2] > 0L || acc[3] > 0L) {
+            ChannelAccumulator acc = entry.getValue();
+            boolean showInInfinite = infiniteActive && (acc.usedTypes > 0L || acc.usedBytes.isPositive()
+                || StorageContent.CELL_TYPE_ITEM.getId().equals(entry.getKey())
+                || StorageContent.CELL_TYPE_FLUID.getId().equals(entry.getKey()));
+            if (showInInfinite || acc.usedTypes > 0L || acc.totalTypes > 0L || acc.usedBytes.isPositive() || acc.totalBytes > 0L) {
                 channels.add(new ChannelStats(
                     entry.getKey(),
-                    acc[0],
-                    acc[1],
-                    acc[2],
-                    acc[3],
-                    false,
+                    acc.usedTypes,
+                    acc.totalTypes,
+                    acc.usedBytes,
+                    acc.totalBytes,
+                    acc.unbounded,
                     infiniteByChannel.getOrDefault(entry.getKey(), 0)
                 ));
             }
         }
-        return new LocalStats(totalUsedBytes, totalMaxBytes, false, channels, List.copyOf(infiniteKeySet));
+        return new LocalStats(totalUsedBytes, totalMaxBytes, infiniteActive, channels, List.copyOf(infiniteKeySet));
     }
 
     private static long saturatingAdd(long a, long b) {
@@ -952,6 +1016,18 @@ public final class StorageHostPanel {
         return out;
     }
 
+    private static MutableComponent coloredBytesRatio(ExactAmount used, long total, boolean unbounded) {
+        double ratio = unbounded ? 0.0D : EcoHostFormat.usageRatio(used.toLongClamped(), total);
+        MutableComponent out = unbounded
+            ? Component.literal(EcoHostFormat.compactAmount(used)).withColor(COLOR_TOTAL_PURPLE)
+            : Component.literal(EcoHostFormat.compactAmount(used))
+                .withStyle(Tooltips.colorFromRatio(ratio, false));
+        out.append(Component.literal("/").withColor(COLOR_SLASH_GRAY));
+        out.append(Component.literal(unbounded ? "∞" : EcoHostFormat.compactAmount(total))
+            .withColor(COLOR_TOTAL_PURPLE));
+        return out;
+    }
+
     private static void applyStackedSegments(
         int totalPixels,
         List<BarSegment> segments,
@@ -961,14 +1037,14 @@ public final class StorageHostPanel {
         if (count == 0) {
             return;
         }
-        long[] bytes = new long[count];
-        long sum = 0L;
+        ExactAmount[] bytes = new ExactAmount[count];
+        ExactAmount sum = ExactAmount.ZERO;
         for (int i = 0; i < count; i++) {
-            long b = channelUsedBytes(stats, segments.get(i).channelId());
+            ExactAmount b = channelUsedBytes(stats, segments.get(i).channelId());
             bytes[i] = b;
-            sum = saturatingAdd(sum, b);
+            sum = sum.add(b);
         }
-        if (totalPixels <= 0 || sum <= 0L) {
+        if (totalPixels <= 0 || sum.isZero()) {
             for (BarSegment seg : segments) {
                 seg.element().layout(l -> l.width(0));
             }
@@ -978,8 +1054,9 @@ public final class StorageHostPanel {
         int[] widths = new int[count];
         int allocated = 0;
         for (int i = 0; i < count; i++) {
-            if (bytes[i] > 0L) {
-                widths[i] = Math.max(1, (int) Math.round((double) totalPixels * bytes[i] / sum));
+            if (bytes[i].isPositive()) {
+                double share = EcoHostFormat.shareRatio(bytes[i], sum);
+                widths[i] = Math.max(1, (int) Math.round(totalPixels * share));
                 allocated += widths[i];
             }
         }
@@ -1001,7 +1078,7 @@ public final class StorageHostPanel {
         if (allocated < totalPixels) {
             int lastNonZero = -1;
             for (int i = count - 1; i >= 0; i--) {
-                if (bytes[i] > 0L) {
+                if (bytes[i].isPositive()) {
                     lastNonZero = i;
                     break;
                 }
@@ -1192,12 +1269,12 @@ public final class StorageHostPanel {
         card.bytesBar.setVisible(true);
 
         card.typesText.setText(coloredRatio(ch.usedTypes(), ch.totalTypes(), ch.unbounded()));
-        card.bytesText.setText(coloredRatio(ch.usedBytes(), ch.totalBytes(), ch.unbounded()));
+        card.bytesText.setText(coloredBytesRatio(ch.usedBytes(), ch.totalBytes(), ch.unbounded()));
 
         float typesRatio = ch.unbounded() ? 1.0F : EcoHostFormat.usageRatio(ch.usedTypes(), ch.totalTypes());
-        float bytesRatio = ch.unbounded() ? 1.0F : EcoHostFormat.usageRatio(ch.usedBytes(), ch.totalBytes());
+        float bytesRatio = ch.unbounded() ? 1.0F : EcoHostFormat.usageRatio(ch.usedBytes().toLongClamped(), ch.totalBytes());
         card.typesBar.setRatio(typesRatio, ch.unbounded() || ch.usedTypes() > 0L);
-        card.bytesBar.setRatio(bytesRatio, ch.unbounded() || ch.usedBytes() > 0L);
+        card.bytesBar.setRatio(bytesRatio, ch.unbounded() || ch.usedBytes().isPositive());
     }
 
     private static void applyInfiniteCard(TypeCardWidgets card, List<AEKey> keys) {
@@ -1241,7 +1318,7 @@ public final class StorageHostPanel {
         return type != null ? type.displayName() : Component.literal(id.getPath());
     }
 
-    private static HoverTooltips energyTooltip(EnergySnapshot e) {
+    private static HoverTooltips energyTooltip(HostSnapshot e) {
         return HoverTooltips.create(
             Component.translatable(
                 "gui.neoecoae.storage.host.energy_tooltip",
@@ -1260,7 +1337,7 @@ public final class StorageHostPanel {
     }
 
     private static List<Object> capacitySummaryLines(LocalStats s) {
-        double ratio = s.unbounded() ? 1.0D : EcoHostFormat.usageRatio(s.totalUsedBytes(), s.totalMaxBytes());
+        double ratio = s.unbounded() ? 1.0D : EcoHostFormat.usageRatio(s.totalUsedBytes().toLongClamped(), s.totalMaxBytes());
         Component usedPart = s.unbounded()
             ? Component.literal(EcoHostFormat.fullNumber(s.totalUsedBytes())).withStyle(Tooltips.NUMBER_TEXT)
             : Component.literal(EcoHostFormat.fullNumber(s.totalUsedBytes()))
@@ -1278,12 +1355,12 @@ public final class StorageHostPanel {
     }
 
     private static @Nullable HoverTooltips capacitySegmentTooltip(LocalStats s, Identifier channelId, int accentColor) {
-        long segBytes = channelUsedBytes(s, channelId);
-        if (segBytes <= 0L) {
+        ExactAmount segBytes = channelUsedBytes(s, channelId);
+        if (segBytes.isZero()) {
             return null;
         }
-        long totalUsed = totalChannelUsedBytes(s);
-        double share = totalUsed > 0L ? (double) segBytes / (double) totalUsed : 0.0D;
+        ExactAmount totalUsed = totalChannelUsedBytes(s);
+        double share = EcoHostFormat.shareRatio(segBytes, totalUsed);
         List<Object> lines = capacitySummaryLines(s);
         lines.add(Component.translatable(
             "gui.neoecoae.storage.host.resource_share",
@@ -1295,12 +1372,12 @@ public final class StorageHostPanel {
     }
 
     private static @Nullable HoverTooltips resourceSegmentTooltip(LocalStats s, Identifier channelId, int accentColor) {
-        long segBytes = channelUsedBytes(s, channelId);
-        if (segBytes <= 0L) {
+        ExactAmount segBytes = channelUsedBytes(s, channelId);
+        if (segBytes.isZero()) {
             return null;
         }
-        long totalUsed = totalChannelUsedBytes(s);
-        double share = totalUsed > 0L ? (double) segBytes / (double) totalUsed : 0.0D;
+        ExactAmount totalUsed = totalChannelUsedBytes(s);
+        double share = EcoHostFormat.shareRatio(segBytes, totalUsed);
         return HoverTooltips.create(
             Component.translatable("gui.neoecoae.storage.host.resource_distribution").withStyle(ChatFormatting.WHITE),
             Component.translatable(
@@ -1312,20 +1389,20 @@ public final class StorageHostPanel {
         );
     }
 
-    private static long channelUsedBytes(LocalStats s, Identifier channelId) {
-        long sum = 0L;
+    private static ExactAmount channelUsedBytes(LocalStats s, Identifier channelId) {
+        ExactAmount sum = ExactAmount.ZERO;
         for (ChannelStats ch : s.channels()) {
             if (channelId.equals(ch.channelId())) {
-                sum = saturatingAdd(sum, ch.usedBytes());
+                sum = sum.add(ch.usedBytes());
             }
         }
         return sum;
     }
 
-    private static long totalChannelUsedBytes(LocalStats s) {
-        long sum = 0L;
+    private static ExactAmount totalChannelUsedBytes(LocalStats s) {
+        ExactAmount sum = ExactAmount.ZERO;
         for (ChannelStats ch : s.channels()) {
-            sum = saturatingAdd(sum, ch.usedBytes());
+            sum = sum.add(ch.usedBytes());
         }
         return sum;
     }
@@ -1333,14 +1410,11 @@ public final class StorageHostPanel {
     private static HoverTooltips resourceTooltip(LocalStats s) {
         List<Object> lines = new ArrayList<>();
         lines.add(Component.translatable("gui.neoecoae.storage.host.resource_distribution").withStyle(ChatFormatting.WHITE));
-        long total = 0L;
-        for (ChannelStats ch : s.channels()) {
-            total += ch.usedBytes();
-        }
-        if (total > 0L) {
+        ExactAmount total = totalChannelUsedBytes(s);
+        if (total.isPositive()) {
             for (ChannelStats ch : s.channels()) {
-                if (ch.usedBytes() > 0L) {
-                    double share = (double) ch.usedBytes() / (double) total;
+                if (ch.usedBytes().isPositive()) {
+                    double share = EcoHostFormat.shareRatio(ch.usedBytes(), total);
                     lines.add(Component.translatable(
                         "gui.neoecoae.storage.host.resource_share",
                         channelDisplayName(ch.channelId()),
@@ -1369,7 +1443,7 @@ public final class StorageHostPanel {
             ).withStyle(ChatFormatting.GRAY));
         } else {
             lines.add(Tooltips.typesUsed(ch.usedTypes(), ch.totalTypes()));
-            lines.add(Tooltips.bytesUsed(ch.usedBytes(), ch.totalBytes()));
+            lines.add(Tooltips.bytesUsed(ch.usedBytes().toLongClamped(), ch.totalBytes()));
         }
         if (ch.infiniteSuppliedCount() > 0) {
             lines.add(Component.translatable(
@@ -1408,21 +1482,23 @@ public final class StorageHostPanel {
             s.unbounded()
                 ? "gui.neoecoae.storage.host.domain_infinite"
                 : (formed ? "gui.neoecoae.storage.host.domain_normal" : "gui.neoecoae.storage.status_unformed")
-        ).withStyle(ChatFormatting.WHITE));
-        if (formed) {
-            lines.add(Component.translatable(
-                "gui.neoecoae.storage.status_formed",
-                host.driveCount(),
-                host.energyCellCount()
-            ).withStyle(ChatFormatting.GRAY));
-            lines.add(Component.translatable(
-                "gui.neoecoae.storage.host.priority_line",
-                host.getPriority()
-            ).withStyle(ChatFormatting.GRAY));
-            lines.add(Component.translatable(
-                "gui.neoecoae.storage.host.mode_line",
-                Component.translatable("gui.neoecoae.storage_interface.mode." + host.activeStorageMode().getSerializedName())
-            ).withStyle(ChatFormatting.GRAY));
+        ).withStyle(s.unbounded() ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.WHITE));
+        java.util.UUID domainId = host.infiniteDomainId();
+        if (domainId != null) {
+            lines.add(Component.literal("UUID: " + domainId).withStyle(ChatFormatting.AQUA));
+        }
+        if (formed && host.supportsInfiniteStorage() && !s.unbounded()) {
+            long installed = host.infiniteComponentSlot().getAmountAsLong(0);
+            long missingComps = Math.max(0L, EcoStorageSystemBlockEntity.INFINITE_COMPONENT_REQUIRED - installed);
+            if (missingComps > 0L) {
+                lines.add(Component.translatable("gui.neoecoae.storage.host.missing_components", missingComps)
+                    .withStyle(ChatFormatting.RED));
+            }
+            int missingDisks = host.infiniteMissingDisks();
+            if (missingDisks > 0) {
+                lines.add(Component.translatable("gui.neoecoae.storage.host.missing_disks", missingDisks)
+                    .withStyle(ChatFormatting.RED));
+            }
         }
         return lines;
     }

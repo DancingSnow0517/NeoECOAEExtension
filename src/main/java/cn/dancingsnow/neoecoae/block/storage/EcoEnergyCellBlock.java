@@ -2,6 +2,7 @@ package cn.dancingsnow.neoecoae.block.storage;
 
 import cn.dancingsnow.neoecoae.block.workstation.IntegratedWorkingStationBlock;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
+import cn.dancingsnow.neoecoae.block.EcoEntityBlock;
 import cn.dancingsnow.neoecoae.block.entity.storage.EcoEnergyCellBlockEntity;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
@@ -10,7 +11,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Tiered ECO Energy Cell block (L4: 10M AE, L6: 100M AE, L9: 1G AE) for the ECO Storage Subsystem.
  */
-public final class EcoEnergyCellBlock extends Block implements EntityBlock {
+public final class EcoEnergyCellBlock extends EcoEntityBlock {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final BooleanProperty FORMED = IntegratedWorkingStationBlock.FORMED;
     public static final IntegerProperty LEVEL = IntegerProperty.create("level", 0, 4);

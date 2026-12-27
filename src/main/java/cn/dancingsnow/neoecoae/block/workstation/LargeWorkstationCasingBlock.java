@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.block.workstation;
 
+import cn.dancingsnow.neoecoae.block.EcoEntityBlock;
 import cn.dancingsnow.neoecoae.block.entity.workstation.LargeIntegratedWorkingStationBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.workstation.LargeWorkstationCasingBlockEntity;
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
@@ -12,8 +13,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.EntityBlock;
-import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -26,7 +25,7 @@ import org.jspecify.annotations.Nullable;
  * Hides its individual block model ({@link #FORMED}) once formed so the controller's unified 3x2x2 model
  * renders cleanly, while keeping full collision, selection, and top-corner AE/FE power pass-through.
  */
-public final class LargeWorkstationCasingBlock extends Block implements EntityBlock {
+public final class LargeWorkstationCasingBlock extends EcoEntityBlock {
     public static final BooleanProperty FORMED = IntegratedWorkingStationBlock.FORMED;
 
     public LargeWorkstationCasingBlock(Properties properties) {
@@ -37,11 +36,6 @@ public final class LargeWorkstationCasingBlock extends Block implements EntityBl
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(FORMED);
-    }
-
-    @Override
-    protected RenderShape getRenderShape(BlockState state) {
-        return state.getValue(FORMED) ? RenderShape.INVISIBLE : RenderShape.MODEL;
     }
 
     @Override

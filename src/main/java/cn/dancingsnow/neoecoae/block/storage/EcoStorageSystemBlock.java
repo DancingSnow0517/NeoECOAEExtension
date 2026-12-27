@@ -2,6 +2,7 @@ package cn.dancingsnow.neoecoae.block.storage;
 
 import cn.dancingsnow.neoecoae.api.storage.EcoStorageMode;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
+import cn.dancingsnow.neoecoae.block.EcoEntityBlock;
 import cn.dancingsnow.neoecoae.block.entity.storage.EcoStorageSystemBlockEntity;
 import cn.dancingsnow.neoecoae.block.workstation.IntegratedWorkingStationBlock;
 import cn.dancingsnow.neoecoae.content.storage.StorageStructures;
@@ -15,11 +16,12 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -33,7 +35,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Storage Subsystem Host controller block (L4 / L6 / L9).
  */
-public final class EcoStorageSystemBlock extends Block implements EntityBlock, BlockUIMenuType.BlockUI {
+public final class EcoStorageSystemBlock extends EcoEntityBlock implements BlockUIMenuType.BlockUI {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final BooleanProperty FORMED = IntegratedWorkingStationBlock.FORMED;
     public static final BooleanProperty MIRRORED = BooleanProperty.create("mirrored");
@@ -79,6 +81,21 @@ public final class EcoStorageSystemBlock extends Block implements EntityBlock, B
             if (serverLevel.getBlockEntity(pos) instanceof EcoStorageSystemBlockEntity host) {
                 host.recheckStructure(serverLevel);
             }
+        }
+    }
+
+    @Override
+    public void setPlacedBy(
+        Level level,
+        BlockPos pos,
+        BlockState state,
+        @Nullable LivingEntity placer,
+        ItemStack stack
+    ) {
+        super.setPlacedBy(level, pos, state, placer, stack);
+        if (level instanceof ServerLevel serverLevel
+            && serverLevel.getBlockEntity(pos) instanceof EcoStorageSystemBlockEntity host) {
+            host.recheckStructure(serverLevel);
         }
     }
 

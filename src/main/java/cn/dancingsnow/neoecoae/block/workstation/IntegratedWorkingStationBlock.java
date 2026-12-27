@@ -3,6 +3,7 @@ package cn.dancingsnow.neoecoae.block.workstation;
 import appeng.api.orientation.IOrientableBlock;
 import appeng.api.orientation.IOrientationStrategy;
 import appeng.api.orientation.OrientationStrategies;
+import cn.dancingsnow.neoecoae.block.EcoEntityBlock;
 import cn.dancingsnow.neoecoae.block.entity.workstation.IntegratedWorkingStationBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.workstation.LargeIntegratedWorkingStationBlockEntity;
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
@@ -28,7 +29,6 @@ import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -49,8 +49,8 @@ import org.jspecify.annotations.Nullable;
  *   <li>{@code FORMED = true}: {@link LargeIntegratedWorkingStationBlockEntity} (3x2x2 multiblock controller)</li>
  * </ul>
  */
-public final class IntegratedWorkingStationBlock extends Block
-    implements EntityBlock, IOrientableBlock, BlockUIMenuType.BlockUI {
+public final class IntegratedWorkingStationBlock extends EcoEntityBlock
+    implements IOrientableBlock, BlockUIMenuType.BlockUI {
 
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final BooleanProperty WORKING = BooleanProperty.create("working");

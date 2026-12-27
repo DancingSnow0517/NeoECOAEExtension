@@ -9,6 +9,7 @@ import com.lowdragmc.lowdraglib2.gui.texture.ColorBorderTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
 import com.lowdragmc.lowdraglib2.math.Size;
 import net.minecraft.resources.Identifier;
 
@@ -249,6 +250,7 @@ public final class EcoTextures {
     public static final IGuiTexture HOST_INFINITY_IDLE = sprite("textures/gui/storage/host/infinity_badge_idle.png");
     public static final IGuiTexture HOST_INFINITY_ACTIVE = sprite("textures/gui/storage/host/infinity_badge_active.png");
     public static final IGuiTexture HOST_INFINITE_ANIM_IDLE = sprite("textures/gui/storage/host/infinite_anim_idle.png");
+    public static final IGuiTexture HOST_INFINITE_ANIM_ACTIVE = VanillaSpriteTexture.of(NeoECOAE.id("storage/infinity"));
     public static final IGuiTexture HOST_INFINITE_SLOT_OVERLAY = sprite("textures/gui/storage/host/infinite_slot_overlay.png");
     public static final IGuiTexture HOST_INFINITE_BAR_SYMBOL = sprite("textures/gui/storage/host/infinite_bar_symbol.png");
     public static final IGuiTexture HOST_INFINITE_BAR_FILL =
@@ -499,6 +501,7 @@ public final class EcoTextures {
         provider.addResource("HOST_INFINITY_IDLE", HOST_INFINITY_IDLE);
         provider.addResource("HOST_INFINITY_ACTIVE", HOST_INFINITY_ACTIVE);
         provider.addResource("HOST_INFINITE_ANIM_IDLE", HOST_INFINITE_ANIM_IDLE);
+        provider.addResource("HOST_INFINITE_ANIM_ACTIVE", HOST_INFINITE_ANIM_ACTIVE);
         provider.addResource("HOST_INFINITE_SLOT_OVERLAY", HOST_INFINITE_SLOT_OVERLAY);
         provider.addResource("HOST_INFINITE_BAR_SYMBOL", HOST_INFINITE_BAR_SYMBOL);
         provider.addResource("HOST_INFINITE_BAR_FILL", HOST_INFINITE_BAR_FILL);

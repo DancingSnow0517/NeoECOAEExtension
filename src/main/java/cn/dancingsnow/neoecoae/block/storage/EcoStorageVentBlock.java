@@ -1,6 +1,7 @@
 package cn.dancingsnow.neoecoae.block.storage;
 
 import cn.dancingsnow.neoecoae.block.workstation.IntegratedWorkingStationBlock;
+import cn.dancingsnow.neoecoae.block.EcoEntityBlock;
 import cn.dancingsnow.neoecoae.block.entity.storage.StorageMemberBlockEntity;
 import cn.dancingsnow.neoecoae.content.storage.StorageContent;
 import net.minecraft.core.BlockPos;
@@ -9,7 +10,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -21,7 +21,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Rear cooling vent block for repeatable columns of the ECO Storage Subsystem.
  */
-public final class EcoStorageVentBlock extends Block implements EntityBlock {
+public final class EcoStorageVentBlock extends EcoEntityBlock {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final BooleanProperty FORMED = IntegratedWorkingStationBlock.FORMED;
 

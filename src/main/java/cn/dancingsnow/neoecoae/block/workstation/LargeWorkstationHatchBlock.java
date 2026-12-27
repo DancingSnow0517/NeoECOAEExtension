@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.block.workstation;
 
+import cn.dancingsnow.neoecoae.block.EcoEntityBlock;
 import cn.dancingsnow.neoecoae.block.entity.workstation.LargeIntegratedWorkingStationBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.workstation.LargeWorkstationInputHatchBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.workstation.LargeWorkstationMemberBlockEntity;
@@ -14,8 +15,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.EntityBlock;
-import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -26,7 +25,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Fluid/coolant input or output hatch block for the Large Integrated Working Station.
  */
-public final class LargeWorkstationHatchBlock extends Block implements EntityBlock {
+public final class LargeWorkstationHatchBlock extends EcoEntityBlock {
     public static final BooleanProperty FORMED = IntegratedWorkingStationBlock.FORMED;
 
     public enum Kind {
@@ -49,11 +48,6 @@ public final class LargeWorkstationHatchBlock extends Block implements EntityBlo
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(FORMED);
-    }
-
-    @Override
-    protected RenderShape getRenderShape(BlockState state) {
-        return state.getValue(FORMED) ? RenderShape.INVISIBLE : RenderShape.MODEL;
     }
 
     @Override

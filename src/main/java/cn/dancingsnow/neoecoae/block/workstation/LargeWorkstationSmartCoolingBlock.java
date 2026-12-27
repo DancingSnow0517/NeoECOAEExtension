@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.block.workstation;
 
+import cn.dancingsnow.neoecoae.block.EcoEntityBlock;
 import cn.dancingsnow.neoecoae.block.entity.workstation.LargeWorkstationSmartCoolingBlockEntity;
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
 import cn.dancingsnow.neoecoae.ui.workstation.SmartCoolingPanel;
@@ -16,8 +17,6 @@ import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.EntityBlock;
-import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -30,7 +29,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Optional Smart Cooling Controller block occupying the upper-back-center slot of the Large Working Station.
  */
-public final class LargeWorkstationSmartCoolingBlock extends Block implements EntityBlock, BlockUIMenuType.BlockUI {
+public final class LargeWorkstationSmartCoolingBlock extends EcoEntityBlock implements BlockUIMenuType.BlockUI {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final BooleanProperty FORMED = IntegratedWorkingStationBlock.FORMED;
 
@@ -44,11 +43,6 @@ public final class LargeWorkstationSmartCoolingBlock extends Block implements En
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(FACING, FORMED);
-    }
-
-    @Override
-    protected RenderShape getRenderShape(BlockState state) {
-        return state.getValue(FORMED) ? RenderShape.INVISIBLE : RenderShape.MODEL;
     }
 
     @Override

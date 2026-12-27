@@ -8,14 +8,19 @@ import appeng.api.networking.IGridNode;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.orientation.BlockOrientation;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.IStorageMounts;
 import appeng.api.storage.IStorageProvider;
 import appeng.api.storage.MEStorage;
 import appeng.api.util.AECableType;
 import appeng.blockentity.grid.AENetworkedBlockEntity;
+import cn.dancingsnow.neoecoae.api.math.ExactAmount;
+import cn.dancingsnow.neoecoae.api.registry.NERegistries;
+import cn.dancingsnow.neoecoae.api.storage.EcoCellType;
 import cn.dancingsnow.neoecoae.api.storage.EcoStorageCell;
 import cn.dancingsnow.neoecoae.api.storage.EcoStorageMode;
+import cn.dancingsnow.neoecoae.api.tier.EcoFeature;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import cn.dancingsnow.neoecoae.block.storage.EcoDriveBlock;
 import cn.dancingsnow.neoecoae.block.storage.EcoEnergyCellBlock;
@@ -32,18 +37,28 @@ import cn.dancingsnow.neoecoae.multiblock.SlotRole;
 import cn.dancingsnow.neoecoae.multiblock.StructureOrientation;
 import cn.dancingsnow.neoecoae.multiblock.world.LevelMultiblockRegistry;
 import cn.dancingsnow.neoecoae.multiblock.world.LevelWorldView;
+import cn.dancingsnow.neoecoae.storage.infinite.EcoInfiniteStorageData;
+import cn.dancingsnow.neoecoae.storage.infinite.EcoInfiniteStorageDomains;
+import cn.dancingsnow.neoecoae.storage.infinite.EcoInfiniteStorageView;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.DescSynced;
+import com.lowdragmc.lowdraglib2.syncdata.annotation.DropSaved;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Containers;
 import net.minecraft.world.item.ItemStack;
@@ -52,7 +67,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.transfer.item.ItemResource;
-import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemStackResourceHandler;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -63,6 +78,9 @@ import org.jspecify.annotations.Nullable;
  * sole external {@link EcoStorageInterfaceBlockEntity}.
  */
 public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity implements IStorageProvider {
+    public static final int INFINITE_COMPONENT_REQUIRED = 64;
+    public static final int INFINITE_REQUIRED_DISKS = 12;
+
     private final Supplier<EcoTierSpec> tierSupplier;
     private final MultiblockInstance<BlockState> multiblock;
     private final List<IGridConnection> internalConnections = new ArrayList<>();
@@ -80,36 +98,95 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
     @DescSynced
     private int syncedRepeats = 0;
 
+    @Persisted(key = "infinite_domain_id")
+    @DropSaved
+    @DescSynced
+    private @Nullable UUID infiniteDomainId;
+
+    @Persisted(key = "infinite_claim_token")
+    @DropSaved
+    private @Nullable UUID infiniteClaimToken;
+
+    @DescSynced
+    private boolean infiniteModeActive = false;
+
+    @DescSynced
+    private int infiniteMissingDisks = 0;
+
+    private @Nullable EcoInfiniteStorageData activeInfiniteData;
+    private @Nullable MEStorage activeInfiniteView;
+    private long infiniteGeneration = 0L;
+
+    private ItemStack infiniteComponents = ItemStack.EMPTY;
+
     @Persisted(key = "infinite_components")
-    private final ItemStacksResourceHandler infiniteComponentSlot = new ItemStacksResourceHandler(1) {
+    @DescSynced
+    private final ItemStackResourceHandler infiniteComponentSlot = new ItemStackResourceHandler() {
         @Override
-        public boolean isValid(int index, ItemResource resource) {
-            return index == 0
-                && !resource.isEmpty()
-                && tierSupplier.get().level() >= 9
+        protected ItemStack getStack() {
+            return infiniteComponents;
+        }
+
+        @Override
+        protected void setStack(ItemStack stack) {
+            infiniteComponents = stack;
+        }
+
+        @Override
+        protected boolean isValid(ItemResource resource) {
+            return !resource.isEmpty()
+                && tierSupplier.get().supportsFeature(EcoFeature.INFINITE_STORAGE)
                 && resource.getItem() == StorageContent.ECO_INFINITE_CELL_COMPONENT.get();
         }
 
         @Override
-        protected void onContentsChanged(int index, ItemStack previousContents) {
+        protected int getCapacity(ItemResource resource) {
+            return INFINITE_COMPONENT_REQUIRED;
+        }
+
+        @Override
+        protected void onRootCommit(ItemStack originalState) {
+            if (disbanding) {
+                return;
+            }
             saveChanges();
+            markForUpdate();
+            refreshInfiniteStorageMode();
         }
     };
 
     private boolean disbanding = false;
 
-    /**
-     * Minimal open-UI-only snapshot of this Storage Subsystem's own energy cells and idle drain (24 bytes).
-     * Drive bays, bytes, types, and channel distribution are computed directly on the client from synced drives.
-     */
-    public record EnergySnapshot(double storedEnergy, double maxEnergy, double idleDrain) {
-        public static final EnergySnapshot EMPTY = new EnergySnapshot(0.0D, 0.0D, 0.0D);
+    public record InfiniteChannelStats(Identifier channelId, long storedTypes, ExactAmount usedBytes) {
+        public static final Codec<InfiniteChannelStats> CODEC = RecordCodecBuilder.create(i -> i.group(
+            Identifier.CODEC.fieldOf("c").forGetter(InfiniteChannelStats::channelId),
+            Codec.LONG.fieldOf("t").forGetter(InfiniteChannelStats::storedTypes),
+            ExactAmount.CODEC.fieldOf("b").forGetter(InfiniteChannelStats::usedBytes)
+        ).apply(i, InfiniteChannelStats::new));
+    }
 
-        public static final Codec<EnergySnapshot> CODEC = RecordCodecBuilder.create(i -> i.group(
-            Codec.DOUBLE.fieldOf("s").forGetter(EnergySnapshot::storedEnergy),
-            Codec.DOUBLE.fieldOf("m").forGetter(EnergySnapshot::maxEnergy),
-            Codec.DOUBLE.fieldOf("d").forGetter(EnergySnapshot::idleDrain)
-        ).apply(i, EnergySnapshot::new));
+    /**
+     * Open-UI-only telemetry snapshot of this Storage Subsystem's own energy cells, idle drain,
+     * and (when L9 Infinite Storage Mode is active) exact domain byte/type usage per channel.
+     */
+    public record HostSnapshot(
+        double storedEnergy,
+        double maxEnergy,
+        double idleDrain,
+        boolean infiniteActive,
+        ExactAmount infiniteUsedBytes,
+        List<InfiniteChannelStats> infiniteChannels
+    ) {
+        public static final HostSnapshot EMPTY = new HostSnapshot(0.0D, 0.0D, 0.0D, false, ExactAmount.ZERO, List.of());
+
+        public static final Codec<HostSnapshot> CODEC = RecordCodecBuilder.create(i -> i.group(
+            Codec.DOUBLE.fieldOf("s").forGetter(HostSnapshot::storedEnergy),
+            Codec.DOUBLE.fieldOf("m").forGetter(HostSnapshot::maxEnergy),
+            Codec.DOUBLE.fieldOf("d").forGetter(HostSnapshot::idleDrain),
+            Codec.BOOL.optionalFieldOf("i", false).forGetter(HostSnapshot::infiniteActive),
+            ExactAmount.CODEC.optionalFieldOf("ib", ExactAmount.ZERO).forGetter(HostSnapshot::infiniteUsedBytes),
+            InfiniteChannelStats.CODEC.listOf().optionalFieldOf("ic", List.of()).forGetter(HostSnapshot::infiniteChannels)
+        ).apply(i, HostSnapshot::new));
     }
 
     public EcoStorageSystemBlockEntity(
@@ -281,8 +358,172 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
         setPriority(next);
     }
 
-    public ItemStacksResourceHandler infiniteComponentSlot() {
+    public ItemStackResourceHandler infiniteComponentSlot() {
         return infiniteComponentSlot;
+    }
+
+    public boolean supportsInfiniteStorage() {
+        return tier().supportsFeature(EcoFeature.INFINITE_STORAGE);
+    }
+
+    public boolean hasRequiredInfiniteComponents() {
+        return supportsInfiniteStorage()
+            && infiniteComponentSlot.getAmountAsLong(0) >= INFINITE_COMPONENT_REQUIRED
+            && infiniteComponentSlot.getResource(0).getItem() == StorageContent.ECO_INFINITE_CELL_COMPONENT.get();
+    }
+
+    public boolean isInfiniteModeActive() {
+        return infiniteModeActive;
+    }
+
+    public int infiniteMissingDisks() {
+        return infiniteMissingDisks;
+    }
+
+    public @Nullable UUID infiniteDomainId() {
+        return infiniteDomainId;
+    }
+
+    public @Nullable EcoInfiniteStorageData activeInfiniteData() {
+        return infiniteModeActive ? activeInfiniteData : null;
+    }
+
+    /**
+     * Evaluates L9 Infinite Storage Mode qualification:
+     * formed L9 host + 64 {@code ECO_INFINITE_CELL_COMPONENT} + at least 12 empty standard L9 matrices.
+     * Creates or verifies the world-owned {@link EcoInfiniteStorageData} domain on activation, and exits
+     * cleanly without losing any persisted domain contents if any requirement is no longer met.
+     */
+    public void refreshInfiniteStorageMode() {
+        if (!(level instanceof ServerLevel serverLevel) || disbanding || isRemoved()) {
+            return;
+        }
+        List<EcoDriveBlockEntity> drives = multiblock.isFormed() ? mountedDrives() : List.of();
+        if (!supportsInfiniteStorage()) {
+            publishInfiniteState(drives, Set.of(), false, 0);
+            return;
+        }
+
+        Set<EcoDriveBlockEntity> candidates = new HashSet<>();
+        if (multiblock.isFormed()) {
+            for (EcoDriveBlockEntity drive : drives) {
+                if (drive.isEmptyInfiniteCandidate(this)) {
+                    candidates.add(drive);
+                }
+            }
+        }
+        int missing = multiblock.isFormed() ? Math.max(0, INFINITE_REQUIRED_DISKS - candidates.size()) : 0;
+        boolean eligible = multiblock.isFormed()
+            && hasRequiredInfiniteComponents()
+            && candidates.size() >= INFINITE_REQUIRED_DISKS;
+
+        if (eligible && activeInfiniteData == null) {
+            ensureInfiniteDomainMounted(serverLevel);
+        }
+
+        boolean nextActive = eligible && activeInfiniteData != null;
+        publishInfiniteState(drives, nextActive ? candidates : Set.of(), nextActive, missing);
+    }
+
+    private void ensureInfiniteDomainMounted(ServerLevel serverLevel) {
+        MinecraftServer server = serverLevel.getServer();
+        GlobalPos hostLocation = GlobalPos.of(serverLevel.dimension(), worldPosition);
+        UUID boundAtLocation = EcoInfiniteStorageDomains.claims(server).domainAt(hostLocation);
+        UUID savedId = infiniteDomainId;
+        if (boundAtLocation != null && !boundAtLocation.equals(savedId)) {
+            savedId = boundAtLocation;
+            infiniteDomainId = boundAtLocation;
+            saveChanges();
+        }
+        if (savedId != null) {
+            EcoInfiniteStorageDomains.MountedDomain opened = EcoInfiniteStorageDomains.openAndVerify(
+                server,
+                savedId,
+                infiniteClaimToken,
+                hostLocation
+            );
+            if (opened != null) {
+                activeInfiniteData = opened.data();
+                if (!Objects.equals(opened.domainId(), infiniteDomainId)
+                    || !Objects.equals(opened.claimToken(), infiniteClaimToken)) {
+                    infiniteDomainId = opened.domainId();
+                    infiniteClaimToken = opened.claimToken();
+                    saveChanges();
+                    markForUpdate();
+                }
+            }
+        } else {
+            EcoInfiniteStorageDomains.MountedDomain created = EcoInfiniteStorageDomains.createAndBind(server, hostLocation);
+            if (created != null) {
+                activeInfiniteData = created.data();
+                infiniteDomainId = created.domainId();
+                infiniteClaimToken = created.claimToken();
+                saveChanges();
+                markForUpdate();
+            }
+        }
+    }
+
+    private void publishInfiniteState(
+        List<EcoDriveBlockEntity> drives,
+        Set<EcoDriveBlockEntity> members,
+        boolean nextActive,
+        int nextMissing
+    ) {
+        boolean membershipChanged = false;
+        for (EcoDriveBlockEntity drive : drives) {
+            boolean shouldBeMember = members.contains(drive);
+            if (drive.isInfiniteMember() != shouldBeMember) {
+                drive.setInfiniteMember(shouldBeMember);
+                membershipChanged = true;
+            }
+        }
+        boolean activeChanged = this.infiniteModeActive != nextActive;
+        boolean missingChanged = this.infiniteMissingDisks != nextMissing;
+        if (!activeChanged && !missingChanged && !membershipChanged) {
+            return;
+        }
+        if (activeChanged) {
+            infiniteGeneration++;
+            this.infiniteModeActive = nextActive;
+            if (nextActive && activeInfiniteData != null) {
+                final EcoInfiniteStorageData boundData = activeInfiniteData;
+                final long issuedGen = infiniteGeneration;
+                this.activeInfiniteView = new EcoInfiniteStorageView(
+                    boundData,
+                    getBlockState().getBlock().getName(),
+                    () -> !disbanding
+                        && !isRemoved()
+                        && infiniteModeActive
+                        && activeInfiniteData == boundData
+                        && infiniteGeneration == issuedGen
+                        && multiblock.isFormed()
+                        && hasRequiredInfiniteComponents()
+                );
+            } else {
+                this.activeInfiniteView = null;
+            }
+        }
+        this.infiniteMissingDisks = nextMissing;
+        IStorageProvider.requestUpdate(getMainNode());
+        updateIdlePowerUsage();
+        refreshDriveLedStates();
+        markForUpdate();
+        EcoStorageInterfaceBlockEntity iface = findInterface();
+        if (iface != null) {
+            iface.refreshOnlineState();
+            iface.wakeTransferTick();
+        }
+    }
+
+    private static Identifier resolveChannelId(AEKeyType keyType) {
+        for (var entry : NERegistries.ECO_CELL_TYPE.entrySet()) {
+            EcoCellType cellType = entry.getValue();
+            if (cellType.keyType().equals(keyType)) {
+                return entry.getKey().identifier();
+            }
+        }
+        return keyType.getId();
     }
 
     public @Nullable EcoDriveBlockEntity findMountedDrive(BlockPos drivePos) {
@@ -315,11 +556,11 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
 
     /**
      * Computes live energy storage strictly from this Storage Subsystem's own {@link EcoEnergyCellBlockEntity}
-     * members and this subsystem's own idle power usage (never the entire ME network).
+     * members, idle power usage, and (when L9 Infinite Storage Mode is active) exact domain channel stats.
      */
-    public EnergySnapshot snapshotEnergy() {
+    public HostSnapshot snapshotHost() {
         if (!isMultiblockFormed()) {
-            return EnergySnapshot.EMPTY;
+            return HostSnapshot.EMPTY;
         }
         double stored = 0.0D;
         double max = 0.0D;
@@ -327,7 +568,27 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
             stored += cell.getAECurrentPower();
             max += cell.getAEMaxPower();
         }
-        return new EnergySnapshot(stored, max, computeIdlePowerUsage());
+        double drain = computeIdlePowerUsage();
+        if (!infiniteModeActive || activeInfiniteData == null) {
+            return new HostSnapshot(stored, max, drain, false, ExactAmount.ZERO, List.of());
+        }
+        List<EcoInfiniteStorageData.ChannelUsage> usages = activeInfiniteData.channelUsages();
+        List<InfiniteChannelStats> channels = new ArrayList<>(usages.size());
+        for (EcoInfiniteStorageData.ChannelUsage usage : usages) {
+            channels.add(new InfiniteChannelStats(
+                resolveChannelId(usage.keyType()),
+                usage.storedTypes(),
+                usage.usedBytes()
+            ));
+        }
+        return new HostSnapshot(
+            stored,
+            max,
+            drain,
+            true,
+            activeInfiniteData.totalUsedBytes(),
+            List.copyOf(channels)
+        );
     }
 
     public double computeIdlePowerUsage() {
@@ -376,7 +637,13 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
         if (!multiblock.isFormed() || activeStorageMode() != EcoStorageMode.STORAGE) {
             return;
         }
+        if (infiniteModeActive && activeInfiniteView != null) {
+            storageMounts.mount(activeInfiniteView, priority);
+        }
         for (EcoDriveBlockEntity drive : mountedDrives()) {
+            if (drive.isInfiniteMember()) {
+                continue;
+            }
             EcoStorageCell cell = drive.mountedCell(this);
             if (cell != null) {
                 storageMounts.mount(cell, effectiveMountPriority(priority, cell.priority()));
@@ -385,6 +652,7 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
     }
 
     public void onDriveInventoryChanged() {
+        refreshInfiniteStorageMode();
         IStorageProvider.requestUpdate(getMainNode());
         updateIdlePowerUsage();
         refreshDriveLedStates();
@@ -500,6 +768,7 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
                 applyFormedMembers(serverLevel, multiblock.members().keySet());
                 syncInternalGridLinks();
                 syncControllerBlockState();
+                refreshInfiniteStorageMode();
                 updateIdlePowerUsage();
                 IStorageProvider.requestUpdate(getMainNode());
                 refreshDriveLedStates();
@@ -512,6 +781,7 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
             }
             case HIBERNATED -> {
                 clearInternalGridLinks();
+                deactivateInfiniteRuntime();
                 IStorageProvider.requestUpdate(getMainNode());
                 refreshDriveLedStates();
                 EcoStorageInterfaceBlockEntity iface = findInterface();
@@ -522,6 +792,7 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
             case DISBANDED -> {
                 syncedRepeats = 0;
                 clearInternalGridLinks();
+                deactivateInfiniteRuntime();
                 restoreMembers(serverLevel, transition.removedMembers());
                 syncControllerBlockState();
                 updateIdlePowerUsage();
@@ -637,18 +908,28 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
         return false;
     }
 
+    private void deactivateInfiniteRuntime() {
+        infiniteGeneration++;
+        infiniteModeActive = false;
+        infiniteMissingDisks = 0;
+        activeInfiniteView = null;
+        activeInfiniteData = null;
+    }
+
     @Override
     public void onReady() {
         super.onReady();
         onGridConnectableSidesChanged();
         if (level instanceof ServerLevel serverLevel) {
             recheckStructure(serverLevel);
+            refreshInfiniteStorageMode();
         }
     }
 
     @Override
     public void onChunkUnloaded() {
         clearInternalGridLinks();
+        deactivateInfiniteRuntime();
         multiblock.onMemberChunkUnloaded(worldPosition);
         super.onChunkUnloaded();
     }
@@ -657,11 +938,18 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
     public void preRemoveSideEffects(BlockPos pos, BlockState state) {
         disbanding = true;
         clearInternalGridLinks();
+        deactivateInfiniteRuntime();
         if (level instanceof ServerLevel serverLevel) {
-            int count = (int) Math.min(Integer.MAX_VALUE, infiniteComponentSlot.getAmountAsLong(0));
-            if (count > 0) {
-                ItemStack drop = infiniteComponentSlot.getResource(0).toStack(count);
-                infiniteComponentSlot.set(0, ItemResource.EMPTY, 0);
+            if (infiniteDomainId != null) {
+                EcoInfiniteStorageDomains.releaseClaim(
+                    serverLevel.getServer(),
+                    infiniteDomainId,
+                    GlobalPos.of(serverLevel.dimension(), pos)
+                );
+            }
+            if (!infiniteComponents.isEmpty()) {
+                ItemStack drop = infiniteComponents.copy();
+                infiniteComponents = ItemStack.EMPTY;
                 Containers.dropItemStack(
                     serverLevel,
                     pos.getX() + 0.5,
@@ -677,24 +965,30 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
         super.preRemoveSideEffects(pos, state);
     }
 
-    private record PrioritizedCell(EcoStorageCell cell, int effectivePriority) {
+    private record PrioritizedStorage(MEStorage storage, int effectivePriority) {
     }
 
     private final class CombinedHostStorage implements MEStorage {
-        private List<PrioritizedCell> snapshotDescending() {
+        private List<PrioritizedStorage> snapshotDescending() {
             if (!multiblock.isFormed()) {
                 return List.of();
             }
             List<EcoDriveBlockEntity> drives = mountedDrives();
-            List<PrioritizedCell> cells = new ArrayList<>(drives.size());
+            List<PrioritizedStorage> targets = new ArrayList<>(drives.size() + 1);
+            if (infiniteModeActive && activeInfiniteView != null) {
+                targets.add(new PrioritizedStorage(activeInfiniteView, priority));
+            }
             for (EcoDriveBlockEntity drive : drives) {
+                if (drive.isInfiniteMember()) {
+                    continue;
+                }
                 EcoStorageCell cell = drive.mountedCell(EcoStorageSystemBlockEntity.this);
                 if (cell != null) {
-                    cells.add(new PrioritizedCell(cell, effectiveMountPriority(priority, cell.priority())));
+                    targets.add(new PrioritizedStorage(cell, effectiveMountPriority(priority, cell.priority())));
                 }
             }
-            cells.sort((a, b) -> Integer.compare(b.effectivePriority(), a.effectivePriority()));
-            return cells;
+            targets.sort((a, b) -> Integer.compare(b.effectivePriority(), a.effectivePriority()));
+            return targets;
         }
 
         @Override
@@ -702,26 +996,26 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
             if (amount <= 0L) {
                 return 0L;
             }
-            List<PrioritizedCell> cells = snapshotDescending();
+            List<PrioritizedStorage> targets = snapshotDescending();
             long remaining = amount;
-            List<EcoStorageCell> secondPass = new ArrayList<>(cells.size());
+            List<MEStorage> secondPass = new ArrayList<>(targets.size());
             int index = 0;
-            while (index < cells.size() && remaining > 0L) {
-                int groupPriority = cells.get(index).effectivePriority();
+            while (index < targets.size() && remaining > 0L) {
+                int groupPriority = targets.get(index).effectivePriority();
                 secondPass.clear();
-                while (index < cells.size() && cells.get(index).effectivePriority() == groupPriority && remaining > 0L) {
-                    EcoStorageCell cell = cells.get(index++).cell();
-                    if (cell.isPreferredStorageFor(what, source)) {
-                        remaining -= cell.insert(what, remaining, mode, source);
+                while (index < targets.size() && targets.get(index).effectivePriority() == groupPriority && remaining > 0L) {
+                    MEStorage target = targets.get(index++).storage();
+                    if (target.isPreferredStorageFor(what, source)) {
+                        remaining -= target.insert(what, remaining, mode, source);
                     } else {
-                        secondPass.add(cell);
+                        secondPass.add(target);
                     }
                 }
-                for (EcoStorageCell cell : secondPass) {
+                for (MEStorage target : secondPass) {
                     if (remaining <= 0L) {
                         break;
                     }
-                    remaining -= cell.insert(what, remaining, mode, source);
+                    remaining -= target.insert(what, remaining, mode, source);
                 }
             }
             return amount - remaining;
@@ -732,19 +1026,19 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
             if (amount <= 0L) {
                 return 0L;
             }
-            List<PrioritizedCell> cells = snapshotDescending();
+            List<PrioritizedStorage> targets = snapshotDescending();
             long remaining = amount;
             // Extract from lowest priority first, matching AE2's NetworkStorage semantics.
-            for (int i = cells.size() - 1; i >= 0 && remaining > 0L; i--) {
-                remaining -= cells.get(i).cell().extract(what, remaining, mode, source);
+            for (int i = targets.size() - 1; i >= 0 && remaining > 0L; i--) {
+                remaining -= targets.get(i).storage().extract(what, remaining, mode, source);
             }
             return amount - remaining;
         }
 
         @Override
         public void getAvailableStacks(KeyCounter out) {
-            for (PrioritizedCell entry : snapshotDescending()) {
-                entry.cell().getAvailableStacks(out);
+            for (PrioritizedStorage entry : snapshotDescending()) {
+                entry.storage().getAvailableStacks(out);
             }
         }
 

@@ -1,19 +1,46 @@
 {
   "variants": {
-    "facing=east": {
+    "facing=east,formed=false": {
       "model": "neoecoae:block/large_integrated_working_station_cooling_controller",
       "y": 90
     },
-    "facing=north": {
+    "facing=east,formed=true": {
+      "type": "neoecoae:multiblock_part",
+      "breaking": {
+        "model": "neoecoae:block/large_integrated_working_station_cooling_controller",
+        "y": 90
+      }
+    },
+    "facing=north,formed=false": {
       "model": "neoecoae:block/large_integrated_working_station_cooling_controller"
     },
-    "facing=south": {
+    "facing=north,formed=true": {
+      "type": "neoecoae:multiblock_part",
+      "breaking": {
+        "model": "neoecoae:block/large_integrated_working_station_cooling_controller"
+      }
+    },
+    "facing=south,formed=false": {
       "model": "neoecoae:block/large_integrated_working_station_cooling_controller",
       "y": 180
     },
-    "facing=west": {
+    "facing=south,formed=true": {
+      "type": "neoecoae:multiblock_part",
+      "breaking": {
+        "model": "neoecoae:block/large_integrated_working_station_cooling_controller",
+        "y": 180
+      }
+    },
+    "facing=west,formed=false": {
       "model": "neoecoae:block/large_integrated_working_station_cooling_controller",
       "y": 270
+    },
+    "facing=west,formed=true": {
+      "type": "neoecoae:multiblock_part",
+      "breaking": {
+        "model": "neoecoae:block/large_integrated_working_station_cooling_controller",
+        "y": 270
+      }
     }
   }
 }

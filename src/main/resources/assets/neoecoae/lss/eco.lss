@@ -934,8 +934,11 @@ item-slot.eco-host-infinite-mini-slot {
 }
 
 .eco-host-infinite-anim-idle { background: built-in(ui-eco:HOST_INFINITE_ANIM_IDLE); }
+.eco-host-infinite-anim-active { background: built-in(ui-eco:HOST_INFINITE_ANIM_ACTIVE); }
 .eco-host-infinity-idle { background: built-in(ui-eco:HOST_INFINITY_IDLE); }
 .eco-host-infinity-active { background: built-in(ui-eco:HOST_INFINITY_ACTIVE); }
+.eco-host-infinite-bar-fill { background: built-in(ui-eco:HOST_INFINITE_BAR_FILL); }
+.eco-host-infinite-bar-symbol { background: built-in(ui-eco:HOST_INFINITE_BAR_SYMBOL); }
 
 item-slot.eco-host-infinite-slot {
   background: empty;

@@ -1,6 +1,7 @@
 package cn.dancingsnow.neoecoae.block.storage;
 
 import cn.dancingsnow.neoecoae.block.workstation.IntegratedWorkingStationBlock;
+import cn.dancingsnow.neoecoae.block.EcoEntityBlock;
 import cn.dancingsnow.neoecoae.block.entity.storage.EcoDriveBlockEntity;
 import cn.dancingsnow.neoecoae.content.storage.StorageContent;
 import net.minecraft.core.BlockPos;
@@ -13,7 +14,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -26,7 +26,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Single-bay ECO Drive block mounted in repeatable columns of the ECO Storage Subsystem.
  */
-public final class EcoDriveBlock extends Block implements EntityBlock {
+public final class EcoDriveBlock extends EcoEntityBlock {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final BooleanProperty FORMED = IntegratedWorkingStationBlock.FORMED;
     public static final BooleanProperty HAS_CELL = BooleanProperty.create("has_cell");

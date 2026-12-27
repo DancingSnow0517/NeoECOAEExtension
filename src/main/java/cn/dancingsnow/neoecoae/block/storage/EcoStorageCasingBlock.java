@@ -1,6 +1,7 @@
 package cn.dancingsnow.neoecoae.block.storage;
 
 import cn.dancingsnow.neoecoae.block.workstation.IntegratedWorkingStationBlock;
+import cn.dancingsnow.neoecoae.block.EcoEntityBlock;
 import cn.dancingsnow.neoecoae.block.entity.storage.StorageMemberBlockEntity;
 import cn.dancingsnow.neoecoae.content.storage.StorageContent;
 import net.minecraft.core.BlockPos;
@@ -8,8 +9,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.EntityBlock;
-import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -21,7 +20,7 @@ import org.jspecify.annotations.Nullable;
  * Head casings covered by the formed 3x3x2 controller model set {@link #INVISIBLE} to {@code true}
  * to eliminate Z-fighting, while tail end-cap casings remain visible.
  */
-public final class EcoStorageCasingBlock extends Block implements EntityBlock {
+public final class EcoStorageCasingBlock extends EcoEntityBlock {
     public static final BooleanProperty FORMED = IntegratedWorkingStationBlock.FORMED;
     public static final BooleanProperty INVISIBLE = BooleanProperty.create("invisible");
 
@@ -39,11 +38,6 @@ public final class EcoStorageCasingBlock extends Block implements EntityBlock {
 
     private static boolean isHidden(BlockState state) {
         return state.getValue(FORMED) && state.getValue(INVISIBLE);
-    }
-
-    @Override
-    protected RenderShape getRenderShape(BlockState state) {
-        return isHidden(state) ? RenderShape.INVISIBLE : RenderShape.MODEL;
     }
 
     @Override

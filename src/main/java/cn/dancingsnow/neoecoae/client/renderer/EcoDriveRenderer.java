@@ -23,6 +23,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class EcoDriveRenderer
     implements BlockEntityRenderer<EcoDriveBlockEntity, EcoDriveRenderer.RenderState> {
+    private static final int INFINITE_MEMBER_LED_COLOR = 0xCA6CFF;
 
     public EcoDriveRenderer(BlockEntityRendererProvider.Context context) {
     }
@@ -43,6 +44,11 @@ public final class EcoDriveRenderer
         BlockEntityRenderer.super.extractRenderState(blockEntity, state, partialTicks, cameraPosition, breakProgress);
         state.color = 0;
         if (!blockEntity.isMounted() || !blockEntity.syncedOnline()) {
+            return;
+        }
+        if (blockEntity.isInfiniteMember()) {
+            state.color = INFINITE_MEMBER_LED_COLOR;
+            state.face = blockEntity.getBlockState().getValue(EcoDriveBlock.FACING).getOpposite();
             return;
         }
         CellState cellState = blockEntity.syncedCellState();

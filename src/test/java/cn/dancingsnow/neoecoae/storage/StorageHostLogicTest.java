@@ -4,13 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import cn.dancingsnow.neoecoae.api.math.ExactAmount;
 import cn.dancingsnow.neoecoae.block.entity.storage.EcoDriveBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.storage.EcoStorageSystemBlockEntity;
-import cn.dancingsnow.neoecoae.block.entity.storage.EcoStorageSystemBlockEntity.EnergySnapshot;
+import cn.dancingsnow.neoecoae.block.entity.storage.EcoStorageSystemBlockEntity.HostSnapshot;
+import cn.dancingsnow.neoecoae.block.entity.storage.EcoStorageSystemBlockEntity.InfiniteChannelStats;
 import cn.dancingsnow.neoecoae.content.storage.StorageContent;
 import cn.dancingsnow.neoecoae.ui.kit.EcoPriorityWindow;
 import cn.dancingsnow.neoecoae.util.EcoHostFormat;
 import com.mojang.serialization.JsonOps;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
@@ -49,12 +52,24 @@ final class StorageHostLogicTest {
     }
 
     @Test
-    void energySnapshotCodecRoundTripsCleanly(MinecraftServer server) {
+    void hostSnapshotCodecRoundTripsNormalAndInfiniteStatsCleanly(MinecraftServer server) {
         var ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
 
-        EnergySnapshot energy = new EnergySnapshot(500_000.0D, 1_000_000.0D, 64.0D);
-        var encodedEnergy = EnergySnapshot.CODEC.encodeStart(ops, energy).getOrThrow();
-        assertEquals(energy, EnergySnapshot.CODEC.parse(ops, encodedEnergy).getOrThrow());
+        HostSnapshot normal = new HostSnapshot(500_000.0D, 1_000_000.0D, 64.0D, false, ExactAmount.ZERO, List.of());
+        var encodedNormal = HostSnapshot.CODEC.encodeStart(ops, normal).getOrThrow();
+        assertEquals(normal, HostSnapshot.CODEC.parse(ops, encodedNormal).getOrThrow());
+
+        ExactAmount hugeBytes = ExactAmount.parseDecimal("98765432109876543210");
+        HostSnapshot infinite = new HostSnapshot(
+            500_000.0D,
+            1_000_000.0D,
+            512.0D,
+            true,
+            hugeBytes,
+            List.of(new InfiniteChannelStats(StorageContent.CELL_TYPE_ITEM.getId(), 42L, hugeBytes))
+        );
+        var encodedInfinite = HostSnapshot.CODEC.encodeStart(ops, infinite).getOrThrow();
+        assertEquals(infinite, HostSnapshot.CODEC.parse(ops, encodedInfinite).getOrThrow());
     }
 
     @Test

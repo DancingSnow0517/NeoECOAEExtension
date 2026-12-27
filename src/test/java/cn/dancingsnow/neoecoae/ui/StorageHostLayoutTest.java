@@ -55,7 +55,7 @@ final class StorageHostLayoutTest {
         UIElement energyCaption = new UIElement();
         energyCaption.getLayout().width(162).height(9);
         UIElement capCaption = new UIElement();
-        capCaption.getLayout().width(162).height(9).marginTop(2);
+        capCaption.getLayout().width(162).height(9).marginTop(1);
         UIElement capBar = new UIElement().addClass("eco-host-bar-track");
         capBar.getLayout().width(162).height(10).marginTop(1);
         UIElement resCaption = new UIElement();
@@ -141,9 +141,11 @@ final class StorageHostLayoutTest {
         assertEquals(231.0f, root.getSizeHeight(), 0.5f, "Storage Controller panel must be 231px tall");
         assertEquals(202.0f, driveOuter.getSizeWidth(), 0.5f, "Framed 11x3 drive rack must be 202px wide");
         assertEquals(58.0f, driveOuter.getSizeHeight(), 0.5f, "Framed 11x3 drive rack must be 58px tall");
-        assertEquals(playerInv.getPositionY() + playerInv.getSizeHeight(),
+        // InventorySlots uses ColorBorderTexture(-1) which draws a 1px white border outside the 76px box,
+        // so its visual bottom white border sits at playerInv.bottom + 1, flush with infRow.bottom (y = 131).
+        assertEquals(playerInv.getPositionY() + playerInv.getSizeHeight() + 1.0f,
             infRow.getPositionY() + infRow.getSizeHeight(), 0.5f,
-            "Player hotbar bottom and Infinite Domain row bottom must align flush");
+            "Player hotbar outer white border and Infinite Domain row bottom must align flush");
         assertEquals(driveOuter.getPositionX() + driveOuter.getSizeWidth(),
             rightCol.getPositionX() + rightCol.getSizeWidth(), 0.5f,
             "Right column right edge must align flush with drive rack right edge");

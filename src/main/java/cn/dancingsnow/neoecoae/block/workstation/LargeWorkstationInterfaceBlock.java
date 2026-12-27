@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.block.workstation;
 
+import cn.dancingsnow.neoecoae.block.EcoEntityBlock;
 import cn.dancingsnow.neoecoae.block.entity.workstation.LargeWorkstationInterfaceBlockEntity;
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
 import cn.dancingsnow.neoecoae.ui.workstation.LargeWorkstationInterfaceMenu;
@@ -17,8 +18,6 @@ import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.EntityBlock;
-import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -32,7 +31,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Smart Pattern Bus / ME Interface block for the 3x2x2 Large Integrated Working Station.
  */
-public final class LargeWorkstationInterfaceBlock extends Block implements EntityBlock, BlockUIMenuType.BlockUI {
+public final class LargeWorkstationInterfaceBlock extends EcoEntityBlock implements BlockUIMenuType.BlockUI {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final BooleanProperty FORMED = IntegratedWorkingStationBlock.FORMED;
 
@@ -46,11 +45,6 @@ public final class LargeWorkstationInterfaceBlock extends Block implements Entit
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(FACING, FORMED);
-    }
-
-    @Override
-    protected RenderShape getRenderShape(BlockState state) {
-        return state.getValue(FORMED) ? RenderShape.INVISIBLE : RenderShape.MODEL;
     }
 
     @Override

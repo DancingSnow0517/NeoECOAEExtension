@@ -3,6 +3,7 @@ package cn.dancingsnow.neoecoae.block.entity.storage;
 import appeng.api.storage.cells.CellState;
 import cn.dancingsnow.neoecoae.api.storage.EcoStorageCell;
 import cn.dancingsnow.neoecoae.api.storage.IEcoStorageCellItem;
+import cn.dancingsnow.neoecoae.api.tier.EcoFeature;
 import cn.dancingsnow.neoecoae.block.storage.EcoDriveBlock;
 import cn.dancingsnow.neoecoae.content.NEDataComponents;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.DescSynced;
@@ -17,16 +18,18 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.neoforge.transfer.item.ItemResource;
-import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemStackResourceHandler;
 import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Single-bay ECO Drive block entity holding one {@link IEcoStorageCellItem} storage matrix
- * backed by a NeoForge {@link ItemStacksResourceHandler} managed by LDLib2 ({@code @Persisted} & {@code @DescSynced})
+ * backed by a NeoForge {@link ItemStackResourceHandler} managed by LDLib2 ({@code @Persisted} & {@code @DescSynced})
  * and exposed via {@code Capabilities.Item.BLOCK}.
  */
 public final class EcoDriveBlockEntity extends StorageMemberBlockEntity {
+    private ItemStack cellStack = ItemStack.EMPTY;
+
     @Persisted(key = "cell")
     @DescSynced
     @RequireRerender
@@ -38,19 +41,22 @@ public final class EcoDriveBlockEntity extends StorageMemberBlockEntity {
     @DescSynced
     private boolean syncedOnline = false;
 
+    @DescSynced
+    private boolean syncedInfiniteMember = false;
+
     private @Nullable EcoStorageCell cachedCell;
 
     public EcoDriveBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
     }
 
-    public ItemStacksResourceHandler cellHandler() {
+    public ItemStackResourceHandler cellHandler() {
         return cellHandler;
     }
 
     public ItemStack cellStack() {
         persistCachedCell();
-        return cellHandler.liveStack();
+        return cellStack;
     }
 
     public CellState syncedCellState() {
@@ -59,6 +65,35 @@ public final class EcoDriveBlockEntity extends StorageMemberBlockEntity {
 
     public boolean syncedOnline() {
         return syncedOnline;
+    }
+
+    public boolean isInfiniteMember() {
+        return syncedInfiniteMember;
+    }
+
+    public void setInfiniteMember(boolean member) {
+        if (this.syncedInfiniteMember != member) {
+            this.syncedInfiniteMember = member;
+            markForUpdate();
+        }
+    }
+
+    /**
+     * Returns {@code true} when this drive currently holds an empty standard L9 storage matrix eligible
+     * to serve as one of the 12 required members of an L9 Infinite Storage Domain.
+     */
+    public boolean isEmptyInfiniteCandidate(EcoStorageSystemBlockEntity host) {
+        if (!host.supportsInfiniteStorage()) {
+            return false;
+        }
+        if (cellStack.isEmpty() || !(cellStack.getItem() instanceof IEcoStorageCellItem cellItem)) {
+            return false;
+        }
+        if (!cellItem.isInfiniteStorageEligible() || !cellItem.tier().supportsFeature(EcoFeature.INFINITE_STORAGE)) {
+            return false;
+        }
+        EcoStorageCell cell = mountedCell(host);
+        return cell != null && cell.usedTypes() == 0L && cell.usedBytes() == 0L;
     }
 
     public boolean isMounted() {
@@ -91,32 +126,28 @@ public final class EcoDriveBlockEntity extends StorageMemberBlockEntity {
     public void bindController(@Nullable BlockPos pos) {
         super.bindController(pos);
         if (pos == null) {
+            setInfiniteMember(false);
             refreshLedState(null, false);
         }
     }
 
     public boolean canInsertCell(ItemStack stack) {
-        return cellHandler.liveStack().isEmpty()
+        return cellStack.isEmpty()
             && !stack.isEmpty()
             && isCompatibleCellResource(ItemResource.of(stack));
     }
 
     public void setCellStack(ItemStack next) {
         persistCachedCell();
-        cachedCell = null;
-        if (next.isEmpty()) {
-            cellHandler.set(0, ItemResource.EMPTY, 0);
-        } else {
-            cellHandler.set(0, ItemResource.of(next), 1);
-        }
+        cellStack = next.isEmpty() ? ItemStack.EMPTY : next.copyWithCount(1);
+        onCellSlotChanged();
     }
 
     /**
      * Opens or returns the active {@link EcoStorageCell} if a compatible matrix is installed for {@code host}.
      */
     public @Nullable EcoStorageCell mountedCell(EcoStorageSystemBlockEntity host) {
-        ItemStack stack = cellHandler.liveStack();
-        if (stack.isEmpty() || !(stack.getItem() instanceof IEcoStorageCellItem cellItem)) {
+        if (cellStack.isEmpty() || !(cellStack.getItem() instanceof IEcoStorageCellItem cellItem)) {
             cachedCell = null;
             return null;
         }
@@ -125,7 +156,7 @@ public final class EcoDriveBlockEntity extends StorageMemberBlockEntity {
             return null;
         }
         if (cachedCell == null) {
-            cachedCell = cellItem.openCell(stack, this::onCellMutated);
+            cachedCell = cellItem.openCell(cellStack, this::onCellMutated);
         }
         return cachedCell;
     }
@@ -136,17 +167,15 @@ public final class EcoDriveBlockEntity extends StorageMemberBlockEntity {
     }
 
     public int cellPriorityOffset() {
-        ItemStack stack = cellHandler.liveStack();
-        if (stack.isEmpty()) {
+        if (cellStack.isEmpty()) {
             return 0;
         }
-        Integer offset = stack.get(NEDataComponents.CELL_PRIORITY.get());
+        Integer offset = cellStack.get(NEDataComponents.CELL_PRIORITY.get());
         return offset == null ? 0 : offset;
     }
 
     public boolean setCellPriorityOffset(int priorityOffset) {
-        ItemStack stack = cellHandler.liveStack();
-        if (stack.isEmpty() || !(stack.getItem() instanceof IEcoStorageCellItem)) {
+        if (cellStack.isEmpty() || !(cellStack.getItem() instanceof IEcoStorageCellItem)) {
             return false;
         }
         int current = cellPriorityOffset();
@@ -154,7 +183,7 @@ public final class EcoDriveBlockEntity extends StorageMemberBlockEntity {
             return false;
         }
         persistCachedCell();
-        stack.set(NEDataComponents.CELL_PRIORITY.get(), priorityOffset);
+        cellStack.set(NEDataComponents.CELL_PRIORITY.get(), priorityOffset);
         reloadCellConfiguration();
         return true;
     }
@@ -184,6 +213,7 @@ public final class EcoDriveBlockEntity extends StorageMemberBlockEntity {
         saveChanges();
         EcoStorageSystemBlockEntity host = findController();
         if (host != null) {
+            host.refreshInfiniteStorageMode();
             refreshLedState(host, host.isMultiblockFormed() && host.getMainNode().isOnline());
         }
     }
@@ -197,40 +227,49 @@ public final class EcoDriveBlockEntity extends StorageMemberBlockEntity {
     }
 
     private void syncHasCellState() {
-        if (level == null || level.isClientSide()) {
+        if (level == null || level.isClientSide() || isRemoved()) {
             return;
         }
-        BlockState current = getBlockState();
-        boolean has = !cellHandler.liveStack().isEmpty();
-        if (current.hasProperty(EcoDriveBlock.HAS_CELL) && current.getValue(EcoDriveBlock.HAS_CELL) != has) {
+        BlockState current = level.getBlockState(worldPosition);
+        boolean has = !cellStack.isEmpty();
+        if (current.getBlock() instanceof EcoDriveBlock
+            && current.hasProperty(EcoDriveBlock.HAS_CELL)
+            && current.getValue(EcoDriveBlock.HAS_CELL) != has) {
             level.setBlock(worldPosition, current.setValue(EcoDriveBlock.HAS_CELL, has), Block.UPDATE_ALL);
+        }
+    }
+
+    private void onCellSlotChanged() {
+        cachedCell = null;
+        syncHasCellState();
+        saveChanges();
+        EcoStorageSystemBlockEntity host = findController();
+        if (host != null) {
+            host.onDriveInventoryChanged();
+        } else {
+            refreshLedState(null, false);
         }
     }
 
     @Override
     public void preRemoveSideEffects(BlockPos pos, BlockState state) {
         invalidateCellCache();
-        ItemStack stack = cellHandler.liveStack();
-        if (level != null && !level.isClientSide() && !stack.isEmpty()) {
-            Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, stack.copy());
-            cellHandler.set(0, ItemResource.EMPTY, 0);
+        if (level != null && !level.isClientSide() && !cellStack.isEmpty()) {
+            Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, cellStack.copy());
+            cellStack = ItemStack.EMPTY;
         }
         super.preRemoveSideEffects(pos, state);
     }
 
-    private final class DriveCellHandler extends ItemStacksResourceHandler {
-        private DriveCellHandler() {
-            super(1);
+    private final class DriveCellHandler extends ItemStackResourceHandler {
+        @Override
+        protected ItemStack getStack() {
+            return cellStack;
         }
 
-        private ItemStack liveStack() {
-            return stacks.isEmpty() ? ItemStack.EMPTY : stacks.getFirst();
-        }
-
-        private void clearSilently() {
-            if (!stacks.isEmpty()) {
-                stacks.set(0, ItemStack.EMPTY);
-            }
+        @Override
+        protected void setStack(ItemStack stack) {
+            cellStack = stack;
         }
 
         @Override
@@ -242,17 +281,16 @@ public final class EcoDriveBlockEntity extends StorageMemberBlockEntity {
         @Override
         public void deserialize(ValueInput input) {
             cachedCell = null;
-            clearSilently();
             super.deserialize(input);
         }
 
         @Override
-        public boolean isValid(int index, ItemResource resource) {
-            return index == 0 && isCompatibleCellResource(resource);
+        protected boolean isValid(ItemResource resource) {
+            return isCompatibleCellResource(resource);
         }
 
         @Override
-        protected int getCapacity(int index, ItemResource resource) {
+        protected int getCapacity(ItemResource resource) {
             return 1;
         }
 
@@ -269,16 +307,8 @@ public final class EcoDriveBlockEntity extends StorageMemberBlockEntity {
         }
 
         @Override
-        protected void onContentsChanged(int index, ItemStack previousContents) {
-            cachedCell = null;
-            syncHasCellState();
-            saveChanges();
-            EcoStorageSystemBlockEntity host = findController();
-            if (host != null) {
-                host.onDriveInventoryChanged();
-            } else {
-                refreshLedState(null, false);
-            }
+        protected void onRootCommit(ItemStack originalState) {
+            onCellSlotChanged();
         }
     }
 }

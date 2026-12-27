@@ -19,6 +19,7 @@ import cn.dancingsnow.neoecoae.block.entity.workstation.LargeWorkstationInputHat
 import cn.dancingsnow.neoecoae.block.entity.workstation.LargeWorkstationInterfaceBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.workstation.LargeWorkstationOutputHatchBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.workstation.LargeWorkstationSmartCoolingBlockEntity;
+import cn.dancingsnow.neoecoae.client.model.MultiblockPartModel;
 import dev.anvilcraft.lib.v2.registrum.util.entry.BlockEntityEntry;
 import dev.anvilcraft.lib.v2.registrum.util.entry.BlockEntry;
 import dev.anvilcraft.lib.v2.registrum.util.entry.ItemEntry;
@@ -45,12 +46,21 @@ public final class WorkstationContent {
         .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
         .lang("Integrated Working Station")
         .blockstate(() -> (ctx, prov) -> {
+            var breakingId = NeoECOAE.id("block/large_integrated_working_station_casing");
             MultiVariant standaloneOff = BlockModelGenerators.plainVariant(NeoECOAE.id("block/integrated_working_station"));
             MultiVariant standaloneOn = BlockModelGenerators.plainVariant(NeoECOAE.id("block/integrated_working_station_on"));
-            MultiVariant largeOff = BlockModelGenerators.plainVariant(NeoECOAE.id("block/large_integrated_working_station_off"));
-            MultiVariant largeOn = BlockModelGenerators.plainVariant(NeoECOAE.id("block/large_integrated_working_station_on"));
-            MultiVariant largeOffSmart = BlockModelGenerators.plainVariant(NeoECOAE.id("block/large_integrated_working_station_off_smart"));
-            MultiVariant largeOnSmart = BlockModelGenerators.plainVariant(NeoECOAE.id("block/large_integrated_working_station_on_smart"));
+            MultiVariant largeOff = MultiblockPartModel.formedVariant(
+                NeoECOAE.id("block/large_integrated_working_station_off"), breakingId
+            );
+            MultiVariant largeOn = MultiblockPartModel.formedVariant(
+                NeoECOAE.id("block/large_integrated_working_station_on"), breakingId
+            );
+            MultiVariant largeOffSmart = MultiblockPartModel.formedVariant(
+                NeoECOAE.id("block/large_integrated_working_station_off_smart"), breakingId
+            );
+            MultiVariant largeOnSmart = MultiblockPartModel.formedVariant(
+                NeoECOAE.id("block/large_integrated_working_station_on_smart"), breakingId
+            );
 
             prov.blockStateOutput.accept(
                 MultiVariantGenerator.dispatch(ctx.get())
@@ -67,7 +77,7 @@ public final class WorkstationContent {
                         }
                         return working ? largeOn : largeOff;
                     }))
-                    .with(BlockModelGenerators.ROTATION_HORIZONTAL_FACING)
+                    .withUnbaked(MultiblockPartModel.horizontalFacingDispatch(IntegratedWorkingStationBlock.FACING))
             );
             prov.registerSimpleItemModel(ctx.get(), NeoECOAE.id("block/integrated_working_station"));
         })
@@ -83,9 +93,16 @@ public final class WorkstationContent {
         .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
         .lang("Large Integrated Working Station Casing")
         .blockstate(() -> (ctx, prov) -> {
-            MultiVariant model = BlockModelGenerators.plainVariant(NeoECOAE.id("block/large_integrated_working_station_casing"));
-            prov.blockStateOutput.accept(MultiVariantGenerator.dispatch(ctx.get(), model));
-            prov.registerSimpleItemModel(ctx.get(), NeoECOAE.id("block/large_integrated_working_station_casing"));
+            var modelId = NeoECOAE.id("block/large_integrated_working_station_casing");
+            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
+            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
+            prov.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(ctx.get())
+                    .with(PropertyDispatch.initial(LargeWorkstationCasingBlock.FORMED)
+                        .select(false, visible)
+                        .select(true, hidden))
+            );
+            prov.registerSimpleItemModel(ctx.get(), modelId);
         })
         .item()
         .model(() -> NonNullBiConsumer.noop())
@@ -99,9 +116,16 @@ public final class WorkstationContent {
         .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
         .lang("Large Integrated Working Station Coolant Input Hatch")
         .blockstate(() -> (ctx, prov) -> {
-            MultiVariant model = BlockModelGenerators.plainVariant(NeoECOAE.id("block/large_integrated_working_station_input_hatch"));
-            prov.blockStateOutput.accept(MultiVariantGenerator.dispatch(ctx.get(), model));
-            prov.registerSimpleItemModel(ctx.get(), NeoECOAE.id("block/large_integrated_working_station_input_hatch"));
+            var modelId = NeoECOAE.id("block/large_integrated_working_station_input_hatch");
+            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
+            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
+            prov.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(ctx.get())
+                    .with(PropertyDispatch.initial(LargeWorkstationHatchBlock.FORMED)
+                        .select(false, visible)
+                        .select(true, hidden))
+            );
+            prov.registerSimpleItemModel(ctx.get(), modelId);
         })
         .item()
         .model(() -> NonNullBiConsumer.noop())
@@ -115,9 +139,16 @@ public final class WorkstationContent {
         .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
         .lang("Large Integrated Working Station Coolant Output Hatch")
         .blockstate(() -> (ctx, prov) -> {
-            MultiVariant model = BlockModelGenerators.plainVariant(NeoECOAE.id("block/large_integrated_working_station_output_hatch"));
-            prov.blockStateOutput.accept(MultiVariantGenerator.dispatch(ctx.get(), model));
-            prov.registerSimpleItemModel(ctx.get(), NeoECOAE.id("block/large_integrated_working_station_output_hatch"));
+            var modelId = NeoECOAE.id("block/large_integrated_working_station_output_hatch");
+            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
+            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
+            prov.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(ctx.get())
+                    .with(PropertyDispatch.initial(LargeWorkstationHatchBlock.FORMED)
+                        .select(false, visible)
+                        .select(true, hidden))
+            );
+            prov.registerSimpleItemModel(ctx.get(), modelId);
         })
         .item()
         .model(() -> NonNullBiConsumer.noop())
@@ -131,12 +162,17 @@ public final class WorkstationContent {
         .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
         .lang("Large Integrated Working Station Smart Pattern Bus")
         .blockstate(() -> (ctx, prov) -> {
-            MultiVariant model = BlockModelGenerators.plainVariant(NeoECOAE.id("block/large_integrated_working_station_interface"));
+            var modelId = NeoECOAE.id("block/large_integrated_working_station_interface");
+            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
+            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
             prov.blockStateOutput.accept(
-                MultiVariantGenerator.dispatch(ctx.get(), model)
-                    .with(BlockModelGenerators.ROTATION_HORIZONTAL_FACING)
+                MultiVariantGenerator.dispatch(ctx.get())
+                    .with(PropertyDispatch.initial(LargeWorkstationInterfaceBlock.FORMED)
+                        .select(false, visible)
+                        .select(true, hidden))
+                    .withUnbaked(MultiblockPartModel.horizontalFacingDispatch(LargeWorkstationInterfaceBlock.FACING))
             );
-            prov.registerSimpleItemModel(ctx.get(), NeoECOAE.id("block/large_integrated_working_station_interface"));
+            prov.registerSimpleItemModel(ctx.get(), modelId);
         })
         .item()
         .model(() -> NonNullBiConsumer.noop())
@@ -150,12 +186,17 @@ public final class WorkstationContent {
         .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
         .lang("Large Integrated Working Station Smart Cooling Controller")
         .blockstate(() -> (ctx, prov) -> {
-            MultiVariant model = BlockModelGenerators.plainVariant(NeoECOAE.id("block/large_integrated_working_station_cooling_controller"));
+            var modelId = NeoECOAE.id("block/large_integrated_working_station_cooling_controller");
+            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
+            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
             prov.blockStateOutput.accept(
-                MultiVariantGenerator.dispatch(ctx.get(), model)
-                    .with(BlockModelGenerators.ROTATION_HORIZONTAL_FACING)
+                MultiVariantGenerator.dispatch(ctx.get())
+                    .with(PropertyDispatch.initial(LargeWorkstationSmartCoolingBlock.FORMED)
+                        .select(false, visible)
+                        .select(true, hidden))
+                    .withUnbaked(MultiblockPartModel.horizontalFacingDispatch(LargeWorkstationSmartCoolingBlock.FACING))
             );
-            prov.registerSimpleItemModel(ctx.get(), NeoECOAE.id("block/large_integrated_working_station_cooling_controller"));
+            prov.registerSimpleItemModel(ctx.get(), modelId);
         })
         .item()
         .model(() -> NonNullBiConsumer.noop())

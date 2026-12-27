@@ -81,9 +81,9 @@ public final class NeoECOAELDLibPlugin implements ILDLibPlugin {
             .copyMark(Function.identity())
             .build());
 
-        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(EcoStorageSystemBlockEntity.EnergySnapshot.class)
-            .codec(EcoStorageSystemBlockEntity.EnergySnapshot.CODEC)
-            .streamCodec(ByteBufCodecs.fromCodecWithRegistries(EcoStorageSystemBlockEntity.EnergySnapshot.CODEC))
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(EcoStorageSystemBlockEntity.HostSnapshot.class)
+            .codec(EcoStorageSystemBlockEntity.HostSnapshot.CODEC)
+            .streamCodec(ByteBufCodecs.fromCodecWithRegistries(EcoStorageSystemBlockEntity.HostSnapshot.CODEC))
             .copyMark(Function.identity())
             .build());
     }

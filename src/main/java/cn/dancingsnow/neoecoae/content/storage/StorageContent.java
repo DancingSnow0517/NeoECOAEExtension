@@ -25,11 +25,13 @@ import cn.dancingsnow.neoecoae.block.entity.storage.EcoStorageSystemBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.storage.StorageMemberBlockEntity;
 import cn.dancingsnow.neoecoae.client.color.EcoCellStateTintSource;
 import cn.dancingsnow.neoecoae.client.model.EcoDriveModel;
+import cn.dancingsnow.neoecoae.client.model.MultiblockPartModel;
 import cn.dancingsnow.neoecoae.client.renderer.EcoDriveRenderer;
 import cn.dancingsnow.neoecoae.content.NETiers;
 import cn.dancingsnow.neoecoae.item.storage.EcoInfiniteKeyCellItem;
 import cn.dancingsnow.neoecoae.item.storage.EcoStorageCellItem;
 import cn.dancingsnow.neoecoae.registration.EcoCellTypeEntry;
+import cn.dancingsnow.neoecoae.util.EcoDropSaved;
 import dev.anvilcraft.lib.v2.registrum.util.entry.BlockEntityEntry;
 import dev.anvilcraft.lib.v2.registrum.util.entry.BlockEntry;
 import dev.anvilcraft.lib.v2.registrum.util.entry.ItemEntry;
@@ -47,7 +49,9 @@ import net.minecraft.client.renderer.block.dispatch.Variant;
 import net.minecraft.client.renderer.block.dispatch.VariantMutator;
 import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -247,9 +251,15 @@ public final class StorageContent {
         .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
         .lang("ECO Storage Casing")
         .blockstate(() -> (ctx, prov) -> {
-            MultiVariant model = BlockModelGenerators.plainVariant(NeoECOAE.id("block/storage_casing"));
-            prov.blockStateOutput.accept(MultiVariantGenerator.dispatch(ctx.get(), model));
-            prov.registerSimpleItemModel(ctx.get(), NeoECOAE.id("block/storage_casing"));
+            Identifier modelId = NeoECOAE.id("block/storage_casing");
+            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
+            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
+            prov.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(ctx.get())
+                    .with(PropertyDispatch.initial(EcoStorageCasingBlock.FORMED, EcoStorageCasingBlock.INVISIBLE)
+                        .generate((formed, invisible) -> formed && invisible ? hidden : visible))
+            );
+            prov.registerSimpleItemModel(ctx.get(), modelId);
         })
         .item()
         .model(() -> NonNullBiConsumer.noop())
@@ -282,9 +292,16 @@ public final class StorageContent {
         .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
         .lang("ECO Storage Interface")
         .blockstate(() -> (ctx, prov) -> {
-            MultiVariant model = BlockModelGenerators.plainVariant(NeoECOAE.id("block/storage_interface"));
-            prov.blockStateOutput.accept(MultiVariantGenerator.dispatch(ctx.get(), model));
-            prov.registerSimpleItemModel(ctx.get(), NeoECOAE.id("block/storage_interface"));
+            Identifier modelId = NeoECOAE.id("block/storage_interface");
+            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
+            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
+            prov.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(ctx.get())
+                    .with(PropertyDispatch.initial(EcoStorageInterfaceBlock.FORMED)
+                        .select(false, visible)
+                        .select(true, hidden))
+            );
+            prov.registerSimpleItemModel(ctx.get(), modelId);
         })
         .item()
         .model(() -> NonNullBiConsumer.noop())
@@ -461,6 +478,9 @@ public final class StorageContent {
         REGISTRUM.addRawLang("gui.neoecoae.storage.host.resource_share", "%s: %s B (%s)");
         REGISTRUM.addRawLang("gui.neoecoae.storage.host.domain_normal", "Storage Domain: Normal");
         REGISTRUM.addRawLang("gui.neoecoae.storage.host.domain_infinite", "Storage Domain: Infinite");
+        REGISTRUM.addRawLang("gui.neoecoae.storage.host.missing_components", "Need %s more Infinite Storage Components");
+        REGISTRUM.addRawLang("gui.neoecoae.storage.host.missing_disks", "Need %s more empty L9 Storage Matrices");
+        REGISTRUM.addRawLang("gui.neoecoae.storage.host.infinite_member_hint", "Active member of L9 Infinite Storage Domain");
         REGISTRUM.addRawLang("gui.neoecoae.storage.host.priority_line", "Host Priority: %s");
         REGISTRUM.addRawLang("gui.neoecoae.storage.host.mode_line", "Mode: %s");
         REGISTRUM.addRawLang("gui.neoecoae.storage.host.builder_hint", "Preview, mirror and build the Storage Subsystem");
@@ -577,13 +597,26 @@ public final class StorageContent {
             .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
             .lang(lang)
             .blockstate(() -> (ctx, prov) -> {
-                MultiVariant off = BlockModelGenerators.plainVariant(NeoECOAE.id("block/storage_controller/controller_" + level + "_off"));
-                MultiVariant formed = BlockModelGenerators.plainVariant(NeoECOAE.id("block/storage_controller/controller_" + level + "_formed"));
-                MultiVariant formedM = BlockModelGenerators.plainVariant(NeoECOAE.id("block/storage_controller/controller_" + level + "_formed_mirrored"));
-                MultiVariant input = BlockModelGenerators.plainVariant(NeoECOAE.id("block/storage_controller/controller_" + level + "_formed_input"));
-                MultiVariant inputM = BlockModelGenerators.plainVariant(NeoECOAE.id("block/storage_controller/controller_" + level + "_formed_input_mirrored"));
-                MultiVariant output = BlockModelGenerators.plainVariant(NeoECOAE.id("block/storage_controller/controller_" + level + "_formed_output"));
-                MultiVariant outputM = BlockModelGenerators.plainVariant(NeoECOAE.id("block/storage_controller/controller_" + level + "_formed_output_mirrored"));
+                Identifier offId = NeoECOAE.id("block/storage_controller/controller_" + level + "_off");
+                MultiVariant off = BlockModelGenerators.plainVariant(offId);
+                MultiVariant formed = MultiblockPartModel.formedVariant(
+                    NeoECOAE.id("block/storage_controller/controller_" + level + "_formed"), offId
+                );
+                MultiVariant formedM = MultiblockPartModel.formedVariant(
+                    NeoECOAE.id("block/storage_controller/controller_" + level + "_formed_mirrored"), offId
+                );
+                MultiVariant input = MultiblockPartModel.formedVariant(
+                    NeoECOAE.id("block/storage_controller/controller_" + level + "_formed_input"), offId
+                );
+                MultiVariant inputM = MultiblockPartModel.formedVariant(
+                    NeoECOAE.id("block/storage_controller/controller_" + level + "_formed_input_mirrored"), offId
+                );
+                MultiVariant output = MultiblockPartModel.formedVariant(
+                    NeoECOAE.id("block/storage_controller/controller_" + level + "_formed_output"), offId
+                );
+                MultiVariant outputM = MultiblockPartModel.formedVariant(
+                    NeoECOAE.id("block/storage_controller/controller_" + level + "_formed_output_mirrored"), offId
+                );
 
                 prov.blockStateOutput.accept(
                     MultiVariantGenerator.dispatch(ctx.get())
@@ -601,11 +634,25 @@ public final class StorageContent {
                                 case STORAGE -> mirrored ? formedM : formed;
                             };
                         }))
-                        .with(BlockModelGenerators.ROTATION_HORIZONTAL_FACING)
+                        .withUnbaked(MultiblockPartModel.horizontalFacingDispatch(EcoStorageSystemBlock.FACING))
                 );
-                prov.registerSimpleItemModel(ctx.get(), NeoECOAE.id("block/storage_controller/controller_" + level + "_off"));
+                prov.registerSimpleItemModel(ctx.get(), offId);
             })
-            .item()
+            .item((block, props) -> new BlockItem(block, props) {
+                @Override
+                public void appendHoverText(
+                    ItemStack stack,
+                    TooltipContext context,
+                    TooltipDisplay tooltipDisplay,
+                    java.util.function.Consumer<Component> lines,
+                    TooltipFlag flag
+                ) {
+                    String domainId = EcoDropSaved.readManagedString(stack, "infinite_domain_id");
+                    if (domainId != null) {
+                        lines.accept(Component.literal("UUID: " + domainId).withStyle(ChatFormatting.AQUA));
+                    }
+                }
+            })
             .model(() -> NonNullBiConsumer.noop())
             .build()
             .register();
