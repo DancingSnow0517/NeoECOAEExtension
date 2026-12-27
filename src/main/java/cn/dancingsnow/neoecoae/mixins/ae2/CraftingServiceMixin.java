@@ -3,10 +3,12 @@ package cn.dancingsnow.neoecoae.mixins.ae2;
 import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
+import appeng.api.networking.crafting.CalculationStrategy;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.networking.crafting.ICraftingLink;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.networking.crafting.ICraftingRequester;
+import appeng.api.networking.crafting.ICraftingSimulationRequester;
 import appeng.api.networking.crafting.ICraftingSubmitResult;
 import appeng.api.networking.crafting.UnsuitableCpus;
 import appeng.api.networking.energy.IEnergyService;
@@ -18,6 +20,7 @@ import appeng.me.service.CraftingService;
 import cn.dancingsnow.neoecoae.block.entity.computation.EcoComputationSystemBlockEntity;
 import cn.dancingsnow.neoecoae.computation.ComputationCapabilitySnapshot;
 import cn.dancingsnow.neoecoae.computation.EcoCraftingCpu;
+import cn.dancingsnow.neoecoae.computation.engine.plan.Ae2CraftingPlannerBridge;
 import com.google.common.collect.ImmutableSet;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -26,7 +29,10 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.Level;
 import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
@@ -49,6 +55,10 @@ public abstract class CraftingServiceMixin {
         Comparator.<EcoComputationSystemBlockEntity>comparingInt(EcoComputationSystemBlockEntity::pooledCoProcessors)
             .reversed()
             .thenComparingLong(EcoComputationSystemBlockEntity::pooledAvailableStorage);
+
+    @Shadow
+    @Final
+    private static ExecutorService CRAFTING_POOL;
 
     @Shadow
     private boolean updateList;
@@ -232,6 +242,52 @@ public abstract class CraftingServiceMixin {
                 return;
             }
         }
+    }
+
+    @WrapMethod(method = "beginCraftingCalculation")
+    private Future<ICraftingPlan> neoecoae$beginEcoCraftingCalculation(
+        Level level,
+        ICraftingSimulationRequester simRequester,
+        AEKey what,
+        long amount,
+        CalculationStrategy strategy,
+        Operation<Future<ICraftingPlan>> original
+    ) {
+        if (level == null || simRequester == null || what == null || amount <= 0L) {
+            return original.call(level, simRequester, what, amount, strategy);
+        }
+        EcoComputationSystemBlockEntity plannerHost = neoecoae$findFastPlannerHost();
+        if (plannerHost == null) {
+            return original.call(level, simRequester, what, amount, strategy);
+        }
+        Ae2CraftingPlannerBridge.PlanningSnapshot snapshot = Ae2CraftingPlannerBridge.captureSnapshot(
+            level,
+            this.grid,
+            simRequester,
+            what,
+            amount,
+            strategy,
+            plannerHost.allowSubstitutions(),
+            plannerHost.cyclePlanningEnabled()
+        );
+        return CRAFTING_POOL.submit(() -> Ae2CraftingPlannerBridge.solve(snapshot));
+    }
+
+    @Unique
+    private @Nullable EcoComputationSystemBlockEntity neoecoae$findFastPlannerHost() {
+        EcoComputationSystemBlockEntity best = null;
+        for (EcoComputationSystemBlockEntity host : neoecoae$computationHosts) {
+            if (!neoecoae$ownsHost(host) || !host.isNetworkRepresentative() || !host.isCpuHostActive()) {
+                continue;
+            }
+            if (!host.fastPlannerEnabled()) {
+                continue;
+            }
+            if (best == null || ECO_FAST_FIRST.compare(host, best) < 0) {
+                best = host;
+            }
+        }
+        return best;
     }
 
     @WrapMethod(method = "submitJob")

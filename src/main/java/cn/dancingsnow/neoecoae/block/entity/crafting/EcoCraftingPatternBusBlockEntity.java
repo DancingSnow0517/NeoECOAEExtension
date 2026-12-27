@@ -8,21 +8,28 @@ import appeng.api.inventories.InternalInventory;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 import appeng.helpers.patternprovider.PatternContainer;
+import appeng.menu.AutoCraftingMenu;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
 import appeng.util.inv.filter.IAEItemFilter;
+import cn.dancingsnow.neoecoae.api.crafting.IEcoBatchCraftingProvider;
+import cn.dancingsnow.neoecoae.computation.engine.exec.CompiledExecutionPlan;
 import cn.dancingsnow.neoecoae.config.NEServerConfig;
 import cn.dancingsnow.neoecoae.content.crafting.CraftingContent;
+import cn.dancingsnow.neoecoae.crafting.EcoCraftingCoolingController;
 import cn.dancingsnow.neoecoae.ui.crafting.CraftingPatternManagerPanel;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.NonNullList;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -41,7 +48,7 @@ import org.jspecify.annotations.Nullable;
  * via {@link ICraftingProvider} and {@link PatternContainer}.
  */
 public final class EcoCraftingPatternBusBlockEntity extends CraftingMemberBlockEntity
-    implements InternalInventoryHost, ICraftingProvider, PatternContainer {
+    implements InternalInventoryHost, IEcoBatchCraftingProvider, PatternContainer {
     public static final int ROW_SIZE = 9;
     public static final int COL_SIZE = 7;
     public static final int SLOTS_PER_PAGE = NEServerConfig.PATTERN_BUS_SLOTS_PER_PAGE;
@@ -166,6 +173,154 @@ public final class EcoCraftingPatternBusBlockEntity extends CraftingMemberBlockE
             return false;
         }
         return worker.pushPattern(assemblerPattern, inputHolder);
+    }
+
+    @Override
+    public long maxBatchSize(IPatternDetails patternDetails) {
+        if (!(patternDetails instanceof IMolecularAssemblerSupportedPattern)) {
+            return 0L;
+        }
+        EcoCraftingSystemBlockEntity controller = findController();
+        if (controller == null || !controller.isMultiblockFormed()) {
+            return 0L;
+        }
+        int perWorker = controller.batchPerWorkerCapacity();
+        if (perWorker <= 0) {
+            return 0L;
+        }
+        return controller.hasAvailableDispatchWorker() ? perWorker : 0L;
+    }
+
+    @Override
+    public long totalParallelCapacity(IPatternDetails patternDetails) {
+        if (!(patternDetails instanceof IMolecularAssemblerSupportedPattern)) {
+            return 0L;
+        }
+        EcoCraftingSystemBlockEntity controller = findController();
+        if (controller == null || !controller.isMultiblockFormed()) {
+            return 0L;
+        }
+        int perWorker = controller.batchPerWorkerCapacity();
+        if (perWorker <= 0) {
+            return 0L;
+        }
+        long totalWorkers = controller.dispatchCandidateWorkers().size();
+        return CompiledExecutionPlan.saturatingMul(totalWorkers, perWorker);
+    }
+
+    @Override
+    public long pushPatternBatch(IPatternDetails patternDetails, KeyCounter[] unitInputs, long maxBatchCount) {
+        if (!(patternDetails instanceof IMolecularAssemblerSupportedPattern assemblerPattern)
+            || maxBatchCount <= 0L
+            || level == null) {
+            return 0L;
+        }
+        EcoCraftingSystemBlockEntity controller = findController();
+        if (controller == null || !controller.isMultiblockFormed()) {
+            return 0L;
+        }
+        int perWorkerCap = controller.batchPerWorkerCapacity();
+        if (perWorkerCap <= 0) {
+            return 0L;
+        }
+
+        // Assemble a single representative craft ONCE for the entire batch dispatch.
+        TransientCraftingContainer grid = new TransientCraftingContainer(new AutoCraftingMenu(), 3, 3);
+        assemblerPattern.fillCraftingGrid(unitInputs, grid::setItem);
+        var craftInput = grid.asCraftInput();
+        ItemStack result = assemblerPattern.assemble(craftInput, level);
+        if (result.isEmpty()) {
+            return 0L;
+        }
+
+        List<GenericStack> unitOutputs = new ArrayList<>();
+        addUnitItemStack(unitOutputs, result);
+        NonNullList<ItemStack> remainingItems = assemblerPattern.getRemainingItems(craftInput);
+        for (ItemStack rem : remainingItems) {
+            addUnitItemStack(unitOutputs, rem);
+        }
+        List<GenericStack> unitGridInputs = new ArrayList<>();
+        for (int i = 0; i < grid.getContainerSize(); i++) {
+            addUnitItemStack(unitGridInputs, grid.getItem(i));
+        }
+        if (unitOutputs.isEmpty()) {
+            return 0L;
+        }
+
+        long maxSafeScale = perWorkerCap;
+        for (GenericStack s : unitOutputs) {
+            if (s.amount() > 0L) {
+                maxSafeScale = Math.min(maxSafeScale, Long.MAX_VALUE / s.amount());
+            }
+        }
+        for (GenericStack s : unitGridInputs) {
+            if (s.amount() > 0L) {
+                maxSafeScale = Math.min(maxSafeScale, Long.MAX_VALUE / s.amount());
+            }
+        }
+        boolean virtual = controller.isFullVirtualCraftingMode();
+        if (controller.isActiveCooling() && !virtual) {
+            maxSafeScale = Math.min(
+                maxSafeScale,
+                Integer.MAX_VALUE / EcoCraftingCoolingController.NORMAL_COOLANT_PER_CRAFT
+            );
+        }
+        if (maxSafeScale <= 0L) {
+            return 0L;
+        }
+
+        // Fill ONE free FX worker lane per batch push so the CPU executor can fairly interleave
+        // multiple parallel branches across all FX workers in the same tick.
+        EcoCraftingWorkerBlockEntity worker = controller.findAvailableDispatchWorker();
+        if (worker == null) {
+            return 0L;
+        }
+        long workerBatch = Math.min(maxBatchCount, maxSafeScale);
+        if (worker.startBatch(
+            scaleStacks(unitOutputs, workerBatch),
+            scaleStacks(unitGridInputs, workerBatch),
+            workerBatch,
+            virtual
+        )) {
+            return workerBatch;
+        }
+        // If active cooling is running low, fall back to a smaller coolant-affordable batch once.
+        if (controller.isActiveCooling() && !virtual) {
+            long coolantMax = Math.min(
+                workerBatch - 1L,
+                (long) controller.localAvailableCoolant(
+                    Integer.MAX_VALUE,
+                    controller.capabilitySnapshot().effectiveOverclock()
+                ) / EcoCraftingCoolingController.NORMAL_COOLANT_PER_CRAFT
+            );
+            if (coolantMax > 0L && worker.startBatch(
+                scaleStacks(unitOutputs, coolantMax),
+                scaleStacks(unitGridInputs, coolantMax),
+                coolantMax,
+                false
+            )) {
+                return coolantMax;
+            }
+        }
+        return 0L;
+    }
+
+    private static void addUnitItemStack(List<GenericStack> out, ItemStack stack) {
+        if (stack.isEmpty()) {
+            return;
+        }
+        AEItemKey key = AEItemKey.of(stack);
+        if (key != null) {
+            out.add(new GenericStack(key, stack.getCount()));
+        }
+    }
+
+    private static List<GenericStack> scaleStacks(List<GenericStack> stacks, long factor) {
+        List<GenericStack> scaled = new ArrayList<>(stacks.size());
+        for (GenericStack s : stacks) {
+            scaled.add(new GenericStack(s.what(), s.amount() * factor));
+        }
+        return scaled;
     }
 
     @Override

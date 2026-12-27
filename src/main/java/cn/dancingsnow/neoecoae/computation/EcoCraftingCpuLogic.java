@@ -22,7 +22,15 @@ import appeng.crafting.execution.CraftingCpuHelper;
 import appeng.crafting.execution.CraftingSubmitResult;
 import appeng.crafting.inv.ListCraftingInventory;
 import appeng.me.service.CraftingService;
-import com.mojang.serialization.Codec;
+import cn.dancingsnow.neoecoae.api.crafting.IEcoBatchCraftingProvider;
+import cn.dancingsnow.neoecoae.computation.engine.exec.CompiledExecutionPlan;
+import cn.dancingsnow.neoecoae.computation.engine.exec.CompiledExecutionPlan.CompiledTask;
+import cn.dancingsnow.neoecoae.computation.engine.exec.ExecutionEngine;
+import cn.dancingsnow.neoecoae.computation.engine.exec.ExecutionEngine.DispatchPort;
+import cn.dancingsnow.neoecoae.computation.engine.exec.ExecutionEngine.InventoryPort;
+import cn.dancingsnow.neoecoae.computation.engine.exec.ExecutionEngine.ProviderHandle;
+import cn.dancingsnow.neoecoae.computation.engine.exec.ExecutionEngine.TaskRuntime;
+import cn.dancingsnow.neoecoae.computation.engine.plan.EcoCraftingPlan;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -39,12 +47,10 @@ import net.minecraft.world.level.storage.ValueOutput;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Lossless AE2 crafting execution engine for {@link EcoCraftingCpu}, using AE2 26.4's
- * {@link CraftingCpuHelper}, {@link ListCraftingInventory}, {@link CraftingLink}, and MC 26.4
+ * Lossless AE2 crafting execution adapter for {@link EcoCraftingCpu}, backed by the pure-Java
+ * reactive {@link ExecutionEngine} with native {@link IEcoBatchCraftingProvider} batch dispatch,
+ * credit-gated seed protection, AE2-compatible normalized ETA progress, and MC 26.4
  * {@link ValueInput}/{@link ValueOutput} persistence.
- *
- * <p>Guarantees strict item conservation across job submission failure rollback, pattern push
- * rollback, live cancellation, and permanent threading-core removal.</p>
  */
 public final class EcoCraftingCpuLogic {
     private static final int MAX_REMAINING_ACTIONS_CAP = 1_000_000;
@@ -52,28 +58,23 @@ public final class EcoCraftingCpuLogic {
     private final EcoCraftingCpu cpu;
     private final Set<Consumer<AEKey>> listeners = new HashSet<>();
     private final ListCraftingInventory inventory;
-    private final KeyCounter waitingFor = new KeyCounter();
-    private final KeyCounter pendingOutputs = new KeyCounter();
-    private final Map<IPatternDetails, Long> tasks = new LinkedHashMap<>();
+    private final ExecutionEngine<AEKey, IPatternDetails> engine;
+    private final InventoryPort<AEKey> inventoryPort;
 
     private @Nullable GenericStack finalOutput;
     private @Nullable CraftingLink link;
-    private boolean jobActive;
-    private boolean suspended;
     private boolean cantStoreItems;
-    private long startItemCount;
-    private long remainingItemCount;
-    private long elapsedTimeNanos;
     private long lastModifiedOnTick;
-    private long lastTickNanos;
 
     public EcoCraftingCpuLogic(EcoCraftingCpu cpu) {
         this.cpu = cpu;
         this.inventory = new ListCraftingInventory(this::postChange);
+        this.engine = new ExecutionEngine<>(key -> Math.max(1, key.getAmountPerUnit()));
+        this.inventoryPort = new Ae2InventoryPort();
     }
 
     public boolean hasJob() {
-        return jobActive && finalOutput != null;
+        return engine.isActive() && finalOutput != null;
     }
 
     public boolean hasOwnedItems() {
@@ -93,11 +94,11 @@ public final class EcoCraftingCpuLogic {
     }
 
     public boolean isSuspended() {
-        return suspended;
+        return engine.isSuspended();
     }
 
     public void setSuspended(boolean suspended) {
-        this.suspended = suspended;
+        engine.setSuspended(suspended);
         touchModifiedTick();
     }
 
@@ -106,15 +107,15 @@ public final class EcoCraftingCpuLogic {
     }
 
     public long startItemCount() {
-        return Math.max(1L, startItemCount);
+        return engine.progressTracker().startItemCount();
     }
 
     public long remainingItemCount() {
-        return Math.max(0L, remainingItemCount);
+        return engine.progressTracker().remainingItemCount();
     }
 
     public long elapsedTimeNanos() {
-        return elapsedTimeNanos;
+        return engine.progressTracker().elapsedTimeNanos();
     }
 
     public long lastModifiedOnTick() {
@@ -134,25 +135,29 @@ public final class EcoCraftingCpuLogic {
     }
 
     public long getWaitingFor(AEKey what) {
-        return waitingFor.get(what);
+        return engine.getInFlight(what);
     }
 
     public long getPendingOutputs(AEKey what) {
-        return pendingOutputs.get(what);
+        return engine.getPendingOutput(what);
     }
 
     public void getAllWaitingFor(Set<AEKey> out) {
-        for (Object2LongMap.Entry<AEKey> entry : waitingFor) {
-            if (entry.getLongValue() > 0L) {
-                out.add(entry.getKey());
-            }
-        }
+        engine.collectInFlightKeys(out);
     }
 
     public void getAllItems(KeyCounter out) {
         out.addAll(inventory.list);
-        out.addAll(waitingFor);
-        out.addAll(pendingOutputs);
+        for (Map.Entry<AEKey, Long> e : engine.inFlightView().entrySet()) {
+            if (e.getValue() > 0L) {
+                out.add(e.getKey(), e.getValue());
+            }
+        }
+        for (Map.Entry<AEKey, Long> e : engine.pendingOutputsView().entrySet()) {
+            if (e.getValue() > 0L) {
+                out.add(e.getKey(), e.getValue());
+            }
+        }
     }
 
     public void collectOwnedItems(KeyCounter out) {
@@ -184,47 +189,23 @@ public final class EcoCraftingCpuLogic {
 
         GenericStack missing = CraftingCpuHelper.tryExtractInitialItems(plan, grid, inventory, src);
         if (missing != null) {
-            // CraftingCpuHelper already rolls back partial extraction on missing ingredient,
-            // but storeItems guarantees zero residue in our inventory.
             storeItems();
             return CraftingSubmitResult.missingIngredient(missing);
         }
+
+        CompiledExecutionPlan<AEKey, IPatternDetails> compiled =
+            (plan instanceof EcoCraftingPlan ecoPlan && ecoPlan.executionPlan() != null)
+                ? ecoPlan.executionPlan()
+                : compileLegacyPlan(plan);
 
         UUID craftId = UUID.randomUUID();
         boolean standalone = requester == null;
         CraftingLink cpuLink = new CraftingLink(craftId, standalone, cpu);
         this.link = cpuLink;
         this.finalOutput = plan.finalOutput();
-        this.tasks.clear();
-        this.waitingFor.clear();
-        this.pendingOutputs.clear();
-        this.suspended = false;
         this.cantStoreItems = false;
-        this.elapsedTimeNanos = 0L;
-        this.lastTickNanos = System.nanoTime();
-        this.startItemCount = 0L;
 
-        for (Map.Entry<IPatternDetails, Long> entry : plan.patternTimes().entrySet()) {
-            long count = entry.getValue() == null ? 0L : entry.getValue();
-            if (count <= 0L) {
-                continue;
-            }
-            IPatternDetails pattern = entry.getKey();
-            tasks.put(pattern, count);
-            for (GenericStack out : pattern.getOutputs()) {
-                if (out != null && out.amount() > 0L) {
-                    long totalOut = ComputationCapabilitySnapshot.saturatingMul(out.amount(), count);
-                    pendingOutputs.add(out.what(), totalOut);
-                    startItemCount = ComputationCapabilitySnapshot.saturatingAdd(startItemCount, normalizedProgressUnits(out.what(), totalOut));
-                    postChange(out.what());
-                }
-            }
-        }
-        if (startItemCount <= 0L && finalOutput != null) {
-            startItemCount = Math.max(1L, normalizedProgressUnits(finalOutput.what(), finalOutput.amount()));
-        }
-        this.remainingItemCount = this.startItemCount;
-        this.jobActive = true;
+        engine.start(compiled, inventoryPort, System.nanoTime());
 
         CraftingService craftingService = (CraftingService) grid.getCraftingService();
         craftingService.addLink(cpuLink);
@@ -256,102 +237,50 @@ public final class EcoCraftingCpuLogic {
             return;
         }
 
-        long now = System.nanoTime();
-        if (lastTickNanos > 0L) {
-            elapsedTimeNanos += Math.max(0L, now - lastTickNanos);
-        }
-        lastTickNanos = now;
-
         if (link != null && link.isCanceled()) {
             cancel();
             return;
         }
 
-        if (!suspended) {
-            int maxActions = Math.min(MAX_REMAINING_ACTIONS_CAP, Math.max(1, 1 + cpu.getCoProcessors()));
-            executeCrafting(maxActions, craftingService, energyService);
+        Level level = cpu.level();
+        long gameTick = level != null ? level.getGameTime() : 0L;
+        int maxActions = Math.min(MAX_REMAINING_ACTIONS_CAP, Math.max(1, 1 + cpu.getCoProcessors()));
+        long dispatched = engine.tick(
+            gameTick,
+            System.nanoTime(),
+            maxActions,
+            inventoryPort,
+            new Ae2DispatchPort(craftingService, energyService, level)
+        );
+        if (dispatched > 0L) {
+            touchModifiedTick();
+            cpu.markDirty();
         }
 
         tryFinishJob();
     }
 
     /**
-     * Attempts to push up to {@code maxActions} pattern executions to matching {@link ICraftingProvider}s.
-     * Any failed push immediately re-injects extracted inputs back into {@link #inventory}.
+     * Compatibility entry point for direct unit/integration driving.
      */
     public int executeCrafting(int maxActions, CraftingService craftingService, IEnergyService energyService) {
-        Level level = cpu.level();
-        if (level == null || tasks.isEmpty() || maxActions <= 0) {
+        if (!hasJob() || maxActions <= 0) {
             return 0;
         }
-        int remaining = maxActions;
-        List<IPatternDetails> completed = new ArrayList<>();
-
-        for (Map.Entry<IPatternDetails, Long> entry : tasks.entrySet()) {
-            if (remaining <= 0) {
-                break;
-            }
-            IPatternDetails pattern = entry.getKey();
-            long remainingCrafts = entry.getValue();
-            if (remainingCrafts <= 0L) {
-                completed.add(pattern);
-                continue;
-            }
-
-            Iterable<ICraftingProvider> providers = craftingService.getProviders(pattern);
-            for (ICraftingProvider provider : providers) {
-                if (remaining <= 0 || remainingCrafts <= 0L) {
-                    break;
-                }
-                if (provider.isBusy()) {
-                    continue;
-                }
-                while (remaining > 0 && remainingCrafts > 0L && !provider.isBusy()) {
-                    KeyCounter expectedOutputs = new KeyCounter();
-                    KeyCounter expectedContainerItems = new KeyCounter();
-                    KeyCounter[] inputs = CraftingCpuHelper.extractPatternInputs(
-                        pattern, inventory, level, expectedOutputs, expectedContainerItems
-                    );
-                    if (inputs == null) {
-                        break;
-                    }
-                    double power = CraftingCpuHelper.calculatePatternPower(inputs);
-                    double extractedPower = energyService.extractAEPower(power, Actionable.SIMULATE, PowerMultiplier.CONFIG);
-                    if (extractedPower + 0.01D < power) {
-                        CraftingCpuHelper.reinjectPatternInputs(inventory, inputs);
-                        return maxActions - remaining;
-                    }
-                    if (!provider.pushPattern(pattern, inputs)) {
-                        CraftingCpuHelper.reinjectPatternInputs(inventory, inputs);
-                        break;
-                    }
-                    energyService.extractAEPower(power, Actionable.MODULATE, PowerMultiplier.CONFIG);
-
-                    for (Object2LongMap.Entry<AEKey> out : expectedOutputs) {
-                        waitingFor.add(out.getKey(), out.getLongValue());
-                        pendingOutputs.remove(out.getKey(), out.getLongValue());
-                        postChange(out.getKey());
-                    }
-                    for (Object2LongMap.Entry<AEKey> container : expectedContainerItems) {
-                        waitingFor.add(container.getKey(), container.getLongValue());
-                        postChange(container.getKey());
-                    }
-
-                    remainingCrafts--;
-                    remaining--;
-                    entry.setValue(remainingCrafts);
-                    touchModifiedTick();
-                    cpu.markDirty();
-                }
-            }
-            if (remainingCrafts <= 0L) {
-                completed.add(pattern);
-            }
+        Level level = cpu.level();
+        long gameTick = level != null ? level.getGameTime() : 0L;
+        long dispatched = engine.tick(
+            gameTick,
+            System.nanoTime(),
+            maxActions,
+            inventoryPort,
+            new Ae2DispatchPort(craftingService, energyService, level)
+        );
+        if (dispatched > 0L) {
+            touchModifiedTick();
+            cpu.markDirty();
         }
-        for (IPatternDetails done : completed) {
-            tasks.remove(done);
-        }
-        return maxActions - remaining;
+        return (int) Math.min(Integer.MAX_VALUE, dispatched);
     }
 
     /**
@@ -361,22 +290,13 @@ public final class EcoCraftingCpuLogic {
         if (!hasJob() || amount <= 0L) {
             return 0L;
         }
-        long waiting = waitingFor.get(what);
-        if (waiting <= 0L) {
-            return 0L;
-        }
-        long accept = Math.min(amount, waiting);
-        if (mode == Actionable.SIMULATE) {
+        long accept = engine.onItemReturned(what, amount, mode == Actionable.SIMULATE);
+        if (accept <= 0L || mode == Actionable.SIMULATE) {
             return accept;
         }
 
-        waitingFor.remove(what, accept);
-        long progressDelta = normalizedProgressUnits(what, accept);
-        remainingItemCount = Math.max(0L, remainingItemCount - progressDelta);
-
-        // Route directly to final requester link if this matches the final job output and no tasks need it
         long toInventory = accept;
-        if (finalOutput != null && finalOutput.what().equals(what) && tasks.isEmpty() && link != null) {
+        if (finalOutput != null && finalOutput.what().equals(what) && !engine.hasRemainingTasks() && link != null) {
             long delivered = link.insert(what, accept, Actionable.MODULATE);
             toInventory -= delivered;
         }
@@ -392,7 +312,7 @@ public final class EcoCraftingCpuLogic {
     }
 
     private void tryFinishJob() {
-        if (!hasJob() || !tasks.isEmpty() || !waitingFor.isEmpty()) {
+        if (!hasJob() || !engine.isJobComplete()) {
             return;
         }
         if (finalOutput != null && link != null) {
@@ -423,20 +343,11 @@ public final class EcoCraftingCpuLogic {
         if (markDone && link != null) {
             link.markDone();
         }
-        KeyCounter toNotify = new KeyCounter();
-        toNotify.addAll(waitingFor);
-        toNotify.addAll(pendingOutputs);
-
-        jobActive = false;
+        Set<AEKey> toNotify = engine.finishAndReset();
         finalOutput = null;
-        tasks.clear();
-        waitingFor.clear();
-        pendingOutputs.clear();
-        remainingItemCount = 0L;
-        suspended = false;
 
-        for (Object2LongMap.Entry<AEKey> entry : toNotify) {
-            postChange(entry.getKey());
+        for (AEKey key : toNotify) {
+            postChange(key);
         }
 
         storeItems();
@@ -484,11 +395,12 @@ public final class EcoCraftingCpuLogic {
     }
 
     public void save(ValueOutput out) {
-        out.putBoolean("jobActive", jobActive);
-        out.putBoolean("suspended", suspended);
-        out.putLong("startItems", startItemCount);
-        out.putLong("remainingItems", remainingItemCount);
-        out.putLong("elapsedNanos", elapsedTimeNanos);
+        out.putBoolean("jobActive", engine.isActive());
+        out.putBoolean("suspended", engine.isSuspended());
+        out.putLong("elapsedNanos", engine.progressTracker().elapsedTimeNanos());
+        saveUnitWork(out.childrenList("startedWork"), engine.progressTracker().startedWorkSnapshot());
+        saveUnitWork(out.childrenList("completedWork"), engine.progressTracker().completedWorkSnapshot());
+
         if (finalOutput != null) {
             out.store("finalOutput", GenericStack.CODEC, finalOutput);
         }
@@ -496,82 +408,235 @@ public final class EcoCraftingCpuLogic {
             link.writeToNBT(out.child("link"));
         }
         inventory.serialize(out.childrenList("inventory"));
-        saveKeyCounter(out.childrenList("waitingFor"), waitingFor);
-        saveKeyCounter(out.childrenList("pendingOutputs"), pendingOutputs);
+        saveKeyMap(out.childrenList("waitingFor"), engine.inFlightView());
+        saveKeyMap(out.childrenList("pendingOutputs"), engine.pendingOutputsView());
 
         ValueOutput.ValueOutputList taskList = out.childrenList("tasks");
-        for (Map.Entry<IPatternDetails, Long> entry : tasks.entrySet()) {
-            long count = entry.getValue() == null ? 0L : entry.getValue();
-            if (count <= 0L) {
+        for (TaskRuntime<AEKey, IPatternDetails> rt : engine.runtimes()) {
+            if (rt.remainingRuns() <= 0L) {
                 continue;
             }
+            CompiledTask<AEKey, IPatternDetails> task = rt.task();
             ValueOutput item = taskList.addChild();
-            item.store("pattern", AEItemKey.CODEC, entry.getKey().getDefinition());
-            item.putLong("count", count);
+            item.putInt("id", task.id());
+            item.putInt("stage", task.stageOrder());
+            item.putBoolean("dynamic", rt.isDynamicLegacy());
+            item.putBoolean("selfAmp", task.selfAmplifying());
+            item.putBoolean("inCycle", task.inCycle());
+            item.store("pattern", AEItemKey.CODEC, task.process().getDefinition());
+            item.putLong("count", rt.remainingRuns());
+            item.putLong("dispatched", rt.dispatchedRuns());
+            if (!rt.isDynamicLegacy()) {
+                ValueOutput.ValueOutputList slotsOut = item.childrenList("unitInputs");
+                for (Map<AEKey, Long> slot : task.unitInputs()) {
+                    saveKeyMap(slotsOut.addChild().childrenList("entries"), slot);
+                }
+            }
+            if (!task.cycleSeedKeys().isEmpty()) {
+                ValueOutput.ValueOutputList seedsOut = item.childrenList("cycleSeeds");
+                for (AEKey seedKey : task.cycleSeedKeys()) {
+                    seedsOut.addChild().store("key", AEKey.CODEC, seedKey);
+                }
+            }
+            saveKeyMap(item.childrenList("unitOutputs"), task.unitOutputs());
         }
     }
 
     public void load(ValueInput in) {
-        tasks.clear();
-        waitingFor.clear();
-        pendingOutputs.clear();
         inventory.clear();
 
-        jobActive = in.getBooleanOr("jobActive", false);
-        suspended = in.getBooleanOr("suspended", false);
-        startItemCount = in.getLongOr("startItems", 0L);
-        remainingItemCount = in.getLongOr("remainingItems", 0L);
-        elapsedTimeNanos = in.getLongOr("elapsedNanos", 0L);
-        lastTickNanos = System.nanoTime();
+        boolean jobActive = in.getBooleanOr("jobActive", false);
+        boolean suspended = in.getBooleanOr("suspended", false);
+        long elapsedNanos = in.getLongOr("elapsedNanos", 0L);
         finalOutput = in.read("finalOutput", GenericStack.CODEC).orElse(null);
 
         in.child("link").ifPresent(linkIn -> this.link = new CraftingLink(linkIn, cpu));
         in.childrenList("inventory").ifPresent(inventory::deserialize);
-        in.childrenList("waitingFor").ifPresent(list -> loadKeyCounter(list, waitingFor));
-        in.childrenList("pendingOutputs").ifPresent(list -> loadKeyCounter(list, pendingOutputs));
 
+        Map<AEKey, Long> inFlight = new LinkedHashMap<>();
+        in.childrenList("waitingFor").ifPresent(list -> loadKeyMap(list, inFlight));
+
+        Map<AEKey, Long> pending = new LinkedHashMap<>();
+        in.childrenList("pendingOutputs").ifPresent(list -> loadKeyMap(list, pending));
+
+        Map<Integer, Long> startedWork = new LinkedHashMap<>();
+        in.childrenList("startedWork").ifPresent(list -> loadUnitWork(list, startedWork));
+        Map<Integer, Long> completedWork = new LinkedHashMap<>();
+        in.childrenList("completedWork").ifPresent(list -> loadUnitWork(list, completedWork));
+
+        // Backward compatibility with legacy saves storing scalar startItems / remainingItems.
+        if (startedWork.isEmpty()) {
+            long legacyStart = in.getLongOr("startItems", 0L);
+            long legacyRemaining = in.getLongOr("remainingItems", 0L);
+            if (legacyStart > 0L) {
+                startedWork.put(1, legacyStart);
+                completedWork.put(1, Math.max(0L, legacyStart - legacyRemaining));
+            }
+        }
+
+        List<TaskRuntime<AEKey, IPatternDetails>> restoredTasks = new ArrayList<>();
         Level level = cpu.level();
         in.childrenList("tasks").ifPresent(list -> {
             if (level == null) {
                 return;
             }
+            int fallbackId = 0;
             for (ValueInput child : list) {
                 AEItemKey def = child.read("pattern", AEItemKey.CODEC).orElse(null);
-                long count = child.getLongOr("count", 0L);
-                if (def != null && count > 0L) {
-                    ItemStack patternStack = def.toStack(1);
-                    IPatternDetails decoded = PatternDetailsHelper.decodePattern(patternStack, level);
-                    if (decoded != null) {
-                        tasks.put(decoded, count);
+                long remaining = child.getLongOr("count", 0L);
+                if (def == null || remaining <= 0L) {
+                    continue;
+                }
+                IPatternDetails decoded = PatternDetailsHelper.decodePattern(def.toStack(1), level);
+                if (decoded == null) {
+                    continue;
+                }
+                int id = child.getIntOr("id", fallbackId++);
+                int stage = child.getIntOr("stage", 0);
+                boolean dynamic = child.getBooleanOr("dynamic", true);
+                boolean selfAmp = child.getBooleanOr("selfAmp", false);
+                boolean inCycle = child.getBooleanOr("inCycle", selfAmp);
+                long dispatched = child.getLongOr("dispatched", 0L);
+
+                List<Map<AEKey, Long>> unitInputs = new ArrayList<>();
+                Map<AEKey, Long> totalUnitInputs = new LinkedHashMap<>();
+                if (!dynamic) {
+                    child.childrenList("unitInputs").ifPresent(slotsIn -> {
+                        for (ValueInput slotIn : slotsIn) {
+                            Map<AEKey, Long> slotMap = new LinkedHashMap<>();
+                            slotIn.childrenList("entries").ifPresent(entries -> loadKeyMap(entries, slotMap));
+                            unitInputs.add(Map.copyOf(slotMap));
+                            slotMap.forEach((k, v) -> totalUnitInputs.merge(k, v, CompiledExecutionPlan::saturatingAdd));
+                        }
+                    });
+                }
+
+                Set<AEKey> cycleSeeds = new HashSet<>();
+                child.childrenList("cycleSeeds").ifPresent(seedsIn -> {
+                    for (ValueInput seedIn : seedsIn) {
+                        seedIn.read("key", AEKey.CODEC).ifPresent(cycleSeeds::add);
+                    }
+                });
+
+                Map<AEKey, Long> unitOutputs = new LinkedHashMap<>();
+                child.childrenList("unitOutputs").ifPresent(outIn -> loadKeyMap(outIn, unitOutputs));
+                if (unitOutputs.isEmpty()) {
+                    for (GenericStack out : decoded.getOutputs()) {
+                        if (out != null && out.amount() > 0L) {
+                            unitOutputs.merge(out.what(), out.amount(), CompiledExecutionPlan::saturatingAdd);
+                        }
                     }
                 }
+
+                CompiledTask<AEKey, IPatternDetails> task = new CompiledTask<>(
+                    id,
+                    stage,
+                    decoded,
+                    CompiledExecutionPlan.saturatingAdd(remaining, dispatched),
+                    unitInputs,
+                    totalUnitInputs,
+                    unitOutputs,
+                    selfAmp,
+                    dynamic,
+                    inCycle,
+                    cycleSeeds
+                );
+                restoredTasks.add(new TaskRuntime<>(task, remaining, dispatched, dynamic));
             }
         });
+
+        engine.restore(
+            jobActive,
+            suspended,
+            restoredTasks,
+            inFlight,
+            pending,
+            elapsedNanos,
+            startedWork,
+            completedWork,
+            System.nanoTime()
+        );
     }
 
-    private static void saveKeyCounter(ValueOutput.ValueOutputList list, KeyCounter counter) {
-        for (Object2LongMap.Entry<AEKey> entry : counter) {
-            if (entry.getLongValue() > 0L) {
+    private static CompiledExecutionPlan<AEKey, IPatternDetails> compileLegacyPlan(ICraftingPlan plan) {
+        List<CompiledTask<AEKey, IPatternDetails>> tasks = new ArrayList<>();
+        int nextId = 0;
+        for (Map.Entry<IPatternDetails, Long> entry : plan.patternTimes().entrySet()) {
+            long count = entry.getValue() == null ? 0L : entry.getValue();
+            if (count <= 0L) {
+                continue;
+            }
+            IPatternDetails pattern = entry.getKey();
+            Map<AEKey, Long> unitOutputs = new LinkedHashMap<>();
+            for (GenericStack out : pattern.getOutputs()) {
+                if (out != null && out.amount() > 0L) {
+                    unitOutputs.merge(out.what(), out.amount(), CompiledExecutionPlan::saturatingAdd);
+                }
+            }
+            tasks.add(new CompiledTask<>(
+                nextId++,
+                0,
+                pattern,
+                count,
+                List.of(),
+                Map.of(),
+                unitOutputs,
+                false,
+                true
+            ));
+        }
+        Map<AEKey, Long> emitted = new LinkedHashMap<>();
+        for (Object2LongMap.Entry<AEKey> e : plan.emittedItems()) {
+            if (e.getLongValue() > 0L) {
+                emitted.put(e.getKey(), e.getLongValue());
+            }
+        }
+        return new CompiledExecutionPlan<>(
+            plan.finalOutput().what(),
+            plan.finalOutput().amount(),
+            tasks,
+            emitted
+        );
+    }
+
+    private static void saveKeyMap(ValueOutput.ValueOutputList list, Map<AEKey, Long> map) {
+        for (Map.Entry<AEKey, Long> entry : map.entrySet()) {
+            if (entry.getValue() > 0L) {
                 ValueOutput child = list.addChild();
                 child.store("key", AEKey.CODEC, entry.getKey());
-                child.putLong("amount", entry.getLongValue());
+                child.putLong("amount", entry.getValue());
             }
         }
     }
 
-    private static void loadKeyCounter(ValueInput.ValueInputList list, KeyCounter counter) {
+    private static void loadKeyMap(ValueInput.ValueInputList list, Map<AEKey, Long> map) {
         for (ValueInput child : list) {
             AEKey key = child.read("key", AEKey.CODEC).orElse(null);
             long amount = child.getLongOr("amount", 0L);
             if (key != null && amount > 0L) {
-                counter.add(key, amount);
+                map.merge(key, amount, CompiledExecutionPlan::saturatingAdd);
             }
         }
     }
 
-    private static long normalizedProgressUnits(AEKey key, long amount) {
-        int unit = Math.max(1, key.getAmountPerUnit());
-        return Math.max(1L, Math.ceilDiv(Math.max(0L, amount), unit));
+    private static void saveUnitWork(ValueOutput.ValueOutputList list, Map<Integer, Long> map) {
+        for (Map.Entry<Integer, Long> entry : map.entrySet()) {
+            if (entry.getValue() > 0L) {
+                ValueOutput child = list.addChild();
+                child.putInt("unit", entry.getKey());
+                child.putLong("amount", entry.getValue());
+            }
+        }
+    }
+
+    private static void loadUnitWork(ValueInput.ValueInputList list, Map<Integer, Long> map) {
+        for (ValueInput child : list) {
+            int unit = child.getIntOr("unit", 0);
+            long amount = child.getLongOr("amount", 0L);
+            if (unit > 0 && amount > 0L) {
+                map.merge(unit, amount, CompiledExecutionPlan::saturatingAdd);
+            }
+        }
     }
 
     private void postChange(AEKey key) {
@@ -584,6 +649,181 @@ public final class EcoCraftingCpuLogic {
         Level level = cpu.level();
         if (level != null) {
             lastModifiedOnTick = level.getGameTime();
+        }
+    }
+
+    private final class Ae2InventoryPort implements InventoryPort<AEKey> {
+        @Override
+        public long getStored(AEKey key) {
+            return inventory.list.get(key);
+        }
+
+        @Override
+        public long extractStored(AEKey key, long amount) {
+            return inventory.extract(key, amount, Actionable.MODULATE);
+        }
+
+        @Override
+        public long insertStored(AEKey key, long amount) {
+            inventory.insert(key, amount, Actionable.MODULATE);
+            return amount;
+        }
+
+        @Override
+        public void onKeyChanged(AEKey key) {
+            postChange(key);
+        }
+    }
+
+    private final class Ae2DispatchPort implements DispatchPort<AEKey, IPatternDetails> {
+        private final CraftingService craftingService;
+        private final IEnergyService energyService;
+        private final @Nullable Level level;
+
+        private Ae2DispatchPort(
+            CraftingService craftingService,
+            IEnergyService energyService,
+            @Nullable Level level
+        ) {
+            this.craftingService = craftingService;
+            this.energyService = energyService;
+            this.level = level;
+        }
+
+        @Override
+        public List<ProviderHandle<AEKey, IPatternDetails>> providersFor(IPatternDetails pattern) {
+            List<ProviderHandle<AEKey, IPatternDetails>> handles = new ArrayList<>();
+            for (ICraftingProvider provider : craftingService.getProviders(pattern)) {
+                handles.add(new Ae2ProviderHandle(provider, energyService));
+            }
+            return handles;
+        }
+
+        @Override
+        public boolean dispatchDynamicSingle(
+            IPatternDetails pattern,
+            ProviderHandle<AEKey, IPatternDetails> handle,
+            Map<AEKey, Long> outExpected
+        ) {
+            if (level == null || !(handle instanceof Ae2ProviderHandle ae2Handle)) {
+                return false;
+            }
+            KeyCounter expectedOutputs = new KeyCounter();
+            KeyCounter expectedContainers = new KeyCounter();
+            KeyCounter[] inputs = CraftingCpuHelper.extractPatternInputs(
+                pattern, inventory, level, expectedOutputs, expectedContainers
+            );
+            if (inputs == null) {
+                return false;
+            }
+            double power = CraftingCpuHelper.calculatePatternPower(inputs);
+            double available = energyService.extractAEPower(power, Actionable.SIMULATE, PowerMultiplier.CONFIG);
+            if (available + 0.01D < power) {
+                CraftingCpuHelper.reinjectPatternInputs(inventory, inputs);
+                return false;
+            }
+            if (!ae2Handle.provider.pushPattern(pattern, inputs)) {
+                CraftingCpuHelper.reinjectPatternInputs(inventory, inputs);
+                return false;
+            }
+            energyService.extractAEPower(power, Actionable.MODULATE, PowerMultiplier.CONFIG);
+            for (Object2LongMap.Entry<AEKey> out : expectedOutputs) {
+                outExpected.merge(out.getKey(), out.getLongValue(), CompiledExecutionPlan::saturatingAdd);
+            }
+            for (Object2LongMap.Entry<AEKey> cont : expectedContainers) {
+                outExpected.merge(cont.getKey(), cont.getLongValue(), CompiledExecutionPlan::saturatingAdd);
+            }
+            return true;
+        }
+    }
+
+    private static final class Ae2ProviderHandle implements ProviderHandle<AEKey, IPatternDetails> {
+        private final ICraftingProvider provider;
+        private final IEnergyService energyService;
+
+        private Ae2ProviderHandle(ICraftingProvider provider, IEnergyService energyService) {
+            this.provider = provider;
+            this.energyService = energyService;
+        }
+
+        @Override
+        public Object identity() {
+            return provider;
+        }
+
+        @Override
+        public boolean isBusy() {
+            return provider.isBusy();
+        }
+
+        @Override
+        public boolean supportsBatch() {
+            return provider instanceof IEcoBatchCraftingProvider;
+        }
+
+        @Override
+        public long maxBatchSize(IPatternDetails pattern) {
+            if (provider instanceof IEcoBatchCraftingProvider batch) {
+                return Math.max(0L, batch.maxBatchSize(pattern));
+            }
+            return provider.isBusy() ? 0L : 1L;
+        }
+
+        @Override
+        public long totalParallelCapacity(IPatternDetails pattern) {
+            if (provider instanceof IEcoBatchCraftingProvider batch) {
+                return Math.max(0L, batch.totalParallelCapacity(pattern));
+            }
+            return 1L;
+        }
+
+        @Override
+        public long pushBatch(IPatternDetails pattern, List<Map<AEKey, Long>> unitInputs, long maxBatchCount) {
+            if (maxBatchCount <= 0L) {
+                return 0L;
+            }
+            KeyCounter[] counters = toKeyCounters(unitInputs);
+            double unitPower = CraftingCpuHelper.calculatePatternPower(counters);
+
+            long affordable = maxBatchCount;
+            if (unitPower > 0.0D) {
+                double requestedPower = unitPower * maxBatchCount;
+                double simPower = energyService.extractAEPower(requestedPower, Actionable.SIMULATE, PowerMultiplier.CONFIG);
+                if (simPower + 0.01D < unitPower) {
+                    return 0L;
+                }
+                affordable = Math.min(maxBatchCount, (long) Math.floor((simPower + 0.01D) / unitPower));
+                if (affordable <= 0L) {
+                    return 0L;
+                }
+            }
+
+            long accepted;
+            if (provider instanceof IEcoBatchCraftingProvider batchProvider) {
+                accepted = Math.min(affordable, Math.max(0L,
+                    batchProvider.pushPatternBatch(pattern, counters, affordable)));
+            } else {
+                accepted = provider.pushPattern(pattern, counters) ? 1L : 0L;
+            }
+
+            if (accepted > 0L && unitPower > 0.0D) {
+                energyService.extractAEPower(unitPower * accepted, Actionable.MODULATE, PowerMultiplier.CONFIG);
+            }
+            return accepted;
+        }
+
+        private static KeyCounter[] toKeyCounters(List<Map<AEKey, Long>> unitInputs) {
+            KeyCounter[] result = new KeyCounter[unitInputs.size()];
+            for (int i = 0; i < unitInputs.size(); i++) {
+                KeyCounter kc = new KeyCounter();
+                for (Map.Entry<AEKey, Long> e : unitInputs.get(i).entrySet()) {
+                    if (e.getValue() > 0L) {
+                        kc.add(e.getKey(), e.getValue());
+                    }
+                }
+                result[i] = kc;
+            }
+            return result;
         }
     }
 }

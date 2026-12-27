@@ -156,7 +156,8 @@ public final class EcoTextures {
     public static final IGuiTexture HEADER_DIVIDER = sprite("textures/gui/workstation/header_divider.png");
     public static final IGuiTexture MODULE_CARD_BG = sprite("textures/gui/workstation/module_card_bg.png");
     public static final IGuiTexture GAUGE_CONDUITS = sprite("textures/gui/workstation/gauge_conduits.png");
-    public static final IGuiTexture TASK_CARD_BG = sprite("textures/gui/workstation/task_card_bg.png");
+    public static final IGuiTexture TASK_CARD_BG = new ColorRectTexture(0xFF8C92A8);
+    public static final IGuiTexture TASK_ICON_SLOT = IGuiTexture.group(ITEM_SLOT, INVENTORY_BORDER);
 
     // Workstation buttons & switches
     public static final IGuiTexture WORKSTATION_CLEAR = sprite("textures/gui/workstation/buttons/clear.png");
@@ -540,6 +541,7 @@ public final class EcoTextures {
         provider.addResource("WORKSTATION_CLEAR_HOVER", WORKSTATION_CLEAR_HOVER);
         provider.addResource("WORKSTATION_CLEAR_PRESSED", WORKSTATION_CLEAR_PRESSED);
         provider.addResource("TASK_CARD_BG", TASK_CARD_BG);
+        provider.addResource("TASK_ICON_SLOT", TASK_ICON_SLOT);
         provider.addResource("SCROLL_THUMB_ACTIVE", SCROLL_THUMB_ACTIVE);
         provider.addResource("SCROLL_THUMB_IDLE", SCROLL_THUMB_IDLE);
         provider.addResource("TOGGLE_ON", TOGGLE_ON);

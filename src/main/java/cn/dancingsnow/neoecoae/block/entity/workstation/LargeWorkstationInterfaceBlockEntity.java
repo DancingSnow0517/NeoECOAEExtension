@@ -30,6 +30,7 @@ import appeng.core.definitions.AEItems;
 import appeng.helpers.patternprovider.PatternContainer;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
+import cn.dancingsnow.neoecoae.api.crafting.IEcoBatchCraftingProvider;
 import cn.dancingsnow.neoecoae.block.workstation.IntegratedWorkingStationBlock;
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.DescSynced;
@@ -57,7 +58,7 @@ import org.jspecify.annotations.Nullable;
  * ({@link GridFlags#REQUIRE_CHANNEL}), and wrench/owner lifecycle.
  */
 public final class LargeWorkstationInterfaceBlockEntity extends EcoNetworkedBlockEntity
-    implements LargeWorkstationMember, ICraftingProvider, IUpgradeableObject,
+    implements LargeWorkstationMember, IEcoBatchCraftingProvider, IUpgradeableObject,
         IConfigurableObject, PatternContainer, InternalInventoryHost {
 
     public static final int BASE_PATTERN_SLOTS = 27;
@@ -343,19 +344,49 @@ public final class LargeWorkstationInterfaceBlockEntity extends EcoNetworkedBloc
 
     @Override
     public boolean pushPattern(IPatternDetails patternDetails, KeyCounter[] inputHolder) {
-        LargeIntegratedWorkingStationBlockEntity controller = findController();
-        if (controller == null || !controller.isMultiblockFormed() || isBusy()) {
-            return false;
+        return pushPatternBatch(patternDetails, inputHolder, 1L) > 0L;
+    }
+
+    @Override
+    public long maxBatchSize(IPatternDetails patternDetails) {
+        if (isBusy()) {
+            return 0L;
         }
-        if (!controller.acceptPushedPattern(patternDetails, inputHolder, this)) {
-            return false;
+        LargeIntegratedWorkingStationBlockEntity controller = findController();
+        if (controller == null || !controller.isMultiblockFormed() || !controller.canAcceptJobs()) {
+            return 0L;
+        }
+        return Math.max(0L, controller.currentMaxParallelism());
+    }
+
+    @Override
+    public long totalParallelCapacity(IPatternDetails patternDetails) {
+        LargeIntegratedWorkingStationBlockEntity controller = findController();
+        if (controller == null || !controller.isMultiblockFormed()) {
+            return 0L;
+        }
+        return Math.max(0L, controller.currentMaxParallelism());
+    }
+
+    @Override
+    public long pushPatternBatch(IPatternDetails patternDetails, KeyCounter[] unitInputs, long maxBatchCount) {
+        if (maxBatchCount <= 0L || isBusy()) {
+            return 0L;
+        }
+        LargeIntegratedWorkingStationBlockEntity controller = findController();
+        if (controller == null || !controller.isMultiblockFormed()) {
+            return 0L;
+        }
+        long accepted = controller.acceptPushedPatternBatch(patternDetails, unitInputs, maxBatchCount, this);
+        if (accepted <= 0L) {
+            return 0L;
         }
         LockCraftingMode lockMode = getLockCraftingMode();
         if (lockMode == LockCraftingMode.LOCK_UNTIL_RESULT || lockMode == LockCraftingMode.LOCK_UNTIL_PULSE) {
             craftingLockedByEvent = true;
             saveChanges();
         }
-        return true;
+        return accepted;
     }
 
     @Override

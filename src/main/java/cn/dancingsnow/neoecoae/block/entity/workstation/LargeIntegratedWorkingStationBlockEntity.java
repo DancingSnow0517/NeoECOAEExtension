@@ -346,12 +346,12 @@ public final class LargeIntegratedWorkingStationBlockEntity extends EcoNetworked
         return List.copyOf(activeJobs);
     }
 
+    /**
+     * Returns the parallelism of the currently executing head batch ({@code 0} when idle), since
+     * {@link #activeJobs} is a FIFO queue processed one batch at a time.
+     */
     public long currentParallelUsed() {
-        long sum = 0L;
-        for (ActiveJob job : activeJobs) {
-            sum += job.craftCount();
-        }
-        return sum;
+        return activeJobs.isEmpty() ? 0L : activeJobs.getFirst().craftCount();
     }
 
     public int currentCoolantTier() {
@@ -419,21 +419,38 @@ public final class LargeIntegratedWorkingStationBlockEntity extends EcoNetworked
         KeyCounter[] inputHolder,
         LargeWorkstationInterfaceBlockEntity sourceInterface
     ) {
-        if (!(level instanceof ServerLevel serverLevel) || !canAcceptJobs()) {
-            return false;
+        return acceptPushedPatternBatch(patternDetails, inputHolder, 1L, sourceInterface) > 0L;
+    }
+
+    public long acceptPushedPatternBatch(
+        IPatternDetails patternDetails,
+        KeyCounter[] unitInputs,
+        long maxBatchCount,
+        LargeWorkstationInterfaceBlockEntity sourceInterface
+    ) {
+        if (!(level instanceof ServerLevel serverLevel) || !canAcceptJobs() || maxBatchCount <= 0L) {
+            return 0L;
         }
         if (patternDetails.getOutputs().isEmpty()) {
-            return false;
+            return 0L;
         }
 
-        // Determine craft count and locked recipe energy cost.
         long maxParallel = currentMaxParallelism();
+        long crafts = Math.min(maxParallel, maxBatchCount);
+        for (GenericStack out : patternDetails.getOutputs()) {
+            if (out != null && out.amount() > 0L) {
+                crafts = Math.min(crafts, Long.MAX_VALUE / out.amount());
+            }
+        }
+        if (crafts <= 0L) {
+            return 0L;
+        }
+
         double baseEnergyPerCraft = resolvePatternEnergyCost(serverLevel, patternDetails);
         ThermalDifficulty difficulty = WorkstationThermal.activeDifficulty();
         double energyMult = WorkstationThermal.energyMultiplier(thermalState.temperature(), difficulty);
         double speedMult = WorkstationThermal.speedMultiplier(thermalState.temperature(), difficulty);
 
-        long crafts = Math.min(maxParallel, 1L);
         List<GenericStack> outputs = new ArrayList<>(patternDetails.getOutputs().size());
         for (GenericStack out : patternDetails.getOutputs()) {
             if (out != null && out.amount() > 0L) {
@@ -441,14 +458,14 @@ public final class LargeIntegratedWorkingStationBlockEntity extends EcoNetworked
             }
         }
         if (outputs.isEmpty()) {
-            return false;
+            return 0L;
         }
 
         double lockedAe = baseEnergyPerCraft * crafts * energyMult;
         activeJobs.add(new ActiveJob(List.copyOf(outputs), crafts, lockedAe, 0.0, speedMult));
         setChanged();
         wakeGrid();
-        return true;
+        return crafts;
     }
 
     public void recheckStructure(ServerLevel serverLevel) {
@@ -570,13 +587,28 @@ public final class LargeIntegratedWorkingStationBlockEntity extends EcoNetworked
             }
         }
 
-        // Process at most one active job step per tick (1-tick batch under normal speed, slowed under MEDIUM overheat).
+        // Process at most one active job step per tick. Energy is deducted incrementally from the
+        // internal buffer plus the connected ME grid so high-parallel batches never deadlock when
+        // lockedAeCost exceeds MAX_AE_STORAGE.
         long workedCrafts = 0L;
         if (!thermalState.overheated() && !activeJobs.isEmpty() && iface != null && !iface.hasPendingOutputs()) {
             ActiveJob head = activeJobs.getFirst();
-            if (payJobTickEnergy(head)) {
-                double nextProgress = head.progress() + head.speedMultiplier();
-                workedCrafts = head.craftCount();
+            double remainingFraction = Math.max(0.0, 1.0 - head.progress());
+            double targetFraction = Math.min(remainingFraction, Math.clamp(head.speedMultiplier(), 0.0, 1.0));
+            double totalCost = Math.max(0.0, head.lockedAeCost());
+
+            double actualFraction;
+            if (totalCost <= 1e-6) {
+                actualFraction = targetFraction;
+            } else {
+                double wantAe = totalCost * targetFraction;
+                double paidAe = consumeJobEnergy(wantAe);
+                actualFraction = paidAe > 0.0 ? Math.min(remainingFraction, paidAe / totalCost) : 0.0;
+            }
+
+            if (actualFraction > 0.0) {
+                double nextProgress = Math.min(1.0, head.progress() + actualFraction);
+                workedCrafts = Math.max(1L, Math.round(head.craftCount() * actualFraction));
                 if (nextProgress >= 1.0 - 1e-6) {
                     activeJobs.removeFirst();
                     for (GenericStack out : head.outputs()) {
@@ -690,20 +722,47 @@ public final class LargeIntegratedWorkingStationBlockEntity extends EcoNetworked
         parallelPenaltyStep = WorkstationThermal.parallelStep(parallelPenaltyStep, thermalState.temperature(), difficulty);
     }
 
-    private boolean payJobTickEnergy(ActiveJob job) {
-        double tickCost = job.lockedAeCost() * Math.min(1.0, job.speedMultiplier());
-        return payAeEnergy(tickCost);
+    private double consumeJobEnergy(double wantAe) {
+        if (wantAe <= 0.0) {
+            return 0.0;
+        }
+        double paid = 0.0;
+        IGrid grid = getMainNode().getGrid();
+        if (grid != null) {
+            paid += grid.getEnergyService()
+                .extractAEPower(wantAe, Actionable.MODULATE, PowerMultiplier.CONFIG);
+        }
+        double shortfall = wantAe - paid;
+        if (shortfall > 1e-6 && internalAePower > 0.0) {
+            double fromBuffer = Math.min(internalAePower, shortfall);
+            internalAePower = Math.max(0.0, internalAePower - fromBuffer);
+            paid += fromBuffer;
+        }
+        if (paid > 0.0) {
+            setChanged();
+        }
+        return paid;
     }
 
     private boolean payAeEnergy(double requiredAe) {
         if (requiredAe <= 0.0) {
             return true;
         }
-        if (internalAePower + 1e-6 < requiredAe) {
+        IGrid grid = getMainNode().getGrid();
+        double gridAvail = grid != null
+            ? grid.getEnergyService().extractAEPower(requiredAe, Actionable.SIMULATE, PowerMultiplier.CONFIG)
+            : 0.0;
+        if (gridAvail + internalAePower + 1e-6 < requiredAe) {
             return false;
         }
-        internalAePower = Math.max(0.0, internalAePower - requiredAe);
-        setChanged();
+        double paidFromGrid = grid != null
+            ? grid.getEnergyService().extractAEPower(requiredAe, Actionable.MODULATE, PowerMultiplier.CONFIG)
+            : 0.0;
+        double shortfall = Math.max(0.0, requiredAe - paidFromGrid);
+        if (shortfall > 0.0) {
+            internalAePower = Math.max(0.0, internalAePower - shortfall);
+            setChanged();
+        }
         return true;
     }
 

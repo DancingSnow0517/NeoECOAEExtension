@@ -1,0 +1,609 @@
+package cn.dancingsnow.neoecoae.computation.engine.plan;
+
+import cn.dancingsnow.neoecoae.computation.engine.plan.PlanGraph.InputSpec;
+import cn.dancingsnow.neoecoae.computation.engine.plan.PlanGraph.ProcessSpec;
+import cn.dancingsnow.neoecoae.computation.engine.plan.PlanResult.SolverToken;
+import com.y271727uy.computatio.api.dispensatio.Dispensatio;
+import com.y271727uy.computatio.api.dispensatio.Plan;
+import com.y271727uy.computatio.api.dispensatio.Solver;
+import com.y271727uy.computatio.api.dispensatio.Strategy;
+import java.math.BigInteger;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Pure-Java crafting planner backed by {@code Computatio}'s {@link Dispensatio} hypergraph solver.
+ *
+ * <p>Key capabilities:
+ * <ul>
+ *   <li>Arbitrary-precision {@link BigInteger} internal accounting with zero mid-plan overflow.</li>
+ *   <li>Exact O(rounds * steps) closed-form high-water deficit extraction for catalysts and
+ *       exponential seed-doubling cycles.</li>
+ *   <li>Automatic seed preservation ({@code keepSeed}): attempts to retain at least 1 unit of any
+ *       self-amplifying seed already in stock, falling back cleanly to consuming the seed if
+ *       secondary ingredients are insufficient.</li>
+ *   <li>{@code CRAFT_LESS} maximum-feasible binary search reusing {@link Dispensatio.Builder}
+ *       process sharing.</li>
+ *   <li>Bounded wall-clock budgets and {@link Thread#isInterrupted()} cooperative cancellation.</li>
+ * </ul>
+ */
+public final class ComputatioPlanner {
+    private static final long EMIT_COST = 1L;
+    private static final int MAX_CRAFT_LESS_PROBES = 48;
+
+    private ComputatioPlanner() {
+    }
+
+    public static <N, P> PlanResult<N, P> plan(
+        PlanGraph<N, P> graph,
+        N target,
+        BigInteger requestedAmount,
+        PlannerOptions options
+    ) {
+        Objects.requireNonNull(graph, "graph");
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(requestedAmount, "requestedAmount");
+        Objects.requireNonNull(options, "options");
+        if (requestedAmount.signum() <= 0) {
+            throw new IllegalArgumentException("requestedAmount must be positive: " + requestedAmount);
+        }
+
+        long startNanos = System.nanoTime();
+        long deadlineNanos = options.maxTimeMillis() > 0L
+            ? startNanos + options.maxTimeMillis() * 1_000_000L
+            : Long.MAX_VALUE;
+
+        List<ProcessSpec<N, P>> activeProcesses = options.cyclePlanning()
+            ? graph.processes()
+            : pruneCycles(graph.processes(), target);
+
+        Dispensatio.Builder<N, SolverToken<N, P>> builder = buildBaseModel(graph, activeProcesses);
+        BigInteger targetStock = graph.stock().getOrDefault(target, BigInteger.ZERO);
+
+        Set<N> preserveSeeds = options.cyclePlanning() && options.keepSeed()
+            ? detectPreservableSeeds(graph.stock(), activeProcesses, target)
+            : Set.of();
+
+        // First attempt: full requested amount (with seed preservation when applicable)
+        SolveOutcome<N, P> full = solveForAmount(builder, target, targetStock, requestedAmount, preserveSeeds, options, deadlineNanos);
+        if (full.plan() != null) {
+            return buildSolvedResult(graph, target, requestedAmount, requestedAmount, full.plan());
+        }
+
+        if (options.craftLess() && requestedAmount.compareTo(BigInteger.ONE) > 0 && !isCancelled(deadlineNanos)) {
+            PlanResult<N, P> partial = searchMaxFeasible(
+                graph, builder, target, targetStock, requestedAmount, preserveSeeds, options, deadlineNanos
+            );
+            if (partial != null) {
+                return partial;
+            }
+        }
+
+        Map<N, BigInteger> missing = full.missing();
+        if (missing.isEmpty()) {
+            missing = Map.of(target, requestedAmount);
+        }
+        PlanResult.Status status = full.status() == Solver.Status.UNDECIDED
+            ? PlanResult.Status.UNDECIDED
+            : PlanResult.Status.MISSING_ITEMS;
+
+        // Build a complete simulated plan using the shortage addition so AE2's confirmation screen
+        // shows available/used stock, intermediate crafts ("To Craft"), exact missing counts, and
+        // accurate byte usage rather than only bare missing ingredients.
+        if (!full.missing().isEmpty() && !isCancelled(deadlineNanos)) {
+            PlanResult<N, P> simulated = buildSimulatedMissingResult(
+                graph, builder, target, targetStock, requestedAmount, full.missing(), status, options, deadlineNanos
+            );
+            if (simulated != null) {
+                return simulated;
+            }
+        }
+
+        return new PlanResult<>(
+            status,
+            target,
+            requestedAmount,
+            BigInteger.ZERO,
+            true,
+            graph.multiplePaths(),
+            Map.of(),
+            Map.of(),
+            Collections.unmodifiableMap(missing),
+            Map.of(),
+            null
+        );
+    }
+
+    private static <N, P> @Nullable PlanResult<N, P> buildSimulatedMissingResult(
+        PlanGraph<N, P> graph,
+        Dispensatio.Builder<N, SolverToken<N, P>> builder,
+        N target,
+        BigInteger targetStock,
+        BigInteger requestedAmount,
+        Map<N, BigInteger> shortage,
+        PlanResult.Status status,
+        PlannerOptions options,
+        long deadlineNanos
+    ) {
+        for (Map.Entry<N, BigInteger> entry : shortage.entrySet()) {
+            BigInteger base = graph.stock().getOrDefault(entry.getKey(), BigInteger.ZERO);
+            builder.stock(entry.getKey(), base.add(entry.getValue()));
+        }
+        // Keep target demand relative to the ORIGINAL stock + requestedAmount when target itself is in shortage.
+        BigInteger simTargetStock = targetStock.add(shortage.getOrDefault(target, BigInteger.ZERO));
+        SolveOutcome<N, P> simOutcome = solveForAmount(
+            builder,
+            target,
+            simTargetStock.subtract(shortage.getOrDefault(target, BigInteger.ZERO)),
+            requestedAmount,
+            Set.of(),
+            options,
+            deadlineNanos
+        );
+        if (simOutcome.plan() == null) {
+            return null;
+        }
+
+        PlanResult<N, P> solvedSim = buildSolvedResult(
+            graph, target, requestedAmount, requestedAmount, simOutcome.plan()
+        );
+
+        Map<N, BigInteger> usedItems = new LinkedHashMap<>();
+        Map<N, BigInteger> missingItems = new LinkedHashMap<>();
+        for (Map.Entry<N, BigInteger> entry : solvedSim.requiredInitialStock().entrySet()) {
+            N key = entry.getKey();
+            BigInteger needed = entry.getValue();
+            BigInteger have = graph.stock().getOrDefault(key, BigInteger.ZERO);
+            BigInteger used = needed.min(have);
+            BigInteger miss = needed.subtract(used);
+            if (used.signum() > 0) {
+                usedItems.put(key, used);
+            }
+            if (miss.signum() > 0) {
+                missingItems.put(key, miss);
+            }
+        }
+        if (missingItems.isEmpty()) {
+            missingItems.putAll(shortage);
+        }
+
+        return new PlanResult<>(
+            status,
+            target,
+            requestedAmount,
+            BigInteger.ZERO,
+            true,
+            graph.multiplePaths(),
+            Collections.unmodifiableMap(usedItems),
+            solvedSim.emittedItems(),
+            Collections.unmodifiableMap(missingItems),
+            solvedSim.processCounts(),
+            null
+        );
+    }
+
+    private static <N, P> @Nullable PlanResult<N, P> searchMaxFeasible(
+        PlanGraph<N, P> graph,
+        Dispensatio.Builder<N, SolverToken<N, P>> builder,
+        N target,
+        BigInteger targetStock,
+        BigInteger requestedAmount,
+        Set<N> preserveSeeds,
+        PlannerOptions options,
+        long deadlineNanos
+    ) {
+        // Quick check for amount == 1 so impossible requests terminate immediately.
+        SolveOutcome<N, P> one = solveForAmount(
+            builder, target, targetStock, BigInteger.ONE, preserveSeeds, options, deadlineNanos
+        );
+        if (one.plan() == null) {
+            return null;
+        }
+
+        BigInteger bestAmount = BigInteger.ONE;
+        Plan<N, SolverToken<N, P>> bestPlan = one.plan();
+        BigInteger lo = BigInteger.TWO;
+        BigInteger hi = requestedAmount.subtract(BigInteger.ONE);
+
+        int probes = 0;
+        while (lo.compareTo(hi) <= 0 && probes < MAX_CRAFT_LESS_PROBES && !isCancelled(deadlineNanos)) {
+            probes++;
+            BigInteger mid = lo.add(hi).shiftRight(1);
+            SolveOutcome<N, P> attempt = solveForAmount(
+                builder, target, targetStock, mid, preserveSeeds, options, deadlineNanos
+            );
+            if (attempt.plan() != null) {
+                bestAmount = mid;
+                bestPlan = attempt.plan();
+                lo = mid.add(BigInteger.ONE);
+            } else {
+                hi = mid.subtract(BigInteger.ONE);
+            }
+        }
+        return buildSolvedResult(graph, target, requestedAmount, bestAmount, bestPlan);
+    }
+
+    private static <N, P> SolveOutcome<N, P> solveForAmount(
+        Dispensatio.Builder<N, SolverToken<N, P>> builder,
+        N target,
+        BigInteger targetStock,
+        BigInteger amount,
+        Set<N> preserveSeeds,
+        PlannerOptions options,
+        long deadlineNanos
+    ) {
+        BigInteger targetDemand = targetStock.add(amount);
+
+        if (!preserveSeeds.isEmpty()) {
+            builder.demand(target, targetDemand);
+            for (N seed : preserveSeeds) {
+                builder.demand(seed, BigInteger.ONE);
+            }
+            SolveOutcome<N, P> kept = runSolver(builder.build(), options, deadlineNanos, false);
+            for (N seed : preserveSeeds) {
+                builder.demand(seed, BigInteger.ZERO);
+            }
+            if (kept.plan() != null) {
+                return kept;
+            }
+            if (isCancelled(deadlineNanos)) {
+                return kept;
+            }
+        }
+
+        builder.demand(target, targetDemand);
+        return runSolver(builder.build(), options, deadlineNanos, true);
+    }
+
+    private static <N, P> SolveOutcome<N, P> runSolver(
+        Dispensatio<N, SolverToken<N, P>> problem,
+        PlannerOptions options,
+        long deadlineNanos,
+        boolean computeShortageOnFailure
+    ) {
+        Solver<N, SolverToken<N, P>> solver = problem.solver(Strategy.CHEAP, options.toLimits());
+        long improveDeadlineNanos = Long.MAX_VALUE;
+        boolean sawPlan = false;
+
+        while (!isCancelled(deadlineNanos)) {
+            boolean running = solver.step();
+            if (!sawPlan && solver.hasPlan()) {
+                sawPlan = true;
+                if (options.maxImprovementMillis() == 0L) {
+                    break;
+                }
+                if (options.maxImprovementMillis() > 0L) {
+                    improveDeadlineNanos = Math.min(
+                        deadlineNanos,
+                        System.nanoTime() + options.maxImprovementMillis() * 1_000_000L
+                    );
+                }
+            }
+            if (!running) {
+                break;
+            }
+            if (sawPlan && System.nanoTime() >= improveDeadlineNanos) {
+                break;
+            }
+        }
+
+        if (solver.hasPlan()) {
+            return new SolveOutcome<>(Solver.Status.SOLVED, solver.plan(), Map.of());
+        }
+
+        Solver.Status status = solver.status();
+        Map<N, BigInteger> missing = Map.of();
+        if (computeShortageOnFailure && !isCancelled(deadlineNanos)) {
+            Optional<Map<N, BigInteger>> shortage = solver.shortage();
+            if (shortage.isPresent() && !shortage.get().isEmpty()) {
+                missing = new LinkedHashMap<>(shortage.get());
+            }
+        }
+        return new SolveOutcome<>(status, null, missing);
+    }
+
+    private static <N, P> Dispensatio.Builder<N, SolverToken<N, P>> buildBaseModel(
+        PlanGraph<N, P> graph,
+        List<ProcessSpec<N, P>> processes
+    ) {
+        Dispensatio.Builder<N, SolverToken<N, P>> builder = Dispensatio.problem();
+        for (Map.Entry<N, BigInteger> entry : graph.stock().entrySet()) {
+            if (entry.getValue().signum() > 0) {
+                builder.stock(entry.getKey(), entry.getValue());
+            }
+        }
+        for (ProcessSpec<N, P> spec : processes) {
+            if (spec.outputs().isEmpty()) {
+                continue;
+            }
+            Dispensatio.Process<N, SolverToken<N, P>> proc = builder.process(
+                new SolverToken.RealProcess<>(spec),
+                spec.cost()
+            );
+            for (InputSpec<N> input : spec.inputs()) {
+                proc.input(input.multiplier(), input.options());
+            }
+            for (Map.Entry<N, BigInteger> out : spec.outputs().entrySet()) {
+                if (out.getValue().signum() > 0) {
+                    proc.output(out.getKey(), out.getValue());
+                }
+            }
+            proc.add();
+        }
+        for (N emitKey : graph.emittable()) {
+            builder.process(new SolverToken.EmitSupply<>(emitKey), EMIT_COST)
+                .output(emitKey, BigInteger.ONE)
+                .add();
+        }
+        return builder;
+    }
+
+    /**
+     * Identifies in-stock nodes (excluding {@code target}) that act as self-amplifying seeds
+     * (participating in a net-positive growth process and consumed elsewhere) so the planner can
+     * retain at least 1 copy at the end of the job.
+     */
+    private static <N, P> Set<N> detectPreservableSeeds(
+        Map<N, BigInteger> stock,
+        List<ProcessSpec<N, P>> processes,
+        N target
+    ) {
+        Set<N> growingNodes = new LinkedHashSet<>();
+        Set<N> consumedNodes = new HashSet<>();
+
+        for (ProcessSpec<N, P> spec : processes) {
+            Map<N, BigInteger> minInputPerNode = new HashMap<>();
+            for (InputSpec<N> input : spec.inputs()) {
+                for (N opt : input.options()) {
+                    consumedNodes.add(opt);
+                }
+                if (input.options().size() == 1) {
+                    N single = input.options().getFirst();
+                    minInputPerNode.merge(single, input.multiplier(), BigInteger::add);
+                }
+            }
+            for (Map.Entry<N, BigInteger> out : spec.outputs().entrySet()) {
+                N key = out.getKey();
+                BigInteger inAmt = minInputPerNode.get(key);
+                if (inAmt != null && out.getValue().compareTo(inAmt) > 0) {
+                    growingNodes.add(key);
+                }
+            }
+        }
+
+        if (growingNodes.isEmpty()) {
+            return Set.of();
+        }
+
+        Set<N> seeds = new LinkedHashSet<>();
+        for (N node : growingNodes) {
+            if (!node.equals(target)
+                && consumedNodes.contains(node)
+                && stock.getOrDefault(node, BigInteger.ZERO).signum() > 0) {
+                seeds.add(node);
+            }
+        }
+        return seeds;
+    }
+
+    /**
+     * When {@code cyclePlanning} is disabled, breaks cycles deterministically via BFS distance
+     * from {@code target} by dropping self-looping or back-edge processes.
+     */
+    private static <N, P> List<ProcessSpec<N, P>> pruneCycles(
+        List<ProcessSpec<N, P>> processes,
+        N target
+    ) {
+        Map<N, List<ProcessSpec<N, P>>> byOutput = new HashMap<>();
+        for (ProcessSpec<N, P> spec : processes) {
+            for (N out : spec.outputs().keySet()) {
+                byOutput.computeIfAbsent(out, k -> new ArrayList<>()).add(spec);
+            }
+        }
+
+        Map<N, Integer> depth = new HashMap<>();
+        ArrayDeque<N> queue = new ArrayDeque<>();
+        depth.put(target, 0);
+        queue.add(target);
+
+        while (!queue.isEmpty()) {
+            N cur = queue.poll();
+            int nextDepth = depth.get(cur) + 1;
+            for (ProcessSpec<N, P> producer : byOutput.getOrDefault(cur, List.of())) {
+                for (InputSpec<N> input : producer.inputs()) {
+                    for (N opt : input.options()) {
+                        if (depth.putIfAbsent(opt, nextDepth) == null) {
+                            queue.add(opt);
+                        }
+                    }
+                }
+            }
+        }
+
+        List<ProcessSpec<N, P>> acyclic = new ArrayList<>(processes.size());
+        for (ProcessSpec<N, P> spec : processes) {
+            if (isSelfLoopOrBackEdge(spec, depth)) {
+                continue;
+            }
+            acyclic.add(spec);
+        }
+        return acyclic;
+    }
+
+    private static <N, P> boolean isSelfLoopOrBackEdge(ProcessSpec<N, P> spec, Map<N, Integer> depth) {
+        int minOutDepth = Integer.MAX_VALUE;
+        for (N out : spec.outputs().keySet()) {
+            Integer d = depth.get(out);
+            if (d != null && d < minOutDepth) {
+                minOutDepth = d;
+            }
+        }
+        if (minOutDepth == Integer.MAX_VALUE) {
+            return true;
+        }
+        for (InputSpec<N> input : spec.inputs()) {
+            boolean allBackEdge = true;
+            for (N opt : input.options()) {
+                if (spec.outputs().containsKey(opt)) {
+                    continue;
+                }
+                Integer inDepth = depth.get(opt);
+                if (inDepth == null || inDepth > minOutDepth) {
+                    allBackEdge = false;
+                    break;
+                }
+            }
+            if (allBackEdge) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Converts a verified {@link Plan} into a {@link PlanResult}, computing the exact minimum
+     * initial stock to extract from ME storage in O(rounds * steps) closed form without unrolling
+     * arbitrarily large {@code round.times()}.
+     */
+    private static <N, P> PlanResult<N, P> buildSolvedResult(
+        PlanGraph<N, P> graph,
+        N target,
+        BigInteger requestedAmount,
+        BigInteger plannedAmount,
+        Plan<N, SolverToken<N, P>> plan
+    ) {
+        Map<N, BigInteger> balance = new HashMap<>();
+        Map<N, BigInteger> minBalance = new HashMap<>();
+        Map<N, BigInteger> emittedItems = new LinkedHashMap<>();
+        Map<P, BigInteger> processCounts = new LinkedHashMap<>();
+
+        for (Plan.Round<N, SolverToken<N, P>> round : plan.rounds()) {
+            BigInteger roundTimes = round.times();
+            if (roundTimes.signum() <= 0) {
+                continue;
+            }
+
+            // Compute exact 1-lap delta and deepest intra-lap dip starting from 0.
+            Map<N, BigInteger> lapBal = new HashMap<>();
+            Map<N, BigInteger> lapMinDrop = new HashMap<>();
+
+            for (Plan.Step<N, SolverToken<N, P>> step : round.steps()) {
+                BigInteger stepTimes = step.times();
+                if (stepTimes.signum() <= 0) {
+                    continue;
+                }
+                BigInteger totalRuns = stepTimes.multiply(roundTimes);
+                SolverToken<N, P> token = step.process();
+
+                if (token instanceof SolverToken.EmitSupply<N, P>(N emitKey)) {
+                    emittedItems.merge(emitKey, totalRuns, BigInteger::add);
+                    lapBal.merge(emitKey, stepTimes, BigInteger::add);
+                    continue;
+                }
+
+                SolverToken.RealProcess<N, P> real = (SolverToken.RealProcess<N, P>) token;
+                processCounts.merge(real.spec().key(), totalRuns, BigInteger::add);
+
+                // Inputs are consumed BEFORE outputs arrive in each step.
+                for (Map<N, BigInteger> slotUsed : step.used()) {
+                    for (Map.Entry<N, BigInteger> u : slotUsed.entrySet()) {
+                        BigInteger amt = u.getValue();
+                        if (amt.signum() <= 0) {
+                            continue;
+                        }
+                        N key = u.getKey();
+                        BigInteger next = lapBal.getOrDefault(key, BigInteger.ZERO).subtract(amt);
+                        lapBal.put(key, next);
+                        BigInteger prevMin = lapMinDrop.getOrDefault(key, BigInteger.ZERO);
+                        if (next.compareTo(prevMin) < 0) {
+                            lapMinDrop.put(key, next);
+                        }
+                    }
+                }
+
+                for (Map.Entry<N, BigInteger> out : real.spec().outputs().entrySet()) {
+                    BigInteger amt = out.getValue().multiply(stepTimes);
+                    if (amt.signum() <= 0) {
+                        continue;
+                    }
+                    lapBal.merge(out.getKey(), amt, BigInteger::add);
+                }
+            }
+
+            // Apply T identical laps in O(1):
+            // - If lapDelta >= 0, deepest dip occurs in lap 1: drop = lapMinDrop
+            // - If lapDelta <  0, deepest dip occurs in lap T: drop = (T - 1) * lapDelta + lapMinDrop
+            BigInteger tMinusOne = roundTimes.subtract(BigInteger.ONE);
+            Set<N> touched = new HashSet<>(lapBal.keySet());
+            touched.addAll(lapMinDrop.keySet());
+
+            for (N key : touched) {
+                BigInteger curBal = balance.getOrDefault(key, BigInteger.ZERO);
+                BigInteger delta = lapBal.getOrDefault(key, BigInteger.ZERO);
+                BigInteger dip = lapMinDrop.getOrDefault(key, BigInteger.ZERO);
+
+                BigInteger roundDrop = delta.signum() >= 0
+                    ? dip
+                    : delta.multiply(tMinusOne).add(dip);
+                BigInteger lowest = curBal.add(roundDrop);
+                BigInteger prevMin = minBalance.getOrDefault(key, BigInteger.ZERO);
+                if (lowest.compareTo(prevMin) < 0) {
+                    minBalance.put(key, lowest);
+                }
+
+                balance.put(key, curBal.add(delta.multiply(roundTimes)));
+            }
+        }
+
+        Map<N, BigInteger> requiredInitialStock = new LinkedHashMap<>();
+        for (Map.Entry<N, BigInteger> entry : minBalance.entrySet()) {
+            if (entry.getValue().signum() < 0) {
+                requiredInitialStock.put(entry.getKey(), entry.getValue().negate());
+            }
+        }
+
+        // Ensure final target delivery is covered even if part of target was supplied directly.
+        BigInteger producedTarget = balance.getOrDefault(target, BigInteger.ZERO)
+            .add(requiredInitialStock.getOrDefault(target, BigInteger.ZERO));
+        if (producedTarget.compareTo(plannedAmount) < 0) {
+            BigInteger extra = plannedAmount.subtract(producedTarget);
+            requiredInitialStock.merge(target, extra, BigInteger::add);
+        }
+
+        return new PlanResult<>(
+            PlanResult.Status.SOLVED,
+            target,
+            requestedAmount,
+            plannedAmount,
+            false,
+            graph.multiplePaths(),
+            Collections.unmodifiableMap(requiredInitialStock),
+            Collections.unmodifiableMap(emittedItems),
+            Map.of(),
+            Collections.unmodifiableMap(processCounts),
+            plan
+        );
+    }
+
+    private static boolean isCancelled(long deadlineNanos) {
+        return Thread.currentThread().isInterrupted() || System.nanoTime() >= deadlineNanos;
+    }
+
+    private record SolveOutcome<N, P>(
+        Solver.Status status,
+        @Nullable Plan<N, SolverToken<N, P>> plan,
+        Map<N, BigInteger> missing
+    ) {
+    }
+}

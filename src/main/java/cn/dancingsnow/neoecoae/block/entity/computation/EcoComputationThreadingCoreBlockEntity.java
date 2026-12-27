@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -234,6 +235,17 @@ public final class EcoComputationThreadingCoreBlockEntity extends ComputationMem
     }
 
     @Override
+    public void onReady() {
+        super.onReady();
+        if (level instanceof ServerLevel) {
+            EcoComputationSystemBlockEntity host = findController();
+            if (host != null && host.isMultiblockFormed()) {
+                attachToHost(host);
+            }
+        }
+    }
+
+    @Override
     public void saveCustomPersistedData(ValueOutput out, boolean forDrop) {
         super.saveCustomPersistedData(out, forDrop);
         if (forDrop) {
@@ -254,29 +266,16 @@ public final class EcoComputationThreadingCoreBlockEntity extends ComputationMem
         super.loadCustomPersistedData(in);
         Arrays.fill(cpus, null);
         Arrays.fill(deferredCpus, null);
-        if (level == null) {
-            for (int i = 0; i < deferredCpus.length; i++) {
-                final int slot = i;
-                in.read("deferred_" + slot, CompoundTag.CODEC).ifPresent(tag -> deferredCpus[slot] = tag.copy());
-            }
-            return;
-        }
-        var registries = level.registryAccess();
+        // Chunk load invokes loadCustomPersistedData while level == null and before multiblock
+        // formation. Capture both "deferred_*" and active "cpu_*" snapshots as raw CompoundTags so
+        // attachToHost(host) can cleanly restore every active CPU once the level & host are ready.
         for (int i = 0; i < deferredCpus.length; i++) {
             final int slot = i;
-            in.read("deferred_" + slot, CompoundTag.CODEC).ifPresent(tag -> deferredCpus[slot] = tag.copy());
+            in.read("deferred_" + slot, CompoundTag.CODEC)
+                .ifPresent(tag -> deferredCpus[slot] = tag.copy());
             if (deferredCpus[slot] == null) {
-                in.child("cpu_" + slot).ifPresent(cpuIn -> {
-                    EcoComputationSystemBlockEntity host = findController();
-                    if (host != null) {
-                        EcoCraftingCpu cpu = new EcoCraftingCpu(host, null);
-                        if (cpu.load(cpuIn) && cpu.plan() != null) {
-                            TagValueOutput copyOut = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, registries);
-                            cpu.save(copyOut);
-                            deferredCpus[slot] = copyOut.buildResult();
-                        }
-                    }
-                });
+                in.read("cpu_" + slot, CompoundTag.CODEC)
+                    .ifPresent(tag -> deferredCpus[slot] = tag.copy());
             }
         }
     }

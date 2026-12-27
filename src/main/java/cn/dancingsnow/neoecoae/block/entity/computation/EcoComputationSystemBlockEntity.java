@@ -6,6 +6,7 @@ import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridConnection;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.IGridNodeListener;
+import appeng.api.networking.crafting.ICraftingLink;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.networking.crafting.ICraftingRequester;
 import appeng.api.networking.crafting.ICraftingSubmitResult;
@@ -15,8 +16,10 @@ import appeng.api.orientation.BlockOrientation;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.util.AECableType;
+import appeng.crafting.CraftingLink;
 import appeng.crafting.execution.CraftingSubmitResult;
 import appeng.me.helpers.IGridConnectedBlockEntity;
+import appeng.me.service.CraftingService;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import cn.dancingsnow.neoecoae.block.computation.EcoComputationCasingBlock;
 import cn.dancingsnow.neoecoae.block.computation.EcoComputationCoolingControllerBlock;
@@ -565,6 +568,14 @@ public final class EcoComputationSystemBlockEntity extends EcoNetworkedBlockEnti
         if (cpu.plan() != null) {
             activeCpusByPlan.put(cpu.plan(), cpu);
         }
+        IGrid grid = getMainNode().getGrid();
+        if (grid != null && grid.getCraftingService() instanceof CraftingService craftingService) {
+            ICraftingLink link = cpu.logic().lastLink();
+            if (link instanceof CraftingLink craftingLink) {
+                craftingService.addLink(craftingLink);
+            }
+        }
+        notifyGridCpuChange();
     }
 
     public void pruneInactiveCpus() {

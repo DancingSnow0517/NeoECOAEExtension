@@ -1,6 +1,7 @@
 package cn.dancingsnow.neoecoae.ui.workstation;
 
 import appeng.api.config.PowerUnit;
+import appeng.api.stacks.AEKey;
 import appeng.core.AEConfig;
 import appeng.core.localization.ButtonToolTips;
 import cn.dancingsnow.neoecoae.api.registry.NERegistries;
@@ -14,6 +15,7 @@ import cn.dancingsnow.neoecoae.config.NEClientConfig;
 import cn.dancingsnow.neoecoae.config.NEClientConfig.TemperatureUnit;
 import cn.dancingsnow.neoecoae.config.NEServerConfig.ThermalDifficulty;
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
+import cn.dancingsnow.neoecoae.ui.kit.EcoFilterSlot;
 import cn.dancingsnow.neoecoae.ui.kit.EcoFluidTank;
 import cn.dancingsnow.neoecoae.ui.kit.EcoGauge;
 import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
@@ -25,6 +27,7 @@ import cn.dancingsnow.neoecoae.util.TemperatureFormat;
 import cn.dancingsnow.neoecoae.util.WorkstationOverclock;
 import cn.dancingsnow.neoecoae.util.WorkstationThermal;
 import com.lowdragmc.lowdraglib2.gui.slot.ItemResourceHandlerSlot;
+import com.lowdragmc.lowdraglib2.gui.slot.LocalSlot;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.SyncStrategy;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
@@ -184,9 +187,11 @@ public final class LargeWorkstationPanel {
                 .justifyContent(AlignContent.CENTER).alignItems(AlignItems.CENTER));
 
         List<UIElement> rowContainers = new ArrayList<>(VISIBLE_TASK_ROWS);
+        List<ItemSlot> rowIconSlots = new ArrayList<>(VISIBLE_TASK_ROWS);
+        AEKey[] rowIconKeys = new AEKey[VISIBLE_TASK_ROWS];
         List<TextElement> rowTitles = new ArrayList<>(VISIBLE_TASK_ROWS);
-        List<TextElement> rowDetails = new ArrayList<>(VISIBLE_TASK_ROWS);
-        List<Button> rowCancelBtns = new ArrayList<>(VISIBLE_TASK_ROWS);
+        List<TextElement> rowCounts = new ArrayList<>(VISIBLE_TASK_ROWS);
+        List<TextElement> rowPercents = new ArrayList<>(VISIBLE_TASK_ROWS);
 
         EcoScrollContainer queueScroll = EcoScrollContainer.framed(71, 78);
         UIElement viewport = queueScroll.viewport();
@@ -194,19 +199,28 @@ public final class LargeWorkstationPanel {
 
         for (int r = 0; r < VISIBLE_TASK_ROWS; r++) {
             final int rowIdx = r;
+            ItemSlot iconSlot = new ItemSlot(new LocalSlot());
+            iconSlot.addClass("eco-task-icon-slot");
+            iconSlot.layout(l -> l.width(18).height(18).flexShrink(0));
+
             TextElement rTitle = new TextElement();
             rTitle.addClass("eco-label-xxs");
-            rTitle.layout(l -> l.width(50).height(6));
+            rTitle.layout(l -> l.width(42).height(6));
             rTitle.setOverflowVisible(false);
 
-            TextElement rDetail = new TextElement();
-            rDetail.addClass("eco-label-xxs-muted");
-            rDetail.layout(l -> l.width(50).height(6));
-            rDetail.setOverflowVisible(false);
+            TextElement rCount = new TextElement();
+            rCount.addClass("eco-label-xxs-muted");
+            rCount.layout(l -> l.width(29).height(5));
+            rCount.setOverflowVisible(false);
+
+            TextElement rPercent = new TextElement();
+            rPercent.addClass("eco-label-xxs-muted");
+            rPercent.layout(l -> l.width(29).height(5));
+            rPercent.setOverflowVisible(false);
 
             Button cancelBtn = new Button().noText();
             cancelBtn.addClass("eco-clear-fluid-btn");
-            cancelBtn.layout(l -> l.width(12).height(11).paddingAll(0));
+            cancelBtn.layout(l -> l.width(12).height(11).flexShrink(0).paddingAll(0));
             cancelBtn.setOnServerClick(e -> {
                 if (controller != null) {
                     controller.cancelJob(queueScroll.scrollBar().offset() + rowIdx);
@@ -216,11 +230,37 @@ public final class LargeWorkstationPanel {
                 Component.translatable("gui.neoecoae.large_workstation.return_task").withStyle(ChatFormatting.WHITE)
             ));
 
-            UIElement card = EcoLayout.row(EcoLayout.column(rTitle, rDetail).layout(l -> l.gapAll(1)), cancelBtn)
+            UIElement metaCol = EcoLayout.column(rCount, rPercent)
+                .layout(l -> l.width(29).height(11).gapAll(1).justifyContent(AlignContent.CENTER));
+            UIElement bottomRow = EcoLayout.row(metaCol, cancelBtn)
+                .layout(l -> l.width(42).height(11).gapColumn(1).alignItems(AlignItems.CENTER));
+            UIElement rightCol = EcoLayout.column(rTitle, bottomRow)
+                .layout(l -> l.width(42).height(18).gapAll(1));
+
+            UIElement card = EcoLayout.row(iconSlot, rightCol)
                 .addClass("eco-task-card")
-                .layout(l -> l.width(69).height(24).paddingHorizontal(3).paddingVertical(2)
-                    .justifyContent(AlignContent.SPACE_BETWEEN).alignItems(AlignItems.CENTER));
-            card.layout(l -> l.display(TaffyDisplay.NONE));
+                .layout(l -> l.width(69).height(24).paddingHorizontal(3).paddingVertical(3)
+                    .gapColumn(3).alignItems(AlignItems.CENTER).display(TaffyDisplay.NONE));
+            card.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
+                int idx = queueScroll.scrollBar().offset() + rowIdx;
+                List<ActiveJob> jobs = telemetry.activeJobs();
+                if (idx >= 0 && idx < jobs.size()) {
+                    ActiveJob job = jobs.get(idx);
+                    Component name = job.outputs().isEmpty()
+                        ? Component.literal("-")
+                        : job.outputs().getFirst().what().getDisplayName();
+                    double pct = Math.clamp(job.progress(), 0.0, 1.0) * 100.0;
+                    PowerUnit powerUnit = selectedPowerUnit();
+                    double displayPower = PowerUnit.AE.convertTo(powerUnit, job.lockedAeCost());
+                    event.hoverTooltips = HoverTooltips.create(
+                        name.copy().withStyle(ChatFormatting.WHITE),
+                        Component.literal(String.format(Locale.ROOT, "×%,d  (%.1f%%)", job.craftCount(), pct))
+                            .withStyle(ChatFormatting.GRAY),
+                        Component.literal(formatEnergyCompact(displayPower) + " " + powerUnit.getSymbolName())
+                            .withStyle(ChatFormatting.GRAY)
+                    );
+                }
+            });
 
             UIElement rowSlot = EcoLayout.column(card)
                 .layout(l -> l.width(69).height(24).justifyContent(AlignContent.CENTER).alignItems(AlignItems.CENTER));
@@ -228,9 +268,10 @@ public final class LargeWorkstationPanel {
                 rowSlot.addChild(emptyOverlay);
             }
             rowContainers.add(card);
+            rowIconSlots.add(iconSlot);
             rowTitles.add(rTitle);
-            rowDetails.add(rDetail);
-            rowCancelBtns.add(cancelBtn);
+            rowCounts.add(rCount);
+            rowPercents.add(rPercent);
             viewport.addChild(rowSlot);
 
             if (r < VISIBLE_TASK_ROWS - 1) {
@@ -255,15 +296,15 @@ public final class LargeWorkstationPanel {
         parallelTitle.layout(l -> l.width(59));
         parallelTitle.setOverflowVisible(false);
         TextElement parallelCounter = new TextElement();
-        parallelCounter.addClass("eco-label-md");
+        parallelCounter.addClass("eco-label-compact");
         parallelCounter.layout(l -> l.width(59).height(9));
         parallelCounter.setOverflowVisible(false);
 
         UIElement parallelBar = EcoGauge.parallelBar(
             () -> {
-                int max = controller != null ? controller.currentMaxParallelism() : telemetry.parallelMax();
-                long used = controller != null ? controller.currentParallelUsed() : telemetry.parallelUsed();
-                return max > 0 ? used / (double) max : 0.0;
+                int max = telemetry.parallelMax();
+                long used = telemetry.parallelUsed();
+                return max > 0 ? Math.min(1.0, used / (double) max) : 0.0;
             },
             this::parallelTooltip
         );
@@ -569,12 +610,22 @@ public final class LargeWorkstationPanel {
                 if (idx < jobs.size()) {
                     ActiveJob job = jobs.get(idx);
                     card.layout(l -> l.display(TaffyDisplay.FLEX));
-                    String name = job.outputs().isEmpty()
-                        ? "-"
-                        : job.outputs().getFirst().what().getDisplayName().getString();
+                    AEKey primaryKey = job.outputs().isEmpty() ? null : job.outputs().getFirst().what();
+                    if (!java.util.Objects.equals(rowIconKeys[r], primaryKey)) {
+                        rowIconKeys[r] = primaryKey;
+                        rowIconSlots.get(r).setItem(
+                            primaryKey == null ? ItemStack.EMPTY : EcoFilterSlot.toDisplayStack(primaryKey),
+                            false
+                        );
+                    }
+                    String name = primaryKey == null ? "-" : primaryKey.getDisplayName().getString();
                     rowTitles.get(r).setText(Component.literal(name));
+                    rowCounts.get(r).setText(Component.literal("×" + formatCompact(job.craftCount())));
                     int pct = (int) Math.round(Math.clamp(job.progress(), 0.0, 1.0) * 100.0);
-                    rowDetails.get(r).setText(Component.literal("x" + formatCompact(job.craftCount()) + "  " + pct + "%"));
+                    TextElement pctEl = rowPercents.get(r);
+                    pctEl.setText(Component.literal(pct + "%"));
+                    pctEl.removeClass(pct > 0 ? "eco-label-xxs-muted" : "eco-label-xxs-ok");
+                    pctEl.addClass(pct > 0 ? "eco-label-xxs-ok" : "eco-label-xxs-muted");
                 } else {
                     card.layout(l -> l.display(TaffyDisplay.NONE));
                 }
@@ -989,7 +1040,26 @@ public final class LargeWorkstationPanel {
         return false;
     }
 
+    private static String formatEnergyCompact(double value) {
+        if (value >= 1_000_000_000_000.0) {
+            return String.format(Locale.ROOT, "%.2fT", value / 1_000_000_000_000.0);
+        }
+        if (value >= 1_000_000_000.0) {
+            return String.format(Locale.ROOT, "%.2fG", value / 1_000_000_000.0);
+        }
+        if (value >= 1_000_000.0) {
+            return String.format(Locale.ROOT, "%.2fM", value / 1_000_000.0);
+        }
+        if (value >= 1_000.0) {
+            return String.format(Locale.ROOT, "%.1fk", value / 1_000.0);
+        }
+        return String.format(Locale.ROOT, "%.0f", value);
+    }
+
     private static String formatCompact(double value) {
+        if (value >= 1_000_000_000.0) {
+            return String.format(Locale.ROOT, "%.1fG", value / 1_000_000_000.0);
+        }
         if (value >= 1_000_000.0) {
             return String.format(Locale.ROOT, "%.1fM", value / 1_000_000.0);
         }

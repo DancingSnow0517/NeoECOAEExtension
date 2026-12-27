@@ -149,6 +149,14 @@ button.eco-switch-off:host {
   text-wrap: hover-roll;
 }
 
+.eco-label-compact {
+  font-size: 6;
+  text-color: #303448;
+  text-shadow: false;
+  text-wrap: hover-roll;
+  vertical-align: center;
+}
+
 .eco-label-sm {
   font-size: 9;
   text-color: #303448;
@@ -646,6 +654,12 @@ button.eco-clear-fluid-btn:host {
 
 .eco-task-card {
   background: built-in(ui-eco:TASK_CARD_BG);
+}
+
+item-slot.eco-task-icon-slot {
+  background: built-in(ui-eco:TASK_ICON_SLOT);
+  slot-overlay: empty;
+  hover-overlay: empty;
 }
 
 .eco-scrollbar-track {

@@ -70,6 +70,21 @@ repositories {
             includeGroup 'maven.modrinth'
         }
     }
+    exclusiveContent {
+        forRepositories(
+                maven {
+                    name = 'Computatio Snapshots'
+                    url = uri('https://server.cjsah.net:1005/snapshots')
+                },
+                maven {
+                    name = 'Computatio Releases'
+                    url = uri('https://server.cjsah.net:1005/releases')
+                }
+        )
+        filter {
+            includeGroup 'com.y271727uy'
+        }
+    }
     // Keep mavenLocal() ahead of repositories injected by ModDev (e.g. NeoForge's AE2 mirror)
     // while still falling back to remote mirrors cleanly on CI when mavenLocal is empty.
     afterEvaluate {
@@ -147,6 +162,10 @@ dependencies {
     jarJar("dev.anvilcraft.lib:anvillib-registrum-neoforge-26.4:${registrum_version}")
 
     // Core mod dependencies
+    implementation("com.y271727uy:computatio:${computatio_version}")
+    jarJar("com.y271727uy:computatio:${computatio_version}") {
+        transitive = false
+    }
     implementation("org.appliedenergistics:appliedenergistics2:${ae2_version}") {
         version { strictly(ae2_version) }
     }
