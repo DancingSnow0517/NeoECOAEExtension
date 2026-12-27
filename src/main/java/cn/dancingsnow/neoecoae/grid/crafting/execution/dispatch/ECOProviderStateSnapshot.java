@@ -21,6 +21,11 @@ public interface ECOProviderStateSnapshot {
 
     int neoecoae$priority();
 
+    /** Mounted priority, without advancing AE2's round-robin provider iterator on a planning thread. */
+    interface PrioritySource {
+        int neoecoae$patternPriority(IPatternDetails pattern);
+    }
+
     default boolean neoecoae$isEmpty() {
         return neoecoae$patterns().isEmpty() && neoecoae$emitableItems().isEmpty();
     }

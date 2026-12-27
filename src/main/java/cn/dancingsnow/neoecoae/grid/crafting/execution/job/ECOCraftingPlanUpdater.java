@@ -88,7 +88,10 @@ public final class ECOCraftingPlanUpdater {
         if (!plan.finalOutput().equals(new GenericStack(job.finalOutput.what(), job.remainingAmount))
                 || plan.bytes() > job.reservedBytes || !plan.emittedItems().isEmpty()
                 || !plan.missingItems().isEmpty() || !candidate.fuzzyPlanningItemIds().equals(job.fuzzyPlanningItemIds)
-                || ECOPlanningImprovements.firings(candidate).compareTo(expected.cost()) >= 0) return false;
+                || ECOPlanningImprovements.firings(candidate).compareTo(expected.cost()) >= 0
+                || !job.improvements.preservesPriorities(expected.tasks(), candidate)) {
+            return false;
+        }
         for (var used : plan.usedItems()) {
             if (used.getLongValue() < 0 || used.getLongValue() > expected.stock().getOrDefault(used.getKey(), 0L))
                 return false;

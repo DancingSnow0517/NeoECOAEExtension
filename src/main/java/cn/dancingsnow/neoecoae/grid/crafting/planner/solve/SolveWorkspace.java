@@ -32,6 +32,7 @@ public final class SolveWorkspace {
     private boolean checkpointRetryPossible;
     RetryCheckpoint checkpoint;
     boolean tryOrderedProducers;
+    boolean orderedRetryLimited;
 
     public SolveWorkspace(KeyCounter inventory, Map<AEKey, Integer> candidateChoice) {
         this(PlannerInventorySnapshot.of(inventory), candidateChoice);

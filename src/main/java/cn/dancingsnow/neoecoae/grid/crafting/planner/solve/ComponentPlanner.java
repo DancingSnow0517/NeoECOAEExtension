@@ -1526,6 +1526,14 @@ public final class ComponentPlanner {
     private record AcyclicRouteResult(ActiveRouteSelector.Selection selection, AcyclicCraftingSolver.Outcome outcome) {
     }
 
+    private static List<AEKey> acyclicOrder(CondensationGraph graph) {
+        return graph.topologicalOrder().stream()
+                .filter(AcyclicComponent.class::isInstance)
+                .map(AcyclicComponent.class::cast)
+                .map(AcyclicComponent::key)
+                .toList();
+    }
+
     /** Reclassify numeric producer fallbacks from the unchanged snapshot before any cycle can commit. */
     private AcyclicRouteResult solveAcyclicRoute(
             CompiledNetwork network,
@@ -1542,9 +1550,7 @@ public final class ComponentPlanner {
 
         while (true) {
             activeCondensation = activeSelection.condensation();
-            List<AEKey> dagOrder = activeCondensation.topologicalOrder().stream()
-                    .filter(AcyclicComponent.class::isInstance).map(AcyclicComponent.class::cast)
-                    .map(AcyclicComponent::key).toList();
+            var dagOrder = acyclicOrder(activeCondensation);
             var cycleOwnedPatterns = activeSelection.cyclicComponents().stream()
                     .flatMap(cycle -> cycle.patterns().stream()).map(CompiledPattern::details)
                     .collect(Collectors.toSet());
@@ -2044,7 +2050,9 @@ public final class ComponentPlanner {
 
             if (!executable && supply == null) {
                 supply = RouteQuantityProof.prepareBounded(network, owned, cancellation);
-                var bound = supply == null ? null : supply.insufficientOutput(amount, Map.of(), Set.of(), cancellation);
+                var bound = supply == null
+                        ? null
+                        : supply.insufficientOutput(amount, acyclicOrder(universe), cancellation);
                 if (bound != null) {
                     reportQuantityBound(preferred, supply, bound, amount);
                     return preferred;
@@ -2117,7 +2125,7 @@ public final class ComponentPlanner {
                                 cancellation
                         );
                 if (optimized != preferred
-                        && (!executable || betterRoute(optimized, preferred))
+                        && (!executable || betterRoute(network, optimized, preferred))
                         && offerCandidate(optimized, listener)) {
                     preferred = optimized;
                     executable = true;
@@ -2310,7 +2318,7 @@ public final class ComponentPlanner {
                         "attempt=" + attempts + " changed=" + routes.changedChoices() + " status="
                                 + alternative.status()
                 );
-                if ((!success || betterRoute(alternative, best)) && offerCandidate(alternative, listener)) {
+                if ((!success || betterRoute(network, alternative, best)) && offerCandidate(alternative, listener)) {
                     success = true;
                     best = alternative;
                     resultTrace = alternative.trace();
@@ -2469,7 +2477,8 @@ public final class ComponentPlanner {
                                     source.unsupportedReason(),
                                     source.netGrowthValidated(),
                                     source.semantics(),
-                                    source.specialAnalysis()
+                                    source.specialAnalysis(),
+                                    source.priority()
                             )
                     );
                     producers.put(key, extended);
@@ -2588,7 +2597,7 @@ public final class ComponentPlanner {
         return minimum != null && minimum.equals(JointRouteOptimizer.cost(route.state()));
     }
 
-    private static boolean betterRoute(Outcome candidate, Outcome incumbent) {
+    private static boolean betterRoute(CompiledNetwork network, Outcome candidate, Outcome incumbent) {
         if (!candidate.completeCandidate()) {
             return false;
         }
@@ -2598,7 +2607,7 @@ public final class ComponentPlanner {
             return false;
         }
 
-        return JointRouteOptimizer.cost(candidate.state()).compareTo(JointRouteOptimizer.cost(incumbent.state())) < 0;
+        return JointRouteOptimizer.improves(network, incumbent.state(), candidate.state());
     }
 
     private static Outcome incompleteSearch(Outcome preferred) {

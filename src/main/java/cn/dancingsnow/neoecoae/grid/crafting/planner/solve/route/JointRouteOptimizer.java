@@ -39,6 +39,7 @@ import java.math.BigInteger;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -133,7 +134,7 @@ public final class JointRouteOptimizer {
                         network,
                         inventory,
                         amount,
-                        completed ? cost(preferred.state()) : null,
+                        completed ? preferred.state() : null,
                         allowOrdered,
                         !completed,
                         bounded
@@ -144,7 +145,7 @@ public final class JointRouteOptimizer {
                 return preferred;
             }
 
-            if (completed && cost(proposal.state()).compareTo(cost(preferred.state())) >= 0) {
+            if (completed && !improves(network, preferred.state(), proposal.state())) {
                 return preferred;
             }
 
@@ -170,7 +171,7 @@ public final class JointRouteOptimizer {
             CompiledNetwork network,
             PlannerInventorySnapshot inventory,
             long amount,
-            @Nullable PlannerAmount incumbentCost,
+            @Nullable SolveState incumbent,
             boolean allowOrdered,
             boolean tryAllocation,
             ECOCancellation cancellation
@@ -187,7 +188,22 @@ public final class JointRouteOptimizer {
                 continue;
             }
 
-            for (CompiledPattern pattern : network.producersOf(key)) {
+            var producers = network.producersOf(key);
+            // A valid plan already establishes which tiers are sufficient. Do not let a cheap
+            // lower tier hide an improvement among peers. Recovery keeps every producer.
+            int minimumPriority = Integer.MIN_VALUE;
+            if (incumbent != null && producers.size() > 1) {
+                for (var producer : producers.reversed()) {
+                    if (incumbent.patternTimes.containsKey(producer.details())) {
+                        minimumPriority = producer.priority();
+                        break;
+                    }
+                }
+            }
+            for (var pattern : producers) {
+                if (pattern.priority() < minimumPriority) {
+                    continue;
+                }
                 if (safe(pattern, allowOrdered) && demandedPatterns.add(pattern.details())) {
                     pattern.inputs().forEach(input -> pending.addLast(input.key()));
                 }
@@ -318,7 +334,7 @@ public final class JointRouteOptimizer {
         }
 
         // Reserve the rest of this phase for concrete replay even if quantity optimization exhausts its slice.
-        boolean firstFeasible = incumbentCost == null;
+        boolean firstFeasible = incumbent == null;
         ECOCancellation quantities = new ECOPlanningBudget(
                 cancellation,
                 firstFeasible ? 700_000 : 30_000,
@@ -338,12 +354,12 @@ public final class JointRouteOptimizer {
         }
 
         // Equal-cost alternatives keep AE's producer order and need no second material ledger.
-        if (incumbentCost != null) {
+        if (incumbent != null) {
             if (solution.counts() == null) {
                 return null;
             }
             PlannerAmount total = Arrays.stream(solution.counts()).reduce(PlannerAmount.ZERO, PlannerAmount::add);
-            if (total.compareTo(incumbentCost) >= 0) {
+            if (total.compareTo(cost(incumbent)) >= 0) {
                 return null;
             }
         }
@@ -351,6 +367,11 @@ public final class JointRouteOptimizer {
         if (solution.counts() != null) {
             var dag = dagProposal(network, inventory, amount, patterns, solution.counts(),
                     solution.status().name(), cancellation);
+            if (dag != null && firstFeasible) {
+                return recoverPriorities(
+                        network, inventory, amount, dag, patterns, net, imports, initial, target, cancellation
+                );
+            }
             if (dag != null) {
                 return dag;
             }
@@ -467,10 +488,120 @@ public final class JointRouteOptimizer {
             return null;
         }
         var dag = dagProposal(network, inventory, amount, patterns, counts, "DISPENSATIO", cancellation);
-        if (dag != null || !allowOrdered) {
-            return dag;
+        if (dag != null) {
+            return recoverPriorities(
+                    network, inventory, amount, dag, patterns, net, imports, initial, target, cancellation
+            );
         }
-        return orderedProposal(network, inventory, amount, patterns, counts, cancellation);
+        return allowOrdered ? orderedProposal(network, inventory, amount, patterns, counts, cancellation) : null;
+    }
+
+    private record Tier(AEKey key, int priority) {}
+
+    /**
+     * Shared stock can make a greedy split impossible. Maximize the useful output at or above
+     * each priority, preserving earlier floors. Minimizing lower-tier firings alone misses the
+     * last preferred units when the fallback produces a batch larger than the remaining demand.
+     */
+    private static ComponentPlanner.Outcome recoverPriorities(
+            CompiledNetwork network,
+            PlannerInventorySnapshot inventory,
+            long amount,
+            ComponentPlanner.Outcome best,
+            List<CompiledPattern> patterns,
+            List<Map<Integer, PlannerAmount>> net,
+            boolean[] imports,
+            PlannerAmount[] initial,
+            PlannerAmount[] target,
+            ECOCancellation cancellation
+    ) throws InterruptedException {
+        if (!network.multiplePaths() || patterns.size() > MAX_RECOVERY_PATTERNS) {
+            return best;
+        }
+        var tiers = new LinkedHashSet<Tier>();
+        for (var pattern : patterns) {
+            var key = pattern.producedKey();
+            var producers = network.fastProducersOf(key);
+            if (producers.size() > 1 && pattern.priority() > producers.getLast().priority()
+                    && producers.stream().allMatch(p -> p.outputs().size() == 1 && ordinaryConsumables(p))) {
+                tiers.add(new Tier(key, pattern.priority()));
+            }
+        }
+        if (tiers.isEmpty()) {
+            return best;
+        }
+
+        var budget = cancellation instanceof ECOPlanningBudget parent
+                ? parent.slice(200_000L, 200_000_000L)
+                : new ECOPlanningBudget(cancellation, 200_000L, 200_000_000L, System::nanoTime);
+        int row = target.length;
+        int size = row + tiers.size();
+        var available = Arrays.copyOf(initial, size);
+        var required = Arrays.copyOf(target, size);
+        var unlimited = Arrays.copyOf(imports, size);
+        Arrays.fill(available, row, size, PlannerAmount.ZERO);
+        Arrays.fill(required, row, size, PlannerAmount.ZERO);
+        try {
+            for (var tier : tiers.stream().sorted(Comparator.comparingInt(Tier::priority).reversed()).toList()) {
+                budget.checkpoint();
+                var state = best.state();
+                var key = tier.key();
+                var upper = state.demand.getOrDefault(key, PlannerAmount.ZERO)
+                        .subtract(state.used.get(key))
+                        .subtract(state.emitted.get(key));
+                if (upper.signum() <= 0) {
+                    continue;
+                }
+
+                var lower = PlannerAmount.ZERO;
+                for (int i = 0; i < patterns.size(); i++) {
+                    var pattern = patterns.get(i);
+                    if (!pattern.producedKey().equals(key) || pattern.priority() < tier.priority()) {
+                        continue;
+                    }
+                    net.get(i).put(row, pattern.outputPerPattern().negate());
+                    var count = state.patternTimes.getOrDefault(pattern.details(), PlannerAmount.ZERO);
+                    lower = lower.add(count.multiply(pattern.outputPerPattern()));
+                }
+                lower = lower.min(upper);
+                while (lower.compareTo(upper) < 0) {
+                    budget.checkpoint();
+                    var floor = lower.add(upper).add(PlannerAmount.ONE).shiftRight(1);
+                    required[row] = floor;
+                    var trial = CycleStateEquation.solveSparseAmounts(
+                            net, unlimited, available, required, true, budget
+                    );
+                    if (trial.status() == CycleStateEquation.Status.INFEASIBLE) {
+                        upper = floor.subtract(PlannerAmount.ONE);
+                        continue;
+                    }
+                    if (trial.counts() == null) {
+                        best.trace().addDiagnostic(new PlannerDiagnostic(
+                                PlannerDiagnostic.Code.ROUTE_OPTIMIZATION_BUDGET,
+                                "Priority search inconclusive; retaining the verified allocation"
+                        ));
+                        return best;
+                    }
+                    var verified = dagProposal(
+                            network, inventory, amount, patterns, trial.counts(), "PRIORITY", budget
+                    );
+                    if (verified == null || (best.status() == PlanningStatus.SUCCESS
+                            && verified.status() != PlanningStatus.SUCCESS)) {
+                        break;
+                    }
+                    best = verified;
+                    lower = floor;
+                }
+                required[row++] = lower;
+            }
+        } catch (ECOPlanningBudget.Exhausted exhausted) {
+            cancellation.checkpoint();
+            best.trace().addDiagnostic(new PlannerDiagnostic(
+                    PlannerDiagnostic.Code.ROUTE_OPTIMIZATION_BUDGET,
+                    "Priority search stopped with a verified split: " + exhausted.getMessage()
+            ));
+        }
+        return best;
     }
 
     private static @Nullable PlannerAmount[] allocate(
@@ -1204,7 +1335,7 @@ public final class JointRouteOptimizer {
 
         // More output is not automatically better under AE's advertised activation contract:
         // fewer primary firings may then provide too little of an unadvertised coproduct.
-        return lo.equals(ro)
+        return left.priority() >= right.priority() && lo.equals(ro)
                 && network.producers().values().stream().allMatch(
                         views -> views.stream().noneMatch(view -> view.details() == right.details())
                                 || views.stream().anyMatch(view -> view.details() == left.details())
@@ -1342,6 +1473,14 @@ public final class JointRouteOptimizer {
 
     public static PlannerAmount cost(SolveState state) {
         return state.totalFirings();
+    }
+
+    public static boolean improves(CompiledNetwork network, SolveState current, SolveState candidate) {
+        return cost(candidate).compareTo(cost(current)) < 0
+                && network.preservesPriorities(
+                        pattern -> current.patternTimes.getOrDefault(pattern, PlannerAmount.ZERO),
+                        candidate.patternTimes
+                );
     }
 
     private static PlanningStatus executionStatus(SolveState state) {

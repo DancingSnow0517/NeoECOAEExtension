@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.grid.crafting.planner.solve;
 
+import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.proof.RouteQuantityProof;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.route.ActiveRouteSelector;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.route.CandidateResolver;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.route.JointOutputDemandQueue;
@@ -323,12 +324,35 @@ public final class AcyclicCraftingSolver {
             if (attempt == 0 && currentRoute != null && deferredPatterns.isEmpty() && !ignorePatternSubstitutions
                     && network.multiplePaths() && !state.missing.isEmpty()
                     && candidates.advanceAfterFailure(network, state, new HashMap<>(choices))) {
-                workspace.tryOrderedProducers = true;
-                try {
-                    state = runOnce(network, new AcyclicRoutePlan(currentRoute), workspace, goals, additionalGoal,
-                        deferredPatterns, Set.of(), false, cancellation, metrics);
-                } finally {
-                    workspace.tryOrderedProducers = false;
+                // This snapshot may exclude cycle seeds. ComponentPlanner checks the full inventory
+                // before ruling out other routes. The single-firing limit belongs inside the retry.
+                var supply = additionalGoal && network.fastProducersOf(network.goal()).size() <= 1
+                        ? RouteQuantityProof.prepareBounded(network, inventory, cancellation)
+                        : null;
+                if (supply == null || hasDirectSplit(network, state)
+                        || supply.insufficientOutput(amount.longValueExact(), currentRoute, cancellation) == null) {
+                    workspace.tryOrderedProducers = true;
+                    try {
+                        var ordered = runOnce(
+                                network, orderedRoute(network, currentRoute), workspace,
+                                goals, additionalGoal, deferredPatterns, Set.of(), false,
+                                cancellation, metrics
+                        );
+                        // A truncated split is not a complete shortage report. Let the normal
+                        // producer retry use the original ledger unless the split actually closed.
+                        if (!workspace.orderedRetryLimited
+                                || ordered.missing.isEmpty() && ordered.unsupported.isEmpty()) {
+                            state = ordered;
+                        }
+                    } finally {
+                        workspace.tryOrderedProducers = false;
+                    }
+                    if (workspace.orderedRetryLimited) {
+                        trace.addDiagnostic(new PlannerDiagnostic(
+                                PlannerDiagnostic.Code.ROUTE_SEARCH_BUDGET_EXHAUSTED,
+                                "Single-firing retry limited; priority search incomplete"
+                        ));
+                    }
                 }
             }
             if (state.missing.isEmpty() && state.unsupported.isEmpty()) {
@@ -389,6 +413,48 @@ public final class AcyclicCraftingSolver {
         }
         trace.addDiagnostic(new PlannerDiagnostic(PlannerDiagnostic.Code.NATIVE_FALLBACK, "Candidate retry budget exhausted"));
         return new Outcome(PlanningStatus.PARTIAL_UNSUPPORTED, state, trace);
+    }
+
+    /** Even a proven shortage can have a useful partial allocation across stock-only recipes. */
+    private static boolean hasDirectSplit(CompiledNetwork network, SolveState state) {
+        for (var missing : state.missing) {
+            for (var parent : state.parents.getOrDefault(missing.getKey(), Set.of())) {
+                var producers = network.fastProducersOf(parent);
+                if (producers.size() > 1 && producers.stream().allMatch(pattern ->
+                        JointRouteOptimizer.ordinaryConsumables(pattern) && pattern.inputs().stream()
+                                .allMatch(input -> network.producersOf(input.key()).isEmpty()))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Reserve single-source demands first. A selectable producer can then use the remaining
+     * stock without starving a sibling. Joint outputs need their original dependency ranks. */
+    private static AcyclicRoutePlan orderedRoute(CompiledNetwork network, List<AEKey> route) {
+        if (network.materialRoute()) {
+            return new AcyclicRoutePlan(route);
+        }
+        for (var key : route) {
+            for (var pattern : network.fastProducersOf(key)) {
+                if (pattern.outputs().size() != 1 || !JointRouteOptimizer.ordinaryConsumables(pattern)) {
+                    return new AcyclicRoutePlan(route);
+                }
+            }
+        }
+        var ordered = new ArrayList<>(route);
+        ordered.sort((left, right) -> compareDemand(network, left, right));
+        return new AcyclicRoutePlan(ordered);
+    }
+
+    static int compareDemand(CompiledNetwork network, AEKey left, AEKey right) {
+        var first = network.fastProducersOf(left);
+        var second = network.fastProducersOf(right);
+        if (first.size() <= 1 || second.size() <= 1) {
+            return Boolean.compare(first.size() > 1, second.size() > 1);
+        }
+        return Integer.compare(second.getFirst().priority(), first.getFirst().priority());
     }
 
     private static Outcome cyclicRouteOutcome(CompiledNetwork network, PlannerInventorySnapshot inventory,
@@ -817,6 +883,7 @@ public final class AcyclicCraftingSolver {
             }
             else addCounter(state.missing, key, requested);
         }
+        workspace.orderedRetryLimited |= specialResolver.orderedRetryLimited();
         if (!state.orderedProducers.isEmpty()) {
             Set<AEKey> orderedKeys = new LinkedHashSet<>(state.demand.keySet());
             orderedKeys.removeAll(route.keys());
