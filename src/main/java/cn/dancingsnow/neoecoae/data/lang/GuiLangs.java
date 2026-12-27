@@ -687,7 +687,7 @@ public class GuiLangs {
         provider.add("gui.neoecoae.computation.ui.stat.total", "Total");
         provider.add("gui.neoecoae.computation.ui.stat.parallel", "Count");
         provider.add("gui.neoecoae.computation.ui.stat.multiplier", "Mult");
-        provider.add("gui.neoecoae.computation.ui.stat.threads", "Threads");
+        provider.add("gui.neoecoae.computation.ui.stat.threads", "Thr.");
         provider.add("gui.neoecoae.computation.ui.stat.link", "Link");
         provider.add("gui.neoecoae.computation.ui.stat.online", "On");
         provider.add("gui.neoecoae.computation.ui.stat.offline", "Off");
@@ -706,10 +706,10 @@ public class GuiLangs {
         provider.add("gui.neoecoae.computation.ui.switch.smart_doubling.blocking_note", "Dispatches that meet blocking conditions are still held by blocking mode.");
         provider.add("gui.neoecoae.computation.ui.parallel_full", "Full build progress");
         provider.add("gui.neoecoae.computation.ui.parallel_shared", "Every thread gets the full parallel count.");
-        provider.add("gui.neoecoae.computation.ui.title", "Extensible Computation Subsystem");
+        provider.add("gui.neoecoae.computation.ui.title", "Computation Controller");
         provider.add("gui.neoecoae.computation.ui.panel.frequency", "Freq %d");
         provider.add("gui.neoecoae.computation.ui.panel.frequency.unassigned", "Freq: none");
-        provider.add("gui.neoecoae.computation.ui.panel.switch_none", "No switch module");
+        provider.add("gui.neoecoae.computation.ui.panel.switch_none", "No switch");
         provider.add("gui.neoecoae.computation.ui.panel.switch_normal", "Normal %d");
         provider.add("gui.neoecoae.computation.ui.panel.switch_high_energy", "High %d");
         provider.add("gui.neoecoae.computation.ui.panel.network", "Network x%d");
@@ -725,7 +725,7 @@ public class GuiLangs {
         // crafting
         provider.add("gui.neoecoae.crafting.tasks", "Crafting Tasks");
         provider.add("gui.neoecoae.crafting.no_tasks", "No active tasks");
-        provider.add("gui.neoecoae.crafting.ui.title", "Extensible Crafting Subsystem");
+        provider.add("gui.neoecoae.crafting.ui.title", "Crafting Controller");
         provider.add("gui.neoecoae.crafting.ui.status", "Status");
         provider.add("gui.neoecoae.crafting.ui.stats", "Stats");
         provider.add("gui.neoecoae.crafting.ui.energy_cooling", "Energy / Cooling");
@@ -733,15 +733,15 @@ public class GuiLangs {
         provider.add("gui.neoecoae.crafting.ui.control_heading", "Controls");
         provider.add("gui.neoecoae.crafting.ui.queue_heading", "Queue");
         provider.add("gui.neoecoae.crafting.ui.parallel_heading", "Parallel");
-        provider.add("gui.neoecoae.crafting.ui.energy_heading", "Energy");
-        provider.add("gui.neoecoae.crafting.ui.coolant_heading", "Coolant");
-        provider.add("gui.neoecoae.crafting.ui.output_heading", "Hot Fluid");
+        provider.add("gui.neoecoae.crafting.ui.energy_heading", "AE");
+        provider.add("gui.neoecoae.crafting.ui.coolant_heading", "Cold");
+        provider.add("gui.neoecoae.crafting.ui.output_heading", "Hot");
         provider.add("gui.neoecoae.crafting.ui.queue_used_short", "Used %s");
         provider.add("gui.neoecoae.crafting.ui.queue_count_short", "Count %s");
         provider.add("gui.neoecoae.crafting.ui.queue_capacity_short", "Cap %s");
         provider.add("gui.neoecoae.crafting.ui.parallel_count_short", "Total %s");
         provider.add("gui.neoecoae.crafting.ui.parallel_limit_short", "Limit %s");
-        provider.add("gui.neoecoae.crafting.ui.parallel_overflow_short", "Excess %s");
+        provider.add("gui.neoecoae.crafting.ui.parallel_overflow_short", "Over %s");
         provider.add("gui.neoecoae.crafting.ui.parallel_overflow_percent_short", "Ratio %s");
         provider.add("gui.neoecoae.crafting.ui.overclock_short", "OC");
         provider.add("gui.neoecoae.crafting.ui.cooling_short", "Cool");
@@ -831,9 +831,9 @@ public class GuiLangs {
         provider.add("gui.neoecoae.crafting.ui.coolant_overclock", "OC Limit %s");
         provider.add("gui.neoecoae.crafting.ui.cooling_output", "Cooling Output");
         provider.add("gui.neoecoae.crafting.ui.switch_normal", "Normal %s");
-        provider.add("gui.neoecoae.crafting.ui.switch_high_energy", "High-Energy %s");
+        provider.add("gui.neoecoae.crafting.ui.switch_high_energy", "High %s");
         provider.add("gui.neoecoae.crafting.ui.switch_detail", "Normal: %s · High-Energy: %s");
-        provider.add("gui.neoecoae.crafting.ui.switch_none", "No Exchange Module");
+        provider.add("gui.neoecoae.crafting.ui.switch_none", "No switch");
         provider.add("gui.neoecoae.crafting.ui.network_multiplier", "Network x%s");
         provider.add("gui.neoecoae.crafting.ui.status.offline", "Offline");
         provider.add("gui.neoecoae.crafting.ui.status.virtual", "Virtual");
