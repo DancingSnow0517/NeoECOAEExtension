@@ -1,0 +1,25 @@
+{
+  "type": "neoecoae:integrated_working_station",
+  "energy": 128000,
+  "input_items": [
+    {
+      "count": 4,
+      "ingredient": "neoecoae:crafting_casing"
+    },
+    {
+      "count": 2,
+      "ingredient": "neoecoae:crafting_worker"
+    },
+    {
+      "count": 8,
+      "ingredient": "neoecoae:energized_crystal"
+    },
+    {
+      "count": 8,
+      "ingredient": "neoecoae:aluminum_alloy_ingot"
+    }
+  ],
+  "item_output": {
+    "id": "neoecoae:crafting_system_l4"
+  }
+}

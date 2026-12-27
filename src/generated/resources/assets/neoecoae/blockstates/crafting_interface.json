@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "formed=false": {
+      "model": "neoecoae:block/crafting_interface"
+    },
+    "formed=true": {
+      "type": "neoecoae:multiblock_part",
+      "breaking": {
+        "model": "neoecoae:block/crafting_interface"
+      }
+    }
+  }
+}

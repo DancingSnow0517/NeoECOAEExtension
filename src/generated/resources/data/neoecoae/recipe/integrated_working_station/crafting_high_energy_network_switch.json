@@ -1,0 +1,21 @@
+{
+  "type": "neoecoae:integrated_working_station",
+  "energy": 4096000,
+  "input_items": [
+    {
+      "count": 2,
+      "ingredient": "neoecoae:crafting_network_switch"
+    },
+    {
+      "count": 8,
+      "ingredient": "neoecoae:energized_superconductive_ingot"
+    },
+    {
+      "count": 8,
+      "ingredient": "neoecoae:crystal_matrix"
+    }
+  ],
+  "item_output": {
+    "id": "neoecoae:crafting_high_energy_network_switch"
+  }
+}

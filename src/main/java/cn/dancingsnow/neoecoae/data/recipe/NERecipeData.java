@@ -19,5 +19,6 @@ public final class NERecipeData {
         CoolingRecipeData.generate(prov);
         CoreRecipeData.generate(prov);
         StorageRecipeData.generate(prov);
+        CraftingRecipeData.generate(prov);
     }
 }

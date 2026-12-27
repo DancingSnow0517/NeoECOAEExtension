@@ -263,6 +263,47 @@ public final class EcoTextures {
         INVENTORY_BORDER
     );
 
+    // Crafting host sprites
+    public static final IGuiTexture CRAFTING_TIER_F = sprite("textures/gui/crafting/host/tier_letter_f.png");
+    public static final IGuiTexture CRAFTING_CONDUITS = sprite("textures/gui/crafting/host/crafting_conduits.png");
+    public static final IGuiTexture CRAFTING_CONTROLS_TRACES = sprite("textures/gui/crafting/host/controls_traces.png");
+    public static final IGuiTexture CRAFTING_STAT_CARD = IGuiTexture.group(
+        new ColorRectTexture(0xFFBFC2D0),
+        GROUP_FRAME
+    );
+    public static final IGuiTexture CRAFTING_STATUS_SOCKET = IGuiTexture.group(
+        new ColorRectTexture(0xFF7B8098),
+        new ColorBorderTexture(-1, 0xFF5A5D76)
+    );
+    public static final IGuiTexture CRAFTING_CELL_BG = sprite("textures/gui/crafting/host/worker_cell_bg.png");
+    public static final IGuiTexture CRAFTING_CELL_ABSENT = sprite("textures/gui/crafting/host/worker_cell_absent.png");
+    public static final IGuiTexture CRAFTING_FT_L4_TOP = sprite("textures/gui/crafting/host/ft_plus_l4_top.png");
+    public static final IGuiTexture CRAFTING_FT_L6_TOP = sprite("textures/gui/crafting/host/ft_plus_l6_top.png");
+    public static final IGuiTexture CRAFTING_FT_L9_TOP = sprite("textures/gui/crafting/host/ft_plus_l9_top.png");
+    public static final IGuiTexture CRAFTING_FT_L4_BOT = sprite("textures/gui/crafting/host/ft_plus_l4_bot.png");
+    public static final IGuiTexture CRAFTING_FT_L6_BOT = sprite("textures/gui/crafting/host/ft_plus_l6_bot.png");
+    public static final IGuiTexture CRAFTING_FT_L9_BOT = sprite("textures/gui/crafting/host/ft_plus_l9_bot.png");
+    public static final IGuiTexture CRAFTING_STATUS_OC_IDLE = sprite("textures/gui/crafting/host/status_oc_idle.png");
+    public static final IGuiTexture CRAFTING_STATUS_OC_ON = sprite("textures/gui/crafting/host/status_oc_on.png");
+    public static final IGuiTexture CRAFTING_STATUS_OC_VIRTUAL = sprite("textures/gui/crafting/host/status_oc_virtual.png");
+    public static final IGuiTexture CRAFTING_STATUS_COOL_IDLE = sprite("textures/gui/crafting/host/status_cool_idle.png");
+    public static final IGuiTexture CRAFTING_STATUS_COOL_ON = sprite("textures/gui/crafting/host/status_cool_on.png");
+    public static final IGuiTexture CRAFTING_STATUS_COOL_VIRTUAL = sprite("textures/gui/crafting/host/status_cool_virtual.png");
+    public static final IGuiTexture CRAFTING_STATUS_SW_IDLE = sprite("textures/gui/crafting/host/status_switch_idle.png");
+    public static final IGuiTexture CRAFTING_STATUS_SW_NORMAL = sprite("textures/gui/crafting/host/status_switch_normal.png");
+    public static final IGuiTexture CRAFTING_STATUS_SW_HE = sprite("textures/gui/crafting/host/status_switch_he.png");
+    public static final IGuiTexture CRAFTING_STATUS_SW_VIRTUAL = sprite("textures/gui/crafting/host/status_switch_virtual.png");
+    public static final IGuiTexture CRAFTING_BAR_CHEVRON_TRACK =
+        tiledFill("textures/gui/crafting/host/bar_chevron_track.png", 8, 7);
+    public static final IGuiTexture CRAFTING_BAR_CHEVRON_BLUE =
+        tiledFill("textures/gui/crafting/host/bar_chevron_blue_fill.png", 8, 7);
+    public static final IGuiTexture CRAFTING_BAR_CHEVRON_PINK =
+        tiledFill("textures/gui/crafting/host/bar_chevron_pink_fill.png", 8, 7);
+    public static final IGuiTexture CRAFTING_ENERGY_TRACK =
+        tiledFill("textures/gui/crafting/host/energy_bar_track.png", 8, 8);
+    public static final IGuiTexture CRAFTING_ENERGY_FILL =
+        tiledFill("textures/gui/crafting/host/energy_bar_fill.png", 8, 8);
+
     // Side bar chrome
     public static final IGuiTexture SIDE_BAR_TOP = sprite("textures/gui/common/side_bar/button_slot_up.png");
     public static final IGuiTexture SIDE_BAR_MID = sprite("textures/gui/common/side_bar/button_slot_middle.png");
@@ -506,6 +547,35 @@ public final class EcoTextures {
         provider.addResource("HOST_INFINITE_BAR_SYMBOL", HOST_INFINITE_BAR_SYMBOL);
         provider.addResource("HOST_INFINITE_BAR_FILL", HOST_INFINITE_BAR_FILL);
         provider.addResource("HOST_DRIVE_BAY_WELL", HOST_DRIVE_BAY_WELL);
+
+        provider.addResource("CRAFTING_TIER_F", CRAFTING_TIER_F);
+        provider.addResource("CRAFTING_CONDUITS", CRAFTING_CONDUITS);
+        provider.addResource("CRAFTING_CONTROLS_TRACES", CRAFTING_CONTROLS_TRACES);
+        provider.addResource("CRAFTING_STAT_CARD", CRAFTING_STAT_CARD);
+        provider.addResource("CRAFTING_STATUS_SOCKET", CRAFTING_STATUS_SOCKET);
+        provider.addResource("CRAFTING_CELL_BG", CRAFTING_CELL_BG);
+        provider.addResource("CRAFTING_CELL_ABSENT", CRAFTING_CELL_ABSENT);
+        provider.addResource("CRAFTING_FT_L4_TOP", CRAFTING_FT_L4_TOP);
+        provider.addResource("CRAFTING_FT_L6_TOP", CRAFTING_FT_L6_TOP);
+        provider.addResource("CRAFTING_FT_L9_TOP", CRAFTING_FT_L9_TOP);
+        provider.addResource("CRAFTING_FT_L4_BOT", CRAFTING_FT_L4_BOT);
+        provider.addResource("CRAFTING_FT_L6_BOT", CRAFTING_FT_L6_BOT);
+        provider.addResource("CRAFTING_FT_L9_BOT", CRAFTING_FT_L9_BOT);
+        provider.addResource("CRAFTING_STATUS_OC_IDLE", CRAFTING_STATUS_OC_IDLE);
+        provider.addResource("CRAFTING_STATUS_OC_ON", CRAFTING_STATUS_OC_ON);
+        provider.addResource("CRAFTING_STATUS_OC_VIRTUAL", CRAFTING_STATUS_OC_VIRTUAL);
+        provider.addResource("CRAFTING_STATUS_COOL_IDLE", CRAFTING_STATUS_COOL_IDLE);
+        provider.addResource("CRAFTING_STATUS_COOL_ON", CRAFTING_STATUS_COOL_ON);
+        provider.addResource("CRAFTING_STATUS_COOL_VIRTUAL", CRAFTING_STATUS_COOL_VIRTUAL);
+        provider.addResource("CRAFTING_STATUS_SW_IDLE", CRAFTING_STATUS_SW_IDLE);
+        provider.addResource("CRAFTING_STATUS_SW_NORMAL", CRAFTING_STATUS_SW_NORMAL);
+        provider.addResource("CRAFTING_STATUS_SW_HE", CRAFTING_STATUS_SW_HE);
+        provider.addResource("CRAFTING_STATUS_SW_VIRTUAL", CRAFTING_STATUS_SW_VIRTUAL);
+        provider.addResource("CRAFTING_BAR_CHEVRON_TRACK", CRAFTING_BAR_CHEVRON_TRACK);
+        provider.addResource("CRAFTING_BAR_CHEVRON_BLUE", CRAFTING_BAR_CHEVRON_BLUE);
+        provider.addResource("CRAFTING_BAR_CHEVRON_PINK", CRAFTING_BAR_CHEVRON_PINK);
+        provider.addResource("CRAFTING_ENERGY_TRACK", CRAFTING_ENERGY_TRACK);
+        provider.addResource("CRAFTING_ENERGY_FILL", CRAFTING_ENERGY_FILL);
 
         provider.addResource("MODULE_BADGE_0", sprite("textures/gui/workstation/modules/regular_badge.png"));
         provider.addResource("MODULE_CIRCUIT_0", sprite("textures/gui/workstation/modules/regular_circuit.png"));

@@ -10,6 +10,7 @@ import cn.dancingsnow.neoecoae.block.entity.workstation.LargeWorkstationInterfac
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
 import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
+import cn.dancingsnow.neoecoae.ui.kit.EcoPatternSlot;
 import cn.dancingsnow.neoecoae.ui.kit.EcoPlayerInventory;
 import cn.dancingsnow.neoecoae.ui.kit.EcoSideBar;
 import com.lowdragmc.lowdraglib2.gui.slot.ItemResourceHandlerSlot;
@@ -68,7 +69,7 @@ public final class LargeWorkstationInterfacePanel {
             UIElement rowEl = EcoLayout.row();
             for (int col = 0; col < COLS; col++) {
                 final int slotIndex = row * COLS + col;
-                ItemSlot slot = new ItemSlot(new ItemResourceHandlerSlot(patternHandler, slotIndex)
+                ItemSlot slot = new EcoPatternSlot(new ItemResourceHandlerSlot(patternHandler, slotIndex)
                     .setCanPlace(stack -> slotIndex < host.unlockedPatternSlots()
                         && PatternDetailsHelper.isEncodedPattern(stack)));
                 slot.layout(l -> l.width(18).height(18));

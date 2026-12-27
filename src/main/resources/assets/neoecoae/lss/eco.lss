@@ -483,13 +483,14 @@ item-slot.eco-output-slot-inner {
   background: built-in(ui-eco:PROGRESS_FILL);
 }
 
-item-slot.eco-pattern-slot {
+.eco-pattern-slot {
   background: built-in(ui-eco:ITEM_SLOT);
   slot-overlay: built-in(ui-eco:BLANK_PATTERN_OVERLAY);
   show-slot-overlay-only-empty: true;
+  hover-overlay: built-in(ui-eco:AE2_SLOT_HIGHLIGHT);
 }
 
-item-slot.eco-pattern-slot-locked {
+.eco-pattern-slot-locked {
   background: built-in(ui-eco:ITEM_SLOT_DISABLED);
   slot-overlay: empty;
   hover-overlay: empty;
@@ -1020,4 +1021,112 @@ item-slot.eco-infinite-overview-slot {
   background: built-in(ui-eco:ITEM_SLOT);
   hover-overlay: built-in(ui-eco:AE2_SLOT_HIGHLIGHT);
   padding-all: 1;
+}
+
+
+// ============================================================================
+// Crafting Host Panel & Fluid Hatches
+// ============================================================================
+.eco-crafting-host-root {
+  padding-top: 5;
+  padding-left: 6;
+  padding-right: 5;
+  padding-bottom: 9;
+  gap-all: 0;
+}
+
+.eco-crafting-tier-f { background: built-in(ui-eco:CRAFTING_TIER_F); }
+.eco-crafting-conduits { background: built-in(ui-eco:CRAFTING_CONDUITS); }
+.eco-crafting-controls-traces { background: built-in(ui-eco:CRAFTING_CONTROLS_TRACES); }
+
+.eco-crafting-stat-card {
+  background: built-in(ui-eco:CRAFTING_STAT_CARD);
+  padding-top: 2;
+  padding-bottom: 2;
+  padding-horizontal: 3;
+}
+
+.eco-crafting-controls-card {
+  background: built-in(ui-eco:CRAFTING_STAT_CARD);
+  padding-all: 1;
+}
+
+.eco-crafting-status-socket {
+  background: built-in(ui-eco:CRAFTING_STATUS_SOCKET);
+  padding-all: 2;
+}
+
+.eco-crafting-cell-bg { background: built-in(ui-eco:CRAFTING_CELL_BG); }
+.eco-crafting-cell-absent { background: built-in(ui-eco:CRAFTING_CELL_ABSENT); }
+
+item-slot.eco-crafting-output-slot {
+  background: empty;
+  hover-overlay: built-in(ui-eco:AE2_SLOT_HIGHLIGHT);
+  padding-all: 0;
+}
+
+.eco-crafting-output-count {
+  font-size: 4.5;
+  text-color: #ffffff;
+  text-shadow: true;
+  horizontal-align: right;
+  vertical-align: bottom;
+  z-index: 5;
+}
+
+.eco-crafting-ft-top-l4 { background: built-in(ui-eco:CRAFTING_FT_L4_TOP); }
+.eco-crafting-ft-top-l6 { background: built-in(ui-eco:CRAFTING_FT_L6_TOP); }
+.eco-crafting-ft-top-l9 { background: built-in(ui-eco:CRAFTING_FT_L9_TOP); }
+.eco-crafting-ft-bot-l4 { background: built-in(ui-eco:CRAFTING_FT_L4_BOT); }
+.eco-crafting-ft-bot-l6 { background: built-in(ui-eco:CRAFTING_FT_L6_BOT); }
+.eco-crafting-ft-bot-l9 { background: built-in(ui-eco:CRAFTING_FT_L9_BOT); }
+
+.eco-crafting-status-oc-idle { background: built-in(ui-eco:CRAFTING_STATUS_OC_IDLE); }
+.eco-crafting-status-oc-on { background: built-in(ui-eco:CRAFTING_STATUS_OC_ON); }
+.eco-crafting-status-oc-virtual { background: built-in(ui-eco:CRAFTING_STATUS_OC_VIRTUAL); }
+
+.eco-crafting-status-cool-idle { background: built-in(ui-eco:CRAFTING_STATUS_COOL_IDLE); }
+.eco-crafting-status-cool-on { background: built-in(ui-eco:CRAFTING_STATUS_COOL_ON); }
+.eco-crafting-status-cool-virtual { background: built-in(ui-eco:CRAFTING_STATUS_COOL_VIRTUAL); }
+
+.eco-crafting-status-sw-idle { background: built-in(ui-eco:CRAFTING_STATUS_SW_IDLE); }
+.eco-crafting-status-sw-normal { background: built-in(ui-eco:CRAFTING_STATUS_SW_NORMAL); }
+.eco-crafting-status-sw-he { background: built-in(ui-eco:CRAFTING_STATUS_SW_HE); }
+.eco-crafting-status-sw-virtual { background: built-in(ui-eco:CRAFTING_STATUS_SW_VIRTUAL); }
+
+.eco-crafting-bar-frame {
+  background: built-in(ui-eco:INVENTORY_BORDER);
+  padding-all: 1;
+}
+
+.eco-crafting-bar-track {
+  background: built-in(ui-eco:CRAFTING_BAR_CHEVRON_TRACK);
+}
+
+.eco-crafting-bar-blue { background: built-in(ui-eco:CRAFTING_BAR_CHEVRON_BLUE); }
+.eco-crafting-bar-pink { background: built-in(ui-eco:CRAFTING_BAR_CHEVRON_PINK); }
+
+.eco-crafting-energy-well {
+  background: built-in(ui-eco:INVENTORY_BORDER);
+  padding-all: 1;
+}
+
+.eco-crafting-energy-track {
+  background: built-in(ui-eco:CRAFTING_ENERGY_TRACK);
+}
+
+.eco-crafting-energy-fill {
+  background: built-in(ui-eco:CRAFTING_ENERGY_FILL);
+}
+
+.eco-icon-fluid-filter {
+  background: built-in(ui-eco:FLUID_FILTER_ICON);
+}
+
+.eco-info-icon {
+  background: built-in(ui-eco:INFORMATION_ICON);
+}
+
+.eco-info-icon:hover {
+  background: built-in(ui-eco:INFORMATION_HIGHLIGHT);
 }

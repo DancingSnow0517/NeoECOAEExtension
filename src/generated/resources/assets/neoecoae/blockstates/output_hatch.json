@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "formed=false": {
+      "model": "neoecoae:block/output_hatch"
+    },
+    "formed=true": {
+      "type": "neoecoae:multiblock_part",
+      "breaking": {
+        "model": "neoecoae:block/output_hatch"
+      }
+    }
+  }
+}

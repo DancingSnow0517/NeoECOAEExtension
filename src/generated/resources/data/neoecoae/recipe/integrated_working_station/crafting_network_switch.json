@@ -1,0 +1,21 @@
+{
+  "type": "neoecoae:integrated_working_station",
+  "energy": 1024000,
+  "input_items": [
+    {
+      "count": 8,
+      "ingredient": "neoecoae:crafting_casing"
+    },
+    {
+      "count": 2,
+      "ingredient": "ae2:256k_crafting_storage"
+    },
+    {
+      "count": 4,
+      "ingredient": "neoecoae:superconducting_processor"
+    }
+  ],
+  "item_output": {
+    "id": "neoecoae:crafting_network_switch"
+  }
+}

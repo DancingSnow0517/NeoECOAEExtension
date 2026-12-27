@@ -1,0 +1,25 @@
+{
+  "type": "neoecoae:integrated_working_station",
+  "energy": 64000,
+  "input_items": [
+    {
+      "count": 2,
+      "ingredient": "neoecoae:crafting_casing"
+    },
+    {
+      "count": 2,
+      "ingredient": "ae2:interface"
+    },
+    {
+      "count": 2,
+      "ingredient": "ae2:singularity"
+    },
+    {
+      "count": 2,
+      "ingredient": "ae2:engineering_processor"
+    }
+  ],
+  "item_output": {
+    "id": "neoecoae:crafting_interface"
+  }
+}
