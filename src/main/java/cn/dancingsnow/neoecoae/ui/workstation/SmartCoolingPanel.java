@@ -32,11 +32,14 @@ import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.DoubleConsumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
+import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.fluid.FluidStacksResourceHandler;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Component-composed LDLib2 panel for the Large Workstation Smart Cooling Controller,
@@ -46,8 +49,13 @@ public final class SmartCoolingPanel {
     private static final int HANDLE_HEIGHT = 9;
     private static final int SLIDER_TRAVEL = 48 - HANDLE_HEIGHT;
 
-    private final LargeWorkstationSmartCoolingBlockEntity host;
+    private final @Nullable LargeWorkstationSmartCoolingBlockEntity host;
     private double currentKelvin;
+    private double previewTargetKelvin;
+    private FluidResource previewMarkedCoolant = FluidResource.EMPTY;
+    private FluidStack previewTankFluid = FluidStack.EMPTY;
+    private int previewCirculation;
+    private boolean previewEnabled = true;
     private boolean draggingSlider;
 
     private SmartCoolingPanel(LargeWorkstationSmartCoolingBlockEntity host) {
@@ -55,11 +63,41 @@ public final class SmartCoolingPanel {
         this.currentKelvin = readCurrentKelvin();
     }
 
+    private SmartCoolingPanel(
+        double initialKelvin,
+        double targetKelvin,
+        FluidStack previewTankFluid,
+        int circulation,
+        boolean enabled
+    ) {
+        this.host = null;
+        this.currentKelvin = initialKelvin;
+        this.previewTargetKelvin = targetKelvin;
+        this.previewTankFluid = previewTankFluid;
+        this.previewMarkedCoolant = previewTankFluid.isEmpty() ? FluidResource.EMPTY : FluidResource.of(previewTankFluid);
+        this.previewCirculation = circulation;
+        this.previewEnabled = enabled;
+    }
+
     public static ModularUI create(LargeWorkstationSmartCoolingBlockEntity host, Player player) {
         return EcoModularUI.create(new SmartCoolingPanel(host).buildRoot(player), player);
     }
 
-    private UIElement buildRoot(Player player) {
+    /**
+     * Builds a live, interactive preview of the Smart Cooling Controller UI without a block entity
+     * (used by the GuideME {@code <ModularUI>} extension).
+     */
+    public static UIElement createPreviewRoot(
+        double initialKelvin,
+        double targetKelvin,
+        FluidStack previewTankFluid,
+        int circulation,
+        boolean enabled
+    ) {
+        return new SmartCoolingPanel(initialKelvin, targetKelvin, previewTankFluid, circulation, enabled).buildRoot(null);
+    }
+
+    private UIElement buildRoot(@Nullable Player player) {
         UIElement root = EcoLayout.column()
             .addClass("panel_bg")
             .addClass("eco-panel-root")
@@ -68,17 +106,37 @@ public final class SmartCoolingPanel {
 
         TemperatureUnit unit = NEClientConfig.temperatureUnit();
         ThermalDifficulty diff = WorkstationThermal.activeDifficulty();
+        Runnable[] refreshRef = new Runnable[1];
 
-        RPCEmitter assignTarget = root.addRPCEvent(RPCEventBuilder.simple(Double.class, kelvin -> {
-            if (kelvin != null && !host.isRemoved()) {
-                host.setTargetKelvin(kelvin);
-            }
-        }));
-        RPCEmitter adjustTarget = root.addRPCEvent(RPCEventBuilder.simple(Double.class, delta -> {
-            if (delta != null && !host.isRemoved()) {
-                host.setTargetKelvin(host.targetKelvin() + Math.clamp(delta, -10.0, 10.0));
-            }
-        }));
+        DoubleConsumer onAssignTarget;
+        DoubleConsumer onAdjustTarget;
+        if (host != null) {
+            RPCEmitter assignTarget = root.addRPCEvent(RPCEventBuilder.simple(Double.class, kelvin -> {
+                if (kelvin != null && !host.isRemoved()) {
+                    host.setTargetKelvin(kelvin);
+                }
+            }));
+            RPCEmitter adjustTarget = root.addRPCEvent(RPCEventBuilder.simple(Double.class, delta -> {
+                if (delta != null && !host.isRemoved()) {
+                    host.setTargetKelvin(host.targetKelvin() + Math.clamp(delta, -10.0, 10.0));
+                }
+            }));
+            onAssignTarget = assignTarget::send;
+            onAdjustTarget = adjustTarget::send;
+        } else {
+            onAssignTarget = kelvin -> {
+                previewTargetKelvin = Math.clamp(kelvin, WorkstationThermal.MIN_TEMPERATURE, WorkstationThermal.overheatTemperature(diff));
+                if (refreshRef[0] != null) refreshRef[0].run();
+            };
+            onAdjustTarget = delta -> {
+                previewTargetKelvin = Math.clamp(
+                    previewTargetKelvin + Math.clamp(delta, -10.0, 10.0),
+                    WorkstationThermal.MIN_TEMPERATURE,
+                    WorkstationThermal.overheatTemperature(diff)
+                );
+                if (refreshRef[0] != null) refreshRef[0].run();
+            };
+        }
 
         // 1. Left Card: Heat (79px wide) with tight 1px header-to-card spacing
         UIElement thermometer = EcoGauge.thermometer(
@@ -93,7 +151,7 @@ public final class SmartCoolingPanel {
             .layout(l -> l
                 .positionType(TaffyPosition.ABSOLUTE)
                 .left(0)
-                .top(handleTop(host.targetKelvin(), diff))
+                .top(handleTop(readTargetKelvin(), diff))
                 .width(12)
                 .height(HANDLE_HEIGHT));
         sliderHandle.setAllowHitTest(false);
@@ -130,21 +188,21 @@ public final class SmartCoolingPanel {
         TextField targetField = new TextField();
         targetField.addClass("eco-text-field");
         targetField.setTextRegexValidator("-?\\d{0,4}(\\.\\d{0,2})?");
-        targetField.setText(formatNumber(host.targetKelvin(), unit, diff), false);
+        targetField.setText(formatNumber(readTargetKelvin(), unit, diff), false);
         targetField.layout(l -> l.width(44).height(12));
         targetField.setTextResponder(raw -> {
             try {
                 double parsed = Double.parseDouble(raw);
                 double kelvin = toKelvin(parsed, unit, diff);
                 sliderHandle.layout(l -> l.top(handleTop(kelvin, diff)));
-                assignTarget.send(kelvin);
+                onAssignTarget.accept(kelvin);
             } catch (NumberFormatException ignored) {
                 // Keep partial edits local.
             }
         });
 
-        Button decBtn = stepButton("-", -1, adjustTarget);
-        Button incBtn = stepButton("+", 1, adjustTarget);
+        Button decBtn = stepButton("-", -1, onAdjustTarget);
+        Button incBtn = stepButton("+", 1, onAdjustTarget);
         UIElement stepRow = EcoLayout.row(decBtn, incBtn).layout(l -> l.width(44).gapColumn(2));
 
         sliderControl.addEventListener(UIEvents.MOUSE_DOWN, e -> {
@@ -159,7 +217,7 @@ public final class SmartCoolingPanel {
             double kelvin = kelvinFromSliderY(localY, diff);
             sliderHandle.layout(l -> l.top(handleTop(kelvin, diff)));
             targetField.setText(formatNumber(kelvin, unit, diff), false);
-            assignTarget.send(kelvin);
+            onAssignTarget.accept(kelvin);
             if (sliderControl.getModularUI() != null) {
                 sliderControl.getModularUI().getDragHandler().startDrag(sliderControl, null, sliderControl);
             }
@@ -171,7 +229,7 @@ public final class SmartCoolingPanel {
             double kelvin = kelvinFromSliderY(localY, diff);
             sliderHandle.layout(l -> l.top(handleTop(kelvin, diff)));
             targetField.setText(formatNumber(kelvin, unit, diff), false);
-            assignTarget.send(kelvin);
+            onAssignTarget.accept(kelvin);
             e.stopImmediatePropagation();
         });
         sliderControl.addEventListener(UIEvents.MOUSE_UP, e -> {
@@ -209,13 +267,19 @@ public final class SmartCoolingPanel {
 
         EcoFilterSlot coolantFilter = EcoFilterSlot.fluidOnly(
             player,
-            () -> host.markedCoolant().isEmpty() ? null : AEFluidKey.of(host.markedCoolant()),
-            key -> host.setMarkedCoolant(key == null ? FluidResource.EMPTY : key.toResource()),
-            () -> !host.isRemoved(),
+            () -> readMarkedCoolant().isEmpty() ? null : AEFluidKey.of(readMarkedCoolant()),
+            key -> {
+                if (host != null) {
+                    host.setMarkedCoolant(key == null ? FluidResource.EMPTY : key.toResource());
+                } else {
+                    previewMarkedCoolant = key == null ? FluidResource.EMPTY : key.toResource();
+                }
+            },
+            () -> host == null || !host.isRemoved(),
             "eco-coolant-filter-slot",
             filterArrow,
             () -> {
-                FluidResource marked = host.markedCoolant();
+                FluidResource marked = readMarkedCoolant();
                 String name = marked.isEmpty() ? "-" : marked.toStack(1000).getHoverName().getString();
                 return HoverTooltips.create(
                     Component.translatable("gui.neoecoae.smart_cooling.marked_coolant", name)
@@ -235,12 +299,20 @@ public final class SmartCoolingPanel {
         UIElement coolantLeftCol = EcoLayout.column(filterLabel, filterFrame, usageValue)
             .layout(l -> l.width(48).gapAll(3).alignItems(AlignItems.CENTER).justifyContent(AlignContent.CENTER));
 
-        LargeIntegratedWorkingStationBlockEntity controller = host.findController();
-        LargeWorkstationInputHatchBlockEntity inHatch = controller == null ? null : controller.findInputHatch();
-        FluidStacksResourceHandler tankHandler = inHatch != null
-            ? inHatch.internalTank()
-            : new FluidStacksResourceHandler(1, LargeWorkstationInputHatchBlockEntity.CAPACITY);
-        UIElement coolantTank = EcoFluidTank.createBordered(tankHandler, 0, true, false, 20, 48, 5);
+        FluidStacksResourceHandler tankHandler;
+        if (host != null) {
+            LargeIntegratedWorkingStationBlockEntity controller = host.findController();
+            LargeWorkstationInputHatchBlockEntity inHatch = controller == null ? null : controller.findInputHatch();
+            tankHandler = inHatch != null
+                ? inHatch.internalTank()
+                : new FluidStacksResourceHandler(1, LargeWorkstationInputHatchBlockEntity.CAPACITY);
+        } else {
+            tankHandler = new FluidStacksResourceHandler(1, LargeWorkstationInputHatchBlockEntity.CAPACITY);
+            if (!previewTankFluid.isEmpty()) {
+                tankHandler.set(0, FluidResource.of(previewTankFluid), previewTankFluid.getAmount());
+            }
+        }
+        UIElement coolantTank = EcoFluidTank.createBordered(tankHandler, 0, host != null, false, 20, 48, 5);
 
         UIElement coolantCard = EcoLayout.row(coolantLeftCol, coolantTank)
             .addClass("eco-group-frame-compact")
@@ -263,19 +335,20 @@ public final class SmartCoolingPanel {
         root.addChild(statusLine);
 
         // 4. Player inventory (162x76)
-        var playerInv = EcoPlayerInventory.createPlayerInventory(player.getInventory(), null);
+        var playerInv = EcoPlayerInventory.createPlayerInventory(player != null ? player.getInventory() : null, null);
         playerInv.hotbar.layout(l -> l.marginTop(4));
         root.addChild(playerInv);
 
         // 5. Left-top AE2 Open Guide button
-        root.addChild(EcoSideBar.leftButtons(List.of(
-            EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/large_integrated_working_station.md")
-        )));
+        Button guideBtn = player != null
+            ? EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/large_integrated_working_station.md")
+            : EcoSideBar.createGuideButton();
+        root.addChild(EcoSideBar.leftButtons(List.of(guideBtn)));
 
         Runnable refresh = () -> {
-            boolean enabled = host.isEnabled();
-            double targetKelvin = host.targetKelvin();
-            int circulation = host.circulation();
+            boolean enabled = host != null ? host.isEnabled() : previewEnabled;
+            double targetKelvin = readTargetKelvin();
+            int circulation = host != null ? host.circulation() : previewCirculation;
             currentValue.setText(Component.literal(TemperatureFormat.format(currentKelvin, unit, diff)));
             if (!targetField.isFocused() && !draggingSlider) {
                 targetField.setText(formatNumber(targetKelvin, unit, diff), false);
@@ -289,35 +362,49 @@ public final class SmartCoolingPanel {
             statusLine.addClass(enabled ? "eco-label-ok" : "eco-label-warn");
             coolantFilter.refresh();
         };
+        refreshRef[0] = refresh;
         refresh.run();
 
-        // Sync high-frequency temperature only while this screen is open
-        BindableValue<Double> tempSync = new BindableValue<>(currentKelvin);
-        tempSync.bind(DataBindingBuilder.doubleValS2C(this::readCurrentKelvin).build());
-        tempSync.registerValueListener(v -> {
-            if (v != null) {
-                currentKelvin = v;
-                refresh.run();
-            }
-        });
-        tempSync.setDisplay(false);
-        root.addChild(tempSync);
+        if (host != null && player != null) {
+            // Sync high-frequency temperature only while this screen is open
+            BindableValue<Double> tempSync = new BindableValue<>(currentKelvin);
+            tempSync.bind(DataBindingBuilder.doubleValS2C(this::readCurrentKelvin).build());
+            tempSync.registerValueListener(v -> {
+                if (v != null) {
+                    currentKelvin = v;
+                    refresh.run();
+                }
+            });
+            tempSync.setDisplay(false);
+            root.addChild(tempSync);
 
-        if (player.level().isClientSide()) {
-            root.addEventListener(UIEvents.TICK, e -> refresh.run());
+            if (player.level().isClientSide()) {
+                root.addEventListener(UIEvents.TICK, e -> refresh.run());
+            }
         }
 
         return root;
     }
 
     private double readCurrentKelvin() {
+        if (host == null) {
+            return currentKelvin;
+        }
         LargeIntegratedWorkingStationBlockEntity controller = host.findController();
         return controller == null ? WorkstationThermal.MIN_TEMPERATURE : controller.thermalState().temperature();
     }
 
-    private static Button stepButton(String label, int sign, RPCEmitter adjust) {
+    private double readTargetKelvin() {
+        return host != null ? host.targetKelvin() : previewTargetKelvin;
+    }
+
+    private FluidResource readMarkedCoolant() {
+        return host != null ? host.markedCoolant() : previewMarkedCoolant;
+    }
+
+    private static Button stepButton(String label, int sign, DoubleConsumer adjust) {
         Button btn = EcoSideBar.createTextButton(Component.literal(label), 21, 11);
-        btn.setOnClick(e -> adjust.send((double) (sign * (e.isShiftDown() ? 10 : 1))));
+        btn.setOnClick(e -> adjust.accept((double) (sign * (e.isShiftDown() ? 10 : 1))));
         return btn;
     }
 

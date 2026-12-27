@@ -170,7 +170,7 @@ When all of the following conditions are met, the whole computation cluster gain
 
 # Planning Modes and Utility Features
 
-![Control switches](../screenshots/computation/controls.png)
+<ModularUI id="computation_controller" preset="controls" crop="2,84,78,60" scale="1.5" />
 
 ## Deep Planning
 

@@ -99,7 +99,7 @@ The <ItemLink id="neoecoae:crafting_interface" /> can also **rapidly transfer** 
 
 # Overclock Acceleration
 
-![Overclock](../screenshots/crafting/overclock.png)
+<ModularUI id="crafting_controller" preset="overclock" crop="2,65,52,69" scale="1.5" />
 
 Increases the crafts per batch and the parallelism, at a much higher power cost.
 
@@ -113,7 +113,7 @@ Increases the crafts per batch and the parallelism, at a much higher power cost.
 
 ## Parallel Overflow Acceleration
 
-![Parallel](../screenshots/crafting/parallel.png)
+<ModularUI id="crafting_controller" preset="parallel" crop="49,65,123,69" scale="1.25" />
 
 While **overclocked**, once parallel capacity **exceeds** the batch limit of all slots, every **5%** of overflow adds one speed level, up to **9 levels**.
 

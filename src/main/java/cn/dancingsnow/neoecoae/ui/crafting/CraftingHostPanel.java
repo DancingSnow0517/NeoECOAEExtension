@@ -37,6 +37,7 @@ import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import net.minecraft.ChatFormatting;
@@ -48,6 +49,7 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.transaction.TransactionContext;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Modular 253x214 ECO Crafting Subsystem Host dashboard composed exclusively from {@code ui/kit/}
@@ -78,9 +80,27 @@ public final class CraftingHostPanel {
         return EcoModularUI.create(buildRoot(host, player), player);
     }
 
+    /**
+     * Builds a live, interactive preview of the Crafting Host UI without a world block entity
+     * (used by the GuideME {@code <ModularUI>} extension).
+     */
+    public static UIElement createPreviewRoot(HostSnapshot initial, int tierLevel, ItemStack hostBlockStack) {
+        return buildRoot(null, null, initial, tierLevel, hostBlockStack);
+    }
+
     static UIElement buildRoot(EcoCraftingSystemBlockEntity host, Player player) {
-        HostSnapshot initial = host.snapshotHost();
+        return buildRoot(host, player, host.snapshotHost(), host.tier().level(), new ItemStack(host.getBlockState().getBlock()));
+    }
+
+    private static UIElement buildRoot(
+        @Nullable EcoCraftingSystemBlockEntity host,
+        @Nullable Player player,
+        HostSnapshot initial,
+        int tierLevel,
+        ItemStack hostBlockStack
+    ) {
         AtomicReference<HostSnapshot> snapshotRef = new AtomicReference<>(initial);
+        Runnable[] applyRef = new Runnable[1];
 
         UIElement root = EcoLayout.column()
             .addClass("panel_bg")
@@ -88,16 +108,44 @@ public final class CraftingHostPanel {
             .layout(l -> l.width(PANEL_WIDTH).height(PANEL_HEIGHT));
         root.setOverflowVisible(true);
 
-        // Server RPCs
-        RPCEmitter toggleOcRpc = root.addRPCEvent(RPCEventBuilder.simple(() -> host.setOverclocked(!host.isOverclocked())));
-        RPCEmitter toggleCoolRpc = root.addRPCEvent(RPCEventBuilder.simple(() -> host.setActiveCooling(!host.isActiveCooling())));
-        RPCEmitter adjustFreqRpc = root.addRPCEvent(RPCEventBuilder.simple(Integer.class, delta -> {
-            if (delta != null && delta != 0) {
-                host.setNetworkFrequency(EcoCraftingFrequency.normalize(host.networkFrequency() + delta));
-            }
-        }));
+        // Server RPCs (or local interactive mutations in GuideME preview mode)
+        Runnable onToggleOc;
+        Runnable onToggleCool;
+        Consumer<Integer> onAdjustFreq;
+        if (host != null) {
+            RPCEmitter toggleOcRpc = root.addRPCEvent(RPCEventBuilder.simple(() -> host.setOverclocked(!host.isOverclocked())));
+            RPCEmitter toggleCoolRpc = root.addRPCEvent(RPCEventBuilder.simple(() -> host.setActiveCooling(!host.isActiveCooling())));
+            RPCEmitter adjustFreqRpc = root.addRPCEvent(RPCEventBuilder.simple(Integer.class, delta -> {
+                if (delta != null && delta != 0) {
+                    host.setNetworkFrequency(EcoCraftingFrequency.normalize(host.networkFrequency() + delta));
+                }
+            }));
+            onToggleOc = toggleOcRpc::send;
+            onToggleCool = toggleCoolRpc::send;
+            onAdjustFreq = adjustFreqRpc::send;
+        } else {
+            onToggleOc = () -> {
+                snapshotRef.updateAndGet(CraftingHostPanel::previewToggleOc);
+                if (applyRef[0] != null) {
+                    applyRef[0].run();
+                }
+            };
+            onToggleCool = () -> {
+                snapshotRef.updateAndGet(CraftingHostPanel::previewToggleCool);
+                if (applyRef[0] != null) {
+                    applyRef[0].run();
+                }
+            };
+            onAdjustFreq = delta -> {
+                if (delta != null && delta != 0) {
+                    snapshotRef.updateAndGet(s -> previewAdjustFreq(s, delta));
+                    if (applyRef[0] != null) {
+                        applyRef[0].run();
+                    }
+                }
+            };
+        }
 
-        int tierLevel = host.tier().level();
         String tierDigitClass = tierLevel >= 3 ? "eco-host-tier-9" : (tierLevel >= 2 ? "eco-host-tier-6" : "eco-host-tier-4");
         String markerTopClass = tierLevel >= 3 ? "eco-host-marker-l9-top"
             : (tierLevel >= 2 ? "eco-host-marker-l6-top" : "eco-host-marker-l4-top");
@@ -140,7 +188,6 @@ public final class CraftingHostPanel {
         // ---------------------------------------------------------------------
         UIElement topMarker = new UIElement().addClass(markerTopClass).layout(l -> l.width(10).height(7));
         UIElement botMarker = new UIElement().addClass(markerBotClass).layout(l -> l.width(10).height(7));
-        ItemStack hostBlockStack = new ItemStack(host.getBlockState().getBlock());
         UIElement hostBlockIcon = new UIElement().layout(l -> l.width(16).height(16));
         hostBlockIcon.getStyle().backgroundTexture(new ItemStackTexture(hostBlockStack));
         hostBlockIcon.setAllowHitTest(false);
@@ -232,7 +279,7 @@ public final class CraftingHostPanel {
         coolSwitch.layout(l -> l.width(15).height(26).paddingAll(0));
         coolSwitch.setOnClick(e -> {
             if (e.button == 0) {
-                toggleCoolRpc.send();
+                onToggleCool.run();
             }
         });
         coolSwitch.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
@@ -250,7 +297,7 @@ public final class CraftingHostPanel {
         ocSwitch.layout(l -> l.width(15).height(26).marginLeft(4).paddingAll(0));
         ocSwitch.setOnClick(e -> {
             if (e.button == 0) {
-                toggleOcRpc.send();
+                onToggleOc.run();
             }
         });
         ocSwitch.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
@@ -414,7 +461,10 @@ public final class CraftingHostPanel {
         // ---------------------------------------------------------------------
         // Row 5: Bottom Row (242 x 76) — Player Inventory (162) + 4 + Status Card (76)
         // ---------------------------------------------------------------------
-        InventorySlots playerInventory = EcoPlayerInventory.createPlayerInventory(player.getInventory(), null);
+        InventorySlots playerInventory = EcoPlayerInventory.createPlayerInventory(
+            player != null ? player.getInventory() : null,
+            null
+        );
         playerInventory.hotbar.layout(l -> l.marginTop(4));
 
         UIElement statusOcIcon = new UIElement().addClass("eco-crafting-status-oc-idle").layout(l -> l.width(12).height(12));
@@ -505,24 +555,27 @@ public final class CraftingHostPanel {
         // ---------------------------------------------------------------------
         // Floating Multiblock Builder + Left Side Toolbar + Right Status Info Tab
         // ---------------------------------------------------------------------
-        List<EcoBuildPanel.VariantOption> buildVariants = buildVariantsFor(host);
-        UIElement builderWindow = EcoBuildPanel.createFloatingWindow(
-            Component.translatable("gui.neoecoae.builder.title"),
-            player,
-            host.getBlockPos(),
-            host::frontFacing,
-            buildVariants,
-            () -> {
-                if (host.getLevel() instanceof ServerLevel serverLevel) {
-                    host.recheckStructure(serverLevel);
+        UIElement builderWindow = (host != null && player != null)
+            ? EcoBuildPanel.createFloatingWindow(
+                Component.translatable("gui.neoecoae.builder.title"),
+                player,
+                host.getBlockPos(),
+                host::frontFacing,
+                buildVariantsFor(host),
+                () -> {
+                    if (host.getLevel() instanceof ServerLevel serverLevel) {
+                        host.recheckStructure(serverLevel);
+                    }
                 }
-            }
-        );
+            )
+            : null;
 
         Button builderBtn = EcoSideBar.createIconButton("eco-icon-builder");
         builderBtn.setOnClick(e -> {
-            boolean open = builderWindow.isDisplayed();
-            builderWindow.layout(l -> l.display(open ? TaffyDisplay.NONE : TaffyDisplay.FLEX));
+            if (builderWindow != null) {
+                boolean open = builderWindow.isDisplayed();
+                builderWindow.layout(l -> l.display(open ? TaffyDisplay.NONE : TaffyDisplay.FLEX));
+            }
         });
         builderBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
             Component.translatable("gui.neoecoae.builder.title").withStyle(ChatFormatting.WHITE),
@@ -532,11 +585,11 @@ public final class CraftingHostPanel {
         Button freqBtn = EcoSideBar.createIconButton("eco-icon-priority");
         freqBtn.addEventListener(UIEvents.MOUSE_DOWN, e -> {
             if (e.button == 0) {
-                adjustFreqRpc.send(1);
+                onAdjustFreq.accept(1);
                 e.hasHandler = true;
                 e.stopImmediatePropagation();
             } else if (e.button == 1) {
-                adjustFreqRpc.send(-1);
+                onAdjustFreq.accept(-1);
                 e.hasHandler = true;
                 e.stopImmediatePropagation();
             }
@@ -550,12 +603,13 @@ public final class CraftingHostPanel {
             );
         });
 
-        root.addChild(EcoSideBar.leftButtons(List.of(
-            EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/crafting_system.md"),
-            builderBtn,
-            freqBtn
-        )));
-        root.addChild(builderWindow);
+        Button guideBtn = player != null
+            ? EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/crafting_system.md")
+            : EcoSideBar.createGuideButton();
+        root.addChild(EcoSideBar.leftButtons(List.of(guideBtn, builderBtn, freqBtn)));
+        if (builderWindow != null) {
+            root.addChild(builderWindow);
+        }
 
         // Right-docked information status badge (standard 23x30 tab with 18x20 blue i button)
         root.addChild(EcoSideBar.rightInfoTab(() -> {
@@ -749,22 +803,85 @@ public final class CraftingHostPanel {
             }
         };
 
-        BindableValue<HostSnapshot> snapshotBind = new BindableValue<>(initial);
-        snapshotBind.setDisplay(false);
-        snapshotBind.bind(DataBindingBuilder.create(host::snapshotHost, v -> {})
-            .syncType(HostSnapshot.class)
-            .s2cStrategy(SyncStrategy.CHANGED_PERIODIC)
-            .build());
-        snapshotBind.registerValueListener(next -> {
-            if (next != null) {
-                snapshotRef.set(next);
-                applySnapshot.run();
-            }
-        });
-        root.addChild(snapshotBind);
+        applyRef[0] = applySnapshot;
+        if (host != null) {
+            BindableValue<HostSnapshot> snapshotBind = new BindableValue<>(initial);
+            snapshotBind.setDisplay(false);
+            snapshotBind.bind(DataBindingBuilder.create(host::snapshotHost, v -> {})
+                .syncType(HostSnapshot.class)
+                .s2cStrategy(SyncStrategy.CHANGED_PERIODIC)
+                .build());
+            snapshotBind.registerValueListener(next -> {
+                if (next != null) {
+                    snapshotRef.set(next);
+                    applySnapshot.run();
+                }
+            });
+            root.addChild(snapshotBind);
+        }
 
         applySnapshot.run();
         return root;
+    }
+
+    private static HostSnapshot previewToggleOc(HostSnapshot s) {
+        var c = s.core();
+        boolean nextOc = !c.overclocked();
+        return recomputePreviewThroughput(
+            new EcoCraftingSystemBlockEntity.CoreMetrics(
+                c.formed(), c.online(), c.mirrored(), nextOc, c.activeCooling(), c.virtualMode(),
+                c.networkFrequency(), c.networkMultiplier(), c.normalSwitches(), c.highEnergySwitches(),
+                c.activeFx(), c.physicalFx()
+            ),
+            s
+        );
+    }
+
+    private static HostSnapshot previewToggleCool(HostSnapshot s) {
+        var c = s.core();
+        boolean nextCool = !c.activeCooling();
+        return recomputePreviewThroughput(
+            new EcoCraftingSystemBlockEntity.CoreMetrics(
+                c.formed(), c.online(), c.mirrored(), c.overclocked(), nextCool, c.virtualMode(),
+                c.networkFrequency(), c.networkMultiplier(), c.normalSwitches(), c.highEnergySwitches(),
+                c.activeFx(), c.physicalFx()
+            ),
+            s
+        );
+    }
+
+    private static HostSnapshot previewAdjustFreq(HostSnapshot s, int delta) {
+        var c = s.core();
+        int nextFreq = EcoCraftingFrequency.normalize(c.networkFrequency() + delta);
+        return new HostSnapshot(
+            new EcoCraftingSystemBlockEntity.CoreMetrics(
+                c.formed(), c.online(), c.mirrored(), c.overclocked(), c.activeCooling(), c.virtualMode(),
+                nextFreq, c.networkMultiplier(), c.normalSwitches(), c.highEnergySwitches(),
+                c.activeFx(), c.physicalFx()
+            ),
+            s.throughput(),
+            s.coolant(),
+            s.cells()
+        );
+    }
+
+    private static HostSnapshot recomputePreviewThroughput(EcoCraftingSystemBlockEntity.CoreMetrics core, HostSnapshot prev) {
+        var tp = prev.throughput();
+        var cool = prev.coolant();
+        int effectiveOc;
+        if (!core.overclocked()) {
+            effectiveOc = 0;
+        } else if (core.activeCooling() && cool.amount() > 0 && cool.maxOverclock() > 0) {
+            effectiveOc = Math.min(tp.theoreticalOc(), cool.maxOverclock());
+        } else {
+            effectiveOc = Math.min(tp.theoreticalOc(), 1);
+        }
+        int ticks = Math.max(1, 20 - effectiveOc * 2);
+        var nextTp = new EcoCraftingSystemBlockEntity.ThroughputMetrics(
+            tp.queuedCrafts(), tp.batchCapacity(), tp.ftParallel(), tp.overflow(), tp.parallelLimit(),
+            tp.theoreticalOc(), effectiveOc, ticks, tp.energyUsage(), tp.storedEnergy(), tp.maxEnergy()
+        );
+        return new HostSnapshot(core, nextTp, cool, prev.cells());
     }
 
     private static List<EcoBuildPanel.VariantOption> buildVariantsFor(EcoCraftingSystemBlockEntity host) {

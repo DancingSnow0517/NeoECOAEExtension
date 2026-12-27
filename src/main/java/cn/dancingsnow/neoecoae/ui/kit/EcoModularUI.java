@@ -28,6 +28,20 @@ public final class EcoModularUI {
             .screenBackground(ScreenBackground.DIMMED);
     }
 
+    /**
+     * Builds a headless/embedded preview {@link ModularUI} without a player or container menu
+     * (e.g. for GuideME interactive pages).
+     */
+    public static ModularUI createPreview(UIElement root) {
+        root.addClass(ECO_SCREEN_CLASS);
+        var sheet = StylesheetManager.INSTANCE.getStylesheetSafe(ECO_STYLESHEET);
+        ModularUI mui = ModularUI.of(UI.of(root, List.of(sheet)))
+            .screenBackground(ScreenBackground.NONE);
+        mui.setTickWhileRending(true);
+        mui.setDrawTooltips(false);
+        return mui;
+    }
+
     public static boolean isEcoUI(@Nullable ModularUI mui) {
         return mui != null && mui.ui.rootElement.hasClass(ECO_SCREEN_CLASS);
     }

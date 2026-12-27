@@ -82,7 +82,7 @@ The <ItemLink id="neoecoae:large_integrated_working_station_interface" /> holds 
 
 # Upgrade Modules and Compatible Recipes
 
-![Upgrade module](../screenshots/working_station/upgrade_module.png)
+<ModularUI id="large_workstation" preset="upgrade_module" crop="171,24,78,48" scale="1.5" />
 
 The controller screen has one **upgrade module** slot at the upper right, and a machine can hold only one card. Different cards unlock the recipes of different mods.
 
@@ -93,18 +93,18 @@ A module only appears once its mod is installed.
 > From left to right: Applied Generators, Crystal Science, Advanced AE and the regular appearance
 
 <GameScene interactive={true} fullWidth={true} zoom="2">
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="0" y="0" z="0"></Block>
-  <Block id="neoecoae:integrated_working_station" p:formed="true" p:working="true" p:module="regular" x="1" y="1" z="0"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="2" y="1" z="1"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="4" y="0" z="0"></Block>
-  <Block id="neoecoae:integrated_working_station" p:formed="true" p:working="true" p:module="advanced_ae" x="5" y="1" z="0"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="6" y="1" z="1"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="8" y="0" z="0"></Block>
-  <Block id="neoecoae:integrated_working_station" p:formed="true" p:working="true" p:module="ae2cs" x="9" y="1" z="0"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="10" y="1" z="1"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="12" y="0" z="0"></Block>
-  <Block id="neoecoae:integrated_working_station" p:formed="true" p:working="true" p:module="appgen" x="13" y="1" z="0"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="14" y="1" z="1"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="0" y="0" z="0"></Block>
+  <Block id="neoecoae:integrated_working_station" p:formed="true" p:working="true" x="1" y="1" z="0"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="2" y="1" z="1"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="4" y="0" z="0"></Block>
+  <Block id="neoecoae:integrated_working_station" p:formed="true" p:working="true" x="5" y="1" z="0"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="6" y="1" z="1"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="8" y="0" z="0"></Block>
+  <Block id="neoecoae:integrated_working_station" p:formed="true" p:working="true" x="9" y="1" z="0"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="10" y="1" z="1"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="12" y="0" z="0"></Block>
+  <Block id="neoecoae:integrated_working_station" p:formed="true" p:working="true" x="13" y="1" z="0"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="14" y="1" z="1"></Block>
   <BlockAnnotation x="1" y="1" z="0" color="#878fa5">Regular (no module or the blank module)</BlockAnnotation>
   <BlockAnnotation x="5" y="1" z="0" color="#b668d0">Advanced AE</BlockAnnotation>
   <BlockAnnotation x="9" y="1" z="0" color="#7dcbe8">Crystal Science</BlockAnnotation>
@@ -122,7 +122,7 @@ The machine runs 256 parallel operations per batch by default, reaching up to 26
 
 ## Temperature Mechanic
 
-![Temperature](../screenshots/computation/temperature.png)
+<ModularUI id="large_workstation" preset="temperature" crop="171,68,78,140" scale="1.25" />
 
 Enabling **overclocking** and running the machine continuously raises its temperature, which in turn raises its tier, accelerating operation and increasing power use.
 
@@ -137,7 +137,7 @@ Once the machine stops working, its temperature **cools down naturally**.
 
 ## Preheat System
 
-![Preheat](../screenshots/computation/preheat.png)
+<ModularUI id="large_workstation" preset="preheat" crop="95,24,154,108" scale="1.25" />
 
 Instead of waiting for processing to heat the machine up, right-click the overclock button to toggle the **preheat system**, which keeps the machine in a high temperature zone at a continuous power cost.
 
@@ -163,22 +163,22 @@ The <ItemLink id="neoecoae:large_integrated_working_station_smart_cooling_module
 
 <Row>
 <GameScene interactive={true} zoom="3">
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="0" y="0" z="0"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="1" y="0" z="0"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="2" y="0" z="0"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="0" y="1" z="0"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="0" y="0" z="0"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="1" y="0" z="0"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="2" y="0" z="0"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="0" y="1" z="0"></Block>
   <Block id="neoecoae:integrated_working_station" p:formed="true" p:smart_cooling="true" x="1" y="1" z="0"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="2" y="1" z="0"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="2" y="1" z="0"></Block>
   <Block id="neoecoae:large_integrated_working_station_output_hatch" p:formed="true" x="0" y="0" z="1"></Block>
   <Block id="neoecoae:large_integrated_working_station_interface" p:formed="true" x="1" y="0" z="1"></Block>
   <Block id="neoecoae:large_integrated_working_station_input_hatch" p:formed="true" x="2" y="0" z="1"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="0" y="1" z="1"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="0" y="1" z="1"></Block>
   <Block id="neoecoae:large_integrated_working_station_smart_cooling_module" p:formed="true" p:facing="south" x="1" y="1" z="1"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="2" y="1" z="1"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="2" y="1" z="1"></Block>
   <IsometricCamera yaw="45" pitch="30" />
   <BlockAnnotation x="1" y="1" z="1" color="#66bb6a" />
 </GameScene>
-![Cooling controller](../screenshots/computation/cool_control.png)
+<ModularUI id="smart_cooling" />
 </Row>
 
 - **Thermostatic control**: when the temperature is too low it spends **power** to heat automatically; when too high it spends **coolant** to cool automatically

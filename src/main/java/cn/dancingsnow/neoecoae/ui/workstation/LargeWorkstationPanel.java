@@ -47,7 +47,12 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.fluid.FluidStacksResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Component-composed LDLib2 panel for the formed 3x2x2 Large Integrated Working Station,
@@ -56,20 +61,75 @@ import net.neoforged.neoforge.transfer.fluid.FluidStacksResourceHandler;
 public final class LargeWorkstationPanel {
     private static final int VISIBLE_TASK_ROWS = 3;
 
-    private final LargeIntegratedWorkingStationBlockEntity controller;
+    private final @Nullable LargeIntegratedWorkingStationBlockEntity controller;
     private final AtomicReference<TemperatureUnit> clientUnit = new AtomicReference<>(NEClientConfig.temperatureUnit());
     private Telemetry telemetry;
+    private boolean previewOverclock;
+    private boolean previewActiveCooling;
+    private int previewCoolantTier;
+    private int previewPreheatTier;
+    private ItemStack previewModuleStack = ItemStack.EMPTY;
+    private FluidStack previewInputFluid = FluidStack.EMPTY;
+    private FluidStack previewOutputFluid = FluidStack.EMPTY;
 
     private LargeWorkstationPanel(LargeIntegratedWorkingStationBlockEntity controller) {
         this.controller = controller;
         this.telemetry = controller.snapshotTelemetry();
     }
 
+    private LargeWorkstationPanel(
+        Telemetry telemetry,
+        boolean overclock,
+        boolean activeCooling,
+        int coolantTier,
+        int preheatTier,
+        ItemStack installedModule,
+        FluidStack inputFluid,
+        FluidStack outputFluid
+    ) {
+        this.controller = null;
+        this.telemetry = telemetry;
+        this.previewOverclock = overclock;
+        this.previewActiveCooling = activeCooling;
+        this.previewCoolantTier = coolantTier;
+        this.previewPreheatTier = preheatTier;
+        this.previewModuleStack = installedModule;
+        this.previewInputFluid = inputFluid;
+        this.previewOutputFluid = outputFluid;
+    }
+
     public static ModularUI create(LargeIntegratedWorkingStationBlockEntity controller, Player player) {
         return EcoModularUI.create(new LargeWorkstationPanel(controller).buildRoot(player), player);
     }
 
-    private UIElement buildRoot(Player player) {
+    /**
+     * Builds a live, interactive preview of the Large Integrated Working Station UI without a
+     * world block entity (used by the GuideME {@code <ModularUI>} extension).
+     */
+    public static UIElement createPreviewRoot(
+        Telemetry telemetry,
+        boolean overclock,
+        boolean activeCooling,
+        int coolantTier,
+        int preheatTier,
+        ItemStack installedModule,
+        FluidStack inputFluid,
+        FluidStack outputFluid
+    ) {
+        return new LargeWorkstationPanel(
+            telemetry,
+            overclock,
+            activeCooling,
+            coolantTier,
+            preheatTier,
+            installedModule,
+            inputFluid,
+            outputFluid
+        ).buildRoot(null);
+    }
+
+    private UIElement buildRoot(@Nullable Player player) {
+        Runnable[] refreshRef = new Runnable[1];
         UIElement root = EcoLayout.column()
             .addClass("panel_bg")
             .addClass("eco-large-panel-root");
@@ -147,7 +207,11 @@ public final class LargeWorkstationPanel {
             Button cancelBtn = new Button().noText();
             cancelBtn.addClass("eco-clear-fluid-btn");
             cancelBtn.layout(l -> l.width(12).height(11).paddingAll(0));
-            cancelBtn.setOnServerClick(e -> controller.cancelJob(queueScroll.scrollBar().offset() + rowIdx));
+            cancelBtn.setOnServerClick(e -> {
+                if (controller != null) {
+                    controller.cancelJob(queueScroll.scrollBar().offset() + rowIdx);
+                }
+            });
             cancelBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
                 Component.translatable("gui.neoecoae.large_workstation.return_task").withStyle(ChatFormatting.WHITE)
             ));
@@ -197,8 +261,9 @@ public final class LargeWorkstationPanel {
 
         UIElement parallelBar = EcoGauge.parallelBar(
             () -> {
-                int max = controller.currentMaxParallelism();
-                return max > 0 ? controller.currentParallelUsed() / (double) max : 0.0;
+                int max = controller != null ? controller.currentMaxParallelism() : telemetry.parallelMax();
+                long used = controller != null ? controller.currentParallelUsed() : telemetry.parallelUsed();
+                return max > 0 ? used / (double) max : 0.0;
             },
             this::parallelTooltip
         );
@@ -214,18 +279,29 @@ public final class LargeWorkstationPanel {
 
         TextElement ocLabel = sizedLabel("gui.neoecoae.large_workstation.overclock_short", 15, "eco-label-xxs-center", 5);
         Button ocSwitch = new Button().noText();
-        ocSwitch.addClass(controller.isOverclockEnabled() ? "eco-toggle-on" : "eco-toggle-off");
+        ocSwitch.addClass(isOverclockEnabled() ? "eco-toggle-on" : "eco-toggle-off");
         ocSwitch.layout(l -> l.width(15).height(26).marginTop(1).paddingAll(0));
-        ocSwitch.setOnServerClick(e -> {
-            if (e.button == 1) {
-                controller.togglePreheat();
-            } else {
-                controller.setOverclockEnabled(!controller.isOverclockEnabled());
-            }
-        });
+        if (controller != null) {
+            ocSwitch.setOnServerClick(e -> {
+                if (e.button == 1) {
+                    controller.togglePreheat();
+                } else {
+                    controller.setOverclockEnabled(!controller.isOverclockEnabled());
+                }
+            });
+        } else {
+            ocSwitch.setOnClick(e -> {
+                if (e.button == 1) {
+                    previewPreheatTier = previewPreheatTier == 0 ? 4 : (previewPreheatTier == 4 ? 6 : (previewPreheatTier == 6 ? 9 : 0));
+                } else {
+                    previewOverclock = !previewOverclock;
+                }
+                if (refreshRef[0] != null) refreshRef[0].run();
+            });
+        }
         ocSwitch.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
             Component.translatable("gui.neoecoae.large_workstation.overclock").withStyle(ChatFormatting.WHITE),
-            Component.translatable(controller.isOverclockEnabled()
+            Component.translatable(isOverclockEnabled()
                 ? "gui.neoecoae.common.enabled"
                 : "gui.neoecoae.common.disabled").withStyle(ChatFormatting.GRAY),
             Component.translatable("gui.neoecoae.large_workstation.overclock_hint").withStyle(ChatFormatting.GRAY)
@@ -235,12 +311,19 @@ public final class LargeWorkstationPanel {
 
         TextElement coolLabel = sizedLabel("gui.neoecoae.large_workstation.cooling_short", 15, "eco-label-xxs-center", 5);
         Button coolSwitch = new Button().noText();
-        coolSwitch.addClass(controller.isActiveCoolingEnabled() ? "eco-toggle-on" : "eco-toggle-off");
+        coolSwitch.addClass(isActiveCoolingEnabled() ? "eco-toggle-on" : "eco-toggle-off");
         coolSwitch.layout(l -> l.width(15).height(26).marginTop(1).paddingAll(0));
-        coolSwitch.setOnServerClick(e -> controller.setActiveCoolingEnabled(!controller.isActiveCoolingEnabled()));
+        if (controller != null) {
+            coolSwitch.setOnServerClick(e -> controller.setActiveCoolingEnabled(!controller.isActiveCoolingEnabled()));
+        } else {
+            coolSwitch.setOnClick(e -> {
+                previewActiveCooling = !previewActiveCooling;
+                if (refreshRef[0] != null) refreshRef[0].run();
+            });
+        }
         coolSwitch.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
             Component.translatable("gui.neoecoae.large_workstation.active_cooling").withStyle(ChatFormatting.WHITE),
-            Component.translatable(controller.isActiveCoolingEnabled()
+            Component.translatable(isActiveCoolingEnabled()
                 ? "gui.neoecoae.common.enabled"
                 : "gui.neoecoae.common.disabled").withStyle(ChatFormatting.GRAY)
         ));
@@ -268,7 +351,7 @@ public final class LargeWorkstationPanel {
         UIElement leftUpper = EcoLayout.row(queueCol, centerCol)
             .layout(l -> l.width(162).height(99).gapColumn(10));
 
-        var playerInv = EcoPlayerInventory.createPlayerInventory(player.getInventory(), null);
+        var playerInv = EcoPlayerInventory.createPlayerInventory(player != null ? player.getInventory() : null, null);
         playerInv.hotbar.layout(l -> l.marginTop(4));
 
         // 99 + 3 gap + 76 playerInv = 178px exact (matches right column 41 + 3 + 6 + 52 + 76 = 178px!)
@@ -298,11 +381,22 @@ public final class LargeWorkstationPanel {
             .addClass("eco-module-circuit-1")
             .layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(41).top(3).width(28).height(28));
         circuitOverlay.setAllowHitTest(false);
-        circuitOverlay.layout(l -> l.display(controller.hasInstalledModule() ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
+        circuitOverlay.layout(l -> l.display(hasInstalledModule() ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
 
-        ItemSlot moduleSlot = new ItemSlot(new ItemResourceHandlerSlot(
-            controller.moduleInventory().toResourceHandler(), 0
-        ).setCanPlace(LargeWorkstationPanel::isAllowedModule));
+        ItemSlot moduleSlot;
+        if (controller != null) {
+            moduleSlot = new ItemSlot(new ItemResourceHandlerSlot(
+                controller.moduleInventory().toResourceHandler(), 0
+            ).setCanPlace(LargeWorkstationPanel::isAllowedModule));
+        } else {
+            ItemStacksResourceHandler previewModuleHandler = new ItemStacksResourceHandler(1);
+            if (!previewModuleStack.isEmpty()) {
+                previewModuleHandler.set(0, ItemResource.of(previewModuleStack), 1);
+            }
+            moduleSlot = new ItemSlot(new ItemResourceHandlerSlot(previewModuleHandler, 0)
+                .setCanPlace(s -> false)
+                .setCanTake(p -> false));
+        }
         moduleSlot.addClass("eco-module-card-slot");
         moduleSlot.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(51).top(8).width(16).height(16));
 
@@ -332,21 +426,34 @@ public final class LargeWorkstationPanel {
             outHeaderLabel
         ).layout(l -> l.width(72).height(6).alignItems(AlignItems.CENTER));
 
-        LargeWorkstationInputHatchBlockEntity inHatch = controller.findInputHatch();
-        LargeWorkstationOutputHatchBlockEntity outHatch = controller.findOutputHatch();
-        FluidStacksResourceHandler inTankHandler = inHatch != null
-            ? inHatch.internalTank()
-            : new FluidStacksResourceHandler(1, LargeWorkstationInputHatchBlockEntity.CAPACITY);
-        FluidStacksResourceHandler outTankHandler = outHatch != null
-            ? outHatch.internalTank()
-            : new FluidStacksResourceHandler(1, LargeWorkstationOutputHatchBlockEntity.CAPACITY);
+        FluidStacksResourceHandler inTankHandler;
+        FluidStacksResourceHandler outTankHandler;
+        if (controller != null) {
+            LargeWorkstationInputHatchBlockEntity inHatch = controller.findInputHatch();
+            LargeWorkstationOutputHatchBlockEntity outHatch = controller.findOutputHatch();
+            inTankHandler = inHatch != null
+                ? inHatch.internalTank()
+                : new FluidStacksResourceHandler(1, LargeWorkstationInputHatchBlockEntity.CAPACITY);
+            outTankHandler = outHatch != null
+                ? outHatch.internalTank()
+                : new FluidStacksResourceHandler(1, LargeWorkstationOutputHatchBlockEntity.CAPACITY);
+        } else {
+            inTankHandler = new FluidStacksResourceHandler(1, LargeWorkstationInputHatchBlockEntity.CAPACITY);
+            if (!previewInputFluid.isEmpty()) {
+                inTankHandler.set(0, FluidResource.of(previewInputFluid), previewInputFluid.getAmount());
+            }
+            outTankHandler = new FluidStacksResourceHandler(1, LargeWorkstationOutputHatchBlockEntity.CAPACITY);
+            if (!previewOutputFluid.isEmpty()) {
+                outTankHandler.set(0, FluidResource.of(previewOutputFluid), previewOutputFluid.getAmount());
+            }
+        }
 
         UIElement thermometer = EcoGauge.thermometer(this::temperatureRatio, this::temperatureTooltip);
         UIElement energyBar = EcoGauge.energyBar(this::energyRatio, this::energyTooltip);
         energyBar.layout(l -> l.marginLeft(5));
-        UIElement inTank = EcoFluidTank.createBordered(inTankHandler, 0, true, true, 20, 48, 5);
+        UIElement inTank = EcoFluidTank.createBordered(inTankHandler, 0, controller != null, controller != null, 20, 48, 5);
         inTank.layout(l -> l.marginLeft(2));
-        UIElement outTank = EcoFluidTank.createBordered(outTankHandler, 0, true, false, 20, 48, 5);
+        UIElement outTank = EcoFluidTank.createBordered(outTankHandler, 0, controller != null, false, 20, 48, 5);
         outTank.layout(l -> l.marginLeft(3));
 
         UIElement gaugesRow = EcoLayout.row(thermometer, energyBar, inTank, outTank)
@@ -441,12 +548,12 @@ public final class LargeWorkstationPanel {
             boolean overheated = t.overheated();
             int parallelMax = t.parallelMax();
             long parallelUsed = t.parallelUsed();
-            boolean overclock = controller.isOverclockEnabled();
-            boolean cooling = controller.isActiveCoolingEnabled();
-            int coolantTier = controller.currentCoolantTier();
+            boolean overclock = isOverclockEnabled();
+            boolean cooling = isActiveCoolingEnabled();
+            int coolantTier = currentCoolantTier();
             double coolingPerSec = t.coolingPerSecond();
             double naturalCoolingPerSec = t.naturalCoolingPerSecond();
-            boolean moduleInstalled = controller.hasInstalledModule();
+            boolean moduleInstalled = hasInstalledModule();
             List<ActiveJob> jobs = t.activeJobs();
 
             // Parallel & queue
@@ -541,31 +648,37 @@ public final class LargeWorkstationPanel {
             ocRowSub.setText(Component.translatable("gui.neoecoae.large_workstation.parallel_cap_short",
                 formatCompact(parallelMax)));
         };
+        refreshRef[0] = refreshAll;
         refreshAll.run();
         queueScroll.scrollBar().onScroll(ignored -> refreshAll.run());
 
-        // Single open-UI-only S2C binding for high-frequency runtime telemetry (zero idle network traffic when UI closed)
-        BindableValue<Telemetry> telemetrySync = new BindableValue<>(telemetry);
-        telemetrySync.bind(DataBindingBuilder.create(controller::snapshotTelemetry, v -> {})
-            .syncType(Telemetry.class)
-            .c2sStrategy(SyncStrategy.NONE)
-            .build());
-        telemetrySync.registerValueListener(v -> {
-            if (v != null) {
-                telemetry = v;
-                refreshAll.run();
-            }
-        });
-        telemetrySync.setDisplay(false);
-        root.addChild(telemetrySync);
+        if (controller != null && player != null) {
+            // Single open-UI-only S2C binding for high-frequency runtime telemetry (zero idle network traffic when UI closed)
+            BindableValue<Telemetry> telemetrySync = new BindableValue<>(telemetry);
+            telemetrySync.bind(DataBindingBuilder.create(controller::snapshotTelemetry, v -> {})
+                .syncType(Telemetry.class)
+                .c2sStrategy(SyncStrategy.NONE)
+                .build());
+            telemetrySync.registerValueListener(v -> {
+                if (v != null) {
+                    telemetry = v;
+                    refreshAll.run();
+                }
+            });
+            telemetrySync.setDisplay(false);
+            root.addChild(telemetrySync);
 
-        if (player.level().isClientSide()) {
-            root.addEventListener(UIEvents.TICK, e -> refreshAll.run());
+            if (player.level().isClientSide()) {
+                root.addEventListener(UIEvents.TICK, e -> refreshAll.run());
+            }
         }
 
         // 3. Out-of-flow Left 3-button rail (?, AE/FE display unit, K/°C/°F/%) + Right-top blue info tab
+        Button guideBtn = player != null
+            ? EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/large_integrated_working_station.md")
+            : EcoSideBar.createGuideButton();
         root.addChild(EcoSideBar.leftButtons(List.of(
-            EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/large_integrated_working_station.md"),
+            guideBtn,
             buildPowerUnitButton(energyHeaderLabel),
             buildTempUnitButton(refreshAll)
         )));
@@ -622,10 +735,30 @@ public final class LargeWorkstationPanel {
         };
     }
 
+    private boolean isOverclockEnabled() {
+        return controller != null ? controller.isOverclockEnabled() : previewOverclock;
+    }
+
+    private boolean isActiveCoolingEnabled() {
+        return controller != null ? controller.isActiveCoolingEnabled() : previewActiveCooling;
+    }
+
+    private int currentCoolantTier() {
+        return controller != null ? controller.currentCoolantTier() : previewCoolantTier;
+    }
+
+    private int preheatTargetTier() {
+        return controller != null ? controller.preheatTargetTier() : previewPreheatTier;
+    }
+
+    private boolean hasInstalledModule() {
+        return controller != null ? controller.hasInstalledModule() : !previewModuleStack.isEmpty();
+    }
+
     private List<Component> statusInfoTooltip() {
         List<Component> lines = new ArrayList<>();
         int jobCount = telemetry.activeJobs().size();
-        int preheatTier = controller.preheatTargetTier();
+        int preheatTier = preheatTargetTier();
         lines.add(Component.translatable("gui.neoecoae.large_workstation.machine_status").withStyle(ChatFormatting.WHITE));
         if (telemetry.overheated()) {
             lines.add(Component.translatable("gui.neoecoae.large_workstation.status_overheated").withStyle(ChatFormatting.RED));
@@ -655,11 +788,13 @@ public final class LargeWorkstationPanel {
         if (!WorkstationThermal.temperatureEnabled(diff)) {
             return 0.0;
         }
-        return WorkstationThermal.toPercent(controller.thermalState().temperature(), diff) / 100.0;
+        double kelvin = controller != null ? controller.thermalState().temperature() : telemetry.temperature();
+        return WorkstationThermal.toPercent(kelvin, diff) / 100.0;
     }
 
     private double energyRatio() {
-        return controller.internalAePower() / LargeIntegratedWorkingStationBlockEntity.MAX_AE_STORAGE;
+        double stored = controller != null ? controller.internalAePower() : telemetry.internalAePower();
+        return stored / LargeIntegratedWorkingStationBlockEntity.MAX_AE_STORAGE;
     }
 
     private List<Component> temperatureTooltip() {
@@ -685,12 +820,12 @@ public final class LargeWorkstationPanel {
         TemperatureUnit unit = clientUnit.get();
         List<Component> lines = new ArrayList<>();
         lines.add(Component.translatable("gui.neoecoae.large_workstation.active_cooling").withStyle(ChatFormatting.WHITE));
-        lines.add(Component.translatable(controller.isActiveCoolingEnabled()
+        lines.add(Component.translatable(isActiveCoolingEnabled()
             ? "gui.neoecoae.common.enabled"
             : "gui.neoecoae.common.disabled").withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable(
             "gui.neoecoae.large_workstation.coolant_tooltip",
-            coolantName(controller.currentCoolantTier())
+            coolantName(currentCoolantTier())
         ).withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable(
             "gui.neoecoae.large_workstation.cooling_rate_tooltip",
@@ -715,10 +850,10 @@ public final class LargeWorkstationPanel {
     private List<Component> overclockTooltip() {
         ThermalDifficulty diff = WorkstationThermal.activeDifficulty();
         double energyMult = WorkstationThermal.energyMultiplier(telemetry.temperature(), diff);
-        int preheatTier = controller.preheatTargetTier();
+        int preheatTier = preheatTargetTier();
         List<Component> lines = new ArrayList<>();
         lines.add(Component.translatable("gui.neoecoae.large_workstation.overclock").withStyle(ChatFormatting.WHITE));
-        lines.add(Component.translatable(controller.isOverclockEnabled()
+        lines.add(Component.translatable(isOverclockEnabled()
             ? "gui.neoecoae.common.enabled"
             : "gui.neoecoae.common.disabled").withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable(
@@ -757,9 +892,15 @@ public final class LargeWorkstationPanel {
     }
 
     private String resolveModuleTitle() {
-        WorkstationModule module = controller.installedModule();
-        if (module != null) {
-            return module.item().getDefaultInstance().getHoverName().getString();
+        if (controller != null) {
+            WorkstationModule module = controller.installedModule();
+            if (module != null) {
+                return module.item().getDefaultInstance().getHoverName().getString();
+            }
+            return Component.translatable("gui.neoecoae.large_workstation.band_regular").getString();
+        }
+        if (!previewModuleStack.isEmpty()) {
+            return previewModuleStack.getHoverName().getString();
         }
         return Component.translatable("gui.neoecoae.large_workstation.band_regular").getString();
     }

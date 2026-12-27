@@ -50,6 +50,15 @@ public final class EcoFluidTank {
     ) {
         FluidSlot slot = new FluidSlot();
         slot.bind(handler, tankIndex);
+        FluidResource initialRes = handler.getResource(tankIndex);
+        long initialCap = handler.getCapacityAsLong(tankIndex, initialRes);
+        if (initialCap > 0L) {
+            slot.setCapacity((int) Math.min(Integer.MAX_VALUE, initialCap));
+        }
+        long initialAmt = handler.getAmountAsLong(tankIndex);
+        if (!initialRes.isEmpty() && initialAmt > 0L) {
+            slot.setFluid(initialRes.toStack((int) Math.min(Integer.MAX_VALUE, initialAmt)), false);
+        }
         slot.amountLabel.setAllowHitTest(false);
         slot.setAllowClickFilled(allowFill);
         slot.setAllowClickDrained(allowDrain);

@@ -15,7 +15,7 @@ Read [ECO Crafting System](crafting_system.md) first, or use the [Multiblock Aut
 
 ## Interface Overview
 
-![Crafting controller interface, with six main regions marked](../screenshots/crafting/overview.png)
+<ModularUI id="crafting_controller" preset="overview" />
 
 1. **Worker layout**: each column is one physical FX.
    The upper and lower markers correspond to FT cores; outputs can be viewed while a task is running.
@@ -23,7 +23,7 @@ Read [ECO Crafting System](crafting_system.md) first, or use the [Multiblock Aut
    A blue upper half means the switch is on.
 3. **Queue**: craft count, batch capacity and utilization.
    Hover to read complete numbers.
-4. **Parallel**: FT capacity, FX batch limit and overflow ratio.<br>
+4. **Parallel**: FT capacity, FX batch limit and overflow ratio.<br />
    Hover to view processing time and effective overclock.
 5. **Power and fluids**: power use, cooling point buffer and cooling products.
    The coolant gauge shows the buffer, while the hot fluid gauge shows the fluid in the output hatch.
@@ -45,7 +45,7 @@ Once ordinary operation works, increase the batch size and speed.
 
 ## Step 2: Enable the Right Overclock Switch
 
-![The right overclock switch is on, the left active cooling switch is off](../screenshots/crafting/overclock.png)
+<ModularUI id="crafting_controller" preset="overclock" crop="2,65,52,69" scale="1.5" />
 
 Click the **overclock** switch on the right so its upper half turns blue.
 In the screenshot the left cooling switch is still off.
@@ -59,13 +59,13 @@ Active cooling can eliminate the extra power cost of overclocking.
 
 ## Step 3: Enable the Left Active Cooling Switch
 
-![Both left active cooling and right overclocking are on](../screenshots/crafting/active-cooling.png)
+<ModularUI id="crafting_controller" preset="active_cooling" crop="2,65,52,69" scale="1.5" />
 
 Click the **cooling** switch on the left so both switches turn blue.
 Feed coolant into the <ItemLink id="neoecoae:input_hatch" />.
 Leave drain space for the <ItemLink id="neoecoae:output_hatch" />.
 
-![Cooling point buffer, hot fluid and the current coolant tier](../screenshots/crafting/coolant.png)
+<ModularUI id="crafting_controller" preset="coolant" crop="168,65,83,149" scale="1.25" />
 
 The summary reads **water / OC limit 2**, meaning it supports at most 2 overclock levels.
 
@@ -78,7 +78,7 @@ For the products of other coolants, see the cooling recipes in JEI.
 
 ## Step 4: Hover to See the Real Effective Speed
 
-![The parallel region tooltip shows 4t processing time and overclock 2 / 9](../screenshots/crafting/effective-overclock.png)
+<ModularUI id="crafting_controller" preset="effective_overclock" crop="108,65,64,69" scale="1.5" />
 
 Move the mouse over the **parallel** region to view processing time and overclock.
 
@@ -111,7 +111,7 @@ See [ECO Computation System](computation_system.md) for how to use the CPU.
 
 ### The Output Hatch Is Full
 
-![The hot fluid tooltip shows steam 16k / 16k mB](../screenshots/crafting/output-full.png)
+<ModularUI id="crafting_controller" preset="output_full" crop="168,65,83,69" scale="1.5" />
 
 In this example the "hot fluid" gauge is full, showing **steam 16k / 16k mB**.
 

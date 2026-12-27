@@ -15,7 +15,7 @@ navigation:
 
 ## 界面说明
 
-![合成控制器界面，标出六个主要区域](../screenshots/crafting/overview.png)
+<ModularUI id="crafting_controller" preset="overview" />
 
 1. **工作核心排列**：每列对应一个物理 FX。  
    上下标记对应 FT 核心，有任务时可查看产物。
@@ -23,7 +23,7 @@ navigation:
    开关上半部亮蓝色表示开启。
 3. **队列**：合成数量、批量容量和占用比例。  
    悬停可查看完整数字。
-4. **并行**：FT 能力、FX 批量上限和溢出比例。<br>
+4. **并行**：FT 能力、FX 批量上限和溢出比例。<br />
    悬停可查看耗时和生效超频。
 5. **能耗与流体**：能耗、冷却值缓冲和冷却产物。  
    冷却液刻度显示缓冲，热流体刻度显示输出仓流体。
@@ -45,7 +45,7 @@ ECO 合成主机执行样板，合成 CPU 负责安排任务。
 
 ## 第二步：开启右侧超频开关
 
-![右侧超频开关开启，左侧主动冷却开关关闭](../screenshots/crafting/overclock.png)
+<ModularUI id="crafting_controller" preset="overclock" crop="2,65,52,69" scale="1.5" />
 
 点击右侧 **超频** 开关，使其上半部亮蓝色。  
 截图中左侧冷却仍关闭。
@@ -59,13 +59,13 @@ ECO 合成主机执行样板，合成 CPU 负责安排任务。
 
 ## 第三步：开启左侧主动冷却开关
 
-![左侧主动冷却与右侧超频均开启](../screenshots/crafting/active-cooling.png)
+<ModularUI id="crafting_controller" preset="active_cooling" crop="2,65,52,69" scale="1.5" />
 
 点击左侧 **冷却** 开关，使两个开关都亮蓝色。  
 向 <ItemLink id="neoecoae:input_hatch" /> 送入冷却液。  
 为 <ItemLink id="neoecoae:output_hatch" /> 准备排液空间。
 
-![冷却值缓冲、热流体和当前冷却液等级](../screenshots/crafting/coolant.png)
+<ModularUI id="crafting_controller" preset="coolant" crop="168,65,83,149" scale="1.25" />
 
 摘要显示 **水 / OC上限 2**，表示最多支持 2 级超频。
 
@@ -78,7 +78,7 @@ ECO 合成主机执行样板，合成 CPU 负责安排任务。
 
 ## 第四步：悬停查看真正生效的速度
 
-![并行区域悬浮提示显示耗时 4t、超频 2 / 9](../screenshots/crafting/effective-overclock.png)
+<ModularUI id="crafting_controller" preset="effective_overclock" crop="108,65,64,69" scale="1.5" />
 
 把鼠标移到 **并行** 区域，查看耗时和超频。
 
@@ -111,7 +111,7 @@ CPU 的使用方式见 [ECO 计算系统](computation_system.md)。
 
 ### 输出仓满了
 
-![热流体悬浮提示显示蒸汽 16k / 16k mB](../screenshots/crafting/output-full.png)
+<ModularUI id="crafting_controller" preset="output_full" crop="168,65,83,69" scale="1.5" />
 
 本例“热流体”刻度已满，显示 **蒸汽 16k / 16k mB**。
 

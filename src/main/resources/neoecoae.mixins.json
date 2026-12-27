@@ -14,7 +14,8 @@
     "ae2.CraftingStatusMenuMixin"
   ],
   "client": [
-    "ae2.client.CpuSelectionListMixin"
+    "ae2.client.CpuSelectionListMixin",
+    "guideme.client.DefaultExtensionsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

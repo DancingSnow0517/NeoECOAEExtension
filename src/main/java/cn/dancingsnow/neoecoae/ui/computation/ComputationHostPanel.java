@@ -41,6 +41,7 @@ import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -90,9 +91,40 @@ public final class ComputationHostPanel {
         return EcoModularUI.create(buildRoot(host, player), player);
     }
 
+    /**
+     * Builds a live, interactive preview of the Computation Host UI without a world block entity
+     * (used by the GuideME {@code <ModularUI>} extension).
+     */
+    public static UIElement createPreviewRoot(
+        HostSnapshot initial,
+        int tierLevel,
+        ItemStack hostBlockStack,
+        ItemStack sampleCell
+    ) {
+        return buildRoot(null, null, initial, tierLevel, hostBlockStack, sampleCell);
+    }
+
     static UIElement buildRoot(EcoComputationSystemBlockEntity host, Player player) {
-        HostSnapshot initial = host.snapshotHost();
+        return buildRoot(
+            host,
+            player,
+            host.snapshotHost(),
+            host.tier().level(),
+            new ItemStack(host.getBlockState().getBlock()),
+            ItemStack.EMPTY
+        );
+    }
+
+    private static UIElement buildRoot(
+        @Nullable EcoComputationSystemBlockEntity host,
+        @Nullable Player player,
+        HostSnapshot initial,
+        int tierLevel,
+        ItemStack hostBlockStack,
+        ItemStack sampleCell
+    ) {
         AtomicReference<HostSnapshot> snapshotRef = new AtomicReference<>(initial);
+        Runnable[] applyRef = new Runnable[1];
 
         UIElement root = EcoLayout.column()
             .addClass("panel_bg")
@@ -100,28 +132,73 @@ public final class ComputationHostPanel {
             .layout(l -> l.width(PANEL_WIDTH).height(PANEL_HEIGHT));
         root.setOverflowVisible(true);
 
-        // Server RPCs
-        RPCEmitter cycleModeRpc = root.addRPCEvent(RPCEventBuilder.simple(host::cycleCpuSelectionMode));
-        RPCEmitter adjustFreqRpc = root.addRPCEvent(RPCEventBuilder.simple(Integer.class, delta -> {
-            if (delta != null && delta != 0) {
-                host.setNetworkFrequency(EcoCraftingFrequency.normalize(host.networkFrequency() + delta));
-            }
-        }));
-        RPCEmitter toggleDepthRpc = root.addRPCEvent(RPCEventBuilder.simple(host::toggleSubstitutions));
-        RPCEmitter toggleCycleRpc = root.addRPCEvent(RPCEventBuilder.simple(host::toggleCyclePlanning));
-        RPCEmitter toggleFastRpc = root.addRPCEvent(RPCEventBuilder.simple(host::toggleFastPlanner));
-        RPCEmitter toggleJobSuspendRpc = root.addRPCEvent(RPCEventBuilder.simple(Integer.class, idx -> {
-            if (idx != null && idx >= 0) {
-                host.toggleJobSuspendedByIndex(idx);
-            }
-        }));
-        RPCEmitter cancelJobRpc = root.addRPCEvent(RPCEventBuilder.simple(Integer.class, idx -> {
-            if (idx != null && idx >= 0) {
-                host.cancelJobByIndex(idx);
-            }
-        }));
+        // Server RPCs (or local interactive mutations in GuideME preview mode)
+        Runnable onCycleMode;
+        Consumer<Integer> onAdjustFreq;
+        Runnable onToggleDepth;
+        Runnable onToggleCycle;
+        Runnable onToggleFast;
+        Consumer<Integer> onToggleJobSuspend;
+        Consumer<Integer> onCancelJob;
+        if (host != null) {
+            RPCEmitter cycleModeRpc = root.addRPCEvent(RPCEventBuilder.simple(host::cycleCpuSelectionMode));
+            RPCEmitter adjustFreqRpc = root.addRPCEvent(RPCEventBuilder.simple(Integer.class, delta -> {
+                if (delta != null && delta != 0) {
+                    host.setNetworkFrequency(EcoCraftingFrequency.normalize(host.networkFrequency() + delta));
+                }
+            }));
+            RPCEmitter toggleDepthRpc = root.addRPCEvent(RPCEventBuilder.simple(host::toggleSubstitutions));
+            RPCEmitter toggleCycleRpc = root.addRPCEvent(RPCEventBuilder.simple(host::toggleCyclePlanning));
+            RPCEmitter toggleFastRpc = root.addRPCEvent(RPCEventBuilder.simple(host::toggleFastPlanner));
+            RPCEmitter toggleJobSuspendRpc = root.addRPCEvent(RPCEventBuilder.simple(Integer.class, idx -> {
+                if (idx != null && idx >= 0) {
+                    host.toggleJobSuspendedByIndex(idx);
+                }
+            }));
+            RPCEmitter cancelJobRpc = root.addRPCEvent(RPCEventBuilder.simple(Integer.class, idx -> {
+                if (idx != null && idx >= 0) {
+                    host.cancelJobByIndex(idx);
+                }
+            }));
+            onCycleMode = cycleModeRpc::send;
+            onAdjustFreq = adjustFreqRpc::send;
+            onToggleDepth = toggleDepthRpc::send;
+            onToggleCycle = toggleCycleRpc::send;
+            onToggleFast = toggleFastRpc::send;
+            onToggleJobSuspend = toggleJobSuspendRpc::send;
+            onCancelJob = cancelJobRpc::send;
+        } else {
+            onCycleMode = () -> {
+                snapshotRef.updateAndGet(ComputationHostPanel::previewCycleMode);
+                if (applyRef[0] != null) applyRef[0].run();
+            };
+            onAdjustFreq = delta -> {
+                if (delta != null && delta != 0) {
+                    snapshotRef.updateAndGet(s -> previewAdjustFreq(s, delta));
+                    if (applyRef[0] != null) applyRef[0].run();
+                }
+            };
+            onToggleDepth = () -> {
+                snapshotRef.updateAndGet(s -> previewToggleSwitch(s, 0));
+                if (applyRef[0] != null) applyRef[0].run();
+            };
+            onToggleCycle = () -> {
+                snapshotRef.updateAndGet(s -> previewToggleSwitch(s, 1));
+                if (applyRef[0] != null) applyRef[0].run();
+            };
+            onToggleFast = () -> {
+                snapshotRef.updateAndGet(s -> previewToggleSwitch(s, 2));
+                if (applyRef[0] != null) applyRef[0].run();
+            };
+            onToggleJobSuspend = idx -> {
+                if (idx != null) {
+                    snapshotRef.updateAndGet(s -> previewToggleJobSuspend(s, idx));
+                    if (applyRef[0] != null) applyRef[0].run();
+                }
+            };
+            onCancelJob = idx -> {};
+        }
 
-        int tierLevel = host.tier().level();
         String tierDigitClass = tierLevel >= 3 ? "eco-host-tier-9" : (tierLevel >= 2 ? "eco-host-tier-6" : "eco-host-tier-4");
         String markerTopClass = tierLevel >= 3 ? "eco-computation-marker-l9-top"
             : (tierLevel >= 2 ? "eco-computation-marker-l6-top" : "eco-computation-marker-l4-top");
@@ -164,7 +241,6 @@ public final class ComputationHostPanel {
         // ---------------------------------------------------------------------
         UIElement topMarker = new UIElement().addClass(markerTopClass).layout(l -> l.width(14).height(8));
         UIElement botMarker = new UIElement().addClass(markerBotClass).layout(l -> l.width(14).height(8));
-        ItemStack hostBlockStack = new ItemStack(host.getBlockState().getBlock());
         UIElement hostBlockIcon = new UIElement().layout(l -> l.width(16).height(16));
         hostBlockIcon.getStyle().backgroundTexture(new ItemStackTexture(hostBlockStack));
         hostBlockIcon.setAllowHitTest(false);
@@ -196,55 +272,98 @@ public final class ComputationHostPanel {
             .layout(l -> l.width(18).height(38));
         conduits.setAllowHitTest(false);
 
-        ResourceHandler<ItemResource> driveBayHandler = new ResourceHandler<>() {
-            private @Nullable EcoComputationDriveBlockEntity resolveDrive(int slotIndex) {
-                int row = slotIndex / DRIVE_COLS;
-                int col = slotIndex % DRIVE_COLS;
-                int logicalCol = host.isMirrored() ? (DRIVE_COLS - 1 - col) : col;
-                List<EcoComputationDriveBlockEntity> list = row == 0 ? host.upperDrives() : host.lowerDrives();
-                return logicalCol >= 0 && logicalCol < list.size() ? list.get(logicalCol) : null;
-            }
+        ItemResource previewCellRes = sampleCell.isEmpty() ? ItemResource.EMPTY : ItemResource.of(sampleCell);
+        ResourceHandler<ItemResource> driveBayHandler = host != null
+            ? new ResourceHandler<>() {
+                private @Nullable EcoComputationDriveBlockEntity resolveDrive(int slotIndex) {
+                    int row = slotIndex / DRIVE_COLS;
+                    int col = slotIndex % DRIVE_COLS;
+                    int logicalCol = host.isMirrored() ? (DRIVE_COLS - 1 - col) : col;
+                    List<EcoComputationDriveBlockEntity> list = row == 0 ? host.upperDrives() : host.lowerDrives();
+                    return logicalCol >= 0 && logicalCol < list.size() ? list.get(logicalCol) : null;
+                }
 
-            @Override
-            public int size() {
-                return DRIVE_SLOTS;
-            }
+                @Override
+                public int size() {
+                    return DRIVE_SLOTS;
+                }
 
-            @Override
-            public ItemResource getResource(int index) {
-                EcoComputationDriveBlockEntity drive = resolveDrive(index);
-                return drive == null ? ItemResource.EMPTY : drive.cellHandler().getResource(0);
-            }
+                @Override
+                public ItemResource getResource(int index) {
+                    EcoComputationDriveBlockEntity drive = resolveDrive(index);
+                    return drive == null ? ItemResource.EMPTY : drive.cellHandler().getResource(0);
+                }
 
-            @Override
-            public long getAmountAsLong(int index) {
-                EcoComputationDriveBlockEntity drive = resolveDrive(index);
-                return drive == null ? 0L : drive.cellHandler().getAmountAsLong(0);
-            }
+                @Override
+                public long getAmountAsLong(int index) {
+                    EcoComputationDriveBlockEntity drive = resolveDrive(index);
+                    return drive == null ? 0L : drive.cellHandler().getAmountAsLong(0);
+                }
 
-            @Override
-            public long getCapacityAsLong(int index, ItemResource resource) {
-                return resolveDrive(index) == null ? 0L : 1L;
-            }
+                @Override
+                public long getCapacityAsLong(int index, ItemResource resource) {
+                    return resolveDrive(index) == null ? 0L : 1L;
+                }
 
-            @Override
-            public boolean isValid(int index, ItemResource resource) {
-                EcoComputationDriveBlockEntity drive = resolveDrive(index);
-                return drive != null && !resource.isEmpty() && IEcoComputationCellItem.of(resource.toStack(1)) != null;
-            }
+                @Override
+                public boolean isValid(int index, ItemResource resource) {
+                    EcoComputationDriveBlockEntity drive = resolveDrive(index);
+                    return drive != null && !resource.isEmpty() && IEcoComputationCellItem.of(resource.toStack(1)) != null;
+                }
 
-            @Override
-            public int insert(int index, ItemResource resource, int amount, TransactionContext transaction) {
-                EcoComputationDriveBlockEntity drive = resolveDrive(index);
-                return drive == null ? 0 : drive.cellHandler().insert(0, resource, amount, transaction);
-            }
+                @Override
+                public int insert(int index, ItemResource resource, int amount, TransactionContext transaction) {
+                    EcoComputationDriveBlockEntity drive = resolveDrive(index);
+                    return drive == null ? 0 : drive.cellHandler().insert(0, resource, amount, transaction);
+                }
 
-            @Override
-            public int extract(int index, ItemResource resource, int amount, TransactionContext transaction) {
-                EcoComputationDriveBlockEntity drive = resolveDrive(index);
-                return drive == null ? 0 : drive.cellHandler().extract(0, resource, amount, transaction);
+                @Override
+                public int extract(int index, ItemResource resource, int amount, TransactionContext transaction) {
+                    EcoComputationDriveBlockEntity drive = resolveDrive(index);
+                    return drive == null ? 0 : drive.cellHandler().extract(0, resource, amount, transaction);
+                }
             }
-        };
+            : new ResourceHandler<>() {
+                private boolean activeSlot(int index) {
+                    int col = index % DRIVE_COLS;
+                    return col < snapshotRef.get().core().columnCount() && !previewCellRes.isEmpty();
+                }
+
+                @Override
+                public int size() {
+                    return DRIVE_SLOTS;
+                }
+
+                @Override
+                public ItemResource getResource(int index) {
+                    return activeSlot(index) ? previewCellRes : ItemResource.EMPTY;
+                }
+
+                @Override
+                public long getAmountAsLong(int index) {
+                    return activeSlot(index) ? 1L : 0L;
+                }
+
+                @Override
+                public long getCapacityAsLong(int index, ItemResource resource) {
+                    return 1L;
+                }
+
+                @Override
+                public boolean isValid(int index, ItemResource resource) {
+                    return false;
+                }
+
+                @Override
+                public int insert(int index, ItemResource resource, int amount, TransactionContext transaction) {
+                    return 0;
+                }
+
+                @Override
+                public int extract(int index, ItemResource resource, int amount, TransactionContext transaction) {
+                    return 0;
+                }
+            };
 
         List<ColumnView> columnViews = new ArrayList<>(DRIVE_COLS);
         UIElement columnsRow = EcoLayout.row()
@@ -323,21 +442,21 @@ public final class ComputationHostPanel {
         Button depthToggle = createVerticalSwitch(
             () -> snapshotRef.get().core().allowSubstitutions(),
             "depth",
-            toggleDepthRpc
+            onToggleDepth
         );
         depthToggle.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(4).top(14).width(15).height(26));
 
         Button cycleToggle = createVerticalSwitch(
             () -> snapshotRef.get().core().cyclePlanning(),
             "cycle",
-            toggleCycleRpc
+            onToggleCycle
         );
         cycleToggle.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(27).top(14).width(15).height(26));
 
         Button fastToggle = createVerticalSwitch(
             () -> snapshotRef.get().core().fastPlanner(),
             "fast",
-            toggleFastRpc
+            onToggleFast
         );
         fastToggle.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(50).top(14).width(15).height(26));
 
@@ -406,7 +525,10 @@ public final class ComputationHostPanel {
         // Row 5: Bottom Row (242 x 76, marginTop 5)
         //   Player Inventory (162 x 76) + Status Card (76 x 76, ml 4)
         // ---------------------------------------------------------------------
-        InventorySlots playerInv = EcoPlayerInventory.createPlayerInventory(player.getInventory(), null);
+        InventorySlots playerInv = EcoPlayerInventory.createPlayerInventory(
+            player != null ? player.getInventory() : null,
+            null
+        );
         playerInv.hotbar.layout(l -> l.marginTop(4));
 
         // Status Row 1: Connection + Net Channel
@@ -486,7 +608,7 @@ public final class ComputationHostPanel {
             if (r > 0) {
                 drawerListCol.addChild(new UIElement().addClass("eco-task-row-divider").layout(l -> l.width(67).height(1)));
             }
-            DrawerJobSlot slotView = new DrawerJobSlot(toggleJobSuspendRpc, cancelJobRpc);
+            DrawerJobSlot slotView = new DrawerJobSlot(onToggleJobSuspend, onCancelJob);
             jobSlots.add(slotView);
             drawerListCol.addChild(slotView.row);
         }
@@ -561,26 +683,29 @@ public final class ComputationHostPanel {
             return lines;
         });
 
-        List<EcoBuildPanel.VariantOption> buildVariants = buildVariantsFor(host);
-        UIElement builderWindow = EcoBuildPanel.createFloatingWindow(
-            Component.translatable("gui.neoecoae.builder.title"),
-            player,
-            host.getBlockPos(),
-            host::frontFacing,
-            buildVariants,
-            () -> {
-                if (host.getLevel() instanceof ServerLevel serverLevel) {
-                    host.recheckStructure(serverLevel);
+        UIElement builderWindow = (host != null && player != null)
+            ? EcoBuildPanel.createFloatingWindow(
+                Component.translatable("gui.neoecoae.builder.title"),
+                player,
+                host.getBlockPos(),
+                host::frontFacing,
+                buildVariantsFor(host),
+                () -> {
+                    if (host.getLevel() instanceof ServerLevel serverLevel) {
+                        host.recheckStructure(serverLevel);
+                    }
                 }
-            }
-        );
+            )
+            : null;
 
         Button builderBtn = EcoSideBar.createIconButton("eco-icon-builder");
         Button jobsBtn = EcoSideBar.createIconButton("eco-icon-cpu-selector-closed");
 
         builderBtn.setOnClick(e -> {
-            boolean open = builderWindow.isDisplayed();
-            builderWindow.layout(l -> l.display(open ? TaffyDisplay.NONE : TaffyDisplay.FLEX));
+            if (builderWindow != null) {
+                boolean open = builderWindow.isDisplayed();
+                builderWindow.layout(l -> l.display(open ? TaffyDisplay.NONE : TaffyDisplay.FLEX));
+            }
         });
         builderBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
             Component.translatable("gui.neoecoae.builder.title").withStyle(ChatFormatting.WHITE),
@@ -617,7 +742,7 @@ public final class ComputationHostPanel {
         });
         modeBtn.setOnClick(e -> {
             if (e.button == 0) {
-                cycleModeRpc.send();
+                onCycleMode.run();
             }
         });
         modeBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
@@ -631,11 +756,11 @@ public final class ComputationHostPanel {
         Button freqBtn = EcoSideBar.createIconButton("eco-icon-priority");
         freqBtn.addEventListener(UIEvents.MOUSE_DOWN, e -> {
             if (e.button == 0) {
-                adjustFreqRpc.send(1);
+                onAdjustFreq.accept(1);
                 e.hasHandler = true;
                 e.stopImmediatePropagation();
             } else if (e.button == 1) {
-                adjustFreqRpc.send(-1);
+                onAdjustFreq.accept(-1);
                 e.hasHandler = true;
                 e.stopImmediatePropagation();
             }
@@ -669,14 +794,19 @@ public final class ComputationHostPanel {
             Component.translatable("gui.neoecoae.computation.ui.jobs_toggle_hint").withStyle(ChatFormatting.GRAY)
         ));
 
+        Button guideBtn = player != null
+            ? EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/computation_system.md")
+            : EcoSideBar.createGuideButton();
         root.addChild(EcoSideBar.leftButtons(List.of(
-            EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/computation_system.md"),
+            guideBtn,
             builderBtn,
             modeBtn,
             freqBtn,
             jobsBtn
         )));
-        root.addChild(builderWindow);
+        if (builderWindow != null) {
+            root.addChild(builderWindow);
+        }
         root.addChild(rightInfoTab);
         root.addChild(cpuDrawer);
 
@@ -826,22 +956,96 @@ public final class ComputationHostPanel {
             refreshDrawer.run();
         };
 
-        BindableValue<HostSnapshot> snapshotBind = new BindableValue<>(initial);
-        snapshotBind.setDisplay(false);
-        snapshotBind.bind(DataBindingBuilder.create(host::snapshotHost, v -> {})
-            .syncType(HostSnapshot.class)
-            .s2cStrategy(SyncStrategy.CHANGED_PERIODIC)
-            .build());
-        snapshotBind.registerValueListener(next -> {
-            if (next != null) {
-                snapshotRef.set(next);
-                applySnapshot.run();
-            }
-        });
-        root.addChild(snapshotBind);
+        applyRef[0] = applySnapshot;
+        if (host != null) {
+            BindableValue<HostSnapshot> snapshotBind = new BindableValue<>(initial);
+            snapshotBind.setDisplay(false);
+            snapshotBind.bind(DataBindingBuilder.create(host::snapshotHost, v -> {})
+                .syncType(HostSnapshot.class)
+                .s2cStrategy(SyncStrategy.CHANGED_PERIODIC)
+                .build());
+            snapshotBind.registerValueListener(next -> {
+                if (next != null) {
+                    snapshotRef.set(next);
+                    applySnapshot.run();
+                }
+            });
+            root.addChild(snapshotBind);
+        }
 
         applySnapshot.run();
         return root;
+    }
+
+    private static HostSnapshot previewToggleSwitch(HostSnapshot s, int which) {
+        var c = s.core();
+        boolean depth = which == 0 ? !c.allowSubstitutions() : c.allowSubstitutions();
+        boolean cycle = which == 1 ? !c.cyclePlanning() : c.cyclePlanning();
+        boolean fast = which == 2 ? !c.fastPlanner() : c.fastPlanner();
+        return new HostSnapshot(
+            new EcoComputationSystemBlockEntity.CoreMetrics(
+                c.formed(), c.mirrored(), c.online(), c.endgameActive(),
+                depth, cycle, fast,
+                c.networkFrequency(), c.networkMultiplier(),
+                c.normalSwitches(), c.highEnergySwitches(),
+                c.selectionModeOrdinal(), c.columnCount()
+            ),
+            s.capacity(),
+            s.endgameBlockers(),
+            s.jobs(),
+            s.columns()
+        );
+    }
+
+    private static HostSnapshot previewCycleMode(HostSnapshot s) {
+        var c = s.core();
+        int nextMode = (c.selectionModeOrdinal() + 1) % 3;
+        return new HostSnapshot(
+            new EcoComputationSystemBlockEntity.CoreMetrics(
+                c.formed(), c.mirrored(), c.online(), c.endgameActive(),
+                c.allowSubstitutions(), c.cyclePlanning(), c.fastPlanner(),
+                c.networkFrequency(), c.networkMultiplier(),
+                c.normalSwitches(), c.highEnergySwitches(),
+                nextMode, c.columnCount()
+            ),
+            s.capacity(),
+            s.endgameBlockers(),
+            s.jobs(),
+            s.columns()
+        );
+    }
+
+    private static HostSnapshot previewAdjustFreq(HostSnapshot s, int delta) {
+        var c = s.core();
+        int nextFreq = EcoCraftingFrequency.normalize(c.networkFrequency() + delta);
+        return new HostSnapshot(
+            new EcoComputationSystemBlockEntity.CoreMetrics(
+                c.formed(), c.mirrored(), c.online(), c.endgameActive(),
+                c.allowSubstitutions(), c.cyclePlanning(), c.fastPlanner(),
+                nextFreq, c.networkMultiplier(),
+                c.normalSwitches(), c.highEnergySwitches(),
+                c.selectionModeOrdinal(), c.columnCount()
+            ),
+            s.capacity(),
+            s.endgameBlockers(),
+            s.jobs(),
+            s.columns()
+        );
+    }
+
+    private static HostSnapshot previewToggleJobSuspend(HostSnapshot s, int index) {
+        List<ActiveJobInfo> updated = new ArrayList<>(s.jobs().size());
+        for (ActiveJobInfo job : s.jobs()) {
+            if (job.index() == index) {
+                updated.add(new ActiveJobInfo(
+                    job.index(), job.outputItem(), job.outputAmount(),
+                    job.startItems(), job.remainingItems(), job.reservedBytes(), !job.suspended(), job.cantStoreItems()
+                ));
+            } else {
+                updated.add(job);
+            }
+        }
+        return new HostSnapshot(s.core(), s.capacity(), s.endgameBlockers(), List.copyOf(updated), s.columns());
     }
 
     private static UIElement buildStatCard(
@@ -884,14 +1088,14 @@ public final class ComputationHostPanel {
     private static Button createVerticalSwitch(
         java.util.function.BooleanSupplier stateSupplier,
         String key,
-        RPCEmitter toggleRpc
+        Runnable onToggle
     ) {
         Button btn = new Button().noText();
         btn.addClass("eco-toggle-switch");
         btn.addClass("eco-toggle-off");
         btn.setOnClick(e -> {
             if (e.button == 0) {
-                toggleRpc.send();
+                onToggle.run();
             }
         });
         attachSwitchStatusTooltip(btn, stateSupplier, key);
@@ -1065,7 +1269,7 @@ public final class ComputationHostPanel {
         private final UIElement progressFill;
         private @Nullable ActiveJobInfo currentInfo;
 
-        private DrawerJobSlot(RPCEmitter toggleSuspendRpc, RPCEmitter cancelRpc) {
+        private DrawerJobSlot(Consumer<Integer> onToggleSuspend, Consumer<Integer> onCancel) {
             this.iconEl = new UIElement()
                 .layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(52).top(6).width(12).height(12).display(TaffyDisplay.NONE));
             this.iconEl.setAllowHitTest(false);
@@ -1096,11 +1300,11 @@ public final class ComputationHostPanel {
                     return;
                 }
                 if (e.button == 0) {
-                    toggleSuspendRpc.send(info.index());
+                    onToggleSuspend.accept(info.index());
                     e.hasHandler = true;
                     e.stopImmediatePropagation();
                 } else if (e.button == 1) {
-                    cancelRpc.send(info.index());
+                    onCancel.accept(info.index());
                     e.hasHandler = true;
                     e.stopImmediatePropagation();
                 }

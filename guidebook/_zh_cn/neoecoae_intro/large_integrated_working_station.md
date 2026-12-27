@@ -82,7 +82,7 @@ item_ids:
 
 # 升级模块与兼容配方
 
-![升级模块](../screenshots/working_station/upgrade_module.png)
+<ModularUI id="large_workstation" preset="upgrade_module" crop="171,24,78,48" scale="1.5" />
 
 主机界面右上角有一个**升级模块**槽，一台机器只能装一张。不同的卡解锁不同模组的配方
 
@@ -93,18 +93,18 @@ item_ids:
 > 从左到右依次是应用发电、水晶科技、高级 AE和常规外观
 
 <GameScene interactive={true} fullWidth={true} zoom="2">
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="0" y="0" z="0"></Block>
-  <Block id="neoecoae:integrated_working_station" p:formed="true" p:working="true" p:module="regular" x="1" y="1" z="0"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="2" y="1" z="1"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="4" y="0" z="0"></Block>
-  <Block id="neoecoae:integrated_working_station" p:formed="true" p:working="true" p:module="advanced_ae" x="5" y="1" z="0"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="6" y="1" z="1"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="8" y="0" z="0"></Block>
-  <Block id="neoecoae:integrated_working_station" p:formed="true" p:working="true" p:module="ae2cs" x="9" y="1" z="0"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="10" y="1" z="1"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="12" y="0" z="0"></Block>
-  <Block id="neoecoae:integrated_working_station" p:formed="true" p:working="true" p:module="appgen" x="13" y="1" z="0"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="14" y="1" z="1"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="0" y="0" z="0"></Block>
+  <Block id="neoecoae:integrated_working_station" p:formed="true" p:working="true" x="1" y="1" z="0"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="2" y="1" z="1"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="4" y="0" z="0"></Block>
+  <Block id="neoecoae:integrated_working_station" p:formed="true" p:working="true" x="5" y="1" z="0"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="6" y="1" z="1"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="8" y="0" z="0"></Block>
+  <Block id="neoecoae:integrated_working_station" p:formed="true" p:working="true" x="9" y="1" z="0"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="10" y="1" z="1"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="12" y="0" z="0"></Block>
+  <Block id="neoecoae:integrated_working_station" p:formed="true" p:working="true" x="13" y="1" z="0"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="14" y="1" z="1"></Block>
   <BlockAnnotation x="1" y="1" z="0" color="#878fa5">常规（未装模块或空白模块）</BlockAnnotation>
   <BlockAnnotation x="5" y="1" z="0" color="#b668d0">高级 AE</BlockAnnotation>
   <BlockAnnotation x="9" y="1" z="0" color="#7dcbe8">水晶科技</BlockAnnotation>
@@ -122,7 +122,7 @@ item_ids:
 
 ## 温度机制
 
-![温度](../screenshots/computation/temperature.png)
+<ModularUI id="large_workstation" preset="temperature" crop="171,68,78,140" scale="1.25" />
 
 开启**超频**并让机器持续运行，会升高机器的温度，进而提高挡位，加速运行，提高耗电
 
@@ -137,7 +137,7 @@ item_ids:
 
 ## 预热系统
 
-![预热](../screenshots/computation/preheat.png)
+<ModularUI id="large_workstation" preset="preheat" crop="95,24,154,108" scale="1.25" />
 
 不想靠加工慢慢升温，可以右键超频按钮开关**预热系统**，持续消耗电能，维持机器处于高温区
 
@@ -163,22 +163,22 @@ item_ids:
 
 <Row>
 <GameScene interactive={true} zoom="3">
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="0" y="0" z="0"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="1" y="0" z="0"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="2" y="0" z="0"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="0" y="1" z="0"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="0" y="0" z="0"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="1" y="0" z="0"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="2" y="0" z="0"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="0" y="1" z="0"></Block>
   <Block id="neoecoae:integrated_working_station" p:formed="true" p:smart_cooling="true" x="1" y="1" z="0"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="2" y="1" z="0"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="2" y="1" z="0"></Block>
   <Block id="neoecoae:large_integrated_working_station_output_hatch" p:formed="true" x="0" y="0" z="1"></Block>
   <Block id="neoecoae:large_integrated_working_station_interface" p:formed="true" x="1" y="0" z="1"></Block>
   <Block id="neoecoae:large_integrated_working_station_input_hatch" p:formed="true" x="2" y="0" z="1"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="0" y="1" z="1"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="0" y="1" z="1"></Block>
   <Block id="neoecoae:large_integrated_working_station_smart_cooling_module" p:formed="true" p:facing="south" x="1" y="1" z="1"></Block>
-  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" p:invisible="true" x="2" y="1" z="1"></Block>
+  <Block id="neoecoae:large_integrated_working_station_casing" p:formed="true" x="2" y="1" z="1"></Block>
   <IsometricCamera yaw="45" pitch="30" />
   <BlockAnnotation x="1" y="1" z="1" color="#66bb6a" />
 </GameScene>
-![冷却控制器](../screenshots/computation/cool_control.png)
+<ModularUI id="smart_cooling" />
 </Row>
 
 - **恒温控制**：温度过低时，开始消耗**电量**自动加热；温度过高时，消耗**冷却液**自动冷却

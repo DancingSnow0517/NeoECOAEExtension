@@ -170,7 +170,7 @@ ECO 计算子系统 分为 C4、C6 和 C9 三个等级，由**计算子系统主
 
 # 规划模式与实用功能
 
-![控制开关](../screenshots/computation/controls.png)
+<ModularUI id="computation_controller" preset="controls" crop="2,84,78,60" scale="1.5" />
 
 ## 深度规划
 

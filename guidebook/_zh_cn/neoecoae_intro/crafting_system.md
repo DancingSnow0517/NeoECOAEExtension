@@ -99,7 +99,7 @@ ECO 合成子系统 分为 F4、F6 和 F9 三个等级，由**合成子系统主
 
 # 超频加速
 
-![超频](../screenshots/crafting/overclock.png)
+<ModularUI id="crafting_controller" preset="overclock" crop="2,65,52,69" scale="1.5" />
 
 提升单次合成数量和并行量，大幅增加耗电量
 
@@ -113,7 +113,7 @@ ECO 合成子系统 分为 F4、F6 和 F9 三个等级，由**合成子系统主
 
 ## 并行溢出加速
 
-![并行](../screenshots/crafting/parallel.png)
+<ModularUI id="crafting_controller" preset="parallel" crop="49,65,123,69" scale="1.25" />
 
 **超频**时，当并行能力**超过**所有槽位的批量上限时，每溢出 **5%** 提高 1 倍速度，最高超频 **9 倍**
 

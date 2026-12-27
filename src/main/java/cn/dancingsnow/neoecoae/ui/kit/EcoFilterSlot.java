@@ -83,7 +83,7 @@ public final class EcoFilterSlot {
      * </ul>
      */
     public static EcoFilterSlot fluidOnly(
-        Player player,
+        @Nullable Player player,
         Supplier<@Nullable AEFluidKey> getter,
         Consumer<@Nullable AEFluidKey> setter,
         BooleanSupplier canEdit,
@@ -105,7 +105,7 @@ public final class EcoFilterSlot {
     }
 
     private static EcoFilterSlot create(
-        Player player,
+        @Nullable Player player,
         Supplier<@Nullable AEKey> getter,
         Consumer<@Nullable AEKey> setter,
         BooleanSupplier canEdit,
@@ -130,69 +130,71 @@ public final class EcoFilterSlot {
 
         EcoFilterSlot handle = new EcoFilterSlot(slot, getter, emptyOverlay);
 
-        RPCEmitter clickRpc = slot.addRPCEvent(RPCEventBuilder.simple(Integer.class, button -> {
-            if (button == null || !canEdit.getAsBoolean()) {
-                return;
-            }
-            ItemStack carried = player.containerMenu.getCarried();
-            if (carried.isEmpty()) {
-                setter.accept(null);
-                return;
-            }
-            if (fluidOnly) {
-                if (button == 1) {
+        if (player != null) {
+            RPCEmitter clickRpc = slot.addRPCEvent(RPCEventBuilder.simple(Integer.class, button -> {
+                if (button == null || !canEdit.getAsBoolean()) {
+                    return;
+                }
+                ItemStack carried = player.containerMenu.getCarried();
+                if (carried.isEmpty()) {
                     setter.accept(null);
                     return;
                 }
-                AEKey sampled = sampleFluid(carried, player);
-                if (sampled != null && keyFilter.test(sampled)) {
-                    setter.accept(sampled);
-                } else {
+                if (fluidOnly) {
+                    if (button == 1) {
+                        setter.accept(null);
+                        return;
+                    }
+                    AEKey sampled = sampleFluid(carried, player);
+                    if (sampled != null && keyFilter.test(sampled)) {
+                        setter.accept(sampled);
+                    } else {
+                        setter.accept(null);
+                    }
+                    return;
+                }
+                if (button == 0) {
+                    AEKey sampled = sampleItemOrWrapped(carried);
+                    if (sampled != null && keyFilter.test(sampled)) {
+                        setter.accept(sampled);
+                    }
+                } else if (button == 1) {
+                    EmptyingAction emptying = resolveEmptyingAction(carried, player);
+                    AEKey contained = emptying != null ? emptying.what() : null;
+                    setter.accept(contained != null && keyFilter.test(contained) ? contained : null);
+                }
+            }));
+
+            RPCEmitter dropRpc = slot.addRPCEvent(RPCEventBuilder.simple(ItemStack.class, dropped -> {
+                if (!canEdit.getAsBoolean()) {
+                    return;
+                }
+                if (dropped == null || dropped.isEmpty()) {
                     setter.accept(null);
+                    return;
                 }
-                return;
-            }
-            if (button == 0) {
-                AEKey sampled = sampleItemOrWrapped(carried);
+                AEKey sampled = fluidOnly ? sampleFluid(dropped, null) : sampleItemOrWrapped(dropped);
                 if (sampled != null && keyFilter.test(sampled)) {
                     setter.accept(sampled);
                 }
-            } else if (button == 1) {
-                EmptyingAction emptying = resolveEmptyingAction(carried, player);
-                AEKey contained = emptying != null ? emptying.what() : null;
-                setter.accept(contained != null && keyFilter.test(contained) ? contained : null);
-            }
-        }));
+            }));
 
-        RPCEmitter dropRpc = slot.addRPCEvent(RPCEventBuilder.simple(ItemStack.class, dropped -> {
-            if (!canEdit.getAsBoolean()) {
-                return;
-            }
-            if (dropped == null || dropped.isEmpty()) {
-                setter.accept(null);
-                return;
-            }
-            AEKey sampled = fluidOnly ? sampleFluid(dropped, null) : sampleItemOrWrapped(dropped);
-            if (sampled != null && keyFilter.test(sampled)) {
-                setter.accept(sampled);
-            }
-        }));
-
-        slot.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-            if (e.button == 0 || e.button == 1) {
-                clickRpc.send(e.button);
-                e.hasHandler = true;
-                e.stopImmediatePropagation();
-            }
-        });
-
-        if (player.level().isClientSide()) {
-            slot.xeiPhantom();
-            slot.registerValueListener(dropped -> {
-                if (!handle.applyingVisual) {
-                    dropRpc.send(dropped == null ? ItemStack.EMPTY : dropped.copy());
+            slot.addEventListener(UIEvents.MOUSE_DOWN, e -> {
+                if (e.button == 0 || e.button == 1) {
+                    clickRpc.send(e.button);
+                    e.hasHandler = true;
+                    e.stopImmediatePropagation();
                 }
             });
+
+            if (player.level().isClientSide()) {
+                slot.xeiPhantom();
+                slot.registerValueListener(dropped -> {
+                    if (!handle.applyingVisual) {
+                        dropRpc.send(dropped == null ? ItemStack.EMPTY : dropped.copy());
+                    }
+                });
+            }
         }
 
         slot.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> {

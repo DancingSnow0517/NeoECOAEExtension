@@ -26,12 +26,12 @@ public final class EcoPlayerInventory {
     private EcoPlayerInventory() {
     }
 
-    public static InventorySlots createPlayerInventory(Inventory inventory, @Nullable Integer lockedSlot) {
+    public static InventorySlots createPlayerInventory(@Nullable Inventory inventory, @Nullable Integer lockedSlot) {
         return new InventorySlots() {
             @Override
             protected void onModularUIChanged(UIEvent event) {
                 var mui = getModularUI();
-                if (mui == null || event.customData == mui || mui.getMenu() == null || mui.player == null) {
+                if (inventory == null || mui == null || event.customData == mui || mui.getMenu() == null || mui.player == null) {
                     return;
                 }
                 for (int row = 0; row < rows.length; row++) {
