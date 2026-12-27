@@ -2,7 +2,6 @@
 
 ## 未发布
 
-- 客户端和服务端均需 LDLib2 26.1.2.53 或更高版本，ECO 容器界面恢复原版背景遮罩。
 - 加工样板按机器实际接收量调整批次；仅支持单份的目标成功投料后可在本刻预算内继续发配。
 - 减少 ME 存储总线跨子网时对未变库存的重复清点；普通 ECO 元件按物品分组选择列举方式。没有变更通知的外部仓库仍逐次读取。
 - 修复大宗存储盘更换压缩标记后库存已归并、转换样板仍不刷新的问题。
@@ -19,22 +18,43 @@
 - 对齐联动与客户端 Mixin 包结构，统一 Mixin 加载条件，移除「无用之物」联动及其依赖声明。
 - 补齐合成计划、智能冷却预览和存储恢复等界面的中文翻译。
 
-## 26.3.3
+## [26.3.3]
 
 **Minecraft 26.1.2 · NeoForge**
 
+### 升级须知
+- 客户端和服务端均需将 **LDLib2 更新至 26.1.2.53 或更高版本**，ECO 容器界面已恢复原版背景遮罩。（by @Yang120231 in 7564195f）
+  - Update **LDLib2 to 26.1.2.53 or later** on both clients and servers. ECO container screens once again dim the background like vanilla screens.
+
 ### 新增
-- 大型集成工作站支持自定义冷却液等级。冷却配方可单独设置降温速率和并行上限，数据包可通过 `neoecoae:workstation_recovery_coolants` 流体标签指定过热恢复用冷却液。
+- 大型集成工作站支持自定义冷却液等级。冷却配方可分别设置降温速率和并行上限，数据包可通过 `neoecoae:workstation_recovery_coolants` 流体标签指定过热恢复用冷却液。（by @Yang120231 in 9b8f7891）
+  - The Large Integrated Working Station supports custom coolant tiers. Cooling recipes set the cooling rate and parallel limit. Data packs can use the `neoecoae:workstation_recovery_coolants` fluid tag to select coolants for overheat recovery.
 
 ### 变更
-- 深度规划接入 Computatio 0.1.6，按请求数量限时优化多配方路线。优先减少样板执行次数，同成本时保留原有顺序。
-- CPU 每成功发配一批占用一次并行额度，单批份数由库存、能量和机器接收能力决定。智能翻倍会根据接收情况调整批量。
-- 智能冷却界面调整流体标记和液槽布局，工作站面板显示实际使用的冷却液与降温能力。
+- 深度规划使用 Computatio 0.1.6，按请求数量分配选路时间。优先选择样板执行次数较少的路线，成本相同时保留原有顺序。（by @Yang120231 in 22746100）
+  - Deep Planning now uses Computatio 0.1.6 and adjusts search time to the requested amount. It favors routes with fewer pattern executions and preserves the original order for ties.
+- CPU 每成功发配一批占用一次并行额度。智能翻倍根据库存、能量和机器实际接收能力调整批量。（by @Yang120231 in 47626d5c）
+  - Each accepted batch uses one CPU parallel slot. Smart Doubling adjusts batch sizes to available materials, energy and machine capacity.
+- 智能冷却界面分开显示冷却液标记与储量，工作站面板显示实际使用的冷却液与降温能力。（by @Yang120231 in 0857e98c, 9b8f7891）
+  - Smart Cooling now shows the coolant filter and tank level separately. The station panel shows the active coolant and its cooling rate.
+- 调整计算和合成控制器的文字对齐与英文标签。CPU 列表按可用宽度缩写容量和并行数，接单限制图标移至名称旁。（by @Yang120231 in c121fa09, 5a0cf507, 8f8eba02）
+  - Adjusted text alignment and shortened English labels on the computation and crafting controllers. The CPU list abbreviates storage and parallel counts to fit and shows job restrictions beside the CPU name.
 
 ### 修复
-- 修复多个配方共用库存时误报缺料，以及智能翻倍投放多种物品时重复计算空槽的问题。
-- 修复导入扩展样板时配方份数计算不一致、AE2LT 过载产物记账异常和 FX 接单或恢复后的调度延迟。
-- 修复 Thunderbolt V2 与 V3 共用规划器时的启动崩溃，保留规划器原有的循环回退和 CPU 选择。
+- 修复多个配方共用库存时误报缺料，以及智能翻倍投放多种物品时重复计算空槽的问题。（by @Yang120231 in 22746100, 392af8cd）
+  - Fixed false shortages when recipes share stock and prevented Smart Doubling from counting the same empty slot for multiple items.
+- 修正扩展样板导入时的配方份数、精确订单的虚拟合成判定及 AE2LT 过载产物记账。（by @Yang120231 in 6f547f68, cce3c53b）
+  - Fixed recipe counts for imported extended patterns, virtual crafting checks for exact orders and output tracking for AE2LT overload processing.
+- 修复 Thunderbolt V2 与 V3 共用规划器时的启动崩溃，保留原有的循环回退和 CPU 选择。（by @Yang120231 in 38c32d5a）
+  - Fixed a startup crash when Thunderbolt V2 and V3 share a planner. Cycle fallback and CPU selection are preserved.
+- 恢复多方块预览的按钮图标、悬停高亮和标题显示。工作站预览可再次切换智能冷却，并同步更新材料清单。（by @Yang120231 in c39437a9, e16a14b4）
+  - Restored button icons, hover highlights and titles in multiblock previews. Toggling Smart Cooling in the station preview updates the materials list again.
+- 修复存储控制器的储能和耗电文字重叠问题。（by @Yang120231 in a4dbb250）
+  - Fixed overlapping labels for stored energy and power usage on the storage controller.
+
+### 性能
+- FX 接单或恢复任务后会立即请求在下一刻调度，减少等待时间。（by @Yang120231 in b3135bf9）
+  - FX requests scheduling for the next tick after accepting or resuming a job, reducing delays.
 
 ## 26.2.17 (2026-11-14)
 
