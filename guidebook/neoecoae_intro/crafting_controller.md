@@ -23,7 +23,7 @@ Read [ECO Crafting System](crafting_system.md) first, or use the [Multiblock Aut
    A blue upper half means the switch is on.
 3. **Queue**: craft count, batch capacity and utilization.
    Hover to read complete numbers.
-4. **Parallel**: FT capacity, FX batch limit and overflow ratio.<br>
+4. **Parallel**: FT capacity, FX batch limit and overflow ratio.
    Hover to view processing time and effective overclock.
 5. **Power and fluids**: power use, cooling point buffer and cooling products.
    The coolant gauge shows the buffer, while the hot fluid gauge shows the fluid in the output hatch.
