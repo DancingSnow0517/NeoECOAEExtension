@@ -4,10 +4,11 @@ import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.api.workstation.ECOWorkstationModules;
 import cn.dancingsnow.neoecoae.blocks.ECOIntegratedWorkingStation;
 import cn.dancingsnow.neoecoae.client.model.WorkstationModuleBakedModel;
+import cn.dancingsnow.neoecoae.gui.NEGuiColors;
+import cn.dancingsnow.neoecoae.gui.common.ElementRenderHooks;
 import cn.dancingsnow.neoecoae.gui.common.HostElements;
 import cn.dancingsnow.neoecoae.gui.multiblock.MultiblockPreviewScene;
 import cn.dancingsnow.neoecoae.gui.theme.NEStyleSheets;
-import cn.dancingsnow.neoecoae.gui.theme.NETextures;
 import cn.dancingsnow.neoecoae.multiblock.definition.MultiBlockContext;
 import cn.dancingsnow.neoecoae.multiblock.definition.MultiBlockDefinition;
 import cn.dancingsnow.neoecoae.multiblock.placement.RequiredItem;
@@ -34,8 +35,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.style.StylesheetManager;
 import com.lowdragmc.lowdraglib2.integration.xei.IngredientIO;
 import com.lowdragmc.lowdraglib2.gui.util.UISoundUtils;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
-import dev.vfyjxf.taffy.style.FlexDirection;
-import dev.vfyjxf.taffy.style.TaffyPosition;
 import lombok.Getter;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -59,7 +58,7 @@ public class MultiBlockInfoWrapper {
     private static final int TOOLBAR_HEIGHT = 10;
     private static final int CONTROL_SIZE = 8;
     private static final int MATERIAL_COLUMNS = 5;
-    private static final int TITLE_COLOR = 0x3f3d52;
+    private static final int TITLE_COLOR = NEGuiColors.textColor(0x3f3d52);
     private static final IGuiTexture BACKGROUND = SpriteTexture.of(
         NeoECOAE.id("textures/guis/multiblock_preview.png")).setSprite(0, 0, 168, 138);
 
@@ -154,9 +153,11 @@ public class MultiBlockInfoWrapper {
 
         UIElement controls = new UIElement().style(style -> style.backgroundTexture(IGuiTexture.EMPTY));
         root.addChild(HostElements.absolute(controls, 132, 1, 32, CONTROL_SIZE));
-        expandButton = isWorkstation() ? cycleButton(this::cycleModule, 3) : cycleButton(this::cycleExpand, 0);
-        layerButton = cycleButton(this::cycleLayer, 1);
-        formedButton = new MiniButton(2).setOnClick(event -> toggleFormed());
+        expandButton = isWorkstation()
+            ? cycleButton(this::cycleModule, Icon.MODULE)
+            : cycleButton(this::cycleExpand, Icon.LENGTH);
+        layerButton = cycleButton(this::cycleLayer, Icon.LAYER);
+        formedButton = new MiniButton(Icon.FORMED).setOnClick(event -> toggleFormed());
         controls.addChildren(HostElements.absolute(expandButton, 0, 0, CONTROL_SIZE, CONTROL_SIZE),
             HostElements.absolute(layerButton, 12, 0, CONTROL_SIZE, CONTROL_SIZE),
             HostElements.absolute(formedButton, 24, 0, CONTROL_SIZE, CONTROL_SIZE));
@@ -207,7 +208,7 @@ public class MultiBlockInfoWrapper {
     }
 
     /** Left click steps forward, right click steps back; both wrap around. */
-    private Button cycleButton(IntConsumer step, int icon) {
+    private Button cycleButton(IntConsumer step, Icon icon) {
         Button button = new MiniButton(icon).setOnClick(event -> step.accept(1));
         button.addEventListener(UIEvents.MOUSE_DOWN, event -> {
             if (event.button == 1) {
@@ -215,7 +216,6 @@ public class MultiBlockInfoWrapper {
                 step.accept(-1);
             }
         });
-        button.layout(layout -> layout.width(CONTROL_SIZE).height(CONTROL_SIZE).paddingAll(0));
         return button;
     }
 
@@ -241,36 +241,28 @@ public class MultiBlockInfoWrapper {
     }
 
     private void toggleFormed() {
-        setFormed(!formed);
+        if (layer != -1) return;
+        formed = !formed;
         createScene();
-    }
-
-    private void setFormed(boolean formed) {
-        this.formed = formed;
-        formedButton.buttonStyle(style -> style
-            .baseTexture(formed ? NETextures.BUTTON_HIGHLIGHTED : NETextures.BUTTON)
-            .hoverTexture(NETextures.BUTTON_HIGHLIGHTED)
-            .pressedTexture(NETextures.BUTTON_HIGHLIGHTED));
     }
 
     private void cycleExpand(int step) {
         int min = definition.getExpandMin();
         expand = min + Math.floorMod(expand - min + step, definition.getExpandMax() - min + 1);
         expandChanged.accept(expand);
-        setFormed(false);
+        formed = false;
         createScene();
     }
 
     private void cycleModule(int step) {
         previewModule = WorkstationPreviewModules.cycle(previewModule.id(), step);
-        setFormed(true);
-        layer = -1;
+        formed = layer == -1;
         createScene();
     }
 
     private void cycleLayer(int step) {
         layer = Math.floorMod(layer + 1 + step, layerMax + 2) - 1;
-        setFormed(false);
+        formed = false;
         createScene();
     }
 
@@ -300,7 +292,7 @@ public class MultiBlockInfoWrapper {
     private void setControlTooltip(UIElement element, List<Component> lines) {
         if (!controlTooltips.containsKey(element)) {
             element.addEventListener(UIEvents.HOVER_TOOLTIPS, event ->
-                event.hoverTooltips = HoverTooltips.empty().append(controlTooltips.get(element).toArray(Component[]::new)));
+                event.hoverTooltips = HoverTooltips.create(controlTooltips.get(element).toArray()));
         }
         controlTooltips.put(element, lines);
     }
@@ -323,6 +315,7 @@ public class MultiBlockInfoWrapper {
         }
         this.layerMax = context.getYMax();
         layer = Math.clamp(layer, -1, layerMax);
+        formedButton.setDisplay(layer == -1);
         if (layer == -1) {
             scene.setRenderedCore(context.allBlocks());
             world.setBlockFilter(context.allBlocks()::contains);
@@ -402,32 +395,41 @@ public class MultiBlockInfoWrapper {
         context.pose.popPose();
     }
 
+    private enum Icon { LENGTH, LAYER, FORMED, MODULE }
+
     /** Pixel glyphs remain legible without shrinking a normal 20px button's borders. */
-    private final class MiniButton extends Button {
-        private final int icon;
-        private MiniButton(int icon) {
+    private final class MiniButton extends Button implements ElementRenderHooks.Background {
+        static {
+            ElementRenderHooks.register(MiniButton.class);
+        }
+
+        private final Icon icon;
+
+        private MiniButton(Icon icon) {
             this.icon = icon;
             noText();
             layout(layout -> layout.width(CONTROL_SIZE).height(CONTROL_SIZE).paddingAll(0));
         }
 
-        @Override protected void drawBackgroundAdditional(IGUIContext iContext) {
+        @Override
+        public void drawBackgroundAdditional(IGUIContext iContext, Runnable drawParent) {
             if (!(iContext instanceof GUIContext context)) return;
             int x = Math.round(getPositionX()), y = Math.round(getPositionY());
             var graphics = context.graphics;
-            graphics.fill(x, y, x + 8, y + 8, 0xff878fa5);
+            boolean selected = icon == Icon.FORMED && formed;
+            graphics.fill(x, y, x + CONTROL_SIZE, y + CONTROL_SIZE, 0xff878fa5);
             graphics.fill(x + 1, y + 1, x + 7, y + 7,
-                icon == 2 && formed ? 0xffb9d4c4 : getState() == State.DEFAULT ? 0xffcbccd4 : 0xfff2f2f2);
+                selected ? 0xffb9d4c4 : getState() == State.DEFAULT ? 0xffcbccd4 : 0xfff2f2f2);
             int ink = 0xff3f3d52;
-            if (icon == 0) {
+            if (icon == Icon.LENGTH) {
                 graphics.fill(x + 1, y + 3, x + 7, y + 4, ink);
                 graphics.fill(x + 1, y + 2, x + 2, y + 5, ink);
                 graphics.fill(x + 6, y + 2, x + 7, y + 5, ink);
-            } else if (icon == 1) {
+            } else if (icon == Icon.LAYER) {
                 graphics.fill(x + 2, y + 2, x + 6, y + 3, ink);
                 graphics.fill(x + 2, y + 4, x + 6, y + 5, ink);
                 graphics.fill(x + 2, y + 6, x + 6, y + 7, ink);
-            } else if (icon == 2) {
+            } else if (icon == Icon.FORMED) {
                 graphics.fill(x + 2, y + 2, x + 6, y + 6, ink);
                 graphics.fill(x + 3, y + 3, x + 5, y + 5, 0xffcbccd4);
             } else {
