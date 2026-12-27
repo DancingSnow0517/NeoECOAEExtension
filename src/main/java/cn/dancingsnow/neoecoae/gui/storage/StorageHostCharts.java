@@ -11,6 +11,7 @@ import com.google.gson.JsonObject;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
 import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
@@ -53,7 +54,6 @@ final class StorageHostCharts {
     UIElement create(String custom, JsonObject definition) {
         return switch (custom) {
             case "storage_caption" -> new Caption(definition.get("metric").getAsString(),
-                definition.has("font_scale") ? definition.get("font_scale").getAsFloat() : 0.75F,
                 definition.has("text_align") && definition.get("text_align").getAsString().equals("right"));
             case "storage_tier" -> new PanelElement() {
                 @Override public void drawBackgroundAdditional(IGUIContext ctx) {
@@ -140,13 +140,11 @@ final class StorageHostCharts {
 
     private final class Caption extends PanelElement {
         private final String metric;
-        private final float fontScale;
-        private final boolean rightAligned;
+        private final Horizontal alignment;
 
-        Caption(String metric, float fontScale, boolean rightAligned) {
+        Caption(String metric, boolean rightAligned) {
             this.metric = metric;
-            this.fontScale = fontScale;
-            this.rightAligned = rightAligned;
+            this.alignment = rightAligned ? Horizontal.RIGHT : Horizontal.LEFT;
             tooltips(() -> switch (metric) {
                 case "title" -> domainTooltip();
                 case "energy", "energy_stored" -> energyTooltip();
@@ -161,90 +159,34 @@ final class StorageHostCharts {
 
         @Override public void drawBackgroundAdditional(IGUIContext ctx) {
             if (!(ctx instanceof GUIContext context)) return;
-            if (metric.equals("title")) {
-                Font font = Minecraft.getInstance().font;
-                String title = Component.translatable("gui.neoecoae.storage.ui.title").getString();
-                context.graphics.text(font, font.plainSubstrByWidth(title, (int) getSizeWidth()),
-                    Math.round(getPositionX()), Math.round(getPositionY()), 0xFF404040, false);
-                return;
-            }
-            if (metric.equals("energy")) {
-                drawEnergyUsage(context);
-                return;
-            }
+            var snapshot = state();
             Component caption = switch (metric) {
-                case "cells" -> StorageCellGrid.pageText(state(), pageSize);
+                case "title" -> Component.translatable("gui.neoecoae.storage.ui.title");
+                case "cells" -> StorageCellGrid.pageText(snapshot, pageSize);
                 case "bytes" -> Component.translatable("gui.neoecoae.storage.legacy.graph.total_bytes",
-                    capacityValue(state()));
-                case "usage" -> state().unbounded() ? Component.empty()
-                    : Component.literal(HostText.percent(state().usage()));
-                case "energy_stored" -> Component.translatable("gui.neoecoae.storage.ui.energy",
-                    HostText.ae2Amount(state().energy()), maxEnergyText(state(), false));
-                case "energy" -> Component.translatable("gui.neoecoae.storage.legacy.graph.energy_usage", HostText.ae2Amount(state().drain()));
+                        capacityValue(snapshot));
+                case "usage" -> snapshot.unbounded() ? Component.empty()
+                        : Component.literal(HostText.percent(snapshot.usage()));
+                case "energy_stored" -> energyCaption(
+                        "gui.neoecoae.storage.ui.energy", "gui.neoecoae.workstation.card.ae_stored",
+                        HostText.ae2Amount(snapshot.energy()), maxEnergyText(snapshot, false)
+                );
+                case "energy" -> energyCaption(
+                        "gui.neoecoae.storage.legacy.graph.energy_usage", "gui.neoecoae.workstation.card.ae_rate",
+                        HostText.ae2Amount(snapshot.drain())
+                );
                 case "resources" -> Component.translatable("gui.neoecoae.storage.ui.resource_distribution");
                 default -> throw new IllegalArgumentException("Unknown storage caption metric: " + metric);
             };
-            float scale = metric.equals("energy_stored") ? energyRowScale() : fontScale;
-            text(context, caption, 0, 0, getSizeWidth(), scale, TEXT, false, rightAligned);
+            GuiDraw.hostText(context.graphics, caption, getPositionX(), getPositionY(), getSizeWidth(), TEXT, alignment);
         }
 
-        /**
-         * The stored and drain captions share one row, so both take the scale that fits them side by side.
-         * Otherwise longer translations (e.g. English) overlap each other.
-         */
-        private float energyRowScale() {
-            Font font = Minecraft.getInstance().font;
-            int gap = 8;
-            int stored = font.width(Component.translatable("gui.neoecoae.storage.ui.energy",
-                HostText.ae2Amount(state().energy()), maxEnergyText(state(), false)).getString());
-            int drain = font.width(Component.translatable("gui.neoecoae.storage.legacy.graph.energy_usage",
-                HostText.ae2Amount(state().drain())).getString());
-            return Math.max(0.5F, Math.min(fontScale, getSizeWidth() / Math.max(1, stored + gap + drain)));
-        }
-
-        /** Draw the drain amount under the stored amount, keeping both numeric values on one vertical axis. */
-        private void drawEnergyUsage(GUIContext context) {
-            Font font = Minecraft.getInstance().font;
-            String marker = "__ECO_ENERGY_VALUE__";
-            String template = Component.translatable("gui.neoecoae.storage.legacy.graph.energy_usage", marker).getString();
-            int markerStart = template.indexOf(marker);
-            if (markerStart < 0) return;
-            String prefix = template.substring(0, markerStart);
-            String suffix = template.substring(markerStart + marker.length());
-            String amount = HostText.ae2Amount(state().drain());
-            String complete = prefix + amount + suffix;
-            float scale = energyRowScale();
-
-            // Use the prefix from the stored-energy translation as the shared numeric anchor.
-            int valueX;
-            float offsetX = 0;
-            if (rightAligned) {
-                valueX = font.width(Component.literal(prefix));
-                offsetX = Math.max(0, getSizeWidth() - font.width(Component.literal(complete)) * scale);
-            } else {
-                String storedTemplate = Component.translatable("gui.neoecoae.storage.ui.energy", marker, marker).getString();
-                int storedMarker = storedTemplate.indexOf(marker);
-                if (storedMarker < 0) return;
-                valueX = font.width(Component.literal(storedTemplate.substring(0, storedMarker)));
+        private Component energyCaption(String key, String compactKey, Object... values) {
+            var caption = Component.translatable(key, values);
+            if (Minecraft.getInstance().font.width(caption) * GuiDraw.hostTextScale() <= getSizeWidth()) {
+                return caption;
             }
-            var pose = context.graphics.pose();
-            pose.pushMatrix();
-            try {
-                pose.translate(getPositionX() + offsetX, getPositionY());
-                pose.scale(scale, scale);
-                drawSegment(context, font, prefix, 0);
-                drawSegment(context, font, amount, valueX);
-                drawSegment(context, font, suffix, valueX + font.width(Component.literal(amount)));
-            } finally {
-                pose.popMatrix();
-            }
-        }
-
-        private void drawSegment(GUIContext context, Font font, String value, int x) {
-            if (!value.isEmpty()) {
-                GuiDraw.text(context.graphics, font, Language.getInstance().getVisualOrder(Component.literal(value)),
-                    x, 0, TEXT, false);
-            }
+            return Component.translatable(compactKey, values);
         }
     }
 
