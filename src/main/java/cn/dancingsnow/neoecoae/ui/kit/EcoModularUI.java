@@ -4,6 +4,7 @@ import cn.dancingsnow.neoecoae.NeoECOAE;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.ScreenBackground;
 import com.lowdragmc.lowdraglib2.gui.ui.style.StylesheetManager;
 import java.util.List;
 import net.minecraft.resources.Identifier;
@@ -23,7 +24,8 @@ public final class EcoModularUI {
     public static ModularUI create(UIElement root, Player player) {
         root.addClass(ECO_SCREEN_CLASS);
         var sheet = StylesheetManager.INSTANCE.getStylesheetSafe(ECO_STYLESHEET);
-        return ModularUI.of(UI.of(root, List.of(sheet)), player);
+        return ModularUI.of(UI.of(root, List.of(sheet)), player)
+            .screenBackground(ScreenBackground.DIMMED);
     }
 
     public static boolean isEcoUI(@Nullable ModularUI mui) {

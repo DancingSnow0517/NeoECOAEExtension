@@ -46,7 +46,7 @@ Before writing or editing any UI screen or widget, read [references/ldlib2-ui-sp
 
 1. **Stylesheet-only visuals**: All visual styling MUST live in `assets/neoecoae/lss/eco.lss` referencing `built-in(ui-eco:*)` textures registered explicitly in `EcoTextures`. **Do NOT** call `.style(...)`, `.buttonStyle(...)`, `.textStyle(...)`, or visual `.slotStyle(...)` in Java (exceptions: server-side behavioral slot flags `isPlayerSlot`/`quickMovePriority`, and runtime dynamic textures like adjacent block `ItemStackTexture`).
 2. **Declarative Flexbox / Grid layout**: Compose screens with `EcoLayout.row` / `EcoLayout.column` and `ui/kit/` components. **Do NOT** use hardcoded `(x, y)` `place(...)` helpers for in-flow content, and **do NOT** use monolithic baked panel background PNGs.
-3. **Always use `EcoModularUI.create(root, player)`**: Automatically attaches `eco.lss` and the `eco-screen` marker required by `NeoECOAEClient` to restore the vanilla translucent dark screen backdrop.
+3. **Always use `EcoModularUI.create(root, player)`**: Automatically attaches `eco.lss`, the `eco-screen` marker, and LDLib2's native `.screenBackground(ScreenBackground.DIMMED)` translucent dark backdrop.
 4. **No negative margins on in-flow Flexbox children**: Avoids LDLib2 26.4's `calculateStyleAndLayout()` 10-iteration negative-margin bug.
 5. **AE2-accurate empty-slot tooltips**: Attach `UIEvents.HOVER_TOOLTIPS` on panel containers (upgrade rail / network toolbox), never unconditionally on individual `ItemSlot`s.
 6. **Verify layout with headless unit tests**: Add/update JUnit assertions under `src/test/.../ui/` and run `.\gradlew.bat test jar --no-daemon` before finishing.

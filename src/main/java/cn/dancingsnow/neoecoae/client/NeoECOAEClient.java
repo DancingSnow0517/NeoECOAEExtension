@@ -17,7 +17,6 @@ import cn.dancingsnow.neoecoae.ui.kit.EcoFilterSlot;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
 import cn.dancingsnow.neoecoae.ui.kit.EcoTextures;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerScreen;
-import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import java.util.List;
@@ -27,7 +26,6 @@ import net.minecraft.client.color.block.BlockTintSource;
 import net.minecraft.client.core.registries.ClientRegistries;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPositioner;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
@@ -61,7 +59,6 @@ public final class NeoECOAEClient {
         modBus.addListener(NeoECOAEClient::onRegisterBlockTintSources);
         modBus.addListener(NeoECOAEClient::onRegisterClientEntries);
         modBus.addListener(NeoECOAEClient::onInitializeClientRegistries);
-        NeoForge.EVENT_BUS.addListener(NeoECOAEClient::onScreenRenderBackground);
         NeoForge.EVENT_BUS.addListener(NeoECOAEClient::onScreenRenderPost);
         NeoForge.EVENT_BUS.addListener(ClientConflictHighlighter::onSubmitCustomGeometry);
         NeoForge.EVENT_BUS.addListener(ClientConflictHighlighter::onClientTick);
@@ -131,19 +128,6 @@ public final class NeoECOAEClient {
                 return Set.of(IntegratedWorkingStationBlock.WORKING);
             }
         };
-    }
-
-    private static void onScreenRenderBackground(ScreenEvent.Render.Background event) {
-        Screen screen = event.getScreen();
-        ModularUI mui = null;
-        if (screen instanceof ModularUIContainerScreen containerScreen) {
-            mui = containerScreen.getMenu().getModularUI();
-        } else if (screen instanceof ModularUIScreen uiScreen) {
-            mui = uiScreen.getModularUI();
-        }
-        if (EcoModularUI.isEcoUI(mui)) {
-            screen.extractTransparentBackground(event.getGuiGraphics());
-        }
     }
 
     private static void onScreenRenderPost(ScreenEvent.Render.Post event) {
