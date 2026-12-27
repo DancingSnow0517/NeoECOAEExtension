@@ -1,6 +1,7 @@
 package cn.dancingsnow.neoecoae.integration.common.xei.multiblock;
 
 import cn.dancingsnow.neoecoae.NeoECOAE;
+import cn.dancingsnow.neoecoae.all.NEMultiBlocks;
 import cn.dancingsnow.neoecoae.api.workstation.ECOWorkstationModules;
 import cn.dancingsnow.neoecoae.blocks.ECOIntegratedWorkingStation;
 import cn.dancingsnow.neoecoae.client.model.WorkstationModuleBakedModel;
@@ -64,6 +65,8 @@ public class MultiBlockInfoWrapper {
 
     @Getter
     private final MultiBlockDefinition definition;
+    // Keep the registered JEI recipe stable when switching the workstation preview.
+    private MultiBlockDefinition previewDefinition;
     private final TrackedDummyWorld world;
     private final int width;
     private final int height;
@@ -75,6 +78,7 @@ public class MultiBlockInfoWrapper {
     private Button expandButton;
     private Button layerButton;
     private Button formedButton;
+    private Button smartCoolingButton;
     private UIElement selectedSlot;
 
     private int expand = 1;
@@ -114,6 +118,7 @@ public class MultiBlockInfoWrapper {
         Consumer<List<RequiredItem>> requiredItemsChanged
     ) {
         this.definition = definition;
+        this.previewDefinition = definition;
         this.world = new PreviewWorld();
         this.width = Math.max(width, DEFAULT_WIDTH);
         this.height = Math.max(height, MIN_HEIGHT);
@@ -129,13 +134,14 @@ public class MultiBlockInfoWrapper {
     }
 
     public ModularUI createModularUI() {
+        int controlOffset = isWorkstation() ? 12 : 0;
         var root = new UIElement().layout(layout -> layout.width(width).height(height).paddingAll(0))
             .style(style -> style.backgroundTexture(IGuiTexture.EMPTY));
         root.addChild(HostElements.absolute(new TextElement()
             .setText(definition.getName())
             .textStyle(style -> style.adaptiveWidth(false).adaptiveHeight(false)
                 .fontSize(8).textWrap(TextWrap.HOVER_ROLL).textColor(TITLE_COLOR).textShadow(false)),
-            4, 0, 124, TOOLBAR_HEIGHT));
+            4, 0, 124 - controlOffset, TOOLBAR_HEIGHT));
 
         UIElement artwork = new UIElement().style(style -> style.backgroundTexture(BACKGROUND));
         root.addChild(HostElements.absolute(artwork, 0, TOOLBAR_HEIGHT, DEFAULT_WIDTH, 138));
@@ -152,15 +158,19 @@ public class MultiBlockInfoWrapper {
         sceneContainer.addChild(selectedSlot);
 
         UIElement controls = new UIElement().style(style -> style.backgroundTexture(IGuiTexture.EMPTY));
-        root.addChild(HostElements.absolute(controls, 132, 1, 32, CONTROL_SIZE));
+        root.addChild(HostElements.absolute(controls, 132 - controlOffset, 1, 32 + controlOffset, CONTROL_SIZE));
+        if (isWorkstation()) {
+            smartCoolingButton = new MiniButton(Icon.SMART_COOLING).setOnClick(event -> toggleSmartCooling());
+            controls.addChild(HostElements.absolute(smartCoolingButton, 0, 0, CONTROL_SIZE, CONTROL_SIZE));
+        }
         expandButton = isWorkstation()
             ? cycleButton(this::cycleModule, Icon.MODULE)
             : cycleButton(this::cycleExpand, Icon.LENGTH);
         layerButton = cycleButton(this::cycleLayer, Icon.LAYER);
         formedButton = new MiniButton(Icon.FORMED).setOnClick(event -> toggleFormed());
-        controls.addChildren(HostElements.absolute(expandButton, 0, 0, CONTROL_SIZE, CONTROL_SIZE),
-            HostElements.absolute(layerButton, 12, 0, CONTROL_SIZE, CONTROL_SIZE),
-            HostElements.absolute(formedButton, 24, 0, CONTROL_SIZE, CONTROL_SIZE));
+        controls.addChildren(HostElements.absolute(expandButton, controlOffset, 0, CONTROL_SIZE, CONTROL_SIZE),
+            HostElements.absolute(layerButton, controlOffset + 12, 0, CONTROL_SIZE, CONTROL_SIZE),
+            HostElements.absolute(formedButton, controlOffset + 24, 0, CONTROL_SIZE, CONTROL_SIZE));
 
         UIElement info = new UIElement().style(style -> style.backgroundTexture(IGuiTexture.EMPTY));
         artwork.addChild(HostElements.absolute(info, 5, 99, 62, 34));
@@ -221,13 +231,23 @@ public class MultiBlockInfoWrapper {
 
     public List<RequiredItem> getRequiredItems() {
         var context = MultiBlockContext.dummyDelegated(expand, new TrackedDummyWorld());
-        definition.createLevel(context);
+        previewDefinition.createLevel(context);
         addPreviewCard(context);
         return context.getRequiredItems();
     }
 
     private boolean isWorkstation() {
         return definition.getOwner().value() instanceof ECOIntegratedWorkingStation;
+    }
+
+    private boolean isSmartCooling() {
+        return previewDefinition == NEMultiBlocks.SMART_COOLING_WORKING_STATION;
+    }
+
+    private void toggleSmartCooling() {
+        previewDefinition = isSmartCooling() ? NEMultiBlocks.LARGE_INTEGRATED_WORKING_STATION
+            : NEMultiBlocks.SMART_COOLING_WORKING_STATION;
+        createScene();
     }
 
     private void addPreviewCard(MultiBlockContext.DummyDelegated context) {
@@ -268,6 +288,9 @@ public class MultiBlockInfoWrapper {
 
     private void updateControlText() {
         if (isWorkstation()) {
+            setControlTooltip(smartCoolingButton, List.of(
+                Component.translatable("gui.neoecoae.multiblock.preview.smart_cooling." + (isSmartCooling() ? "on" : "off")),
+                Component.translatable("gui.neoecoae.multiblock.preview.smart_cooling.tooltip")));
             setControlTooltip(expandButton, List.of(
                 Component.translatable("gui.neoecoae.multiblock.preview.module", previewModule.title()),
                 Component.translatable("gui.neoecoae.multiblock.preview.module.tooltip"),
@@ -303,7 +326,7 @@ public class MultiBlockInfoWrapper {
         world.clear();
         MultiBlockContext.DummyDelegated context = MultiBlockContext.dummyDelegated(expand, world);
         context.setFormed(formed);
-        definition.createLevel(context);
+        previewDefinition.createLevel(context);
         if (isWorkstation()) {
             for (BlockPos pos : context.allBlocks()) {
                 BlockState state = world.getBlockState(pos);
@@ -346,7 +369,8 @@ public class MultiBlockInfoWrapper {
             definition.getExpandMax(),
             new TrackedDummyWorld()
         );
-        definition.createLevel(context);
+        // Reserve the extra material slot before JEI captures the widgets.
+        (isWorkstation() ? NEMultiBlocks.SMART_COOLING_WORKING_STATION : definition).createLevel(context);
 
         int size = context.getRequiredItems().size() + (isWorkstation() ? 1 : 0);
         requiredItems.viewContainer(view -> view.layout(layout -> layout.height(Math.max(36, ((size + 4) / 5) * 18))));
@@ -395,7 +419,7 @@ public class MultiBlockInfoWrapper {
         context.pose.popPose();
     }
 
-    private enum Icon { LENGTH, LAYER, FORMED, MODULE }
+    private enum Icon { LENGTH, LAYER, FORMED, MODULE, SMART_COOLING }
 
     /** Pixel glyphs remain legible without shrinking a normal 20px button's borders. */
     private final class MiniButton extends Button implements ElementRenderHooks.Background {
@@ -416,7 +440,7 @@ public class MultiBlockInfoWrapper {
             if (!(iContext instanceof GUIContext context)) return;
             int x = Math.round(getPositionX()), y = Math.round(getPositionY());
             var graphics = context.graphics;
-            boolean selected = icon == Icon.FORMED && formed;
+            boolean selected = (icon == Icon.FORMED && formed) || (icon == Icon.SMART_COOLING && isSmartCooling());
             graphics.fill(x, y, x + CONTROL_SIZE, y + CONTROL_SIZE, 0xff878fa5);
             graphics.fill(x + 1, y + 1, x + 7, y + 7,
                 selected ? 0xffb9d4c4 : getState() == State.DEFAULT ? 0xffcbccd4 : 0xfff2f2f2);
@@ -432,6 +456,10 @@ public class MultiBlockInfoWrapper {
             } else if (icon == Icon.FORMED) {
                 graphics.fill(x + 2, y + 2, x + 6, y + 6, ink);
                 graphics.fill(x + 3, y + 3, x + 5, y + 5, 0xffcbccd4);
+            } else if (icon == Icon.SMART_COOLING) {
+                graphics.fill(x + 3, y + 1, x + 5, y + 5, ink);
+                graphics.fill(x + 2, y + 4, x + 6, y + 7, ink);
+                graphics.fill(x + 3, y + 5, x + 5, y + 6, 0xff75c9e8);
             } else {
                 graphics.fill(x + 2, y + 1, x + 6, y + 7, ink);
                 graphics.fill(x + 3, y + 2, x + 5, y + 4, 0xff000000 | previewModule.color());
