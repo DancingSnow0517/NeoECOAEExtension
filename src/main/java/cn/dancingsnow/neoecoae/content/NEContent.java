@@ -1,6 +1,7 @@
 package cn.dancingsnow.neoecoae.content;
 
 import cn.dancingsnow.neoecoae.api.registry.NERegistries;
+import cn.dancingsnow.neoecoae.content.computation.ComputationContent;
 import cn.dancingsnow.neoecoae.content.core.CoreBlocks;
 import cn.dancingsnow.neoecoae.content.core.CoreFluids;
 import cn.dancingsnow.neoecoae.content.core.CoreItems;
@@ -24,6 +25,7 @@ public final class NEContent {
         modBus.addListener(WorkstationContent::onCommonSetup);
         modBus.addListener(StorageContent::onCommonSetup);
         modBus.addListener(CraftingContent::onCommonSetup);
+        modBus.addListener(ComputationContent::onRegisterCapabilities);
         NECreativeTabs.init();
         NETiers.init();
         NEDataComponents.init();
@@ -35,6 +37,7 @@ public final class NEContent {
         WorkstationContent.init();
         StorageContent.init();
         CraftingContent.init();
+        ComputationContent.init();
         NEWorldgen.init();
         NERecipeData.init();
     }

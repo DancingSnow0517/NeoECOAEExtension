@@ -52,7 +52,10 @@ final class CraftingUiLayoutTest {
         UIElement header = new UIElement();
         header.getLayout().flexDirection(FlexDirection.ROW).width(CraftingHostPanel.INNER_WIDTH).height(18);
         UIElement rack = new UIElement();
-        rack.getLayout().flexDirection(FlexDirection.ROW).width(CraftingHostPanel.INNER_WIDTH).height(36).marginTop(3);
+        rack.getLayout().flexDirection(FlexDirection.ROW)
+            .width(CraftingHostPanel.INNER_WIDTH)
+            .height(CraftingHostPanel.RACK_HEIGHT)
+            .marginTop(3);
         UIElement headings = new UIElement();
         headings.getLayout().flexDirection(FlexDirection.ROW).width(CraftingHostPanel.INNER_WIDTH).height(9).marginTop(2);
         UIElement middle = new UIElement();
@@ -75,21 +78,24 @@ final class CraftingUiLayoutTest {
         output.getLayout().width(28).height(CraftingHostPanel.MIDDLE_HEIGHT).marginLeft(1);
         middle.addChild(controls).addChild(queue).addChild(parallel).addChild(energy).addChild(coolant).addChild(output);
 
+        UIElement pipes = new UIElement();
+        pipes.getLayout().flexDirection(FlexDirection.ROW).width(CraftingHostPanel.INNER_WIDTH).height(4);
+
         UIElement bottom = new UIElement();
-        bottom.getLayout().flexDirection(FlexDirection.ROW).width(CraftingHostPanel.INNER_WIDTH).height(76).marginTop(3);
+        bottom.getLayout().flexDirection(FlexDirection.ROW).width(CraftingHostPanel.INNER_WIDTH).height(76);
         UIElement playerInv = new UIElement();
         playerInv.getLayout().width(162).height(76);
         UIElement status = new UIElement().addClass("eco-status-panel");
         status.getLayout().width(76).height(76).marginLeft(4);
         bottom.addChild(playerInv).addChild(status);
 
-        root.addChild(header).addChild(rack).addChild(headings).addChild(middle).addChild(bottom);
+        root.addChild(header).addChild(rack).addChild(headings).addChild(middle).addChild(pipes).addChild(bottom);
 
         ModularUI mui = ModularUI.of(UI.of(root, sheet));
         mui.init(854, 480);
 
         assertEquals(253.0F, root.getSizeWidth(), 0.01F);
-        assertEquals(214.0F, root.getSizeHeight(), 0.01F);
+        assertEquals(219.0F, root.getSizeHeight(), 0.01F);
         assertEquals(root.getPositionX() + 6.0F, header.getPositionX(), 0.01F);
         assertEquals(root.getPositionY() + 5.0F, header.getPositionY(), 0.01F);
         // Left 3 middle cards align flush with 162px player inventory
@@ -98,7 +104,7 @@ final class CraftingUiLayoutTest {
         assertEquals(energy.getPositionX(), status.getPositionX(), 0.01F);
         assertEquals(output.getPositionX() + output.getSizeWidth(), middle.getPositionX() + 242.0F, 0.01F);
         assertEquals(status.getPositionX() + status.getSizeWidth(), bottom.getPositionX() + 242.0F, 0.01F);
-        assertEquals(root.getPositionY() + 205.0F, bottom.getPositionY() + bottom.getSizeHeight(), 0.01F);
+        assertEquals(root.getPositionY() + 210.0F, bottom.getPositionY() + bottom.getSizeHeight(), 0.01F);
 
         // Input hatch 178px root width check
         UIElement hatchRoot = new UIElement().addClass("panel_bg").addClass("eco-panel-root");

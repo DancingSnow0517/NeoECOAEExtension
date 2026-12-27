@@ -113,4 +113,28 @@ public final class EcoHostFormat {
     public static String signedOffset(int offset) {
         return offset > 0 ? "+" + offset : Integer.toString(offset);
     }
+
+    public static String compactBinaryBytes(long bytes) {
+        if (bytes == Long.MAX_VALUE) {
+            return "∞";
+        }
+        long safe = Math.max(0L, bytes);
+        String[] units = {"B", "KB", "MB", "GB", "TB", "PB", "EB"};
+        int unitIdx = 0;
+        double value = safe;
+        while (value >= 1024.0D && unitIdx + 1 < units.length) {
+            value /= 1024.0D;
+            unitIdx++;
+        }
+        if (unitIdx == 0) {
+            return safe + " B";
+        }
+        if (value >= 100.0D) {
+            return String.format(Locale.ROOT, "%.0f %s", value, units[unitIdx]);
+        }
+        if (value >= 10.0D) {
+            return String.format(Locale.ROOT, "%.1f %s", value, units[unitIdx]);
+        }
+        return String.format(Locale.ROOT, "%.2f %s", value, units[unitIdx]);
+    }
 }

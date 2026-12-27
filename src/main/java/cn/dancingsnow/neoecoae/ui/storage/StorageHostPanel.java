@@ -463,7 +463,7 @@ public final class StorageHostPanel {
 
         var playerInventory = EcoPlayerInventory.createPlayerInventory(player.getInventory(), null);
         playerInventory.hotbar.layout(l -> l.marginTop(4));
-        playerInventory.layout(l -> l.marginTop(2));
+        playerInventory.layout(l -> l.marginTop(3));
 
         UIElement leftCol = EcoLayout.column(
             energyCaptionRow,
@@ -472,7 +472,7 @@ public final class StorageHostPanel {
             resourceCaption,
             resourceBar,
             playerInventory
-        ).layout(l -> l.width(162).height(131).marginLeft(1));
+        ).layout(l -> l.width(162).height(132).marginLeft(1));
 
         // ---- 3B. Right Column (x=172..247, 76 x 131) ----
         UIElement energyFill = new UIElement()

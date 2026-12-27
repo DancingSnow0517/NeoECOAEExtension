@@ -1038,6 +1038,7 @@ item-slot.eco-infinite-overview-slot {
 .eco-crafting-tier-f { background: built-in(ui-eco:CRAFTING_TIER_F); }
 .eco-crafting-conduits { background: built-in(ui-eco:CRAFTING_CONDUITS); }
 .eco-crafting-controls-traces { background: built-in(ui-eco:CRAFTING_CONTROLS_TRACES); }
+.eco-crafting-gauge-pipes { background: built-in(ui-eco:CRAFTING_GAUGE_PIPES); }
 
 .eco-crafting-stat-card {
   background: built-in(ui-eco:CRAFTING_STAT_CARD);
@@ -1129,4 +1130,132 @@ item-slot.eco-crafting-output-slot {
 
 .eco-info-icon:hover {
   background: built-in(ui-eco:INFORMATION_HIGHLIGHT);
+}
+
+// ============================================================================
+// Computation Host Panel & CPU Jobs Drawer
+// ============================================================================
+.eco-computation-tier-c { background: built-in(ui-eco:COMPUTATION_TIER_C); }
+.eco-computation-conduits { background: built-in(ui-eco:COMPUTATION_CONDUITS); }
+.eco-computation-col-absent { background: built-in(ui-eco:COMPUTATION_COLUMN_ABSENT); }
+.eco-computation-col-active { background: built-in(ui-eco:COMPUTATION_COLUMN_ACTIVE); }
+.eco-computation-controls-bg { background: built-in(ui-eco:COMPUTATION_CONTROLS_BG); }
+.eco-computation-marker-l4-top { background: built-in(ui-eco:COMPUTATION_HOST_MARKER_L4_TOP); }
+.eco-computation-marker-l6-top { background: built-in(ui-eco:COMPUTATION_HOST_MARKER_L6_TOP); }
+.eco-computation-marker-l9-top { background: built-in(ui-eco:COMPUTATION_HOST_MARKER_L9_TOP); }
+.eco-computation-marker-l4-bot { background: built-in(ui-eco:COMPUTATION_HOST_MARKER_L4_BOT); }
+.eco-computation-marker-l6-bot { background: built-in(ui-eco:COMPUTATION_HOST_MARKER_L6_BOT); }
+.eco-computation-marker-l9-bot { background: built-in(ui-eco:COMPUTATION_HOST_MARKER_L9_BOT); }
+.eco-computation-glyph-upper-l4 { background: built-in(ui-eco:COMPUTATION_GLYPH_UPPER_L4); }
+.eco-computation-glyph-upper-l6 { background: built-in(ui-eco:COMPUTATION_GLYPH_UPPER_L6); }
+.eco-computation-glyph-upper-l9 { background: built-in(ui-eco:COMPUTATION_GLYPH_UPPER_L9); }
+.eco-computation-glyph-core-l4 { background: built-in(ui-eco:COMPUTATION_GLYPH_CORE_L4); }
+.eco-computation-glyph-core-l6 { background: built-in(ui-eco:COMPUTATION_GLYPH_CORE_L6); }
+.eco-computation-glyph-core-l9 { background: built-in(ui-eco:COMPUTATION_GLYPH_CORE_L9); }
+.eco-computation-glyph-lower-l4 { background: built-in(ui-eco:COMPUTATION_GLYPH_LOWER_L4); }
+.eco-computation-glyph-lower-l6 { background: built-in(ui-eco:COMPUTATION_GLYPH_LOWER_L6); }
+.eco-computation-glyph-lower-l9 { background: built-in(ui-eco:COMPUTATION_GLYPH_LOWER_L9); }
+.eco-computation-bar-purple { background: built-in(ui-eco:COMPUTATION_BAR_CHEVRON_PURPLE); }
+
+.eco-computation-socket-conn-idle { background: built-in(ui-eco:COMPUTATION_SOCKET_CONN_IDLE); }
+.eco-computation-socket-depth-idle { background: built-in(ui-eco:COMPUTATION_SOCKET_DEPTH_IDLE); }
+.eco-computation-socket-cycle-idle { background: built-in(ui-eco:COMPUTATION_SOCKET_CYCLE_IDLE); }
+.eco-computation-socket-fast-idle { background: built-in(ui-eco:COMPUTATION_SOCKET_FAST_IDLE); }
+.eco-computation-socket-switch-idle { background: built-in(ui-eco:COMPUTATION_SOCKET_SWITCH_IDLE); }
+
+.eco-computation-status-conn-on { background: built-in(ui-eco:COMPUTATION_STATUS_CONN_ON); }
+.eco-computation-status-depth-on { background: built-in(ui-eco:COMPUTATION_STATUS_DEPTH_ON); }
+.eco-computation-status-cycle-on { background: built-in(ui-eco:COMPUTATION_STATUS_CYCLE_ON); }
+.eco-computation-status-fast-on { background: built-in(ui-eco:COMPUTATION_STATUS_FAST_ON); }
+.eco-computation-status-switch-normal { background: built-in(ui-eco:COMPUTATION_STATUS_SWITCH_NORMAL); }
+.eco-computation-status-switch-he { background: built-in(ui-eco:COMPUTATION_STATUS_SWITCH_HE); }
+
+.eco-computation-status-conn-endgame { background: built-in(ui-eco:COMPUTATION_STATUS_CONN_ENDGAME); }
+.eco-computation-status-depth-endgame { background: built-in(ui-eco:COMPUTATION_STATUS_DEPTH_ENDGAME); }
+.eco-computation-status-cycle-endgame { background: built-in(ui-eco:COMPUTATION_STATUS_CYCLE_ENDGAME); }
+.eco-computation-status-fast-endgame { background: built-in(ui-eco:COMPUTATION_STATUS_FAST_ENDGAME); }
+.eco-computation-status-switch-endgame { background: built-in(ui-eco:COMPUTATION_STATUS_SWITCH_ENDGAME); }
+
+.eco-icon-cpu-selector-open { background: built-in(ui-eco:CPU_SELECTOR_OPEN); }
+.eco-icon-cpu-selector-closed { background: built-in(ui-eco:CPU_SELECTOR_CLOSED); }
+.eco-icon-ae2-craft-hammer { background: built-in(ui-eco:AE2_CRAFT_HAMMER); }
+
+.eco-computation-well-outer {
+  background: built-in(ui-eco:GROUP_FRAME);
+  padding-all: 2;
+}
+
+.eco-computation-drive-well {
+  background: built-in(ui-eco:HOST_DRIVE_BAY_WELL);
+  padding-all: 0;
+}
+
+item-slot.eco-computation-drive-slot {
+  background: empty;
+  hover-overlay: built-in(ui-eco:AE2_SLOT_HIGHLIGHT);
+  padding-all: 1;
+}
+
+.eco-computation-stat-card {
+  background: built-in(ui-eco:CRAFTING_STAT_CARD);
+  padding-top: 2;
+  padding-bottom: 2;
+  padding-horizontal: 2;
+}
+
+.eco-computation-cpu-drawer {
+  background: built-in(ui-eco:SIDE_BAR_RIGHT_SLOTS);
+  padding-top: 6;
+  padding-left: 6;
+  padding-right: 6;
+  padding-bottom: 8;
+  gap-all: 0;
+  z-index: 30;
+}
+
+.eco-cpu-drawer-row {
+  background: built-in(ui-eco:BUILDER_CARD_BG);
+}
+
+.eco-cpu-drawer-row-empty {
+  background: empty;
+}
+
+.eco-cpu-drawer-progress {
+  background: built-in(ui-eco:GAUGE_ENERGY_FILL);
+}
+
+.eco-label-xs-2xs {
+  font-size: 4.5;
+  text-color: #5e5c72;
+  text-shadow: false;
+  vertical-align: center;
+}
+
+.eco-label-sm-2xs-right {
+  font-size: 4.5;
+  text-color: #3f3d52;
+  text-shadow: false;
+  horizontal-align: right;
+  vertical-align: center;
+}
+
+.eco-label-sm-2xs-center {
+  font-size: 4.5;
+  text-color: #3f3d52;
+  text-shadow: false;
+  horizontal-align: center;
+  vertical-align: center;
+}
+
+.eco-computation-jobs-window {
+  padding-top: 6;
+  padding-horizontal: 8;
+  padding-bottom: 8;
+  gap-all: 0;
+  z-index: 35;
+}
+
+.eco-job-row-card {
+  background: built-in(ui-eco:BUILDER_CARD_BG);
 }

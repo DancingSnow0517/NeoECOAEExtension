@@ -554,7 +554,7 @@ public final class EcoBuildPanel {
             boolean allMatch = true;
             for (var slot : spec.resolveSlots(rep)) {
                 BlockPos pos = orientation.localToWorld(controllerPos, slot.localPos());
-                if (!world.isLoaded(pos) || !slot.rule().matches(world.get(pos))) {
+                if (!world.isLoaded(pos) || !slot.rule().matches(world.get(pos), orientation)) {
                     allMatch = false;
                     break;
                 }

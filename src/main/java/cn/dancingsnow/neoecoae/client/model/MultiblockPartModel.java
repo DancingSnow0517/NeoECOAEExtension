@@ -23,6 +23,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
+import net.minecraft.util.TriState;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.neoforged.neoforge.client.model.DynamicBlockStateModel;
@@ -125,6 +126,7 @@ public final class MultiblockPartModel implements DynamicBlockStateModel {
         public BlockStateModel bake(ModelBaker modelBakery) {
             BlockStateModelPart bakedFormed = formed
                 .map(v -> SimpleModelWrapper.bake(modelBakery, v.modelLocation(), v.modelState().asModelState()))
+                .map(NoAoModelPart::new)
                 .orElse(null);
             BlockStateModelPart bakedBreaking = SimpleModelWrapper.bake(
                 modelBakery,
@@ -138,6 +140,38 @@ public final class MultiblockPartModel implements DynamicBlockStateModel {
         public void resolveDependencies(Resolver resolver) {
             formed.ifPresent(v -> resolver.markDependency(v.modelLocation()));
             resolver.markDependency(breaking.modelLocation());
+        }
+    }
+
+    /**
+     * Disables vanilla single-block neighbor AO on oversized formed multiblock controller models so
+     * faces extending past {@code [0, 1]} (e.g. top face at {@code y = +2}) do not inherit dark AO
+     * shadows from solid adjacent drives/cores at {@code y = +1}.
+     */
+    private record NoAoModelPart(BlockStateModelPart delegate) implements BlockStateModelPart {
+        @Override
+        public List<BakedQuad> getQuads(@Nullable Direction direction) {
+            return delegate.getQuads(direction);
+        }
+
+        @Override
+        public boolean useAmbientOcclusion() {
+            return false;
+        }
+
+        @Override
+        public TriState ambientOcclusion() {
+            return TriState.FALSE;
+        }
+
+        @Override
+        public Material.Baked particleMaterial() {
+            return delegate.particleMaterial();
+        }
+
+        @Override
+        public @BakedQuad.MaterialFlags int materialFlags() {
+            return delegate.materialFlags();
         }
     }
 }

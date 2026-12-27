@@ -5,6 +5,7 @@ import cn.dancingsnow.neoecoae.block.EcoEntityBlock;
 import cn.dancingsnow.neoecoae.block.entity.storage.StorageMemberBlockEntity;
 import cn.dancingsnow.neoecoae.content.storage.StorageContent;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -13,6 +14,9 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -38,6 +42,16 @@ public final class EcoStorageCasingBlock extends EcoEntityBlock {
 
     private static boolean isHidden(BlockState state) {
         return state.getValue(FORMED) && state.getValue(INVISIBLE);
+    }
+
+    @Override
+    protected boolean skipRendering(BlockState state, BlockState adjacentState, Direction direction) {
+        return isHidden(state) || super.skipRendering(state, adjacentState, direction);
+    }
+
+    @Override
+    protected VoxelShape getVisualShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return isHidden(state) ? Shapes.empty() : super.getVisualShape(state, level, pos, context);
     }
 
     @Override

@@ -117,7 +117,7 @@ public final class StructureMatcher {
                 return new CandidateOutcome<>(MatchResult.Status.OWNERSHIP_CONFLICT, Map.of(), worldPos);
             }
             T state = world.get(worldPos);
-            if (!slot.rule().matches(state)) {
+            if (!slot.rule().matches(state, orientation)) {
                 return new CandidateOutcome<>(MatchResult.Status.INVALID_STRUCTURE, Map.of(), worldPos);
             }
         }

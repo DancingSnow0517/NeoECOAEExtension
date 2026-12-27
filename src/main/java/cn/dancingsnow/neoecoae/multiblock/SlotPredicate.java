@@ -9,6 +9,11 @@ public interface SlotPredicate<T> {
     /** Returns whether an existing world state satisfies this slot for structure formation and reuse. */
     boolean matches(T state);
 
+    /** Returns whether an existing world state satisfies this slot in the given world orientation. */
+    default boolean matches(T state, StructureOrientation orientation) {
+        return matches(state);
+    }
+
     /** Canonical local-space target state to place when auto-building this slot. */
     T targetState();
 

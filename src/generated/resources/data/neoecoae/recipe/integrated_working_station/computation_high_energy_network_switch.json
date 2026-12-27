@@ -1,0 +1,21 @@
+{
+  "type": "neoecoae:integrated_working_station",
+  "energy": 4096000,
+  "input_items": [
+    {
+      "count": 2,
+      "ingredient": "neoecoae:computation_network_switch"
+    },
+    {
+      "count": 8,
+      "ingredient": "ae2:singularity"
+    },
+    {
+      "count": 32,
+      "ingredient": "neoecoae:superconducting_processor"
+    }
+  ],
+  "item_output": {
+    "id": "neoecoae:computation_high_energy_network_switch"
+  }
+}

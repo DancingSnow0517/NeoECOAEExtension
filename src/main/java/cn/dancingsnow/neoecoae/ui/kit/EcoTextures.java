@@ -263,10 +263,55 @@ public final class EcoTextures {
         INVENTORY_BORDER
     );
 
+    // Computation host sprites
+    public static final IGuiTexture COMPUTATION_TIER_C = sprite("textures/gui/computation/host/tier_letter_c.png");
+    public static final IGuiTexture COMPUTATION_CONDUITS = sprite("textures/gui/computation/host/computation_conduits.png");
+    public static final IGuiTexture COMPUTATION_COLUMN_ABSENT = sprite("textures/gui/computation/host/column_absent.png");
+    public static final IGuiTexture COMPUTATION_COLUMN_ACTIVE = sprite("textures/gui/computation/host/column_active.png");
+    public static final IGuiTexture COMPUTATION_CONTROLS_BG = sprite("textures/gui/computation/host/controls_traces.png");
+    public static final IGuiTexture COMPUTATION_HOST_MARKER_L4_TOP = sprite("textures/gui/computation/host/host_marker_l4_top.png");
+    public static final IGuiTexture COMPUTATION_HOST_MARKER_L6_TOP = sprite("textures/gui/computation/host/host_marker_l6_top.png");
+    public static final IGuiTexture COMPUTATION_HOST_MARKER_L9_TOP = sprite("textures/gui/computation/host/host_marker_l9_top.png");
+    public static final IGuiTexture COMPUTATION_HOST_MARKER_L4_BOT = sprite("textures/gui/computation/host/host_marker_l4_bot.png");
+    public static final IGuiTexture COMPUTATION_HOST_MARKER_L6_BOT = sprite("textures/gui/computation/host/host_marker_l6_bot.png");
+    public static final IGuiTexture COMPUTATION_HOST_MARKER_L9_BOT = sprite("textures/gui/computation/host/host_marker_l9_bot.png");
+    public static final IGuiTexture COMPUTATION_GLYPH_UPPER_L4 = sprite("textures/gui/computation/host/glyph_upper_l4.png");
+    public static final IGuiTexture COMPUTATION_GLYPH_UPPER_L6 = sprite("textures/gui/computation/host/glyph_upper_l6.png");
+    public static final IGuiTexture COMPUTATION_GLYPH_UPPER_L9 = sprite("textures/gui/computation/host/glyph_upper_l9.png");
+    public static final IGuiTexture COMPUTATION_GLYPH_CORE_L4 = sprite("textures/gui/computation/host/glyph_core_l4.png");
+    public static final IGuiTexture COMPUTATION_GLYPH_CORE_L6 = sprite("textures/gui/computation/host/glyph_core_l6.png");
+    public static final IGuiTexture COMPUTATION_GLYPH_CORE_L9 = sprite("textures/gui/computation/host/glyph_core_l9.png");
+    public static final IGuiTexture COMPUTATION_GLYPH_LOWER_L4 = sprite("textures/gui/computation/host/glyph_lower_l4.png");
+    public static final IGuiTexture COMPUTATION_GLYPH_LOWER_L6 = sprite("textures/gui/computation/host/glyph_lower_l6.png");
+    public static final IGuiTexture COMPUTATION_GLYPH_LOWER_L9 = sprite("textures/gui/computation/host/glyph_lower_l9.png");
+    public static final IGuiTexture COMPUTATION_BAR_CHEVRON_PURPLE =
+        tiledFill("textures/gui/computation/host/bar_chevron_purple_fill.png", 8, 7);
+    public static final IGuiTexture COMPUTATION_SOCKET_CONN_IDLE = sprite("textures/gui/computation/host/status_socket_conn_idle.png");
+    public static final IGuiTexture COMPUTATION_SOCKET_DEPTH_IDLE = sprite("textures/gui/computation/host/status_socket_depth_idle.png");
+    public static final IGuiTexture COMPUTATION_SOCKET_CYCLE_IDLE = sprite("textures/gui/computation/host/status_socket_cycle_idle.png");
+    public static final IGuiTexture COMPUTATION_SOCKET_FAST_IDLE = sprite("textures/gui/computation/host/status_socket_fast_idle.png");
+    public static final IGuiTexture COMPUTATION_SOCKET_SWITCH_IDLE = sprite("textures/gui/computation/host/status_socket_switch_idle.png");
+    public static final IGuiTexture COMPUTATION_STATUS_CONN_ON = sprite("textures/gui/computation/host/status_conn_on.png");
+    public static final IGuiTexture COMPUTATION_STATUS_DEPTH_ON = sprite("textures/gui/computation/host/status_depth_on.png");
+    public static final IGuiTexture COMPUTATION_STATUS_CYCLE_ON = sprite("textures/gui/computation/host/status_cycle_on.png");
+    public static final IGuiTexture COMPUTATION_STATUS_FAST_ON = sprite("textures/gui/computation/host/status_fast_on.png");
+    public static final IGuiTexture COMPUTATION_STATUS_SWITCH_NORMAL = sprite("textures/gui/computation/host/status_switch_normal.png");
+    public static final IGuiTexture COMPUTATION_STATUS_SWITCH_HE = sprite("textures/gui/computation/host/status_switch_he.png");
+    public static final IGuiTexture COMPUTATION_STATUS_CONN_ENDGAME = sprite("textures/gui/computation/host/status_conn_endgame.png");
+    public static final IGuiTexture COMPUTATION_STATUS_DEPTH_ENDGAME = sprite("textures/gui/computation/host/status_depth_endgame.png");
+    public static final IGuiTexture COMPUTATION_STATUS_CYCLE_ENDGAME = sprite("textures/gui/computation/host/status_cycle_endgame.png");
+    public static final IGuiTexture COMPUTATION_STATUS_FAST_ENDGAME = sprite("textures/gui/computation/host/status_fast_endgame.png");
+    public static final IGuiTexture COMPUTATION_STATUS_SWITCH_ENDGAME = sprite("textures/gui/computation/host/status_switch_endgame.png");
+    public static final IGuiTexture CPU_SELECTOR_OPEN = sprite("textures/gui/widget/cpu_selector.png");
+    public static final IGuiTexture CPU_SELECTOR_CLOSED = sprite("textures/gui/widget/cpu_selector_closed.png");
+    public static final IGuiTexture AE2_CRAFT_HAMMER =
+        SpriteTexture.of(Identifier.fromNamespaceAndPath("ae2", "textures/gui/sprites/icon/craft_hammer.png"));
+
     // Crafting host sprites
     public static final IGuiTexture CRAFTING_TIER_F = sprite("textures/gui/crafting/host/tier_letter_f.png");
     public static final IGuiTexture CRAFTING_CONDUITS = sprite("textures/gui/crafting/host/crafting_conduits.png");
     public static final IGuiTexture CRAFTING_CONTROLS_TRACES = sprite("textures/gui/crafting/host/controls_traces.png");
+    public static final IGuiTexture CRAFTING_GAUGE_PIPES = sprite("textures/gui/crafting/host/gauge_pipes.png");
     public static final IGuiTexture CRAFTING_STAT_CARD = IGuiTexture.group(
         new ColorRectTexture(0xFFBFC2D0),
         GROUP_FRAME
@@ -548,9 +593,51 @@ public final class EcoTextures {
         provider.addResource("HOST_INFINITE_BAR_FILL", HOST_INFINITE_BAR_FILL);
         provider.addResource("HOST_DRIVE_BAY_WELL", HOST_DRIVE_BAY_WELL);
 
+        provider.addResource("COMPUTATION_TIER_C", COMPUTATION_TIER_C);
+        provider.addResource("COMPUTATION_CONDUITS", COMPUTATION_CONDUITS);
+        provider.addResource("COMPUTATION_COLUMN_ABSENT", COMPUTATION_COLUMN_ABSENT);
+        provider.addResource("COMPUTATION_COLUMN_ACTIVE", COMPUTATION_COLUMN_ACTIVE);
+        provider.addResource("COMPUTATION_CONTROLS_BG", COMPUTATION_CONTROLS_BG);
+        provider.addResource("COMPUTATION_HOST_MARKER_L4_TOP", COMPUTATION_HOST_MARKER_L4_TOP);
+        provider.addResource("COMPUTATION_HOST_MARKER_L6_TOP", COMPUTATION_HOST_MARKER_L6_TOP);
+        provider.addResource("COMPUTATION_HOST_MARKER_L9_TOP", COMPUTATION_HOST_MARKER_L9_TOP);
+        provider.addResource("COMPUTATION_HOST_MARKER_L4_BOT", COMPUTATION_HOST_MARKER_L4_BOT);
+        provider.addResource("COMPUTATION_HOST_MARKER_L6_BOT", COMPUTATION_HOST_MARKER_L6_BOT);
+        provider.addResource("COMPUTATION_HOST_MARKER_L9_BOT", COMPUTATION_HOST_MARKER_L9_BOT);
+        provider.addResource("COMPUTATION_GLYPH_UPPER_L4", COMPUTATION_GLYPH_UPPER_L4);
+        provider.addResource("COMPUTATION_GLYPH_UPPER_L6", COMPUTATION_GLYPH_UPPER_L6);
+        provider.addResource("COMPUTATION_GLYPH_UPPER_L9", COMPUTATION_GLYPH_UPPER_L9);
+        provider.addResource("COMPUTATION_GLYPH_CORE_L4", COMPUTATION_GLYPH_CORE_L4);
+        provider.addResource("COMPUTATION_GLYPH_CORE_L6", COMPUTATION_GLYPH_CORE_L6);
+        provider.addResource("COMPUTATION_GLYPH_CORE_L9", COMPUTATION_GLYPH_CORE_L9);
+        provider.addResource("COMPUTATION_GLYPH_LOWER_L4", COMPUTATION_GLYPH_LOWER_L4);
+        provider.addResource("COMPUTATION_GLYPH_LOWER_L6", COMPUTATION_GLYPH_LOWER_L6);
+        provider.addResource("COMPUTATION_GLYPH_LOWER_L9", COMPUTATION_GLYPH_LOWER_L9);
+        provider.addResource("COMPUTATION_BAR_CHEVRON_PURPLE", COMPUTATION_BAR_CHEVRON_PURPLE);
+        provider.addResource("COMPUTATION_SOCKET_CONN_IDLE", COMPUTATION_SOCKET_CONN_IDLE);
+        provider.addResource("COMPUTATION_SOCKET_DEPTH_IDLE", COMPUTATION_SOCKET_DEPTH_IDLE);
+        provider.addResource("COMPUTATION_SOCKET_CYCLE_IDLE", COMPUTATION_SOCKET_CYCLE_IDLE);
+        provider.addResource("COMPUTATION_SOCKET_FAST_IDLE", COMPUTATION_SOCKET_FAST_IDLE);
+        provider.addResource("COMPUTATION_SOCKET_SWITCH_IDLE", COMPUTATION_SOCKET_SWITCH_IDLE);
+        provider.addResource("COMPUTATION_STATUS_CONN_ON", COMPUTATION_STATUS_CONN_ON);
+        provider.addResource("COMPUTATION_STATUS_DEPTH_ON", COMPUTATION_STATUS_DEPTH_ON);
+        provider.addResource("COMPUTATION_STATUS_CYCLE_ON", COMPUTATION_STATUS_CYCLE_ON);
+        provider.addResource("COMPUTATION_STATUS_FAST_ON", COMPUTATION_STATUS_FAST_ON);
+        provider.addResource("COMPUTATION_STATUS_SWITCH_NORMAL", COMPUTATION_STATUS_SWITCH_NORMAL);
+        provider.addResource("COMPUTATION_STATUS_SWITCH_HE", COMPUTATION_STATUS_SWITCH_HE);
+        provider.addResource("COMPUTATION_STATUS_CONN_ENDGAME", COMPUTATION_STATUS_CONN_ENDGAME);
+        provider.addResource("COMPUTATION_STATUS_DEPTH_ENDGAME", COMPUTATION_STATUS_DEPTH_ENDGAME);
+        provider.addResource("COMPUTATION_STATUS_CYCLE_ENDGAME", COMPUTATION_STATUS_CYCLE_ENDGAME);
+        provider.addResource("COMPUTATION_STATUS_FAST_ENDGAME", COMPUTATION_STATUS_FAST_ENDGAME);
+        provider.addResource("COMPUTATION_STATUS_SWITCH_ENDGAME", COMPUTATION_STATUS_SWITCH_ENDGAME);
+        provider.addResource("CPU_SELECTOR_OPEN", CPU_SELECTOR_OPEN);
+        provider.addResource("CPU_SELECTOR_CLOSED", CPU_SELECTOR_CLOSED);
+        provider.addResource("AE2_CRAFT_HAMMER", AE2_CRAFT_HAMMER);
+
         provider.addResource("CRAFTING_TIER_F", CRAFTING_TIER_F);
         provider.addResource("CRAFTING_CONDUITS", CRAFTING_CONDUITS);
         provider.addResource("CRAFTING_CONTROLS_TRACES", CRAFTING_CONTROLS_TRACES);
+        provider.addResource("CRAFTING_GAUGE_PIPES", CRAFTING_GAUGE_PIPES);
         provider.addResource("CRAFTING_STAT_CARD", CRAFTING_STAT_CARD);
         provider.addResource("CRAFTING_STATUS_SOCKET", CRAFTING_STATUS_SOCKET);
         provider.addResource("CRAFTING_CELL_BG", CRAFTING_CELL_BG);

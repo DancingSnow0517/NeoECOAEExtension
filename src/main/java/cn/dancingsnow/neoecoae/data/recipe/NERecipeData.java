@@ -20,5 +20,6 @@ public final class NERecipeData {
         CoreRecipeData.generate(prov);
         StorageRecipeData.generate(prov);
         CraftingRecipeData.generate(prov);
+        ComputationRecipeData.build(prov);
     }
 }

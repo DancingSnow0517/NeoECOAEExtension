@@ -3,6 +3,7 @@ package cn.dancingsnow.neoecoae.integration.ldlib2;
 import appeng.api.stacks.GenericStack;
 import cn.dancingsnow.neoecoae.api.component.AutoExportSides;
 import cn.dancingsnow.neoecoae.api.math.ExactAmount;
+import cn.dancingsnow.neoecoae.block.entity.computation.EcoComputationSystemBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.crafting.EcoCraftingSystemBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.storage.EcoStorageSystemBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.workstation.LargeIntegratedWorkingStationBlockEntity;
@@ -91,6 +92,12 @@ public final class NeoECOAELDLibPlugin implements ILDLibPlugin {
         AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(EcoCraftingSystemBlockEntity.HostSnapshot.class)
             .codec(EcoCraftingSystemBlockEntity.HostSnapshot.CODEC)
             .streamCodec(ByteBufCodecs.fromCodecWithRegistries(EcoCraftingSystemBlockEntity.HostSnapshot.CODEC))
+            .copyMark(Function.identity())
+            .build());
+
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(EcoComputationSystemBlockEntity.HostSnapshot.class)
+            .codec(EcoComputationSystemBlockEntity.HostSnapshot.CODEC)
+            .streamCodec(ByteBufCodecs.fromCodecWithRegistries(EcoComputationSystemBlockEntity.HostSnapshot.CODEC))
             .copyMark(Function.identity())
             .build());
     }

@@ -2,6 +2,7 @@ package cn.dancingsnow.neoecoae.multiblock.world;
 
 import cn.dancingsnow.neoecoae.multiblock.BuildPlan;
 import cn.dancingsnow.neoecoae.multiblock.BuildSession;
+import cn.dancingsnow.neoecoae.multiblock.StructureOrientation;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -46,15 +47,17 @@ public final class WorldBuildExecutor {
         BuildSession<BlockState> session,
         ServerPlayer player
     ) {
-        return session.tick(slot -> placeSlot(level, slot, player));
+        StructureOrientation orientation = session.orientation();
+        return session.tick(slot -> placeSlot(level, slot, orientation, player));
     }
 
     public static boolean buildInstant(ServerLevel level, BuildPlan<BlockState> plan, ServerPlayer player) {
         if (!plan.canBuild()) {
             return false;
         }
+        StructureOrientation orientation = plan.orientation();
         for (BuildPlan.PlannedSlot<BlockState> slot : plan.placeQueue()) {
-            if (!placeSlot(level, slot, player)) {
+            if (!placeSlot(level, slot, orientation, player)) {
                 return false;
             }
         }
@@ -64,6 +67,7 @@ public final class WorldBuildExecutor {
     public static boolean placeSlot(
         ServerLevel level,
         BuildPlan.PlannedSlot<BlockState> slot,
+        StructureOrientation orientation,
         ServerPlayer player
     ) {
         BlockPos pos = slot.worldPos();
@@ -72,7 +76,7 @@ public final class WorldBuildExecutor {
         }
 
         BlockState existing = level.getBlockState(pos);
-        if (slot.rule().matches(existing)) {
+        if (slot.rule().matches(existing, orientation)) {
             return true;
         }
 

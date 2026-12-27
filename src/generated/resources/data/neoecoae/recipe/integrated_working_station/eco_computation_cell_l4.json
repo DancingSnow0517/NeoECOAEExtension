@@ -1,0 +1,21 @@
+{
+  "type": "neoecoae:integrated_working_station",
+  "energy": 128000,
+  "input_items": [
+    {
+      "count": 1,
+      "ingredient": "neoecoae:eco_cell_component_16m"
+    },
+    {
+      "count": 4,
+      "ingredient": "ae2:calculation_processor"
+    },
+    {
+      "count": 4,
+      "ingredient": "neoecoae:energized_fluix_crystal"
+    }
+  ],
+  "item_output": {
+    "id": "neoecoae:eco_computation_cell_l4"
+  }
+}

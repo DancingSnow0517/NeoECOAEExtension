@@ -1,0 +1,25 @@
+{
+  "type": "neoecoae:integrated_working_station",
+  "energy": 128000,
+  "input_items": [
+    {
+      "count": 4,
+      "ingredient": "neoecoae:computation_casing"
+    },
+    {
+      "count": 2,
+      "ingredient": "ae2:controller"
+    },
+    {
+      "count": 4,
+      "ingredient": "ae2:crafting_unit"
+    },
+    {
+      "count": 1,
+      "ingredient": "neoecoae:eco_cell_component_16m"
+    }
+  ],
+  "item_output": {
+    "id": "neoecoae:computation_system_l4"
+  }
+}

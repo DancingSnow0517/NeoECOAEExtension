@@ -1,0 +1,21 @@
+{
+  "type": "neoecoae:integrated_working_station",
+  "energy": 512000,
+  "input_items": [
+    {
+      "count": 1,
+      "ingredient": "neoecoae:computation_cooling_controller_l4"
+    },
+    {
+      "count": 16,
+      "ingredient": "neoecoae:cryotheum_crystal"
+    },
+    {
+      "count": 4,
+      "ingredient": "neoecoae:superconducting_processor"
+    }
+  ],
+  "item_output": {
+    "id": "neoecoae:computation_cooling_controller_l6"
+  }
+}

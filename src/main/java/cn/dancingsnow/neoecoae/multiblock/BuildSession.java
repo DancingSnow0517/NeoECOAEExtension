@@ -15,6 +15,7 @@ public final class BuildSession<T> {
         BLOCKED
     }
 
+    private final StructureOrientation orientation;
     private final List<BuildPlan.PlannedSlot<T>> queue;
     private final int delayTicks;
     private int index;
@@ -25,9 +26,14 @@ public final class BuildSession<T> {
         if (!plan.canBuild()) {
             throw new IllegalArgumentException("Cannot start BuildSession from a plan with conflicts or unloaded chunks");
         }
+        this.orientation = plan.orientation();
         this.queue = plan.placeQueue();
         this.delayTicks = Math.max(0, delayTicks);
         this.cooldown = this.delayTicks;
+    }
+
+    public StructureOrientation orientation() {
+        return orientation;
     }
 
     public int totalCount() {

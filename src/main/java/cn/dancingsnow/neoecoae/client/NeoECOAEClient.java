@@ -9,6 +9,7 @@ import cn.dancingsnow.neoecoae.api.workstation.WorkstationModule;
 import cn.dancingsnow.neoecoae.block.workstation.IntegratedWorkingStationBlock;
 import cn.dancingsnow.neoecoae.block.entity.workstation.LargeIntegratedWorkingStationBlockEntity;
 import cn.dancingsnow.neoecoae.client.color.EcoCellStateTintSource;
+import cn.dancingsnow.neoecoae.client.model.EcoComputationDriveModel;
 import cn.dancingsnow.neoecoae.client.model.EcoDriveModel;
 import cn.dancingsnow.neoecoae.client.model.MultiblockPartModel;
 import cn.dancingsnow.neoecoae.client.multiblock.ClientConflictHighlighter;
@@ -73,6 +74,7 @@ public final class NeoECOAEClient {
     private static void onRegisterClientEntries(RegisterEvent event) {
         event.register(NeoForgeClientRegistries.Keys.BLOCK_STATE_MODEL_TYPE, helper -> {
             helper.register(EcoDriveModel.Unbaked.ID, EcoDriveModel.Unbaked.MAP_CODEC);
+            helper.register(EcoComputationDriveModel.Unbaked.ID, EcoComputationDriveModel.Unbaked.MAP_CODEC);
             helper.register(MultiblockPartModel.Unbaked.ID, MultiblockPartModel.Unbaked.MAP_CODEC);
         });
         event.register(ClientRegistries.ITEM_TINT_SOURCE_TYPE, helper ->

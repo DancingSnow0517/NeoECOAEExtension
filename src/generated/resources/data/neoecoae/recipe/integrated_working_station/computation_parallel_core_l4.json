@@ -1,0 +1,21 @@
+{
+  "type": "neoecoae:integrated_working_station",
+  "energy": 128000,
+  "input_items": [
+    {
+      "count": 2,
+      "ingredient": "neoecoae:computation_casing"
+    },
+    {
+      "count": 4,
+      "ingredient": "ae2:crafting_accelerator"
+    },
+    {
+      "count": 8,
+      "ingredient": "ae2:calculation_processor"
+    }
+  ],
+  "item_output": {
+    "id": "neoecoae:computation_parallel_core_l4"
+  }
+}

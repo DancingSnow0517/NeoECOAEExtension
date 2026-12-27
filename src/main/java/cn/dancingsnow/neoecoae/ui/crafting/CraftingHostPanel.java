@@ -56,8 +56,9 @@ import net.neoforged.neoforge.transfer.transaction.TransactionContext;
  */
 public final class CraftingHostPanel {
     public static final int PANEL_WIDTH = 253;
-    public static final int PANEL_HEIGHT = 214;
+    public static final int PANEL_HEIGHT = 219;
     public static final int INNER_WIDTH = 242;
+    public static final int RACK_HEIGHT = 40;
     public static final int WORKER_SLOTS = 11;
     public static final int MIDDLE_HEIGHT = 52;
     public static final int BAR_INNER_WIDTH = 48;
@@ -134,7 +135,8 @@ public final class CraftingHostPanel {
         root.addChild(headerRow);
 
         // ---------------------------------------------------------------------
-        // Row 2: Machine Rack (242 x 36, marginTop 3) — Framed Host (20) + Conduits (20) + 11 FX/FT Cells (200)
+        // Row 2: Machine Rack (242 x 40, marginTop 3)
+        //   Outer-framed Host (22 x 40) + Seamless Conduits (18 x 34) + Outer-framed 11 FX/FT Cells (202 x 40) = 242
         // ---------------------------------------------------------------------
         UIElement topMarker = new UIElement().addClass(markerTopClass).layout(l -> l.width(10).height(7));
         UIElement botMarker = new UIElement().addClass(markerBotClass).layout(l -> l.width(10).height(7));
@@ -145,11 +147,14 @@ public final class CraftingHostPanel {
 
         UIElement hostBadge = EcoLayout.column(topMarker, hostBlockIcon, botMarker)
             .addClass("eco-host-icon-bg")
-            .layout(l -> l.width(18).height(34).alignItems(AlignItems.CENTER).justifyContent(AlignContent.CENTER));
+            .layout(l -> l.width(16).height(34).alignItems(AlignItems.CENTER).justifyContent(AlignContent.CENTER));
         UIElement hostWell = EcoLayout.row(hostBadge)
             .addClass("eco-host-drive-well")
-            .layout(l -> l.width(20).height(36));
-        hostWell.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
+            .layout(l -> l.width(18).height(36));
+        UIElement hostOuter = EcoLayout.row(hostWell)
+            .addClass("eco-computation-well-outer")
+            .layout(l -> l.width(22).height(RACK_HEIGHT));
+        hostOuter.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
             HostSnapshot s = snapshotRef.get();
             event.hoverTooltips = HoverTooltips.create(
                 hostBlockStack.getHoverName().copy().withStyle(ChatFormatting.WHITE),
@@ -164,22 +169,25 @@ public final class CraftingHostPanel {
 
         UIElement conduits = new UIElement()
             .addClass("eco-crafting-conduits")
-            .layout(l -> l.width(20).height(34).marginLeft(1));
+            .layout(l -> l.width(18).height(34));
         conduits.setAllowHitTest(false);
 
         List<WorkerCellView> cellViews = new ArrayList<>(WORKER_SLOTS);
-        UIElement rackRow = EcoLayout.row().layout(l -> l.width(WORKER_SLOTS * 18).height(34));
+        UIElement rackRow = EcoLayout.row().layout(l -> l.width(WORKER_SLOTS * 18).height(36));
         for (int i = 0; i < WORKER_SLOTS; i++) {
             WorkerCellView cell = new WorkerCellView();
             cellViews.add(cell);
             rackRow.addChild(cell.wrapper);
         }
         UIElement rackWell = EcoLayout.row(rackRow)
-            .addClass("eco-host-drive-well")
-            .layout(l -> l.width(WORKER_SLOTS * 18 + 2).height(36).marginLeft(1));
+            .addClass("eco-computation-drive-well")
+            .layout(l -> l.width(WORKER_SLOTS * 18).height(36));
+        UIElement rackOuter = EcoLayout.row(rackWell)
+            .addClass("eco-computation-well-outer")
+            .layout(l -> l.width(WORKER_SLOTS * 18 + 4).height(RACK_HEIGHT));
 
-        UIElement machineRow = EcoLayout.row(hostWell, conduits, rackWell)
-            .layout(l -> l.width(INNER_WIDTH).height(36).marginTop(3).alignItems(AlignItems.CENTER));
+        UIElement machineRow = EcoLayout.row(hostOuter, conduits, rackOuter)
+            .layout(l -> l.width(INNER_WIDTH).height(RACK_HEIGHT).marginTop(3).alignItems(AlignItems.CENTER));
         root.addChild(machineRow);
 
         // ---------------------------------------------------------------------
@@ -394,8 +402,17 @@ public final class CraftingHostPanel {
             .layout(l -> l.width(INNER_WIDTH).height(MIDDLE_HEIGHT).marginTop(1).alignItems(AlignItems.CENTER));
         root.addChild(middleRow);
 
+        // 4px gauge-to-status conduit pipes strip (aligned directly under AE / Cool / Out gauges -> Status Card)
+        UIElement gaugePipes = new UIElement()
+            .addClass("eco-crafting-gauge-pipes")
+            .layout(l -> l.width(76).height(4).marginLeft(166));
+        gaugePipes.setAllowHitTest(false);
+        UIElement pipesRow = EcoLayout.row(gaugePipes)
+            .layout(l -> l.width(INNER_WIDTH).height(4));
+        root.addChild(pipesRow);
+
         // ---------------------------------------------------------------------
-        // Row 5: Bottom Row (242 x 76, marginTop 3) — Player Inventory (162) + 4 + Status Card (76)
+        // Row 5: Bottom Row (242 x 76) — Player Inventory (162) + 4 + Status Card (76)
         // ---------------------------------------------------------------------
         InventorySlots playerInventory = EcoPlayerInventory.createPlayerInventory(player.getInventory(), null);
         playerInventory.hotbar.layout(l -> l.marginTop(4));
@@ -482,7 +499,7 @@ public final class CraftingHostPanel {
             .layout(l -> l.width(76).height(76).marginLeft(4));
 
         UIElement bottomRow = EcoLayout.row(playerInventory, statusCard)
-            .layout(l -> l.width(INNER_WIDTH).height(76).marginTop(3).alignItems(AlignItems.CENTER));
+            .layout(l -> l.width(INNER_WIDTH).height(76).alignItems(AlignItems.CENTER));
         root.addChild(bottomRow);
 
         // ---------------------------------------------------------------------
@@ -540,11 +557,8 @@ public final class CraftingHostPanel {
         )));
         root.addChild(builderWindow);
 
-        // Right-docked information status badge
-        UIElement infoIcon = new UIElement()
-            .addClass("eco-info-icon")
-            .layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(1).top(6).width(16).height(18));
-        infoIcon.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
+        // Right-docked information status badge (standard 23x30 tab with 18x20 blue i button)
+        root.addChild(EcoSideBar.rightInfoTab(() -> {
             HostSnapshot s = snapshotRef.get();
             List<Component> lines = new ArrayList<>();
             if (s.core().virtualMode()) {
@@ -566,13 +580,8 @@ public final class CraftingHostPanel {
                     EcoCraftingFrequency.HOST_LIMIT
                 ).withStyle(ChatFormatting.GRAY));
             }
-            event.hoverTooltips = HoverTooltips.create(lines.toArray());
-        });
-        UIElement infoTab = new UIElement()
-            .addClass("eco-side-bar-right")
-            .addChild(infoIcon)
-            .layout(l -> l.positionType(TaffyPosition.ABSOLUTE).right(-21).top(0).width(23).height(30));
-        root.addChild(infoTab);
+            return lines;
+        }));
 
         // ---------------------------------------------------------------------
         // Live Snapshot Refresh + Open-UI Binding
@@ -891,9 +900,9 @@ public final class CraftingHostPanel {
             this.topPlus.setAllowHitTest(false);
 
             this.outputSlot = new ItemSlot(new LocalSlot());
-            this.outputSlot.addClass("eco-crafting-output-slot");
+            this.outputSlot.addClass("eco-computation-drive-slot");
             this.outputSlot.slotStyle(s -> s.acceptQuickMove(false));
-            this.outputSlot.layout(l -> l.width(16).height(16));
+            this.outputSlot.layout(l -> l.width(18).height(18));
             this.outputSlot.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
                 if (fxNumber <= 0) {
                     return;
@@ -927,12 +936,12 @@ public final class CraftingHostPanel {
             this.countLabel = new TextElement();
             this.countLabel.addClass("eco-crafting-output-count");
             this.countLabel.layout(l -> l.positionType(TaffyPosition.ABSOLUTE)
-                .left(0).top(0).width(16).height(16).display(TaffyDisplay.NONE));
+                .left(1).top(1).width(16).height(16).display(TaffyDisplay.NONE));
             this.countLabel.setAllowHitTest(false);
 
             this.slotOverlayContainer = EcoLayout.row(outputSlot, countLabel)
                 .layout(l -> l.positionType(TaffyPosition.ABSOLUTE)
-                    .left(0).top(9).width(16).height(16).display(TaffyDisplay.NONE));
+                    .left(0).top(9).width(18).height(18).display(TaffyDisplay.NONE));
 
             this.botPlus = new UIElement().layout(l -> l.positionType(TaffyPosition.ABSOLUTE)
                 .left(3).top(26).width(10).height(5).display(TaffyDisplay.NONE));
@@ -940,11 +949,12 @@ public final class CraftingHostPanel {
 
             this.cell = new UIElement()
                 .addClass("eco-crafting-cell-absent")
-                .addChildren(topPlus, slotOverlayContainer, botPlus)
-                .layout(l -> l.width(16).height(34));
+                .addChildren(topPlus, botPlus)
+                .layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(1).top(1).width(16).height(34));
 
-            this.wrapper = EcoLayout.row(cell)
-                .layout(l -> l.width(18).height(34).justifyContent(AlignContent.CENTER));
+            this.wrapper = new UIElement()
+                .addChildren(cell, slotOverlayContainer)
+                .layout(l -> l.width(18).height(36));
         }
 
         private void show(int fxIndex, WorkerCellInfo info) {

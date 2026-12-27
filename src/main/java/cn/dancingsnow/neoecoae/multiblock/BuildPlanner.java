@@ -66,7 +66,7 @@ public final class BuildPlanner {
             }
 
             T existing = world.get(worldPos);
-            if (slot.rule().matches(existing)) {
+            if (slot.rule().matches(existing, orientation)) {
                 reusedCount++;
                 continue;
             }
@@ -87,7 +87,7 @@ public final class BuildPlanner {
             if (isIncrementalExpansion
                 && oldSlot != null
                 && oldSlot.role() == SlotRole.CASING
-                && oldSlot.rule().matches(existing)) {
+                && oldSlot.rule().matches(existing, orientation)) {
                 replacements.add(new BuildPlan.PlannedSlot<>(
                     worldPos,
                     slot.localPos(),

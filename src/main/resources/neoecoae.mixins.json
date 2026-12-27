@@ -7,9 +7,15 @@
   "mixins": [
     "minecraft.LightningBoltMixin",
     "ae2.NetworkStorageMixin",
-    "ae2.StorageBusInventoryMixin"
+    "ae2.StorageBusInventoryMixin",
+    "ae2.CraftingServiceMixin",
+    "ae2.CraftingCPUMenuMixin",
+    "ae2.CraftingCpuListEntryMixin",
+    "ae2.CraftingStatusMenuMixin"
   ],
-  "client": [],
+  "client": [
+    "ae2.client.CpuSelectionListMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }

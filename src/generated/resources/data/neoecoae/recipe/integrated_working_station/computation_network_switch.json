@@ -1,0 +1,25 @@
+{
+  "type": "neoecoae:integrated_working_station",
+  "energy": 1024000,
+  "input_items": [
+    {
+      "count": 2,
+      "ingredient": "ae2:singularity"
+    },
+    {
+      "count": 8,
+      "ingredient": "neoecoae:computation_casing"
+    },
+    {
+      "count": 4,
+      "ingredient": "ae2:cell_workbench"
+    },
+    {
+      "count": 4,
+      "ingredient": "ae2:cell_component_256k"
+    }
+  ],
+  "item_output": {
+    "id": "neoecoae:computation_network_switch"
+  }
+}
