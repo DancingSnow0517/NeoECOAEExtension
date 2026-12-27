@@ -348,6 +348,8 @@ public final class SmartCoolingModuleUI {
         var controller = controller(host);
         CompoundTag tag = new CompoundTag();
         tag.putByte("phase", (byte) phase(host).ordinal());
+        // Refresh percentage text when the scale changes, even if both kelvin readings stay constant.
+        tag.putDouble("temperatureSpan", LargeWorkstationThermal.temperatureSpan());
         tag.putDouble("target", host.getTargetTemperature());
         tag.putDouble("temperature", controller == null
                 ? LargeWorkstationThermal.MIN_TEMPERATURE : controller.getTemperatureKelvin());

@@ -52,7 +52,10 @@ public class ECOLargeIntegratedWorkingStationInputHatchBlockEntity
     }
 
     /** Smart-cooling target in kelvin. */
-    public double getTargetTemperature() { return targetTemperature; }
+    public double getTargetTemperature() {
+        // A live change to EASY can lower the limit below the configured MEDIUM target.
+        return Math.min(targetTemperature, LargeWorkstationThermal.maxTargetTemperature());
+    }
 
     public void setTargetTemperature(double target) {
         if (!Double.isFinite(target)) return;
