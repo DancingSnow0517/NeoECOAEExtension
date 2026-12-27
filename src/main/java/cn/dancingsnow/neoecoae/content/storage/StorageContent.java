@@ -74,15 +74,15 @@ public final class StorageContent {
     public static final EcoCellTypeEntry CELL_TYPE_ITEM = REGISTRUM
         .ecoCellType("item", AEKeyType.items())
         .displayName(Component.translatable("cell_type.neoecoae.item"))
-        .maxTypes(63)
-        .accentColor(0xFF4CC9F0)
+        .maxTypes(315)
+        .accentColor(0xFFFFAC38)
         .register();
 
     public static final EcoCellTypeEntry CELL_TYPE_FLUID = REGISTRUM
         .ecoCellType("fluid", AEKeyType.fluids())
         .displayName(Component.translatable("cell_type.neoecoae.fluid"))
-        .maxTypes(63)
-        .accentColor(0xFF3A86FF)
+        .maxTypes(25)
+        .accentColor(0xFF4EC2FF)
         .register();
 
     // -------------------------------------------------------------------------
@@ -471,6 +471,16 @@ public final class StorageContent {
         REGISTRUM.addRawLang("gui.neoecoae.storage.host.mode_line", "Mode: %s");
         REGISTRUM.addRawLang("gui.neoecoae.storage.host.builder_hint", "Preview, mirror and build the Storage Subsystem");
         REGISTRUM.addRawLang("gui.neoecoae.storage.host.infinite_slot_title", "Infinite Storage Component Slot");
+        REGISTRUM.addRawLang("gui.neoecoae.storage.host.infinite_card_name", "Infinite");
+        REGISTRUM.addRawLang("gui.neoecoae.storage.host.infinite_card_title", "Infinite Resources (%s)");
+        REGISTRUM.addRawLang("gui.neoecoae.storage.host.infinite_card_more", "... and %s more");
+        REGISTRUM.addRawLang("gui.neoecoae.storage.host.infinite_card_hint", "Click to view all");
+        REGISTRUM.addRawLang("gui.neoecoae.storage.host.channel_infinite_supplied", "Infinite supplied: %s");
+        REGISTRUM.addRawLang("gui.neoecoae.storage.host.infinite_window.title", "Infinite Resources");
+        REGISTRUM.addRawLang("gui.neoecoae.storage.host.infinite_window.close", "Close");
+        REGISTRUM.addRawLang("gui.neoecoae.storage.host.infinite_window.footer", "%s infinite resources");
+        REGISTRUM.addRawLang("gui.neoecoae.storage.host.infinite_window.footer_range", "Showing %s-%s of %s");
+        REGISTRUM.addRawLang("gui.neoecoae.storage.host.infinite_supply_line", "∞ Infinite Supply (%s)");
         REGISTRUM.addRawLang("gui.neoecoae.storage_priority.close", "Close Priority");
         REGISTRUM.addRawLang("gui.neoecoae.storage.cell.priority.title", "Matrix Priority");
         REGISTRUM.addRawLang("gui.neoecoae.storage_interface.title", "Storage Subsystem I/O Port");

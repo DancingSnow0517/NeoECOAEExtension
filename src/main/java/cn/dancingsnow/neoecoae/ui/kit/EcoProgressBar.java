@@ -7,6 +7,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.TaffyDisplay;
 import java.util.List;
 import java.util.function.DoubleSupplier;
 import java.util.function.IntSupplier;
@@ -23,6 +24,58 @@ public final class EcoProgressBar {
     private static final int DEFAULT_HEIGHT = 6;
 
     private EcoProgressBar() {
+    }
+
+    /**
+     * Reusable client-driven horizontal storage progress bar (track + clipped full-width fill, zero extra
+     * sync binding) so unstretched highlight strips (such as the 1px bright center line on channel bars)
+     * remain crisp at every fill width.
+     */
+    public static final class StorageBar {
+        private final UIElement track;
+        private final UIElement clip;
+        private final int maxFillWidth;
+
+        private StorageBar(UIElement track, UIElement clip, int maxFillWidth) {
+            this.track = track;
+            this.clip = clip;
+            this.maxFillWidth = maxFillWidth;
+        }
+
+        public UIElement element() {
+            return track;
+        }
+
+        public void setRatio(float ratio, boolean nonEmpty) {
+            int px = nonEmpty ? Math.max(2, Math.round(maxFillWidth * Math.clamp(ratio, 0.0F, 1.0F))) : 0;
+            clip.layout(l -> l.width(px));
+        }
+
+        public void setVisible(boolean visible) {
+            track.layout(l -> l.display(visible ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
+        }
+    }
+
+    /**
+     * Creates a client-driven horizontal storage progress bar with its own track background and clipped fill.
+     */
+    public static StorageBar storageBar(int width, int height, String trackClass, String fillClass) {
+        UIElement fill = new UIElement()
+            .addClass(fillClass)
+            .layout(l -> l.width(width).height(height).flexShrink(0));
+        fill.setAllowHitTest(false);
+
+        UIElement clip = EcoLayout.row(fill)
+            .layout(l -> l.width(0).height(height).justifyContent(AlignContent.FLEX_START));
+        clip.setOverflowVisible(false);
+        clip.setAllowHitTest(false);
+
+        UIElement track = EcoLayout.row(clip)
+            .addClass(trackClass)
+            .layout(l -> l.width(width).height(height).justifyContent(AlignContent.FLEX_START));
+        track.setOverflowVisible(false);
+        track.setAllowHitTest(false);
+        return new StorageBar(track, clip, width);
     }
 
     /**

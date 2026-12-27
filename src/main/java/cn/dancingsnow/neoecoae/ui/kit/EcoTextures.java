@@ -215,6 +215,10 @@ public final class EcoTextures {
     public static final IGuiTexture HOST_TYPE_CARD = sprite("textures/gui/storage/host/type_card.png");
     public static final IGuiTexture HOST_TYPE_WELL_BG = sprite("textures/gui/storage/host/type_well_bg.png");
     public static final IGuiTexture HOST_TYPE_SCROLLBAR_BG = sprite("textures/gui/storage/host/type_scrollbar_bg.png");
+    public static final IGuiTexture HOST_TYPE_BAR_TRACK =
+        SpriteTexture.of(NeoECOAE.id("textures/gui/storage/host/type_bar_track.png"))
+            .setSpriteSize(Size.of(29, 4))
+            .setBorder(1, 1, 1, 1);
     public static final IGuiTexture HOST_TYPE_BAR_BLUE = sprite("textures/gui/storage/host/type_bar_blue.png");
     public static final IGuiTexture HOST_TYPE_BAR_PINK = sprite("textures/gui/storage/host/type_bar_pink.png");
     public static final IGuiTexture HOST_ENERGY_SCALE_TILE = tiledFill("textures/gui/storage/host/energy_scale_tile.png", 2, 7);
@@ -226,14 +230,21 @@ public final class EcoTextures {
     public static final IGuiTexture HOST_INFINITE_CONDUITS = sprite("textures/gui/storage/host/infinite_conduits.png");
     public static final IGuiTexture HOST_INFINITE_WELL_BG = sprite("textures/gui/storage/host/infinite_well_bg.png");
     public static final IGuiTexture HOST_INFINITE_SLOT_FRAME = sprite("textures/gui/storage/host/infinite_slot_frame.png");
-    public static final IGuiTexture HOST_SWATCH_ITEM =
-        SpriteTexture.of(NeoECOAE.id("textures/gui/storage/host/swatch_item.png")).setSprite(0, 0, 8, 8).setBorder(1, 0, 1, 0);
-    public static final IGuiTexture HOST_SWATCH_FLUID =
-        SpriteTexture.of(NeoECOAE.id("textures/gui/storage/host/swatch_fluid.png")).setSprite(0, 0, 8, 8).setBorder(1, 0, 1, 0);
-    public static final IGuiTexture HOST_SWATCH_FALLBACK =
-        SpriteTexture.of(NeoECOAE.id("textures/gui/storage/host/swatch_fallback.png")).setSprite(0, 0, 8, 8).setBorder(1, 0, 1, 0);
+    public static final SpriteTexture HOST_BAR_SWATCH_BODY =
+        SpriteTexture.of(NeoECOAE.id("textures/gui/storage/host/bar_swatch_body.png"))
+            .setSprite(0, 0, 8, 8)
+            .setBorder(1, 0, 1, 0);
+    public static final SpriteTexture HOST_BAR_SWATCH_TOP =
+        SpriteTexture.of(NeoECOAE.id("textures/gui/storage/host/bar_swatch_top.png"))
+            .setSprite(0, 0, 8, 8)
+            .setBorder(1, 0, 1, 0);
+    public static final SpriteTexture HOST_BAR_SWATCH_HIGHLIGHT =
+        SpriteTexture.of(NeoECOAE.id("textures/gui/storage/host/bar_swatch_highlight.png"))
+            .setSprite(0, 0, 8, 8)
+            .setBorder(1, 0, 1, 0);
     public static final IGuiTexture HOST_ICON_ITEM = sprite("textures/gui/storage/host/icon_item.png");
     public static final IGuiTexture HOST_ICON_FLUID = sprite("textures/gui/storage/host/icon_fluid.png");
+    public static final IGuiTexture HOST_ICON_INFINITE = sprite("textures/gui/storage/host/icon_infinite.png");
     public static final IGuiTexture HOST_RESOURCE_HOVER = sprite("textures/gui/storage/host/resource_hover.png");
     public static final IGuiTexture HOST_INFINITY_IDLE = sprite("textures/gui/storage/host/infinity_badge_idle.png");
     public static final IGuiTexture HOST_INFINITY_ACTIVE = sprite("textures/gui/storage/host/infinity_badge_active.png");
@@ -266,6 +277,31 @@ public final class EcoTextures {
     );
 
     private EcoTextures() {
+    }
+
+    /**
+     * Returns the 3-layer storage bar swatch tinted by a channel's ARGB accent color:
+     * <ol>
+     *   <li>Body multiplied by {@code C}</li>
+     *   <li>Top shadow bar multiplied by {@code C * C} (per-channel squared for saturated dark shading)</li>
+     *   <li>Untinted semi-transparent white highlight stripes</li>
+     * </ol>
+     */
+    public static IGuiTexture barSwatch(int argbColor) {
+        int baseColor = (argbColor >>> 24) == 0 ? (0xFF000000 | argbColor) : argbColor;
+        int a = (baseColor >>> 24) & 0xFF;
+        int r = (baseColor >>> 16) & 0xFF;
+        int g = (baseColor >>> 8) & 0xFF;
+        int b = baseColor & 0xFF;
+        int topColor = (a << 24)
+            | ((r * r / 255) << 16)
+            | ((g * g / 255) << 8)
+            | (b * b / 255);
+        return IGuiTexture.group(
+            HOST_BAR_SWATCH_BODY.copy().setColor(baseColor),
+            HOST_BAR_SWATCH_TOP.copy().setColor(topColor),
+            HOST_BAR_SWATCH_HIGHLIGHT
+        );
     }
 
     private static SpriteTexture sprite(String path) {
@@ -444,6 +480,7 @@ public final class EcoTextures {
         provider.addResource("HOST_TYPE_CARD", HOST_TYPE_CARD);
         provider.addResource("HOST_TYPE_WELL_BG", HOST_TYPE_WELL_BG);
         provider.addResource("HOST_TYPE_SCROLLBAR_BG", HOST_TYPE_SCROLLBAR_BG);
+        provider.addResource("HOST_TYPE_BAR_TRACK", HOST_TYPE_BAR_TRACK);
         provider.addResource("HOST_TYPE_BAR_BLUE", HOST_TYPE_BAR_BLUE);
         provider.addResource("HOST_TYPE_BAR_PINK", HOST_TYPE_BAR_PINK);
         provider.addResource("HOST_ENERGY_SCALE_TILE", HOST_ENERGY_SCALE_TILE);
@@ -452,11 +489,12 @@ public final class EcoTextures {
         provider.addResource("HOST_INFINITE_CONDUITS", HOST_INFINITE_CONDUITS);
         provider.addResource("HOST_INFINITE_WELL_BG", HOST_INFINITE_WELL_BG);
         provider.addResource("HOST_INFINITE_SLOT_FRAME", HOST_INFINITE_SLOT_FRAME);
-        provider.addResource("HOST_SWATCH_ITEM", HOST_SWATCH_ITEM);
-        provider.addResource("HOST_SWATCH_FLUID", HOST_SWATCH_FLUID);
-        provider.addResource("HOST_SWATCH_FALLBACK", HOST_SWATCH_FALLBACK);
+        provider.addResource("HOST_BAR_SWATCH_BODY", HOST_BAR_SWATCH_BODY);
+        provider.addResource("HOST_BAR_SWATCH_TOP", HOST_BAR_SWATCH_TOP);
+        provider.addResource("HOST_BAR_SWATCH_HIGHLIGHT", HOST_BAR_SWATCH_HIGHLIGHT);
         provider.addResource("HOST_ICON_ITEM", HOST_ICON_ITEM);
         provider.addResource("HOST_ICON_FLUID", HOST_ICON_FLUID);
+        provider.addResource("HOST_ICON_INFINITE", HOST_ICON_INFINITE);
         provider.addResource("HOST_RESOURCE_HOVER", HOST_RESOURCE_HOVER);
         provider.addResource("HOST_INFINITY_IDLE", HOST_INFINITY_IDLE);
         provider.addResource("HOST_INFINITY_ACTIVE", HOST_INFINITY_ACTIVE);

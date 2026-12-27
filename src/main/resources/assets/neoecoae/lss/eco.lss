@@ -885,12 +885,22 @@ item-slot.eco-host-drive-slot {
   background: built-in(ui-eco:HOST_ENERGY_SCALE_TILE);
 }
 
-.eco-host-swatch-item { background: built-in(ui-eco:HOST_SWATCH_ITEM); }
-.eco-host-swatch-fluid { background: built-in(ui-eco:HOST_SWATCH_FLUID); }
-.eco-host-swatch-fallback { background: built-in(ui-eco:HOST_SWATCH_FALLBACK); }
+.eco-host-resource-hover { background: built-in(ui-eco:HOST_RESOURCE_HOVER); }
 
 .eco-host-icon-item { background: built-in(ui-eco:HOST_ICON_ITEM); }
 .eco-host-icon-fluid { background: built-in(ui-eco:HOST_ICON_FLUID); }
+.eco-host-icon-infinite { background: built-in(ui-eco:HOST_ICON_INFINITE); }
+
+item-slot.eco-host-infinite-mini-slot {
+  background: built-in(ui-eco:OUTPUT_SLOT_BG);
+  hover-overlay: built-in(ui-eco:AE2_SLOT_HIGHLIGHT);
+  padding-all: 1;
+}
+
+.eco-host-infinite-more-slot {
+  background: built-in(ui-eco:OUTPUT_SLOT_BG);
+  padding-all: 1;
+}
 
 .eco-host-type-well {
   background: built-in(ui-eco:HOST_TYPE_WELL_BG);
@@ -905,6 +915,7 @@ item-slot.eco-host-drive-slot {
   background: built-in(ui-eco:HOST_TYPE_CARD);
 }
 
+.eco-host-type-bar-track { background: built-in(ui-eco:HOST_TYPE_BAR_TRACK); }
 .eco-host-type-bar-blue { background: built-in(ui-eco:HOST_TYPE_BAR_BLUE); }
 .eco-host-type-bar-pink { background: built-in(ui-eco:HOST_TYPE_BAR_PINK); }
 
@@ -966,6 +977,7 @@ item-slot.eco-host-infinite-slot {
   font-size: 4.5;
   text-color: #ec8600;
   text-shadow: false;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
@@ -973,6 +985,15 @@ item-slot.eco-host-infinite-slot {
   font-size: 4.5;
   text-color: #3894ff;
   text-shadow: false;
+  vertical-align: center;
+  text-wrap: hover-roll;
+}
+
+.eco-label-infinite-channel {
+  font-size: 4.5;
+  text-color: #8b3dff;
+  text-shadow: false;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
@@ -982,4 +1003,18 @@ item-slot.eco-host-infinite-slot {
   padding-bottom: 10;
   gap-all: 0;
   z-index: 40;
+}
+
+.eco-infinite-window {
+  padding-top: 6;
+  padding-horizontal: 8;
+  padding-bottom: 10;
+  gap-all: 0;
+  z-index: 40;
+}
+
+item-slot.eco-infinite-overview-slot {
+  background: built-in(ui-eco:ITEM_SLOT);
+  hover-overlay: built-in(ui-eco:AE2_SLOT_HIGHLIGHT);
+  padding-all: 1;
 }

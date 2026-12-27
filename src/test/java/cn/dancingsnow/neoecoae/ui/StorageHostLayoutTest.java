@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import cn.dancingsnow.neoecoae.ui.kit.EcoPriorityWindow;
 import cn.dancingsnow.neoecoae.ui.storage.StorageHostPanel;
+import cn.dancingsnow.neoecoae.ui.storage.StorageInfiniteResourcesWindow;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -120,6 +121,19 @@ final class StorageHostLayoutTest {
         priority.addChild(prioHeader).addChild(prioClose).addChild(prioStepper);
         root.addChild(priority);
 
+        UIElement infWindow = new UIElement().addClass("panel_bg").addClass("eco-infinite-window");
+        infWindow.getLayout()
+            .flexDirection(FlexDirection.COLUMN)
+            .positionType(TaffyPosition.ABSOLUTE)
+            .left(31)
+            .top(42)
+            .width(StorageInfiniteResourcesWindow.WIDTH)
+            .height(StorageInfiniteResourcesWindow.HEIGHT);
+        UIElement infClose = new UIElement();
+        infClose.getLayout().positionType(TaffyPosition.ABSOLUTE).right(5).top(-7).width(18).height(20);
+        infWindow.addChild(infClose);
+        root.addChild(infWindow);
+
         ModularUI mui = ModularUI.of(UI.of(root, sheet));
         mui.init(854, 480);
 
@@ -143,5 +157,11 @@ final class StorageHostLayoutTest {
             "Positive stepper row must leave 7px vertical gap above priority text field");
         assertEquals(7.0f, prioNegRow.getPositionY() - (prioFieldRow.getPositionY() + prioFieldRow.getSizeHeight()), 0.5f,
             "Negative stepper row must leave 7px vertical gap below priority text field");
+        assertTrue(infWindow.getSizeWidth() <= root.getSizeWidth(),
+            "Infinite resources overview window must fit cleanly within Storage Controller width");
+        assertEquals(191.0f, infWindow.getSizeWidth(), 0.5f, "Infinite resources window must be 191px wide");
+        assertEquals(121.0f, infWindow.getSizeHeight(), 0.5f, "Infinite resources window must be 121px tall");
+        assertEquals(infWindow.getPositionY() - 7.0f, infClose.getPositionY(), 0.5f,
+            "Infinite resources close button must straddle the top border at top=-7");
     }
 }
