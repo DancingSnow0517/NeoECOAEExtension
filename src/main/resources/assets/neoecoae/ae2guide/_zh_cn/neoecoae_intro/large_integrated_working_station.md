@@ -112,7 +112,7 @@ item_ids:
   <IsometricCamera yaw="185" pitch="20" />
 </GameScene>
 
-> 配置 `largeWorkstationIgnoreUpgradeCards` 默认 `false`。设为 `true` 并重新进入世界或重启服务器后，不装模块也能使用所有兼容配方。
+> 管理员可用 `/neoecoae workstation ignore_upgrade_cards true` 让所有大型集成工作站免插升级卡使用兼容配方。改回 `false` 恢复默认限制。指令立即生效，并保存到 `largeWorkstationIgnoreUpgradeCards`。手动编辑配置文件后需重新进入世界或重启服务器。
 
 ---
 
@@ -208,7 +208,9 @@ item_ids:
 
 > 这些东西比较深邃
 
-服务器配置 `largeWorkstationThermalDifficulty` 决定温度机制的难度，可选 `NONE` / `EASY` / `MEDIUM`，默认 **MEDIUM**，修改后重新进入世界或重启服务器。`NONE` 关闭整个温度机制，见下一节。上文和下文的升温、冷却、过热与智能冷却数值均为 **EASY** 规则；MEDIUM 在此基础上有以下差别：
+管理员可用 `/neoecoae workstation` 查看全服的温度难度和升级卡限制。使用 `/neoecoae workstation temperature medium` 可立即切换难度，并保存到服务器配置 `largeWorkstationThermalDifficulty`。最后一个参数可选 `none`、`easy` 或 `medium`，默认为 `medium`。手动编辑配置文件后需重新进入世界或重启服务器。
+
+以下表格对比了 **EASY** 和 **MEDIUM** 的规则，其他章节的升温、冷却、过热与智能冷却数值均按 **EASY** 计算。
 
 |      | EASY                                | MEDIUM（默认）                                                                      |
 |------|-------------------------------------|---------------------------------------------------------------------------------|
@@ -230,7 +232,7 @@ item_ids:
 
 ## 关闭温度机制：冷却液模式
 
-将 `largeWorkstationThermalDifficulty` 设为 `NONE` 并重新进入世界或重启服务器后，工作站改用**冷却液模式**：不需要升温，也不会过热，并行上限直接由冷却液等级决定。
+执行 `/neoecoae workstation temperature none` 后，工作站立即改用**冷却液模式**。此时不需要升温，也不会过热，超频时的并行上限由冷却液等级决定。
 
 | 冷却液                |  单批并行上限 |
 |--------------------|--------:|
