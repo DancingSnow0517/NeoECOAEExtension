@@ -23,16 +23,35 @@ public final class NEByteFormatter {
      * The value is rounded like AE2's amount formatter and saturates at EB.
      */
     public static String format(long bytes) {
-        long safeBytes = Math.max(0L, bytes);
+        int unitIndex = unitIndex(bytes);
+        return DisplayNumbers.grouped(scaledBytes(bytes, unitIndex)) + " " + UNIT_NAMES[unitIndex];
+    }
+
+    private static int unitIndex(long bytes) {
         int unitIndex = 0;
-        while (unitIndex + 1 < UNIT_SIZES.length && safeBytes >= UNIT_SIZES[unitIndex + 1]) {
+        while (unitIndex + 1 < UNIT_SIZES.length && bytes >= UNIT_SIZES[unitIndex + 1]) {
             unitIndex++;
         }
+        return unitIndex;
+    }
 
-        BigDecimal scaled = BigDecimal.valueOf(safeBytes)
+    private static BigDecimal scaledBytes(long bytes, int unitIndex) {
+        return BigDecimal.valueOf(Math.max(0L, bytes))
                 .divide(BigDecimal.valueOf(UNIT_SIZES[unitIndex]), 3, RoundingMode.HALF_UP)
                 .stripTrailingZeros();
-        return DisplayNumbers.grouped(scaled.toPlainString()) + " " + UNIT_NAMES[unitIndex];
+    }
+
+    /** Most precise first. Only the narrowest CPU sidebar cells need a single-letter unit. */
+    public static String[] cpuStorageCandidates(long bytes) {
+        int index = unitIndex(bytes);
+        var value = scaledBytes(bytes, index);
+        String unit = UNIT_NAMES[index];
+        String rounded = value.setScale(1, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
+        String integer = value.setScale(0, RoundingMode.HALF_UP).toPlainString();
+        return new String[] {
+                DisplayNumbers.grouped(value) + " " + unit, rounded + " " + unit, rounded + unit,
+                integer + unit, integer + unit.charAt(0)
+        };
     }
 
     /**

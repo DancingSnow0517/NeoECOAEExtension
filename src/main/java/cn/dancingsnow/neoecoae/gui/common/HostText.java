@@ -21,10 +21,11 @@ public final class HostText {
     public static final int WARNING = 0xFFD65A;
     public static final int ORANGE = 0xFF9A3D;
     public static final int ERROR = 0xFF6A75;
-    // Header title of every host window; starts right of the tier logo (x 23..36) and centres on it.
-    public static final float TITLE_SCALE = 1.0F;
+    // The title ends before the raised step in the controller artwork.
     public static final int TITLE_X = 44;
-    public static final int TITLE_Y = 10;
+    public static final int TITLE_Y = 11;
+    public static final int TITLE_WIDTH = 100;
+    public static final int INFO_WIDTH = 48;
 
     private static final int BYTES_IN_K = 1024;
     private static final BigInteger BIG_BYTES_IN_K = BigInteger.valueOf(BYTES_IN_K);

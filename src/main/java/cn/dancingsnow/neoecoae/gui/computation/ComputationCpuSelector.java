@@ -8,6 +8,9 @@ import appeng.client.gui.widgets.Scrollbar;
 import appeng.core.localization.GuiText;
 import cn.dancingsnow.neoecoae.gui.crafting.CraftingListCard;
 import cn.dancingsnow.neoecoae.crafting.execution.ECOCraftingCPU;
+import cn.dancingsnow.neoecoae.crafting.display.format.DisplayNumbers;
+import cn.dancingsnow.neoecoae.crafting.display.format.NEByteFormatter;
+import cn.dancingsnow.neoecoae.gui.common.GuiDraw;
 import cn.dancingsnow.neoecoae.gui.common.HostText;
 import cn.dancingsnow.neoecoae.gui.common.HostProgressAnimation;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.SyncStrategy;
@@ -15,6 +18,7 @@ import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.BindableValue;
 import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -156,7 +160,8 @@ final class ComputationCpuSelector extends BindableValue<CompoundTag> {
         // Leave drawContents to LDLib2 so inventory, toolbar and floating windows are drawn too.
         Font font = Minecraft.getInstance().font;
         float x = getPositionX(), y = getPositionY();
-        text(context, font, GuiText.CPUs.text().getString() + " (" + total + ")", x + 8, y + 6, 70, 0.75F, 0x3F3D52);
+        var heading = GuiText.CPUs.text().append(" (" + total + ")");
+        GuiDraw.hostText(context.graphics, heading, x + 8, y + 6, 70, 0x3F3D52, Horizontal.LEFT);
         for (int row = 0; row < ROWS; row++) {
             // Retain the last complete page until the requested page arrives.
             ComputationCpuEntry entry = row < page.size() ? page.get(row) : null;
@@ -173,35 +178,46 @@ final class ComputationCpuSelector extends BindableValue<CompoundTag> {
             boolean chosen, IGuiTexture normal, IGuiTexture selected, float progress) {
         context.drawTexture(chosen ? selected : normal, x, y, ROW_WIDTH, ROW_HEIGHT);
         int color = 0x413F54;
-        text(context, font, name(entry).getString(), x + 3, y + 2, 50, 0.666F, color);
+        boolean busy = entry.output() != null && !entry.status().equals("idle");
+        boolean restricted = !busy && entry.mode() != CpuSelectionMode.ANY;
+        int nameWidth = entry.overlay() == null ? 62 : 50;
+        if (restricted) {
+            var mode = entry.mode() == CpuSelectionMode.PLAYER_ONLY ? ECOIcon.S_TERMINAL : ECOIcon.S_MACHINE;
+            icon(context, mode, x + nameWidth - 7, y);
+            nameWidth -= 12;
+        }
+        GuiDraw.hostText(context.graphics, name(entry), x + 3, y + 2, nameWidth, color, Horizontal.LEFT);
         if (entry.overlay() != null) {
             context.graphics.blit(RenderPipelines.GUI_TEXTURED, entry.overlay(), Math.round(x + 55), Math.round(y),
                 0, 0, 10, 10, 10, 10);
         }
-        if (entry.output() != null && !entry.status().equals("idle")) {
+        if (busy) {
             icon(context, ECOIcon.S_CRAFT, x + 2, y + 10);
-            fittedText(context, font, entry.amount(entry.requested(), false), x + 14, y + 13, 39, 0.666F, color);
+            var amount = Component.literal(entry.amount(entry.requested(), false));
+            GuiDraw.hostText(context.graphics, amount, x + 14, y + 12, 39, color, Horizontal.LEFT);
             key(context, entry, x + 55, y + 10, 0.625F);
             context.graphics.fill(Math.round(x + 1), Math.round(y + 20), Math.round(x + 1 + progress * 66), Math.round(y + 21),
                 chosen ? 0xFF7DA9D2 : 0xFFACE9FF);
-        } else {
-            if (entry.parallel() > 0) {
-                icon(context, ECOIcon.S_PROCESSOR, x + 2, y + 10);
-                fittedText(context, font, HostText.ae2Amount(entry.parallel()), x + 14, y + 13, 12, 0.666F, color);
-            }
-            icon(context, ECOIcon.S_STORAGE, x + 27, y + 10);
-            fittedText(context, font, entry.storageText(), x + 39, y + 13,
-                entry.mode() == CpuSelectionMode.ANY ? 26 : 15, 0.666F, color);
-            if (entry.mode() != CpuSelectionMode.ANY) icon(context, entry.mode() == CpuSelectionMode.PLAYER_ONLY ? ECOIcon.S_TERMINAL : ECOIcon.S_MACHINE, x + 55, y + 10);
+            return;
         }
-    }
 
-    private static void text(GUIContext context, Font font, String value, float x, float y, int width, float scale, int color) {
-        context.graphics.pose().pushMatrix();
-        context.graphics.pose().translate(x, y);
-        context.graphics.pose().scale(scale, scale);
-        context.graphics.text(font, font.plainSubstrByWidth(value, Math.max(0, (int) (width / scale))), 0, 0, 0xFF000000 | color, false);
-        context.graphics.pose().popMatrix();
+        int storageX = 1;
+        if (entry.parallel() > 0) {
+            icon(context, ECOIcon.S_PROCESSOR, x + 1, y + 10);
+            String parallel = GuiDraw.hostValue(
+                    font, 20, HostText.ae2Amount(entry.parallel()),
+                    DisplayNumbers.compact(entry.parallel(), 1), DisplayNumbers.compact(entry.parallel(), 0)
+            );
+            GuiDraw.hostText(context.graphics, Component.literal(parallel), x + 12, y + 12, 20, color, Horizontal.LEFT);
+            storageX = 32;
+        }
+        icon(context, ECOIcon.S_STORAGE, x + storageX, y + 10);
+        int width = ROW_WIDTH - storageX - 11;
+        String storage = GuiDraw.hostValue(font, width, NEByteFormatter.cpuStorageCandidates(entry.storage()));
+        GuiDraw.hostText(
+                context.graphics, Component.literal(storage),
+                x + storageX + 11, y + 12, width, color, Horizontal.LEFT
+        );
     }
 
     static void fittedText(GUIContext context, Font font, String value, float x, float y, int width, float scale, int color) {

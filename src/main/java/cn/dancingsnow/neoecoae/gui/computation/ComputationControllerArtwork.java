@@ -9,12 +9,14 @@ import cn.dancingsnow.neoecoae.gui.common.HostPanelTier;
 import cn.dancingsnow.neoecoae.gui.common.HostPanelTextureState;
 import cn.dancingsnow.neoecoae.gui.common.HostProgressAnimation;
 import cn.dancingsnow.neoecoae.crafting.display.format.NEByteFormatter;
+import cn.dancingsnow.neoecoae.gui.common.GuiDraw;
 import cn.dancingsnow.neoecoae.gui.common.HostElements;
 import cn.dancingsnow.neoecoae.gui.common.HostText;
 import cn.dancingsnow.neoecoae.multiblock.network.NEFrequencyAllocator;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
 import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.BindableValue;
 import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -23,8 +25,6 @@ import cn.dancingsnow.neoecoae.gui.crafting.CraftingListCard;
 import com.lowdragmc.lowdraglib2.gui.util.DrawerHelperClient;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.IGUIContext;
 import dev.vfyjxf.taffy.style.TaffyPosition;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.List;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
@@ -36,30 +36,29 @@ import net.minecraft.world.item.ItemStack;
 
 /** Draws the computation controller artwork and syncs the host values it shows. */
 final class ComputationControllerArtwork extends UIElement {
-    private static final float TEXT_SCALE = 0.75F;
     private static final int TEXT_COLOR = 0xFF3F3D52;
     private static final int LABEL_COLOR = 0xFF5E5C72;
     private static final int BLUE = 0xFF2D69E1;
     private static final int PURPLE = 0xFF915DCD;
     private static final int PINK = 0xFFB738A2;
     private static final int WARN = 0xFFD95B25;
-    private static final int PANEL_PRIMARY = 0xFFE4E4EE;
-    private static final int PANEL_SECONDARY = 0xFFB4B6CC;
-    private static final int PANEL_ONLINE = 0xFF7BE495;
-    private static final int PANEL_OFFLINE = 0xFFFF7A6B;
-    private static final int PANEL_PINK = 0xFFFF8FDD;
-    private static final int PANEL_CHANNEL = 0xFFB4E2FF;
-    private static final int PANEL_HIGH_ENERGY = 0xFFFF7A6B;
+    private static final int PANEL_PRIMARY = 0xFF19182D;
+    private static final int PANEL_SECONDARY = 0xFF34334E;
+    private static final int PANEL_ONLINE = 0xFF08432D;
+    private static final int PANEL_OFFLINE = 0xFF6C1323;
+    private static final int PANEL_PINK = 0xFF661651;
+    private static final int PANEL_CHANNEL = 0xFF07365E;
+    private static final int PANEL_HIGH_ENERGY = 0xFF721D13;
     private static final int FREE = 0xFF2F8A4B;
-    private static final int[] SWITCH_X = {6, 29, 52};
+    // The outer switches sit one pixel closer to the frame than their labels can.
+    private static final int[] SWITCH_LABEL_EDGES = {8, 29, 52, 73};
     private static final String[] SWITCH_KEYS = {"substitutions", "cycle_planning", "fast_planner"};
     private static final int[] PANEL_X = {78, 135, 192};
     private static final String[] PANEL_KEYS = {"cpu", "threads", "parallel"};
     private static final int[] BAR_X = {83, 140, 197};
     private static final int ROW_Y = 102;
-    private static final int ROW_SPACING = 7;
-    private static final int ROW_WIDTH = 44;
-    private static final int SWITCH_LABEL_WIDTH = 23;
+    private static final int ROW_SPACING = 9;
+    private static final int ROW_WIDTH = 50;
     private final ComputationControllerUI.Config config;
     private final Supplier<ComputationControllerPanelState> panelState;
     private final ItemStack hostItem;
@@ -242,30 +241,30 @@ final class ComputationControllerArtwork extends UIElement {
     }
 
     private void drawLabels(GUIContext context) {
-        Font font = Minecraft.getInstance().font;
-        Component title = Component.translatable("gui.neoecoae.computation.ui.title");
-        context.graphics.text(font, font.plainSubstrByWidth(title.getString(), 92),
-            Math.round(getPositionX()) + HostText.TITLE_X,
-            Math.round(getPositionY()) + HostText.TITLE_Y, 0xFF404040, false);
-        drawText(context, Component.translatable("gui.neoecoae.computation.ui.control_heading"), 9, 90, TEXT_COLOR);
-        drawSwitchLabels(context);
+        GuiDraw.hostText(
+                context.graphics, Component.translatable("gui.neoecoae.computation.ui.title"),
+                getPositionX() + HostText.TITLE_X, getPositionY() + HostText.TITLE_Y,
+                HostText.TITLE_WIDTH, TEXT_COLOR, Horizontal.LEFT
+        );
+        GuiDraw.hostText(
+                context.graphics, Component.translatable("gui.neoecoae.computation.ui.control_heading"),
+                getPositionX() + 7, getPositionY() + 90, 67, TEXT_COLOR, Horizontal.CENTER
+        );
+        for (int i = 0; i < SWITCH_KEYS.length; i++) {
+            var label = Component.translatable("gui.neoecoae.computation.ui.switch." + SWITCH_KEYS[i]);
+            int left = SWITCH_LABEL_EDGES[i];
+            GuiDraw.hostText(
+                    context.graphics, label,
+                    getPositionX() + left, getPositionY() + 104,
+                    SWITCH_LABEL_EDGES[i + 1] - left, TEXT_COLOR, Horizontal.CENTER
+            );
+        }
         for (int i = 0; i < PANEL_KEYS.length; i++) {
-            drawText(context, Component.translatable("gui.neoecoae.computation.ui." + PANEL_KEYS[i]),
-                PANEL_X[i] + 2, 91, TEXT_COLOR);
-        }
-    }
-
-    private void drawSwitchLabels(GUIContext context) {
-        Font font = Minecraft.getInstance().font;
-        Component[] labels = new Component[SWITCH_KEYS.length];
-        float scale = TEXT_SCALE;
-        for (int i = 0; i < SWITCH_KEYS.length; i++) {
-            labels[i] = Component.translatable("gui.neoecoae.computation.ui.switch." + SWITCH_KEYS[i]);
-            scale = Math.min(scale, (SWITCH_LABEL_WIDTH - 1.0F) / Math.max(1, font.width(labels[i])));
-        }
-        for (int i = 0; i < SWITCH_KEYS.length; i++) {
-            float left = SWITCH_X[i] + (SWITCH_LABEL_WIDTH - font.width(labels[i]) * scale) / 2.0F;
-            drawText(context, labels[i], left, 104, scale, TEXT_COLOR);
+            var title = Component.translatable("gui.neoecoae.computation.ui." + PANEL_KEYS[i]);
+            GuiDraw.hostText(
+                    context.graphics, title,
+                    getPositionX() + PANEL_X[i] + 2, getPositionY() + 90, ROW_WIDTH, TEXT_COLOR, Horizontal.CENTER
+            );
         }
     }
 
@@ -293,11 +292,11 @@ final class ComputationControllerArtwork extends UIElement {
             }
         }
         drawRow(context, 0, 0, Component.translatable("gui.neoecoae.computation.ui.stat.used"), BLUE,
-            byteCandidates(usedBytes));
+            NEByteFormatter.cpuStorageCandidates(usedBytes));
         drawRow(context, 0, 1, Component.translatable("gui.neoecoae.computation.ui.stat.capacity"), TEXT_COLOR,
-            byteCandidates(totalBytes));
+            NEByteFormatter.cpuStorageCandidates(totalBytes));
         drawRow(context, 0, 2, Component.translatable("gui.neoecoae.computation.ui.stat.free"),
-            availableBytes == 0 && totalBytes > 0 ? WARN : FREE, byteCandidates(availableBytes));
+            availableBytes == 0 && totalBytes > 0 ? WARN : FREE, NEByteFormatter.cpuStorageCandidates(availableBytes));
         drawRow(context, 1, 0, Component.translatable("gui.neoecoae.computation.ui.stat.busy"), PURPLE,
             counts(usedThreads));
         drawRow(context, 1, 1, Component.translatable("gui.neoecoae.computation.ui.stat.total"), TEXT_COLOR,
@@ -362,75 +361,33 @@ final class ComputationControllerArtwork extends UIElement {
         drawInfoRow(context, switchFirst, switchFirstColor, switchSecond, switchSecondColor, 197);
     }
 
-    private void drawInfoRow(GUIContext context, Component first, int firstColor, Component second, int secondColor,
-                             int rowTop) {
-        Font font = Minecraft.getInstance().font;
-        float textHeight = (font.lineHeight - 1) * TEXT_SCALE;
-        float firstY = rowTop + (24 - textHeight * 2 - 4) / 2.0F;
-        Component[] lines = {first, second};
-        int[] colors = {firstColor, secondColor};
-        for (int i = 0; i < lines.length; i++) {
-            String value = lines[i].getString();
-            if (value.isEmpty()) continue;
-            float scale = Math.min(TEXT_SCALE, 47.0F / Math.max(1, font.width(value)));
-            float y = firstY + i * (textHeight + 4);
-            float textY = y + (font.lineHeight - 1) * (TEXT_SCALE - scale) / 2.0F;
-            drawText(context, lines[i], 196, textY, scale, colors[i], true);
-        }
+    private void drawInfoRow(
+            GUIContext context, Component first, int firstColor, Component second, int secondColor, int rowTop
+    ) {
+        GuiDraw.hostInfoRow(
+                context.graphics, getPositionX() + 196, getPositionY() + rowTop,
+                first, firstColor, second, secondColor
+        );
     }
 
     private void sprite(GUIContext context, SpriteTexture texture, int x, int y, int width, int height) {
         context.drawTexture(texture, getPositionX() + x, getPositionY() + y, width, height);
     }
 
-    private void drawRow(GUIContext context, int panel, int row, Component label, int valueColor,
-                         String... candidates) {
+    private void drawRow(GUIContext context, int panel, int row, Component label, int valueColor, String... candidates) {
         Font font = Minecraft.getInstance().font;
-        int x = PANEL_X[panel] + 5;
-        int y = ROW_Y + row * ROW_SPACING;
-        float room = ROW_WIDTH - font.width(label) * TEXT_SCALE - 2;
-        String value = candidates[candidates.length - 1];
-        for (String candidate : candidates) {
-            if (font.width(candidate) * TEXT_SCALE <= room) {
-                value = candidate;
-                break;
-            }
-        }
-        drawText(context, label, x, y, LABEL_COLOR);
-        drawText(context, Component.literal(value), x + ROW_WIDTH - font.width(value) * TEXT_SCALE, y, valueColor);
-    }
-
-    private void drawText(GUIContext context, Component text, float x, float y, int color) {
-        drawText(context, text, x, y, TEXT_SCALE, color);
-    }
-
-    private void drawText(GUIContext context, Component text, float x, float y, float scale, int color) {
-        drawText(context, text, x, y, scale, color, false);
-    }
-
-    private void drawText(GUIContext context, Component text, float x, float y, float scale, int color,
-                          boolean shadow) {
-        var pose = context.graphics.pose();
-        pose.pushMatrix();
-        try {
-            pose.translate(getPositionX() + x, getPositionY() + y);
-            pose.scale(scale, scale);
-            context.graphics.text(Minecraft.getInstance().font, text, 0, 0, color, shadow);
-        } finally {
-            pose.popMatrix();
-        }
+        float x = getPositionX() + PANEL_X[panel] + 2;
+        float y = getPositionY() + ROW_Y + row * ROW_SPACING;
+        float scale = GuiDraw.hostTextScale();
+        float room = ROW_WIDTH - font.width(label) * scale - 2;
+        String value = GuiDraw.hostValue(font, room, candidates);
+        float labelWidth = ROW_WIDTH - font.width(value) * scale - 1;
+        GuiDraw.hostText(context.graphics, label, x, y, labelWidth, LABEL_COLOR, Horizontal.LEFT);
+        GuiDraw.hostText(context.graphics, Component.literal(value), x, y, ROW_WIDTH, valueColor, Horizontal.RIGHT);
     }
 
     private static String[] counts(long value) {
         return new String[] {DisplayNumbers.grouped(value), HostText.ae2Amount(value)};
-    }
-
-    private static String[] byteCandidates(long bytes) {
-        String full = NEByteFormatter.format(bytes);
-        int space = full.lastIndexOf(' ');
-        String rounded = new BigDecimal(full.substring(0, space).replace(",", "")).setScale(1, RoundingMode.HALF_UP)
-            .stripTrailingZeros().toPlainString() + full.substring(space);
-        return new String[] {full, rounded, rounded.replace(" ", "")};
     }
 
     private static int permille(long numerator, long denominator) {
