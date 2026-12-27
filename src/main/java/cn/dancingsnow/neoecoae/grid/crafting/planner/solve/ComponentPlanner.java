@@ -1526,6 +1526,14 @@ public final class ComponentPlanner {
     private record AcyclicRouteResult(ActiveRouteSelector.Selection selection, AcyclicCraftingSolver.Outcome outcome) {
     }
 
+    private static List<AEKey> acyclicOrder(CondensationGraph graph) {
+        return graph.topologicalOrder().stream()
+                .filter(AcyclicComponent.class::isInstance)
+                .map(AcyclicComponent.class::cast)
+                .map(AcyclicComponent::key)
+                .toList();
+    }
+
     /** Reclassify numeric producer fallbacks from the unchanged snapshot before any cycle can commit. */
     private AcyclicRouteResult solveAcyclicRoute(
             CompiledNetwork network,
@@ -1542,9 +1550,7 @@ public final class ComponentPlanner {
 
         while (true) {
             activeCondensation = activeSelection.condensation();
-            List<AEKey> dagOrder = activeCondensation.topologicalOrder().stream()
-                    .filter(AcyclicComponent.class::isInstance).map(AcyclicComponent.class::cast)
-                    .map(AcyclicComponent::key).toList();
+            var dagOrder = acyclicOrder(activeCondensation);
             var cycleOwnedPatterns = activeSelection.cyclicComponents().stream()
                     .flatMap(cycle -> cycle.patterns().stream()).map(CompiledPattern::details)
                     .collect(Collectors.toSet());
@@ -2044,7 +2050,9 @@ public final class ComponentPlanner {
 
             if (!executable && supply == null) {
                 supply = RouteQuantityProof.prepareBounded(network, owned, cancellation);
-                var bound = supply == null ? null : supply.insufficientOutput(amount, Map.of(), Set.of(), cancellation);
+                var bound = supply == null
+                        ? null
+                        : supply.insufficientOutput(amount, acyclicOrder(universe), cancellation);
                 if (bound != null) {
                     reportQuantityBound(preferred, supply, bound, amount);
                     return preferred;
