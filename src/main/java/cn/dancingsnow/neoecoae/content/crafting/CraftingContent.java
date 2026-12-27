@@ -405,6 +405,11 @@ public final class CraftingContent {
         .blockEntity("crafting_pattern_bus", EcoCraftingPatternBusBlockEntity::new)
         .validBlock(CRAFTING_PATTERN_BUS)
         .onRegister(type -> AEBaseBlockEntity.registerBlockEntityItem(type, CRAFTING_PATTERN_BUS.get().asItem()))
+        .registerCapability(event -> event.registerBlockEntity(
+            Capabilities.Item.BLOCK,
+            CraftingContent.CRAFTING_PATTERN_BUS_BE.get(),
+            (be, side) -> be.patternInventory().toResourceHandler()
+        ))
         .register();
 
     public static final BlockEntityEntry<EcoCraftingParallelCoreBlockEntity> CRAFTING_PARALLEL_CORE_L4_BE = REGISTRUM

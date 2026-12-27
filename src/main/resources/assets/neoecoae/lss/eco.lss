@@ -1221,6 +1221,85 @@ item-slot.eco-computation-drive-slot {
   background: empty;
 }
 
+/* ============================================================================
+ * Shared XEI Recipe Display Styles (JEI / EMI / REI)
+ * ============================================================================ */
+
+.eco-xei-recipe-root {
+  background: built-in(ui-eco:BACKGROUND);
+  padding-top: 6;
+  padding-bottom: 8;
+  padding-horizontal: 6;
+}
+
+.eco-xei-cooling-empty {
+  background: built-in(ui-eco:COOLING_PROGRESS_EMPTY);
+}
+
+.eco-xei-cooling-fill {
+  background: built-in(ui-eco:COOLING_PROGRESS);
+}
+
+.eco-xei-cooling-text {
+  font-size: 9;
+  text-color: #000000;
+  text-shadow: false;
+  horizontal-align: left;
+  vertical-align: center;
+  text-wrap: hover-roll;
+}
+
+.eco-xei-meta-left {
+  font-size: 4.5;
+  text-color: #403e53;
+  text-shadow: false;
+  horizontal-align: left;
+  vertical-align: center;
+  text-wrap: hover-roll;
+}
+
+button.eco-preview-mini-btn:host {
+  base-background: built-in(ui-eco:MINI_BTN);
+  hover-background: built-in(ui-eco:MINI_BTN_HOVER);
+  pressed-background: built-in(ui-eco:MINI_BTN_ACTIVE);
+  padding-all: 0;
+}
+
+button.eco-preview-mini-btn-active:host {
+  base-background: built-in(ui-eco:MINI_BTN_ACTIVE);
+  hover-background: built-in(ui-eco:MINI_BTN_HOVER);
+  pressed-background: built-in(ui-eco:MINI_BTN_ACTIVE);
+  padding-all: 0;
+}
+
+.eco-preview-info-row-even {
+  background: #adb0c4;
+  padding-horizontal: 2;
+}
+
+.eco-preview-info-row-odd {
+  background: #9a9fb4;
+  padding-horizontal: 2;
+}
+
+.eco-preview-info-label {
+  font-size: 4.5;
+  text-color: #46485a;
+  text-shadow: false;
+  horizontal-align: left;
+  vertical-align: center;
+  text-wrap: hover-roll;
+}
+
+.eco-preview-info-value {
+  font-size: 4.5;
+  text-color: #1f2130;
+  text-shadow: false;
+  horizontal-align: right;
+  vertical-align: center;
+  text-wrap: hover-roll;
+}
+
 .eco-cpu-drawer-progress {
   background: built-in(ui-eco:GAUGE_ENERGY_FILL);
 }

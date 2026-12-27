@@ -20,6 +20,7 @@ import cn.dancingsnow.neoecoae.ui.crafting.CraftingPatternManagerPanel;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -30,6 +31,9 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -275,6 +279,53 @@ public final class EcoCraftingPatternBusBlockEntity extends CraftingMemberBlockE
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
             return slot >= 0 && slot < size() && isSupportedPattern(stack);
+        }
+
+        @Override
+        protected ResourceHandler<ItemResource> createResourceHandler() {
+            ResourceHandler<ItemResource> delegate = backingInventory.toResourceHandler();
+            return new ResourceHandler<>() {
+                @Override
+                public int size() {
+                    return ActiveSliceInventory.this.size();
+                }
+
+                @Override
+                public ItemResource getResource(int index) {
+                    Objects.checkIndex(index, size());
+                    return delegate.getResource(index);
+                }
+
+                @Override
+                public long getAmountAsLong(int index) {
+                    Objects.checkIndex(index, size());
+                    return delegate.getAmountAsLong(index);
+                }
+
+                @Override
+                public long getCapacityAsLong(int index, ItemResource resource) {
+                    Objects.checkIndex(index, size());
+                    return delegate.getCapacityAsLong(index, resource);
+                }
+
+                @Override
+                public boolean isValid(int index, ItemResource resource) {
+                    Objects.checkIndex(index, size());
+                    return delegate.isValid(index, resource);
+                }
+
+                @Override
+                public int insert(int index, ItemResource resource, int amount, TransactionContext transaction) {
+                    Objects.checkIndex(index, size());
+                    return delegate.insert(index, resource, amount, transaction);
+                }
+
+                @Override
+                public int extract(int index, ItemResource resource, int amount, TransactionContext transaction) {
+                    Objects.checkIndex(index, size());
+                    return delegate.extract(index, resource, amount, transaction);
+                }
+            };
         }
     }
 }

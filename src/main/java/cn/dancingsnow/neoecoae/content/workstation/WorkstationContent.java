@@ -269,6 +269,7 @@ public final class WorkstationContent {
         .registerCapability(event -> {
             var type = WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_INTERFACE_BE.get();
             event.registerBlockEntity(AECapabilities.IN_WORLD_GRID_NODE_HOST, type, (be, unused) -> be);
+            event.registerBlockEntity(Capabilities.Item.BLOCK, type, (be, side) -> be.getTerminalPatternInventory().toResourceHandler());
         })
         .register();
 

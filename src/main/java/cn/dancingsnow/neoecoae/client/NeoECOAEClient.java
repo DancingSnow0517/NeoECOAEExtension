@@ -15,6 +15,7 @@ import cn.dancingsnow.neoecoae.client.model.MultiblockPartModel;
 import cn.dancingsnow.neoecoae.client.multiblock.ClientConflictHighlighter;
 import cn.dancingsnow.neoecoae.content.storage.StorageContent;
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
+import cn.dancingsnow.neoecoae.integration.xei.EcoClientRecipes;
 import cn.dancingsnow.neoecoae.ui.kit.EcoFilterSlot;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
 import cn.dancingsnow.neoecoae.ui.kit.EcoTextures;
@@ -65,6 +66,8 @@ public final class NeoECOAEClient {
         NeoForge.EVENT_BUS.addListener(ClientConflictHighlighter::onSubmitCustomGeometry);
         NeoForge.EVENT_BUS.addListener(ClientConflictHighlighter::onClientTick);
         NeoForge.EVENT_BUS.addListener(ClientConflictHighlighter::onLoggingOut);
+        NeoForge.EVENT_BUS.addListener(EcoClientRecipes::onRecipesReceived);
+        NeoForge.EVENT_BUS.addListener(EcoClientRecipes::onLoggingOut);
     }
 
     private static void onClientSetup(FMLClientSetupEvent event) {

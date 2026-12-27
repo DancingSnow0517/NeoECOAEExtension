@@ -67,7 +67,7 @@ public final class EcoFluidOutputHatchBlockEntity extends CraftingMemberBlockEnt
 
         @Override
         public long getCapacityAsLong(int index, FluidResource resource) {
-            return tank.getCapacityAsLong(0, resource);
+            return Math.max(tank.getCapacityAsLong(0, resource), tank.getAmountAsLong(0));
         }
 
         @Override

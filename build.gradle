@@ -50,6 +50,18 @@ repositories {
     exclusiveContent {
         forRepository {
             maven {
+                name = 'BlameJared Maven'
+                url = uri('https://maven.blamejared.com/')
+            }
+        }
+        filter {
+            includeGroup 'mezz.jei'
+            includeGroup 'net.mezzdev.config'
+        }
+    }
+    exclusiveContent {
+        forRepository {
+            maven {
                 name = 'Modrinth Maven'
                 url = uri('https://api.modrinth.com/maven')
             }
@@ -142,6 +154,13 @@ dependencies {
     implementation("com.lowdragmc.ldlib2:ldlib2-neoforge-26.4:${ldlib2_version}")
     compileOnly("dev.vfyjxf:taffy:${taffy_version}")
     testImplementation("dev.vfyjxf:taffy:${taffy_version}")
+
+    // Optional QoL integrations (JEI & Jade)
+    compileOnly("mezz.jei:jei-${minecraft_version}-common-api:${jei_version}")
+    compileOnly("mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}")
+    localRuntime("mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}")
+    compileOnly("maven.modrinth:jade:${jade_version}")
+    localRuntime("maven.modrinth:jade:${jade_version}")
 
     // Unit testing
     testImplementation("net.neoforged:testframework:${neo_version}")

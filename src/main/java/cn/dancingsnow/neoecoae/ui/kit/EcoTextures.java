@@ -57,6 +57,10 @@ public final class EcoTextures {
 
     public static final IGuiTexture CRAFT_ARROW =
         SpriteTexture.of(NeoECOAE.id("textures/gui/common/craft_arrow.png"));
+    public static final IGuiTexture COOLING_PROGRESS_EMPTY =
+        SpriteTexture.of(NeoECOAE.id("textures/gui/recipe/cooling_progress_empty.png"));
+    public static final IGuiTexture COOLING_PROGRESS =
+        SpriteTexture.of(NeoECOAE.id("textures/gui/recipe/cooling_progress.png"));
 
     public static final IGuiTexture PROGRESS_TRACK =
         tiledTrack("textures/gui/common/bar/horizontal_track.png", 4, 6);
@@ -72,6 +76,21 @@ public final class EcoTextures {
         tiledFill("textures/gui/common/bar/chevron_fill.png", 4, 7);
 
     public static final IGuiTexture GROUP_FRAME = new ColorBorderTexture(-1, 0xFF878FA5);
+
+    public static final IGuiTexture MINI_BTN = IGuiTexture.group(
+        new ColorRectTexture(0xFFCBCCD4),
+        new ColorBorderTexture(-1, 0xFF878FA5)
+    );
+
+    public static final IGuiTexture MINI_BTN_HOVER = IGuiTexture.group(
+        new ColorRectTexture(0xFFF2F2F2),
+        new ColorBorderTexture(-1, 0xFF878FA5)
+    );
+
+    public static final IGuiTexture MINI_BTN_ACTIVE = IGuiTexture.group(
+        new ColorRectTexture(0xFFB9D4C4),
+        new ColorBorderTexture(-1, 0xFF878FA5)
+    );
 
     public static final IGuiTexture INFO_BOX_BG = IGuiTexture.group(
         new ColorRectTexture(0xFFB5B8C6),
@@ -428,9 +447,14 @@ public final class EcoTextures {
         provider.addResource("ITEM_SLOT_DISABLED", ITEM_SLOT_DISABLED);
         provider.addResource("AE2_SLOT_HIGHLIGHT", AE2_SLOT_HIGHLIGHT);
         provider.addResource("CRAFT_ARROW", CRAFT_ARROW);
+        provider.addResource("COOLING_PROGRESS_EMPTY", COOLING_PROGRESS_EMPTY);
+        provider.addResource("COOLING_PROGRESS", COOLING_PROGRESS);
         provider.addResource("PROGRESS_TRACK", PROGRESS_TRACK);
         provider.addResource("PROGRESS_FILL", PROGRESS_FILL);
         provider.addResource("GROUP_FRAME", GROUP_FRAME);
+        provider.addResource("MINI_BTN", MINI_BTN);
+        provider.addResource("MINI_BTN_HOVER", MINI_BTN_HOVER);
+        provider.addResource("MINI_BTN_ACTIVE", MINI_BTN_ACTIVE);
         provider.addResource("INFO_BOX_BG", INFO_BOX_BG);
         provider.addResource("PREVIEW_VIEWPORT_BG", PREVIEW_VIEWPORT_BG);
         provider.addResource("BUILDER_CARD_BG", BUILDER_CARD_BG);

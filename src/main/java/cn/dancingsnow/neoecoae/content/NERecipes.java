@@ -6,6 +6,8 @@ import cn.dancingsnow.neoecoae.recipe.CoolingRecipe;
 import cn.dancingsnow.neoecoae.recipe.IntegratedWorkingStationRecipe;
 import cn.dancingsnow.neoecoae.recipe.LargeIntegratedWorkingStationRecipe;
 import dev.anvilcraft.lib.v2.registrum.util.entry.RecipeEntry;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 
 /**
  * Custom recipe types and serializers registered via {@code NERegistrum.recipe(...)}.
@@ -32,6 +34,10 @@ public final class NERecipes {
     }
 
     public static void init() {
-        // Triggers static Registrum registration.
+        NeoForge.EVENT_BUS.addListener(OnDatapackSyncEvent.class, event -> event.sendRecipes(
+            COOLING.type().get(),
+            INTEGRATED_WORKING_STATION.type().get(),
+            LARGE_INTEGRATED_WORKING_STATION.type().get()
+        ));
     }
 }

@@ -1,17 +1,20 @@
 package cn.dancingsnow.neoecoae.ui.kit;
 
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
+import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.ScrollDataSource;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.BindableValue;
 import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
 import java.util.List;
 import java.util.function.DoubleSupplier;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
@@ -76,6 +79,84 @@ public final class EcoProgressBar {
         track.setOverflowVisible(false);
         track.setAllowHitTest(false);
         return new StorageBar(track, clip, width);
+    }
+
+    /**
+     * Compact 18x6 looping crafting progress bar driven by LDLib2's {@link ScrollDataSource}
+     * completing one exact cycle every {@code cycleTicks} client ticks (e.g. {@code 40} = 2.0 s).
+     */
+    public static UIElement looping(int cycleTicks) {
+        int safeTicks = Math.max(2, cycleTicks);
+        int innerW = DEFAULT_WIDTH - 2;
+        int innerH = DEFAULT_HEIGHT - 2;
+
+        UIElement fill = new UIElement()
+            .addClass("eco-progress-fill")
+            .layout(l -> l.width(innerW).height(innerH).flexShrink(0));
+        fill.setAllowHitTest(false);
+
+        UIElement clip = EcoLayout.row(fill)
+            .layout(l -> l.width(0).height(innerH).justifyContent(AlignContent.FLEX_START));
+        clip.setOverflowVisible(false);
+        clip.setAllowHitTest(false);
+
+        List<Integer> frames = IntStream.range(0, safeTicks)
+            .map(t -> Math.round((float) innerW * t / (safeTicks - 1)))
+            .boxed()
+            .toList();
+        BindableValue<Integer> track = new BindableValue<>(0);
+        track.addClass("eco-progress-track");
+        track.addChild(clip);
+        track.layout(l -> l
+            .flexDirection(FlexDirection.ROW)
+            .width(DEFAULT_WIDTH)
+            .height(DEFAULT_HEIGHT)
+            .justifyContent(AlignContent.FLEX_START)
+            .alignItems(AlignItems.CENTER));
+        track.bindDataSource(ScrollDataSource.of(frames).frequency(1));
+        track.registerValueListener(px -> clip.layout(l -> l.width(px == null ? 0 : Math.clamp(px, 0, innerW))));
+        return track;
+    }
+
+    /**
+     * Arbitrary-size top-to-bottom sprite progress bar driven by LDLib2's {@link ScrollDataSource}
+     * (e.g. the 30x30 cooling snowflake indicator completing one cycle every {@code cycleTicks}).
+     */
+    public static UIElement loopingVerticalTopDown(
+        int width,
+        int height,
+        String emptyClass,
+        String fillClass,
+        int cycleTicks
+    ) {
+        int safeTicks = Math.max(2, cycleTicks);
+
+        UIElement fill = new UIElement()
+            .addClass(fillClass)
+            .layout(l -> l.width(width).height(height).flexShrink(0));
+        fill.setAllowHitTest(false);
+
+        UIElement clip = EcoLayout.column(fill)
+            .layout(l -> l.width(width).height(0).justifyContent(AlignContent.FLEX_START));
+        clip.setOverflowVisible(false);
+        clip.setAllowHitTest(false);
+
+        List<Integer> frames = IntStream.range(0, safeTicks)
+            .map(t -> Math.round((float) height * t / (safeTicks - 1)))
+            .boxed()
+            .toList();
+        BindableValue<Integer> track = new BindableValue<>(0);
+        track.addClass(emptyClass);
+        track.addChild(clip);
+        track.layout(l -> l
+            .flexDirection(FlexDirection.COLUMN)
+            .width(width)
+            .height(height)
+            .justifyContent(AlignContent.FLEX_START)
+            .alignItems(AlignItems.CENTER));
+        track.bindDataSource(ScrollDataSource.of(frames).frequency(1));
+        track.registerValueListener(px -> clip.layout(l -> l.height(px == null ? 0 : Math.clamp(px, 0, height))));
+        return track;
     }
 
     /**
