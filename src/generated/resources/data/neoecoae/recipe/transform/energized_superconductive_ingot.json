@@ -1,0 +1,15 @@
+{
+  "type": "ae2:transform",
+  "circumstance": {
+    "type": "explosion"
+  },
+  "ingredients": [
+    "#c:dusts/energized_fluix_crystal",
+    "#c:dusts/aluminum",
+    "#c:silicon",
+    "#neoecoae:superconductive_ingot_base"
+  ],
+  "result": {
+    "id": "neoecoae:energized_superconductive_ingot"
+  }
+}

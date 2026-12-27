@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "A": "neoecoae:crystal_ingot"
+  },
+  "pattern": [
+    "A A",
+    " A ",
+    "A A"
+  ],
+  "result": {
+    "id": "neoecoae:crystal_matrix"
+  }
+}

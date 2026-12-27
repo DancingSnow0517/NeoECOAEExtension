@@ -27,6 +27,7 @@ import cn.dancingsnow.neoecoae.client.color.EcoCellStateTintSource;
 import cn.dancingsnow.neoecoae.client.model.EcoDriveModel;
 import cn.dancingsnow.neoecoae.client.model.MultiblockPartModel;
 import cn.dancingsnow.neoecoae.client.renderer.EcoDriveRenderer;
+import cn.dancingsnow.neoecoae.content.NETags;
 import cn.dancingsnow.neoecoae.content.NETiers;
 import cn.dancingsnow.neoecoae.item.storage.EcoInfiniteKeyCellItem;
 import cn.dancingsnow.neoecoae.item.storage.EcoStorageCellItem;
@@ -125,6 +126,7 @@ public final class StorageContent {
             }
         })
         .lang("ECO Infinite Storage Component")
+        .tag(NETags.Items.INFINITE_CELL_COMPONENTS)
         .register();
 
     public static final ItemEntry<Item> ECO_ITEM_CELL_HOUSING = REGISTRUM

@@ -551,7 +551,7 @@ public final class CraftingHostPanel {
         });
 
         root.addChild(EcoSideBar.leftButtons(List.of(
-            EcoSideBar.createGuideButton(),
+            EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/crafting_system.md"),
             builderBtn,
             freqBtn
         )));

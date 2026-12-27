@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "#c:dusts/tungsten",
+    "#c:dusts/aluminum_alloy",
+    "#c:dusts/fluix",
+    "#c:dusts/fluix"
+  ],
+  "result": {
+    "id": "neoecoae:black_tungsten_alloy_dust"
+  }
+}

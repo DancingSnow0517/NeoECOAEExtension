@@ -220,7 +220,7 @@ public final class StorageInterfacePanel {
         });
 
         root.addChild(EcoSideBar.leftButtons(List.of(
-            EcoSideBar.createGuideButton(),
+            EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/storage_system.md"),
             ignoreCreativeBtn,
             excludeBusBtn
         )));

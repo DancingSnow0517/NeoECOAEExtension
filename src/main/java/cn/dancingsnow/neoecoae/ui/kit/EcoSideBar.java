@@ -1,6 +1,7 @@
 package cn.dancingsnow.neoecoae.ui.kit;
 
 import appeng.api.upgrades.Upgrades;
+import appeng.core.AppEng;
 import appeng.core.localization.ButtonToolTips;
 import appeng.core.localization.GuiText;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -9,11 +10,14 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.TaffyPosition;
+import guideme.GuidesCommon;
+import guideme.PageAnchor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ItemLike;
 
 /**
@@ -116,6 +120,23 @@ public final class EcoSideBar {
      */
     public static Button createGuideButton() {
         return createGuideButton(() -> {});
+    }
+
+    /**
+     * Opens the specified GuideME page in AE2's guide when clicked on the server.
+     */
+    public static Button createGuideButton(Player player, String page) {
+        Button button = createIconButton("eco-icon-help");
+        button.setOnServerClick(ignored -> GuidesCommon.openGuide(
+            player,
+            AppEng.makeId("guide"),
+            PageAnchor.parse(page)
+        ));
+        button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
+            ButtonToolTips.OpenGuide.text().withStyle(ChatFormatting.WHITE),
+            ButtonToolTips.OpenGuideDetail.text().withStyle(ChatFormatting.GRAY)
+        ));
+        return button;
     }
 
     public static Button createGuideButton(Runnable onOpenGuide) {

@@ -1,0 +1,10 @@
+{
+  "type": "ae2:transform",
+  "ingredients": [
+    "#c:dusts/energized_crystal",
+    "#c:gems/fluix"
+  ],
+  "result": {
+    "id": "neoecoae:energized_fluix_crystal"
+  }
+}

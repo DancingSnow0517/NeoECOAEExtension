@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "#c:dusts/iron",
+    "#c:dusts/aluminum",
+    "#c:dusts/certus_quartz",
+    "#c:dusts/certus_quartz"
+  ],
+  "result": {
+    "id": "neoecoae:aluminum_alloy_dust"
+  }
+}

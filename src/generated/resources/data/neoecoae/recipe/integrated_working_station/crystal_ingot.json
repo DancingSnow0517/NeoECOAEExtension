@@ -1,0 +1,30 @@
+{
+  "type": "neoecoae:integrated_working_station",
+  "energy": 200000,
+  "input_fluid": {
+    "amount": 2000,
+    "ingredient": "#minecraft:lava"
+  },
+  "input_items": [
+    {
+      "count": 4,
+      "ingredient": "#c:dusts/certus_quartz"
+    },
+    {
+      "count": 4,
+      "ingredient": "#c:dusts/fluix"
+    },
+    {
+      "count": 4,
+      "ingredient": "#c:dusts/energized_crystal"
+    },
+    {
+      "count": 4,
+      "ingredient": "#neoecoae:crystal_ingot_base"
+    }
+  ],
+  "item_output": {
+    "count": 4,
+    "id": "neoecoae:crystal_ingot"
+  }
+}

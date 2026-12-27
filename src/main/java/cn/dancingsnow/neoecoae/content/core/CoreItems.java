@@ -75,7 +75,19 @@ public final class CoreItems {
     }
 
     public static void init() {
-        // Triggers static Registrum registration.
+        REGISTRUM.addRawLang("item.neoecoae.smithing_template.aluminum_alloy.applies_to", "Aluminum Equipment");
+        REGISTRUM.addRawLang("item.neoecoae.smithing_template.aluminum_alloy.ingredients", "Aluminum Alloy Ingot");
+        REGISTRUM.addRawLang("item.neoecoae.smithing_template.aluminum_alloy.base_slot_description", "Add Aluminum weapon, or tool");
+        REGISTRUM.addRawLang("item.neoecoae.smithing_template.aluminum_alloy.additions_slot_description", "Add Aluminum Alloy Ingot");
+        REGISTRUM.addRawLang("item.neoecoae.smithing_template.black_tungsten_alloy.applies_to", "Tungsten Equipment");
+        REGISTRUM.addRawLang("item.neoecoae.smithing_template.black_tungsten_alloy.ingredients", "Black Tungsten Alloy Ingot");
+        REGISTRUM.addRawLang("item.neoecoae.smithing_template.black_tungsten_alloy.base_slot_description", "Add Tungsten weapon, or tool");
+        REGISTRUM.addRawLang("item.neoecoae.smithing_template.black_tungsten_alloy.additions_slot_description", "Add Black Tungsten Alloy Ingot");
+        REGISTRUM.addRawLang("category.neoecoae.integrated_working_station", "Integrated Working Station");
+        REGISTRUM.addRawLang("category.neoecoae.large_integrated_working_station", "Large Integrated Working Station");
+        REGISTRUM.addRawLang("category.neoecoae.cooling", "Cooling");
+        REGISTRUM.addRawLang("gui.neoecoae.guide.recipe_energy", "Energy: %s");
+        REGISTRUM.addRawLang("gui.neoecoae.guide.recipe_time", "Time: %s ticks (%s s)");
     }
 
     @SafeVarargs

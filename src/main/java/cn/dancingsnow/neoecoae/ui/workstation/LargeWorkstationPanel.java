@@ -565,7 +565,7 @@ public final class LargeWorkstationPanel {
 
         // 3. Out-of-flow Left 3-button rail (?, AE/FE display unit, K/°C/°F/%) + Right-top blue info tab
         root.addChild(EcoSideBar.leftButtons(List.of(
-            EcoSideBar.createGuideButton(),
+            EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/large_integrated_working_station.md"),
             buildPowerUnitButton(energyHeaderLabel),
             buildTempUnitButton(refreshAll)
         )));

@@ -637,7 +637,7 @@ public final class StorageHostPanel {
         ));
 
         root.addChild(EcoSideBar.leftButtons(List.of(
-            EcoSideBar.createGuideButton(),
+            EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/storage_system.md"),
             builderBtn,
             hostPriorityBtn
         )));

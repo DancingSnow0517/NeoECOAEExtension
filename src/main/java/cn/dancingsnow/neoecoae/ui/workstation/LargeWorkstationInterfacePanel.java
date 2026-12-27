@@ -108,7 +108,7 @@ public final class LargeWorkstationInterfacePanel {
         Button lockBtn = buildLockCraftingButton();
         Button terminalBtn = buildPatternAccessButton();
         root.addChild(EcoSideBar.leftButtons(List.of(
-            EcoSideBar.createGuideButton(),
+            EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/large_integrated_working_station.md"),
             blockingBtn,
             lockBtn,
             terminalBtn

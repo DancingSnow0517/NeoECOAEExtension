@@ -268,7 +268,9 @@ public final class SmartCoolingPanel {
         root.addChild(playerInv);
 
         // 5. Left-top AE2 Open Guide button
-        root.addChild(EcoSideBar.leftButtons(List.of(EcoSideBar.createGuideButton())));
+        root.addChild(EcoSideBar.leftButtons(List.of(
+            EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/large_integrated_working_station.md")
+        )));
 
         Runnable refresh = () -> {
             boolean enabled = host.isEnabled();

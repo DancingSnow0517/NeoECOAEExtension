@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:ice",
+    "#c:dusts/certus_quartz",
+    "#c:dusts/sky_stone",
+    "minecraft:snowball",
+    "#c:dusts/energized_crystal",
+    "#c:dusts/energized_crystal",
+    "#c:dusts/energized_crystal",
+    "#c:dusts/energized_crystal"
+  ],
+  "result": {
+    "id": "neoecoae:cryotheum"
+  }
+}

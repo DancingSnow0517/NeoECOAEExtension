@@ -143,7 +143,7 @@ public final class IntegratedWorkstationPanel {
         // 4. Out-of-flow side rails, optional network toolbox, and floating dialogs
         root.addChild(buildUpgradeRail());
         root.addChild(EcoSideBar.leftButtons(List.of(
-            EcoSideBar.createGuideButton(),
+            EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/integrated_working_station.md"),
             buildAutoExportButton(),
             buildOutputPanelButton(outputSidesWindow),
             buildAutoBuilderButton(builderWindow)

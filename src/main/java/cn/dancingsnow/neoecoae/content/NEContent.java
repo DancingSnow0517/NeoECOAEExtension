@@ -27,6 +27,7 @@ public final class NEContent {
         modBus.addListener(CraftingContent::onCommonSetup);
         modBus.addListener(ComputationContent::onRegisterCapabilities);
         NECreativeTabs.init();
+        NETags.init();
         NETiers.init();
         NEDataComponents.init();
         NERecipes.init();

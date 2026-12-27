@@ -1,6 +1,7 @@
 package cn.dancingsnow.neoecoae.content;
 
 import cn.dancingsnow.neoecoae.NeoECOAE;
+import dev.anvilcraft.lib.v2.registrum.providers.ProviderType;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
@@ -17,6 +18,19 @@ public final class NETags {
     private NETags() {
     }
 
+    public static void init() {
+        NeoECOAE.REGISTRUM.addDataGenerator(ProviderType.ITEM_TAGS, prov -> {
+            prov.tag(Items.CRYSTAL_INGOT_BASE).add(
+                net.minecraft.world.item.Items.DIAMOND,
+                net.minecraft.world.item.Items.EMERALD
+            );
+            prov.tag(Items.SUPERCONDUCTIVE_INGOT_BASE).add(
+                net.minecraft.world.item.Items.DIAMOND,
+                net.minecraft.world.item.Items.EMERALD
+            );
+        });
+    }
+
     public static final class Items {
         public static final TagKey<Item> ORES = common("ores");
         public static final TagKey<Item> STORAGE_BLOCKS = common("storage_blocks");
@@ -24,6 +38,11 @@ public final class NETags {
         public static final TagKey<Item> CLUSTERS = common("clusters");
 
         public static final TagKey<Item> IRON_DUST = common("dusts/iron");
+        public static final TagKey<Item> CERTUS_QUARTZ_DUST = common("dusts/certus_quartz");
+        public static final TagKey<Item> FLUIX_DUST = common("dusts/fluix");
+        public static final TagKey<Item> SKY_STONE_DUST = common("dusts/sky_stone");
+        public static final TagKey<Item> FLUIX_CRYSTAL = common("gems/fluix");
+        public static final TagKey<Item> SILICON = common("silicon");
 
         public static final TagKey<Item> ALUMINUM_ORE = common("ores/aluminum");
         public static final TagKey<Item> RAW_ALUMINUM_STORAGE_BLOCK = common("storage_blocks/raw_aluminum");

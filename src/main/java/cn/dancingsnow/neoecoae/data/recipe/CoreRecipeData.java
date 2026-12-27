@@ -29,6 +29,7 @@ import net.minecraft.world.item.crafting.CookingBookCategory;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.ItemLike;
+import net.neoforged.neoforge.common.Tags;
 
 /**
  * Generates core smelting/blasting, storage packing, tool crafting/smithing, casing, and
@@ -42,6 +43,7 @@ final class CoreRecipeData {
         generateSmelting(prov);
         generateStoragePacking(prov);
         generateToolsAndSmithing(prov);
+        generateDustsAndMaterials(prov);
         generateCasingsAndCards(prov);
         generateAe2Recipes(prov);
         generateWorkstationRecipes(prov);
@@ -108,6 +110,76 @@ final class CoreRecipeData {
 
         templateDuplication(prov, CoreItems.ALUMINUM_ALLOY_UPGRADE_SMITHING_TEMPLATE, CoreBlocks.ALUMINUM_BLOCK, "aluminum_alloy");
         templateDuplication(prov, CoreItems.BLACK_TUNGSTEN_ALLOY_UPGRADE_SMITHING_TEMPLATE, CoreBlocks.TUNGSTEN_BLOCK, "black_tungsten_alloy");
+    }
+
+    private static void generateDustsAndMaterials(RegistrumRecipeProvider prov) {
+        prov.shapeless(RecipeCategory.MISC, CoreItems.ALUMINUM_ALLOY_DUST)
+            .requires(NETags.Items.IRON_DUST)
+            .requires(NETags.Items.ALUMINUM_DUST)
+            .requires(NETags.Items.CERTUS_QUARTZ_DUST)
+            .requires(NETags.Items.CERTUS_QUARTZ_DUST)
+            .unlockedBy("has_aluminum_dust", prov.has(NETags.Items.ALUMINUM_DUST))
+            .save(prov, recipeKey("crafting/aluminum_alloy_dust"));
+
+        prov.shapeless(RecipeCategory.MISC, CoreItems.BLACK_TUNGSTEN_ALLOY_DUST)
+            .requires(NETags.Items.TUNGSTEN_DUST)
+            .requires(NETags.Items.ALUMINUM_ALLOY_DUST)
+            .requires(NETags.Items.FLUIX_DUST)
+            .requires(NETags.Items.FLUIX_DUST)
+            .unlockedBy("has_tungsten_dust", prov.has(NETags.Items.TUNGSTEN_DUST))
+            .save(prov, recipeKey("crafting/black_tungsten_alloy_dust"));
+
+        prov.shapeless(RecipeCategory.MISC, CoreItems.CRYOTHEUM)
+            .requires(Items.ICE)
+            .requires(NETags.Items.CERTUS_QUARTZ_DUST)
+            .requires(NETags.Items.SKY_STONE_DUST)
+            .requires(Items.SNOWBALL)
+            .requires(NETags.Items.ENERGIZED_CRYSTAL_DUST)
+            .requires(NETags.Items.ENERGIZED_CRYSTAL_DUST)
+            .requires(NETags.Items.ENERGIZED_CRYSTAL_DUST)
+            .requires(NETags.Items.ENERGIZED_CRYSTAL_DUST)
+            .unlockedBy("has_energized_crystal_dust", prov.has(NETags.Items.ENERGIZED_CRYSTAL_DUST))
+            .save(prov, recipeKey("crafting/cryotheum"));
+
+        prov.shaped(RecipeCategory.MISC, CoreItems.CRYOTHEUM_CRYSTAL)
+            .pattern("AAA")
+            .pattern("ABA")
+            .pattern("AAA")
+            .define('A', NETags.Items.SKY_STONE_DUST)
+            .define('B', CoreItems.CRYOTHEUM)
+            .unlockedBy("has_cryotheum", prov.has(CoreItems.CRYOTHEUM))
+            .save(prov, recipeKey("crafting/cryotheum_crystal"));
+
+        prov.shaped(RecipeCategory.MISC, CoreItems.CRYSTAL_MATRIX)
+            .pattern("A A")
+            .pattern(" A ")
+            .pattern("A A")
+            .define('A', CoreItems.CRYSTAL_INGOT)
+            .unlockedBy("has_crystal_ingot", prov.has(CoreItems.CRYSTAL_INGOT))
+            .save(prov, recipeKey("crafting/crystal_matrix"));
+
+        prov.shaped(RecipeCategory.MISC, CoreItems.SUPERCONDUCTING_PROCESSOR_PRESS)
+            .pattern("AAA")
+            .pattern("BCD")
+            .pattern("AAA")
+            .define('A', CoreItems.ENERGIZED_SUPERCONDUCTIVE_INGOT)
+            .define('B', AEItems.ENGINEERING_PROCESSOR_PRESS)
+            .define('C', AEItems.CALCULATION_PROCESSOR_PRESS)
+            .define('D', AEItems.LOGIC_PROCESSOR_PRESS)
+            .unlockedBy("has_superconductive_ingot", prov.has(CoreItems.ENERGIZED_SUPERCONDUCTIVE_INGOT))
+            .save(prov, recipeKey("crafting/superconducting_processor_press"));
+
+        prov.shapeless(RecipeCategory.MISC, CoreItems.ALUMINUM_ALLOY_UPGRADE_SMITHING_TEMPLATE)
+            .requires(NETags.Items.ALUMINUM_ALLOY_INGOT)
+            .requires(NETags.Items.ENERGIZED_FLUIX_CRYSTAL)
+            .unlockedBy("has_aluminum_alloy_ingot", prov.has(NETags.Items.ALUMINUM_ALLOY_INGOT))
+            .save(prov, recipeKey("crafting/aluminum_alloy_upgrade_smithing_template"));
+
+        prov.shapeless(RecipeCategory.MISC, CoreItems.BLACK_TUNGSTEN_ALLOY_UPGRADE_SMITHING_TEMPLATE)
+            .requires(NETags.Items.BLACK_TUNGSTEN_ALLOY_INGOT)
+            .requires(NETags.Items.ENERGIZED_FLUIX_CRYSTAL)
+            .unlockedBy("has_black_tungsten_alloy_ingot", prov.has(NETags.Items.BLACK_TUNGSTEN_ALLOY_INGOT))
+            .save(prov, recipeKey("crafting/black_tungsten_alloy_upgrade_smithing_template"));
     }
 
     private static void generateCasingsAndCards(RegistrumRecipeProvider prov) {
@@ -190,6 +262,48 @@ final class CoreRecipeData {
             Ingredient.of(items.getOrThrow(NETags.Items.ENERGIZED_CRYSTAL))
         );
 
+        // World transform recipes for energized fluix, crystal ingot, and superconductive ingot
+        TransformRecipeBuilder.transform(
+            prov,
+            NeoECOAE.id("transform/energized_fluix_crystal"),
+            CoreItems.ENERGIZED_FLUIX_CRYSTAL,
+            1,
+            TransformCircumstance.fluid(FluidTags.WATER),
+            Ingredient.of(items.getOrThrow(NETags.Items.ENERGIZED_CRYSTAL_DUST)),
+            Ingredient.of(items.getOrThrow(NETags.Items.FLUIX_CRYSTAL))
+        );
+        TransformRecipeBuilder.transform(
+            prov,
+            NeoECOAE.id("transform/crystal_ingot"),
+            CoreItems.CRYSTAL_INGOT,
+            1,
+            TransformCircumstance.explosion(),
+            Ingredient.of(items.getOrThrow(NETags.Items.CERTUS_QUARTZ_DUST)),
+            Ingredient.of(items.getOrThrow(NETags.Items.FLUIX_DUST)),
+            Ingredient.of(items.getOrThrow(NETags.Items.ENERGIZED_CRYSTAL_DUST)),
+            Ingredient.of(items.getOrThrow(NETags.Items.CRYSTAL_INGOT_BASE))
+        );
+        TransformRecipeBuilder.transform(
+            prov,
+            NeoECOAE.id("transform/energized_superconductive_ingot"),
+            CoreItems.ENERGIZED_SUPERCONDUCTIVE_INGOT,
+            1,
+            TransformCircumstance.explosion(),
+            Ingredient.of(items.getOrThrow(NETags.Items.ENERGIZED_FLUIX_CRYSTAL_DUST)),
+            Ingredient.of(items.getOrThrow(NETags.Items.ALUMINUM_DUST)),
+            Ingredient.of(items.getOrThrow(NETags.Items.SILICON)),
+            Ingredient.of(items.getOrThrow(NETags.Items.SUPERCONDUCTIVE_INGOT_BASE))
+        );
+
+        // Inscriber grinding recipes for metal & energized crystal dusts
+        inscribeDust(prov, items, NETags.Items.ALUMINUM_INGOT, CoreItems.ALUMINUM_DUST, "aluminum_dust");
+        inscribeDust(prov, items, NETags.Items.ALUMINUM_ALLOY_INGOT, CoreItems.ALUMINUM_ALLOY_DUST, "aluminum_alloy_dust");
+        inscribeDust(prov, items, NETags.Items.TUNGSTEN_INGOT, CoreItems.TUNGSTEN_DUST, "tungsten_dust");
+        inscribeDust(prov, items, NETags.Items.BLACK_TUNGSTEN_ALLOY_INGOT, CoreItems.BLACK_TUNGSTEN_ALLOY_DUST, "black_tungsten_alloy_dust");
+        inscribeDust(prov, items, Tags.Items.INGOTS_IRON, CoreItems.IRON_DUST, "iron_dust");
+        inscribeDust(prov, items, NETags.Items.ENERGIZED_CRYSTAL, CoreItems.ENERGIZED_CRYSTAL_DUST, "energized_crystal_dust");
+        inscribeDust(prov, items, NETags.Items.ENERGIZED_FLUIX_CRYSTAL, CoreItems.ENERGIZED_FLUIX_CRYSTAL_DUST, "energized_fluix_crystal_dust");
+
         // Superconducting processor inscriber chain
         InscriberRecipeBuilder.inscribe(CoreItems.ENERGIZED_SUPERCONDUCTIVE_INGOT, CoreItems.SUPERCONDUCTING_PROCESSOR_PRINT, 1)
             .setTop(Ingredient.of(CoreItems.SUPERCONDUCTING_PROCESSOR_PRESS.get()))
@@ -210,7 +324,28 @@ final class CoreRecipeData {
 
     private static void generateWorkstationRecipes(RegistrumRecipeProvider prov) {
         var waterTag = prov.lookup(Registries.FLUID).getOrThrow(FluidTags.WATER);
+        var lavaTag = prov.lookup(Registries.FLUID).getOrThrow(FluidTags.LAVA);
         var items = prov.getItems();
+
+        IntegratedWorkingStationRecipe.builder()
+            .require(items, NETags.Items.CERTUS_QUARTZ_DUST, 4)
+            .require(items, NETags.Items.FLUIX_DUST, 4)
+            .require(items, NETags.Items.ENERGIZED_CRYSTAL_DUST, 4)
+            .require(items, NETags.Items.CRYSTAL_INGOT_BASE, 4)
+            .requireFluid(lavaTag, 2000)
+            .itemOutput(CoreItems.CRYSTAL_INGOT, 4)
+            .energy(200_000)
+            .save(prov, NeoECOAE.id("integrated_working_station/crystal_ingot"));
+
+        IntegratedWorkingStationRecipe.builder()
+            .require(items, NETags.Items.ENERGIZED_FLUIX_CRYSTAL_DUST, 4)
+            .require(items, NETags.Items.ALUMINUM_DUST, 4)
+            .require(items, NETags.Items.SILICON, 4)
+            .require(items, NETags.Items.SUPERCONDUCTIVE_INGOT_BASE, 4)
+            .requireFluid(lavaTag, 2000)
+            .itemOutput(CoreItems.ENERGIZED_SUPERCONDUCTIVE_INGOT, 4)
+            .energy(200_000)
+            .save(prov, NeoECOAE.id("integrated_working_station/energized_superconductive_ingot"));
 
         IntegratedWorkingStationRecipe.builder()
             .require(CoreBlocks.ALUMINUM_ALLOY_CASING, 4)
@@ -472,6 +607,18 @@ final class CoreRecipeData {
             .define('B', centerBlock)
             .unlockedBy("has_template", prov.has(template))
             .save(prov, recipeKey("crafting/" + prefix + "_smithing_template_copy"));
+    }
+
+    private static void inscribeDust(
+        RegistrumRecipeProvider prov,
+        net.minecraft.core.HolderGetter<Item> items,
+        TagKey<Item> inputTag,
+        ItemLike output,
+        String name
+    ) {
+        InscriberRecipeBuilder.inscribe(Ingredient.of(items.getOrThrow(inputTag)), output, 1)
+            .setMode(InscriberProcessType.INSCRIBE)
+            .save(prov, NeoECOAE.id("inscriber/" + name));
     }
 
     private static ResourceKey<Recipe<?>> recipeKey(String path) {

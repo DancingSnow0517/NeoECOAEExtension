@@ -670,7 +670,7 @@ public final class ComputationHostPanel {
         ));
 
         root.addChild(EcoSideBar.leftButtons(List.of(
-            EcoSideBar.createGuideButton(),
+            EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/computation_system.md"),
             builderBtn,
             modeBtn,
             freqBtn,

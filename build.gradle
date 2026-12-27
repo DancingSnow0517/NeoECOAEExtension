@@ -179,6 +179,12 @@ var generateModMetadata = tasks.register('generateModMetadata', ProcessResources
 sourceSets.main.resources.srcDir generateModMetadata
 neoForge.ideSyncTask generateModMetadata
 
+tasks.named('jar', Jar).configure {
+    from('guidebook') {
+        into 'assets/neoecoae/ae2guide'
+    }
+}
+
 publishing {
     publications {
         register('mavenJava', MavenPublication) {
