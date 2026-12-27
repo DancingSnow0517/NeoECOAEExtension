@@ -298,11 +298,7 @@
   "item.neoecoae.tungsten_sword": "pɹoʍS uǝʇsᵷun⟘",
   "itemGroup.neoecoae.main": "uᴉɐW",
   "tooltip.neoecoae.cell.priority": "%s :ʎʇᴉɹoᴉɹԀ",
-  "tooltip.neoecoae.creative_cell.configured": "%s :sʎǝꞰ pǝɹnᵷᴉɟuoƆ",
-  "tooltip.neoecoae.creative_cell.header": "xᴉɹʇɐW ǝᵷɐɹoʇS pǝuoᴉʇᴉʇɹɐԀ ǝʌᴉʇɐǝɹƆ",
   "tooltip.neoecoae.infinite_component.components": "ʇsoH ɯǝʇsʎsqnS ǝᵷɐɹoʇS 6Ꞁ uɐ oʇuᴉ ߈9 ʇɹǝsuI",
   "tooltip.neoecoae.infinite_component.header": "ǝɹoƆ uoᴉʇɐʌᴉʇɔⱯ ǝᵷɐɹoʇS ǝʇᴉuᴉɟuI 6Ꞁ",
-  "tooltip.neoecoae.infinite_component.matrices": "sǝɔᴉɹʇɐW ǝᵷɐɹoʇS 6Ꞁ pɹɐpuɐʇs ʎʇdɯǝ ᘔ⥝ ʇsɐǝꞁ ʇɐ sǝɹᴉnbǝᴚ",
-  "tooltip.neoecoae.infinite_resource.contents": "ɐʌɐꞀ & ǝuoʇsǝꞁqqoƆ 'ɹǝʇɐM ǝʇᴉuᴉɟuI",
-  "tooltip.neoecoae.infinite_resource.unbounded": "sǝɔɹnosǝɹ pǝʞɔoꞁ ɹoɟ ʞuᴉs puɐ ǝɔɹnos pǝpunoqu∩"
+  "tooltip.neoecoae.infinite_component.matrices": "sǝɔᴉɹʇɐW ǝᵷɐɹoʇS 6Ꞁ pɹɐpuɐʇs ʎʇdɯǝ ᘔ⥝ ʇsɐǝꞁ ʇɐ sǝɹᴉnbǝᴚ"
 }

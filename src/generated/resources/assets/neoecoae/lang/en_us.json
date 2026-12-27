@@ -298,11 +298,7 @@
   "item.neoecoae.tungsten_sword": "Tungsten Sword",
   "itemGroup.neoecoae.main": "Main",
   "tooltip.neoecoae.cell.priority": "Priority: %s",
-  "tooltip.neoecoae.creative_cell.configured": "Configured Keys: %s",
-  "tooltip.neoecoae.creative_cell.header": "Creative Partitioned Storage Matrix",
   "tooltip.neoecoae.infinite_component.components": "Insert 64 into an L9 Storage Subsystem Host",
   "tooltip.neoecoae.infinite_component.header": "L9 Infinite Storage Activation Core",
-  "tooltip.neoecoae.infinite_component.matrices": "Requires at least 12 empty standard L9 Storage Matrices",
-  "tooltip.neoecoae.infinite_resource.contents": "Infinite Water, Cobblestone & Lava",
-  "tooltip.neoecoae.infinite_resource.unbounded": "Unbounded source and sink for locked resources"
+  "tooltip.neoecoae.infinite_component.matrices": "Requires at least 12 empty standard L9 Storage Matrices"
 }

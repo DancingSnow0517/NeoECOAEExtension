@@ -34,7 +34,6 @@ import dev.anvilcraft.lib.v2.registrum.util.entry.BlockEntityEntry;
 import dev.anvilcraft.lib.v2.registrum.util.entry.BlockEntry;
 import dev.anvilcraft.lib.v2.registrum.util.entry.ItemEntry;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullBiConsumer;
-import java.util.Set;
 import java.util.function.Supplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.data.models.BlockModelGenerators;
@@ -188,12 +187,11 @@ public final class StorageContent {
             p.rarity(Rarity.EPIC),
             NETiers.L9,
             CELL_TYPE_ITEM,
-            () -> Set.of(
-                AEFluidKey.of(Fluids.WATER),
+            () -> EcoInfiniteKeyCellItem.orderedKeys(
                 AEItemKey.of(Items.COBBLESTONE),
+                AEFluidKey.of(Fluids.WATER),
                 AEFluidKey.of(Fluids.LAVA)
-            ),
-            "tooltip.neoecoae.infinite_resource"
+            )
         ))
         .lang("ECO Infinite Base Resource Storage Matrix")
         .model(() -> (ctx, prov) -> prov.itemModelOutput.accept(
@@ -442,10 +440,6 @@ public final class StorageContent {
         REGISTRUM.addRawLang("tooltip.neoecoae.infinite_component.header", "L9 Infinite Storage Activation Core");
         REGISTRUM.addRawLang("tooltip.neoecoae.infinite_component.components", "Insert 64 into an L9 Storage Subsystem Host");
         REGISTRUM.addRawLang("tooltip.neoecoae.infinite_component.matrices", "Requires at least 12 empty standard L9 Storage Matrices");
-        REGISTRUM.addRawLang("tooltip.neoecoae.infinite_resource.contents", "Infinite Water, Cobblestone & Lava");
-        REGISTRUM.addRawLang("tooltip.neoecoae.infinite_resource.unbounded", "Unbounded source and sink for locked resources");
-        REGISTRUM.addRawLang("tooltip.neoecoae.creative_cell.header", "Creative Partitioned Storage Matrix");
-        REGISTRUM.addRawLang("tooltip.neoecoae.creative_cell.configured", "Configured Keys: %s");
         REGISTRUM.addRawLang("gui.neoecoae.storage.status_formed", "Formed: %s Drives, %s Energy Cells");
         REGISTRUM.addRawLang("gui.neoecoae.storage.status_unformed", "Unformed (use Auto-Builder to assemble)");
         REGISTRUM.addRawLang("gui.neoecoae.storage.host.title", "Storage Controller");

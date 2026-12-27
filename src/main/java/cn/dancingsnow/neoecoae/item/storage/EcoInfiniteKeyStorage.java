@@ -11,25 +11,28 @@ import cn.dancingsnow.neoecoae.api.storage.EcoStorageCell;
 import cn.dancingsnow.neoecoae.api.storage.IEcoStorageCellItem;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import cn.dancingsnow.neoecoae.content.NEDataComponents;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.SequencedSet;
 import java.util.Set;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
 /**
  * Shared unbounded source/sink {@link EcoStorageCell} backing both fixed-set infinite resource matrices
- * (e.g., Water / Cobblestone / Lava) and player-partitioned Creative Storage Matrices.
+ * (e.g., Cobblestone / Water / Lava) and player-partitioned Creative Storage Matrices.
  */
 public final class EcoInfiniteKeyStorage implements EcoStorageCell {
     private static final long REPORTED_INFINITE_AMOUNT = Integer.MAX_VALUE;
 
     private final ItemStack stack;
     private final IEcoStorageCellItem cellItem;
-    private final Set<AEKey> suppliedKeys;
+    private final SequencedSet<AEKey> suppliedKeys;
 
     public EcoInfiniteKeyStorage(ItemStack stack, IEcoStorageCellItem cellItem, Set<AEKey> suppliedKeys) {
         this.stack = stack;
         this.cellItem = cellItem;
-        this.suppliedKeys = Set.copyOf(suppliedKeys);
+        this.suppliedKeys = Collections.unmodifiableSequencedSet(new LinkedHashSet<>(suppliedKeys));
     }
 
     @Override

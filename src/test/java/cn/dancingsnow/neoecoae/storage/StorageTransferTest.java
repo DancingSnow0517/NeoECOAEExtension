@@ -17,6 +17,8 @@ import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import appeng.core.localization.ButtonToolTips;
 import appeng.core.localization.Tooltips;
+import appeng.items.storage.StorageCellTooltipComponent;
+import appeng.util.ConfigInventory;
 import cn.dancingsnow.neoecoae.api.storage.EcoStorageCell;
 import cn.dancingsnow.neoecoae.content.storage.StorageContent;
 import cn.dancingsnow.neoecoae.ui.kit.EcoFilterSlot;
@@ -26,9 +28,11 @@ import com.mojang.serialization.JsonOps;
 import it.unimi.dsi.fastutil.objects.Object2LongLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.lang.reflect.Proxy;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.material.Fluids;
@@ -132,6 +136,64 @@ final class StorageTransferTest {
 
         assertEquals(0L, moved);
         assertEquals(0L, host.amount(cobblestone));
+    }
+
+    @Test
+    void infiniteCellsPreserveOrderedKeysAndBuildTooltipImages(MinecraftServer server) {
+        ItemStack baseStack = new ItemStack(StorageContent.ECO_INFINITE_ITEM_CELL.get());
+        List<AEKey> baseKeys = List.copyOf(StorageContent.ECO_INFINITE_ITEM_CELL.get().suppliedKeys(baseStack));
+        assertEquals(
+            List.of(
+                AEItemKey.of(Items.COBBLESTONE),
+                AEFluidKey.of(Fluids.WATER),
+                AEFluidKey.of(Fluids.LAVA)
+            ),
+            baseKeys
+        );
+
+        TooltipComponent rawBaseTooltip = StorageContent.ECO_INFINITE_ITEM_CELL.get()
+            .getTooltipImage(baseStack)
+            .orElse(null);
+        assertNotNull(rawBaseTooltip);
+        assertTrue(rawBaseTooltip instanceof StorageCellTooltipComponent);
+        StorageCellTooltipComponent baseTooltip = (StorageCellTooltipComponent) rawBaseTooltip;
+        assertEquals(baseKeys, baseTooltip.content().stream().map(GenericStack::what).toList());
+        assertFalse(baseTooltip.hasMoreContent());
+        assertFalse(baseTooltip.showAmounts());
+
+        ItemStack creativeStack = new ItemStack(StorageContent.ECO_CREATIVE_STORAGE_CELL.get());
+        assertTrue(StorageContent.ECO_CREATIVE_STORAGE_CELL.get().getTooltipImage(creativeStack).isEmpty());
+
+        List<AEKey> creativeExpected = List.of(
+            AEItemKey.of(Items.COBBLESTONE),
+            AEFluidKey.of(Fluids.WATER),
+            AEFluidKey.of(Fluids.LAVA),
+            AEItemKey.of(Items.IRON_INGOT),
+            AEItemKey.of(Items.GOLD_INGOT),
+            AEItemKey.of(Items.DIAMOND),
+            AEItemKey.of(Items.EMERALD)
+        );
+        ConfigInventory cfg = StorageContent.ECO_CREATIVE_STORAGE_CELL.get().getConfigInventory(creativeStack);
+        for (int i = 0; i < creativeExpected.size(); i++) {
+            cfg.setStack(i, new GenericStack(creativeExpected.get(i), 1L));
+        }
+
+        assertEquals(
+            creativeExpected,
+            List.copyOf(StorageContent.ECO_CREATIVE_STORAGE_CELL.get().suppliedKeys(creativeStack))
+        );
+        TooltipComponent rawCreativeTooltip = StorageContent.ECO_CREATIVE_STORAGE_CELL.get()
+            .getTooltipImage(creativeStack)
+            .orElse(null);
+        assertNotNull(rawCreativeTooltip);
+        StorageCellTooltipComponent creativeTooltip = (StorageCellTooltipComponent) rawCreativeTooltip;
+        assertEquals(5, creativeTooltip.content().size());
+        assertEquals(
+            creativeExpected.subList(0, 5),
+            creativeTooltip.content().stream().map(GenericStack::what).toList()
+        );
+        assertTrue(creativeTooltip.hasMoreContent());
+        assertFalse(creativeTooltip.showAmounts());
     }
 
     @Test

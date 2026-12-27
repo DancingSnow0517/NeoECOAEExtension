@@ -7,19 +7,28 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.storage.cells.CellState;
 import appeng.api.upgrades.IUpgradeInventory;
 import appeng.api.upgrades.UpgradeInventories;
+import appeng.core.AEConfig;
 import appeng.items.contents.CellConfig;
+import appeng.items.storage.StorageCellTooltipComponent;
 import appeng.util.ConfigInventory;
 import cn.dancingsnow.neoecoae.api.storage.EcoCellType;
 import cn.dancingsnow.neoecoae.api.storage.EcoStorageCell;
 import cn.dancingsnow.neoecoae.api.storage.IEcoStorageCellItem;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import cn.dancingsnow.neoecoae.content.NEDataComponents;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.SequencedSet;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
@@ -30,20 +39,20 @@ import org.jspecify.annotations.Nullable;
  * Reusable base class for unbounded ECO storage matrices backed by {@link EcoInfiniteKeyStorage}.
  *
  * <ul>
- *   <li>Construct with a fixed {@code Supplier<Set<AEKey>>} for immutable infinite resource matrices
- *       (e.g., Water / Cobblestone / Lava, or addon-defined resource sets without duplicating logic).</li>
+ *   <li>Construct with a fixed {@code Supplier<SequencedSet<AEKey>>} for immutable infinite resource
+ *       matrices (e.g., Cobblestone / Water / Lava, or addon-defined ordered resource sets).</li>
  *   <li>Use {@link #creative} for a player-partitioned Creative Storage Matrix whose supplied key set
- *       comes dynamically from AE2's {@link CellConfig}.</li>
+ *       comes dynamically from AE2's {@link CellConfig} in slot order.</li>
  * </ul>
  */
 public class EcoInfiniteKeyCellItem extends Item implements IEcoStorageCellItem {
     private static final int UPGRADE_SLOTS = 4;
+    private static final int DEFAULT_MAX_TOOLTIP_CONTENT = 5;
 
     private final Supplier<EcoTierSpec> tierSupplier;
     private final Supplier<EcoCellType> cellTypeSupplier;
-    private final Function<ItemStack, Set<AEKey>> keysProvider;
+    private final Function<ItemStack, SequencedSet<AEKey>> keysProvider;
     private final boolean creativePartitioned;
-    private final String tooltipKeyPrefix;
 
     /**
      * Creates an immutable fixed-resource infinite storage matrix for {@code fixedKeysSupplier}.
@@ -52,16 +61,14 @@ public class EcoInfiniteKeyCellItem extends Item implements IEcoStorageCellItem 
         Properties properties,
         Supplier<EcoTierSpec> tierSupplier,
         Supplier<EcoCellType> cellTypeSupplier,
-        Supplier<Set<AEKey>> fixedKeysSupplier,
-        String tooltipKeyPrefix
+        Supplier<? extends SequencedSet<AEKey>> fixedKeysSupplier
     ) {
         this(
             properties,
             tierSupplier,
             cellTypeSupplier,
-            stack -> Set.copyOf(fixedKeysSupplier.get()),
-            false,
-            tooltipKeyPrefix
+            stack -> copyOrdered(fixedKeysSupplier.get()),
+            false
         );
     }
 
@@ -69,16 +76,30 @@ public class EcoInfiniteKeyCellItem extends Item implements IEcoStorageCellItem 
         Properties properties,
         Supplier<EcoTierSpec> tierSupplier,
         Supplier<EcoCellType> cellTypeSupplier,
-        Function<ItemStack, Set<AEKey>> keysProvider,
-        boolean creativePartitioned,
-        String tooltipKeyPrefix
+        Function<ItemStack, SequencedSet<AEKey>> keysProvider,
+        boolean creativePartitioned
     ) {
         super(properties.stacksTo(1).component(NEDataComponents.CELL_PRIORITY.get(), 0));
         this.tierSupplier = tierSupplier;
         this.cellTypeSupplier = cellTypeSupplier;
         this.keysProvider = keysProvider;
         this.creativePartitioned = creativePartitioned;
-        this.tooltipKeyPrefix = tooltipKeyPrefix;
+    }
+
+    /**
+     * Builds an unmodifiable ordered key set preserving the exact argument order.
+     */
+    public static SequencedSet<AEKey> orderedKeys(AEKey... keys) {
+        SequencedSet<AEKey> ordered = new LinkedHashSet<>(keys.length);
+        Collections.addAll(ordered, keys);
+        return Collections.unmodifiableSequencedSet(ordered);
+    }
+
+    private static SequencedSet<AEKey> copyOrdered(Set<AEKey> keys) {
+        if (keys.isEmpty()) {
+            return Collections.unmodifiableSequencedSet(new LinkedHashSet<>());
+        }
+        return Collections.unmodifiableSequencedSet(new LinkedHashSet<>(keys));
     }
 
     /**
@@ -93,9 +114,18 @@ public class EcoInfiniteKeyCellItem extends Item implements IEcoStorageCellItem 
             properties,
             tierSupplier,
             cellTypeSupplier,
-            stack -> Set.copyOf(CellConfig.create(stack).keySet()),
-            true,
-            "tooltip.neoecoae.creative_cell"
+            stack -> {
+                ConfigInventory config = CellConfig.create(stack);
+                SequencedSet<AEKey> ordered = new LinkedHashSet<>();
+                for (int i = 0; i < config.size(); i++) {
+                    AEKey key = config.getKey(i);
+                    if (key != null) {
+                        ordered.add(key);
+                    }
+                }
+                return Collections.unmodifiableSequencedSet(ordered);
+            },
+            true
         );
     }
 
@@ -103,7 +133,7 @@ public class EcoInfiniteKeyCellItem extends Item implements IEcoStorageCellItem 
         return creativePartitioned;
     }
 
-    public Set<AEKey> suppliedKeys(ItemStack stack) {
+    public SequencedSet<AEKey> suppliedKeys(ItemStack stack) {
         return keysProvider.apply(stack);
     }
 
@@ -197,6 +227,57 @@ public class EcoInfiniteKeyCellItem extends Item implements IEcoStorageCellItem 
     }
 
     @Override
+    public Optional<TooltipComponent> getTooltipImage(ItemStack stack) {
+        boolean showUpgrades = true;
+        boolean showContent = true;
+        int maxShown = DEFAULT_MAX_TOOLTIP_CONTENT;
+        AEConfig config = AEConfig.instance();
+        if (config != null) {
+            try {
+                showUpgrades = config.isTooltipShowCellUpgrades();
+                showContent = config.isTooltipShowCellContent();
+                maxShown = Math.max(0, config.getTooltipMaxCellContentShown());
+            } catch (IllegalStateException ignored) {
+                // Client ModConfigSpec is not loaded on dedicated servers or headless server tests.
+            }
+        }
+
+        List<ItemStack> upgrades = new ArrayList<>();
+        if (!isCreativePartitioned() && showUpgrades) {
+            for (ItemStack upgrade : getUpgrades(stack)) {
+                if (!upgrade.isEmpty()) {
+                    upgrades.add(upgrade);
+                }
+            }
+        }
+
+        List<GenericStack> content = Collections.emptyList();
+        boolean hasMoreContent = false;
+        if (showContent) {
+            SequencedSet<AEKey> keys = suppliedKeys(stack);
+            if (!keys.isEmpty()) {
+                if (maxShown > 0) {
+                    content = new ArrayList<>(Math.min(keys.size(), maxShown));
+                    for (AEKey key : keys) {
+                        if (content.size() >= maxShown) {
+                            hasMoreContent = true;
+                            break;
+                        }
+                        content.add(new GenericStack(key, 1L));
+                    }
+                } else {
+                    hasMoreContent = true;
+                }
+            }
+        }
+
+        if (upgrades.isEmpty() && content.isEmpty() && !hasMoreContent) {
+            return Optional.empty();
+        }
+        return Optional.of(new StorageCellTooltipComponent(upgrades, content, hasMoreContent, false));
+    }
+
+    @Override
     public void appendHoverText(
         ItemStack stack,
         TooltipContext context,
@@ -204,18 +285,6 @@ public class EcoInfiniteKeyCellItem extends Item implements IEcoStorageCellItem 
         Consumer<Component> lines,
         TooltipFlag flag
     ) {
-        if (isCreativePartitioned()) {
-            Set<AEKey> keys = suppliedKeys(stack);
-            lines.accept(Component.translatable(tooltipKeyPrefix + ".header")
-                .withStyle(ChatFormatting.LIGHT_PURPLE));
-            lines.accept(Component.translatable(tooltipKeyPrefix + ".configured", keys.size())
-                .withStyle(ChatFormatting.GRAY));
-        } else {
-            lines.accept(Component.translatable(tooltipKeyPrefix + ".contents")
-                .withStyle(ChatFormatting.AQUA));
-            lines.accept(Component.translatable(tooltipKeyPrefix + ".unbounded")
-                .withStyle(ChatFormatting.GRAY));
-        }
         int offset = openCell(stack, null).priority();
         if (offset != 0) {
             String formatted = offset > 0 ? "+" + offset : Integer.toString(offset);
