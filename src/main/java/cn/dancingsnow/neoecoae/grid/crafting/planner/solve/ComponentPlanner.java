@@ -2469,7 +2469,8 @@ public final class ComponentPlanner {
                                     source.unsupportedReason(),
                                     source.netGrowthValidated(),
                                     source.semantics(),
-                                    source.specialAnalysis()
+                                    source.specialAnalysis(),
+                                    source.priority()
                             )
                     );
                     producers.put(key, extended);

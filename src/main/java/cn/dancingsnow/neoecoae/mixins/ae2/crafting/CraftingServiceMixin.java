@@ -33,6 +33,7 @@ import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationSystemBlo
 import cn.dancingsnow.neoecoae.config.NEConfig;
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingSystemBlockEntity;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NEComputationCluster;
+import com.google.common.collect.ArrayListMultimap;
 import com.google.common.collect.ImmutableSet;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -56,6 +57,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -64,8 +66,8 @@ import cn.dancingsnow.neoecoae.integration.ae2.ECOGridMachineFinder;
 import cn.dancingsnow.neoecoae.integration.thunderbolt.ThunderboltApi;
 
 @Mixin(CraftingService.class)
-public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings,
-        IGridServiceProvider, ECOCraftingProviderRevision, ECOCraftingServiceDiagnostics {
+public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings, IGridServiceProvider,
+        ECOCraftingProviderRevision, ECOCraftingServiceDiagnostics, ECOProviderStateSnapshot.PrioritySource {
     @Inject(method = "getProviders", at = @At("HEAD"), cancellable = true)
     private void neoecoae$componentPolicyProviders(IPatternDetails pattern,
             CallbackInfoReturnable<Iterable<appeng.api.networking.crafting.ICraftingProvider>> cir) {
@@ -82,6 +84,20 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
     private volatile long neoecoae$providerRevision;
     @Unique
     private volatile int neoecoae$providerMutationDepth;
+
+    // AE2 sorts by mounted priority before de-duplicating patterns. Keep one entry per mount
+    // so removing the highest provider exposes the next one, including negative priorities.
+    @Unique
+    private final ArrayListMultimap<IPatternDetails, Integer> neoecoae$patternPriorities =
+            ArrayListMultimap.create(16, 1);
+
+    @Override
+    public int neoecoae$patternPriority(IPatternDetails pattern) {
+        synchronized (neoecoae$patternPriorities) {
+            var priorities = neoecoae$patternPriorities.get(pattern);
+            return priorities.isEmpty() ? 0 : Collections.max(priorities);
+        }
+    }
 
     @Inject(method = "beginCraftingCalculation", at = @At("HEAD"))
     private void neoecoae$publishBulkBeforePlanning(net.minecraft.world.level.Level level,
@@ -162,7 +178,19 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
             @Nullable ECOProviderStateSnapshot before,
             @Nullable ECOProviderStateSnapshot after) {
         if (!ECOProviderStateSnapshot.equivalent(before, after)) {
-            neoecoae$providerRevision++;
+            synchronized (neoecoae$patternPriorities) {
+                if (before != null) {
+                    for (var pattern : before.neoecoae$patterns()) {
+                        neoecoae$patternPriorities.remove(pattern, before.neoecoae$priority());
+                    }
+                }
+                if (after != null) {
+                    for (var pattern : after.neoecoae$patterns()) {
+                        neoecoae$patternPriorities.put(pattern, after.neoecoae$priority());
+                    }
+                }
+                neoecoae$providerRevision++;
+            }
         }
     }
 

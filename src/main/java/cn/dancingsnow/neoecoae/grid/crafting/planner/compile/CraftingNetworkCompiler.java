@@ -11,6 +11,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
 import cn.dancingsnow.neoecoae.grid.crafting.pattern.ECOProcessingComponentMatching;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOProviderStateSnapshot;
 import cn.dancingsnow.neoecoae.integration.thunderbolt.ThunderboltApi;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOCancellation;
 import com.y271727uy.computatio.api.amount.PlannerAmount;
@@ -32,6 +33,8 @@ import cn.dancingsnow.neoecoae.grid.crafting.pattern.NetGrowthPatternValidationR
 
 /** Compiles only the closure reachable from one goal. Inventory and requested amount are deliberately absent. */
 public final class CraftingNetworkCompiler {
+    private static final Comparator<CompiledPattern> PRIORITY_ORDER =
+            Comparator.comparingInt(CompiledPattern::priority).reversed();
     private final List<PatternSemanticAdapter> semanticAdapters;
     private final SpecialPatternAnalyzer specialPatternAnalyzer;
 
@@ -162,6 +165,7 @@ public final class CraftingNetworkCompiler {
                     compiled.add(pattern);
                     edgeCount += enqueue(pattern, queued, work, true);
                 }
+                compiled.sort(PRIORITY_ORDER);
                 producers.put(key, compiled);
             }
             if (optionalInputs) break;
@@ -211,7 +215,12 @@ public final class CraftingNetworkCompiler {
                     edgeCount += enqueue(view, queued, work, !liteCrafting);
                     if (liteCrafting) break;
                 }
-                if (extended != null) entry.setValue(extended);
+                if (extended != null) {
+                    if (!liteCrafting) {
+                        extended.sort(PRIORITY_ORDER);
+                    }
+                    entry.setValue(extended);
+                }
             }
             // Finish the fixed AE route before visiting optional inputs. Reuse the same work queue and
             // visited set, including for nested alternatives. Do not expose their producers or incidental
@@ -468,9 +477,13 @@ public final class CraftingNetworkCompiler {
                 || semantics.cycleSafeForStaticPlanning());
         String recordedReason = unsupported != null ? unsupported
             : contractEvidence == null ? "" : contractEvidence;
+        // For services exposing only an ordered list, keep that preference during cost optimization.
+        int priority = service instanceof ECOProviderStateSnapshot.PrioritySource source
+                ? source.neoecoae$patternPriority(details)
+                : -id;
         return new CompiledPattern(
-            id, details, producedKey, outputPerPattern, inputs, outputs, unsupported == null,
-            recordedReason, netGrowthValidated, semantics, specialAnalysis
+                id, details, producedKey, outputPerPattern, inputs, outputs, unsupported == null,
+                recordedReason, netGrowthValidated, semantics, specialAnalysis, priority
         );
     }
 
