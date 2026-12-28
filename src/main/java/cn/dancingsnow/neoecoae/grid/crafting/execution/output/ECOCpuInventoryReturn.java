@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.grid.crafting.execution.output;
 
+import org.jetbrains.annotations.Nullable;
 import cn.dancingsnow.neoecoae.config.NEConfig;
 import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
@@ -22,10 +23,14 @@ public final class ECOCpuInventoryReturn {
     private ArrayList<AEKey> keys = new ArrayList<>();
     private int cursor, used;
     private long tick = Long.MIN_VALUE;
+    @Nullable
     private String failure;
 
     public ECOCpuInventoryReturn(ECOCraftingCPULogic host) { this.host = host; }
-    public String failure() { return failure; }
+    @Nullable
+    public String failure() {
+        return failure;
+    }
 
     public void stop(String reason) {
         failure = reason;

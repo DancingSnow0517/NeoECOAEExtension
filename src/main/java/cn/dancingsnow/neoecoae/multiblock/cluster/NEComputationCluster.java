@@ -23,7 +23,6 @@ import cn.dancingsnow.neoecoae.multiblock.network.NELogicalNetworkManager;
 import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
 import lombok.Getter;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
@@ -399,7 +398,7 @@ public class NEComputationCluster extends NECluster<NEComputationCluster> {
 
     private void retainRejectedCpu(ICraftingPlan plan, ECOCraftingCPU cpu,
             ECOComputationThreadingCoreBlockEntity owner) {
-        if (cpu.hasRemainingItems() || cpu.getLogic().hasJob() || cpu.getLogic().getPermanentExecutionError() != null) {
+        if (mustRetain(cpu)) {
             // Failed submission may still own rejected rollback stock. Keep its physical slot, ticking and NBT.
             cpu.getLogic().markForDeletion();
             putActiveCpu(plan, cpu);
@@ -407,6 +406,10 @@ public class NEComputationCluster extends NECluster<NEComputationCluster> {
             recalculateRemainingStorage();
             updateGridForChangedCpu();
         } else owner.deactivate(cpu);
+    }
+
+    private static boolean mustRetain(ECOCraftingCPU cpu) {
+        return cpu.hasRemainingItems() || cpu.getLogic().hasJob() || cpu.getLogic().getPermanentExecutionError() != null;
     }
 
     boolean registerActiveJob(ICraftingPlan job, ECOCraftingCPU cpu) {
@@ -452,7 +455,11 @@ public class NEComputationCluster extends NECluster<NEComputationCluster> {
     private long getActiveJobBytes() {
         long usedStorage = 0L;
         for (ICraftingPlan plan : new ArrayList<>(this.activeCpus.keySet())) {
-            if (bigOrderPlans.containsKey(plan)) continue;
+            var cpu = activeCpus.get(plan);
+            // A retiring CPU owns its return buffer and physical slot, but has no executable plan to reserve.
+            if (cpu == null || !cpu.getLogic().hasJob() || bigOrderPlans.containsKey(plan)) {
+                continue;
+            }
             usedStorage = NEMath.saturatingAdd(
                 usedStorage,
                 Math.max(0L, plan.bytes())
@@ -488,7 +495,7 @@ public class NEComputationCluster extends NECluster<NEComputationCluster> {
     public List<ECOCraftingCPU> getActiveCPUs() {
         List<ECOCraftingCPU> cpus = new ArrayList<>();
         for (ECOCraftingCPU cpu : getAllocatedCPUs()) {
-            if (cpu.getLogic().hasJob() || cpu.getLogic().isMarkedForDeletion() || cpu.hasRemainingItems()) {
+            if (cpu.getLogic().isMarkedForDeletion() || mustRetain(cpu)) {
                 cpus.add(cpu);
             }
         }
@@ -499,7 +506,7 @@ public class NEComputationCluster extends NECluster<NEComputationCluster> {
         List<ICraftingPlan> killList = new ArrayList<>();
         for (Map.Entry<ICraftingPlan, ECOCraftingCPU> entry : new ArrayList<>(activeCpus.entrySet())) {
             ECOCraftingCPU cpu = entry.getValue();
-            if (!cpu.getLogic().hasJob() && !cpu.getLogic().isMarkedForDeletion() && !cpu.hasRemainingItems()) {
+            if (!cpu.getLogic().isMarkedForDeletion() && !mustRetain(cpu)) {
                 killList.add(entry.getKey());
             }
         }
@@ -557,7 +564,7 @@ public class NEComputationCluster extends NECluster<NEComputationCluster> {
         }
         cpu.getLogic().cancel();
         cpu.getLogic().markForDeletion();
-        if (!cpu.hasRemainingItems()) {
+        if (!mustRetain(cpu)) {
             if (cpu.getOwner() != null) {
                 cpu.getOwner().deactivate(cpu);
             }

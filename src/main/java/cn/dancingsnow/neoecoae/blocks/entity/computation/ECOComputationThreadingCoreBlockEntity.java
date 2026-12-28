@@ -53,7 +53,7 @@ public class ECOComputationThreadingCoreBlockEntity extends cn.dancingsnow.neoec
     @Nullable
     public ECOCraftingCPU spawn(ICraftingPlan plan) {
         for (int i = 0; i < cpus.length; i++) {
-            if (cpus[i] == null) {
+            if (cpus[i] == null && deferredInit[i] == null) {
                 ECOCraftingCPU cpu = new ECOCraftingCPU(cluster, plan, this);
                 cpus[i] = cpu;
                 markForUpdate();
