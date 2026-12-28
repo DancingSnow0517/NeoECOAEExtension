@@ -19,23 +19,34 @@ final class LargeWorkstationTickPayment {
     private LargeWorkstationTickPayment() {
     }
 
+    static boolean covers(double available, double required) {
+        return Double.isFinite(required) && available + ENERGY_TOLERANCE >= required;
+    }
+
     static Result commit(
-        IEnergySource source,
-        double required,
-        BooleanSupplier consumeCoolant,
-        DoubleConsumer refundEnergy
+            IEnergySource source,
+            double required,
+            BooleanSupplier consumeCoolant,
+            DoubleConsumer refundEnergy
     ) {
-        if (!Double.isFinite(required) || required < 0.0D) return Result.POWER_MISSING;
+        if (!Double.isFinite(required) || required < 0.0D) {
+            return Result.POWER_MISSING;
+        }
 
         double charged = required == 0.0D
-            ? 0.0D : source.extractAEPower(required, Actionable.MODULATE, PowerMultiplier.CONFIG);
-        if (!Double.isFinite(charged) || charged < 0.0D || charged + ENERGY_TOLERANCE < required
-            || charged > required + ENERGY_TOLERANCE) {
-            if (Double.isFinite(charged) && charged > 0.0D) refundEnergy.accept(charged);
+                ? 0.0D
+                : source.extractAEPower(required, Actionable.MODULATE, PowerMultiplier.CONFIG);
+        if (!Double.isFinite(charged) || charged < 0.0D
+                || !covers(charged, required) || charged > required + ENERGY_TOLERANCE) {
+            if (Double.isFinite(charged) && charged > 0.0D) {
+                refundEnergy.accept(charged);
+            }
             return Result.POWER_MISSING;
         }
         if (!consumeCoolant.getAsBoolean()) {
-            if (charged > 0.0D) refundEnergy.accept(charged);
+            if (charged > 0.0D) {
+                refundEnergy.accept(charged);
+            }
             return Result.COOLANT_BLOCKED;
         }
         return Result.PAID;
