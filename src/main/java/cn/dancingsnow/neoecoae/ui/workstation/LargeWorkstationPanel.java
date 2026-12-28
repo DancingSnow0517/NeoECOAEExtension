@@ -23,6 +23,9 @@ import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
 import cn.dancingsnow.neoecoae.ui.kit.EcoPlayerInventory;
 import cn.dancingsnow.neoecoae.ui.kit.EcoScrollContainer;
 import cn.dancingsnow.neoecoae.ui.kit.EcoSideBar;
+import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip;
+import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.Badge;
+import cn.dancingsnow.neoecoae.util.EcoHostFormat;
 import cn.dancingsnow.neoecoae.util.TemperatureFormat;
 import cn.dancingsnow.neoecoae.util.WorkstationOverclock;
 import cn.dancingsnow.neoecoae.util.WorkstationThermal;
@@ -249,16 +252,24 @@ public final class LargeWorkstationPanel {
                     Component name = job.outputs().isEmpty()
                         ? Component.literal("-")
                         : job.outputs().getFirst().what().getDisplayName();
-                    double pct = Math.clamp(job.progress(), 0.0, 1.0) * 100.0;
+                    double ratio = Math.clamp(job.progress(), 0.0, 1.0);
                     PowerUnit powerUnit = selectedPowerUnit();
                     double displayPower = PowerUnit.AE.convertTo(powerUnit, job.lockedAeCost());
-                    event.hoverTooltips = HoverTooltips.create(
-                        name.copy().withStyle(ChatFormatting.WHITE),
-                        Component.literal(String.format(Locale.ROOT, "×%,d  (%.1f%%)", job.craftCount(), pct))
-                            .withStyle(ChatFormatting.GRAY),
-                        Component.literal(formatEnergyCompact(displayPower) + " " + powerUnit.getSymbolName())
-                            .withStyle(ChatFormatting.GRAY)
-                    );
+                    event.hoverTooltips = EcoTooltip.builder()
+                        .header(name, Badge.info(Component.literal(EcoHostFormat.percent(ratio))))
+                        .progressBar(ratio, 0xFF5EE39A, 0xFF289E68)
+                        .divider()
+                        .kv(
+                            Component.translatable("gui.neoecoae.tooltip.count"),
+                            "×" + EcoHostFormat.fullNumber(job.craftCount()),
+                            EcoTooltip.COLOR_CYAN
+                        )
+                        .kv(
+                            Component.translatable("gui.neoecoae.crafting.ui.energy_short"),
+                            formatEnergyCompact(displayPower) + " " + powerUnit.getSymbolName(),
+                            EcoTooltip.COLOR_PURPLE
+                        )
+                        .toHoverTooltips();
                 }
             });
 
@@ -300,13 +311,13 @@ public final class LargeWorkstationPanel {
         parallelCounter.layout(l -> l.width(59).height(9));
         parallelCounter.setOverflowVisible(false);
 
-        UIElement parallelBar = EcoGauge.parallelBar(
+        UIElement parallelBar = EcoGauge.parallelBarRich(
             () -> {
                 int max = telemetry.parallelMax();
                 long used = telemetry.parallelUsed();
                 return max > 0 ? Math.min(1.0, used / (double) max) : 0.0;
             },
-            this::parallelTooltip
+            this::parallelRichTooltip
         );
 
         // 2 + 6 + 1 + 9 + 1 + 9 + 2 = 30px inside 32px -> spans y=9..41
@@ -340,13 +351,7 @@ public final class LargeWorkstationPanel {
                 if (refreshRef[0] != null) refreshRef[0].run();
             });
         }
-        ocSwitch.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
-            Component.translatable("gui.neoecoae.large_workstation.overclock").withStyle(ChatFormatting.WHITE),
-            Component.translatable(isOverclockEnabled()
-                ? "gui.neoecoae.common.enabled"
-                : "gui.neoecoae.common.disabled").withStyle(ChatFormatting.GRAY),
-            Component.translatable("gui.neoecoae.large_workstation.overclock_hint").withStyle(ChatFormatting.GRAY)
-        ));
+        ocSwitch.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = overclockRichTooltip());
         UIElement ocCol = EcoLayout.column(ocLabel, ocSwitch)
             .layout(l -> l.width(22).alignItems(AlignItems.CENTER));
 
@@ -362,12 +367,7 @@ public final class LargeWorkstationPanel {
                 if (refreshRef[0] != null) refreshRef[0].run();
             });
         }
-        coolSwitch.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
-            Component.translatable("gui.neoecoae.large_workstation.active_cooling").withStyle(ChatFormatting.WHITE),
-            Component.translatable(isActiveCoolingEnabled()
-                ? "gui.neoecoae.common.enabled"
-                : "gui.neoecoae.common.disabled").withStyle(ChatFormatting.GRAY)
-        ));
+        coolSwitch.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = coolingRichTooltip());
         UIElement coolCol = EcoLayout.column(coolLabel, coolSwitch)
             .layout(l -> l.width(22).alignItems(AlignItems.CENTER));
 
@@ -489,8 +489,8 @@ public final class LargeWorkstationPanel {
             }
         }
 
-        UIElement thermometer = EcoGauge.thermometer(this::temperatureRatio, this::temperatureTooltip);
-        UIElement energyBar = EcoGauge.energyBar(this::energyRatio, this::energyTooltip);
+        UIElement thermometer = EcoGauge.thermometerRich(this::temperatureRatio, this::temperatureRichTooltip);
+        UIElement energyBar = EcoGauge.energyBarRich(this::energyRatio, this::energyRichTooltip);
         energyBar.layout(l -> l.marginLeft(5));
         UIElement inTank = EcoFluidTank.createBordered(inTankHandler, 0, controller != null, controller != null, 20, 48, 5);
         inTank.layout(l -> l.marginLeft(2));
@@ -522,7 +522,7 @@ public final class LargeWorkstationPanel {
         UIElement tempStatusRow = EcoLayout.row(tempSocket, EcoLayout.column(tempRowTitle, tempRowSub).layout(l -> l.gapAll(2)))
             .layout(l -> l.width(68).height(24).gapColumn(2).alignItems(AlignItems.CENTER));
         tempStatusRow.addEventListener(UIEvents.HOVER_TOOLTIPS, e ->
-            e.hoverTooltips = HoverTooltips.create(temperatureTooltip().toArray(Object[]::new)));
+            e.hoverTooltips = temperatureRichTooltip());
 
         UIElement coolChip = new UIElement()
             .addClass("eco-cool-icon-2")
@@ -541,7 +541,7 @@ public final class LargeWorkstationPanel {
         UIElement coolStatusRow = EcoLayout.row(coolSocket, EcoLayout.column(coolRowTitle, coolRowSub).layout(l -> l.gapAll(2)))
             .layout(l -> l.width(68).height(24).gapColumn(2).alignItems(AlignItems.CENTER));
         coolStatusRow.addEventListener(UIEvents.HOVER_TOOLTIPS, e ->
-            e.hoverTooltips = HoverTooltips.create(coolingTooltip().toArray(Object[]::new)));
+            e.hoverTooltips = coolingRichTooltip());
 
         UIElement ocChip = new UIElement()
             .addClass("eco-overclock-icon-active")
@@ -560,7 +560,7 @@ public final class LargeWorkstationPanel {
         UIElement ocStatusRow = EcoLayout.row(ocSocket, EcoLayout.column(ocRowTitle, ocRowSub).layout(l -> l.gapAll(2)))
             .layout(l -> l.width(68).height(24).gapColumn(2).alignItems(AlignItems.CENTER));
         ocStatusRow.addEventListener(UIEvents.HOVER_TOOLTIPS, e ->
-            e.hoverTooltips = HoverTooltips.create(overclockTooltip().toArray(Object[]::new)));
+            e.hoverTooltips = overclockRichTooltip());
 
         UIElement statusPanel = EcoLayout.column(
             tempStatusRow,
@@ -826,12 +826,20 @@ public final class LargeWorkstationPanel {
         return lines;
     }
 
-    private List<Component> parallelTooltip() {
-        return List.of(
-            Component.translatable("gui.neoecoae.large_workstation.parallel_title").withStyle(ChatFormatting.WHITE),
-            Component.literal(formatCompact(telemetry.parallelUsed()) + " / " + formatCompact(telemetry.parallelMax()))
-                .withStyle(ChatFormatting.GRAY)
-        );
+    private HoverTooltips parallelRichTooltip() {
+        int max = telemetry.parallelMax();
+        long used = telemetry.parallelUsed();
+        double ratio = max > 0 ? Math.clamp(used / (double) max, 0.0D, 1.0D) : 0.0D;
+        return EcoTooltip.builder()
+            .header(
+                Component.translatable("gui.neoecoae.large_workstation.parallel_title"),
+                Badge.info(Component.literal(EcoHostFormat.percent(ratio)))
+            )
+            .progressBar(ratio, 0xFFFA8CD8, 0xFFC23596)
+            .divider()
+            .kv(Component.translatable("gui.neoecoae.tooltip.used"), formatCompact(used), EcoTooltip.COLOR_PINK)
+            .kv(Component.translatable("gui.neoecoae.tooltip.limit"), formatCompact(max), EcoTooltip.COLOR_VALUE)
+            .toHoverTooltips();
     }
 
     private double temperatureRatio() {
@@ -848,45 +856,68 @@ public final class LargeWorkstationPanel {
         return stored / LargeIntegratedWorkingStationBlockEntity.MAX_AE_STORAGE;
     }
 
-    private List<Component> temperatureTooltip() {
+    private HoverTooltips temperatureRichTooltip() {
         ThermalDifficulty diff = WorkstationThermal.activeDifficulty();
         if (!WorkstationThermal.temperatureEnabled(diff)) {
-            return List.of(Component.translatable("gui.neoecoae.large_workstation.coolant_mode").withStyle(ChatFormatting.WHITE));
+            return EcoTooltip.builder()
+                .header(
+                    Component.translatable("gui.neoecoae.large_workstation.thermal_short"),
+                    Badge.info(Component.translatable("gui.neoecoae.large_workstation.coolant_mode"))
+                )
+                .toHoverTooltips();
         }
         boolean overheated = telemetry.overheated();
-        List<Component> lines = new ArrayList<>();
-        lines.add(Component.translatable(
-            "gui.neoecoae.large_workstation.temp_tooltip",
-            TemperatureFormat.format(telemetry.temperature(), clientUnit.get(), diff)
-        ).withStyle(overheated ? ChatFormatting.RED : ChatFormatting.WHITE));
-        lines.add(Component.translatable(
-            "gui.neoecoae.large_workstation.current_band",
-            temperatureBandName(true, diff)
-        ).withStyle(ChatFormatting.GRAY));
-        return lines;
+        double ratio = Math.clamp(WorkstationThermal.toPercent(telemetry.temperature(), diff) / 100.0D, 0.0D, 1.0D);
+        Component bandName = temperatureBandName(true, diff);
+        Badge badge = overheated
+            ? Badge.danger(Component.translatable("gui.neoecoae.large_workstation.status_overheated"))
+            : (temperatureBand(telemetry.temperature()) >= 6 ? Badge.warn(bandName) : Badge.info(bandName));
+        int barStart = overheated ? 0xFFFF6B73 : (ratio >= 0.65D ? 0xFFFFB85C : 0xFF56C9FF);
+        int barEnd = overheated ? 0xFFC42B35 : (ratio >= 0.65D ? 0xFFD96E24 : 0xFF2874DB);
+        return EcoTooltip.builder()
+            .header(Component.translatable("gui.neoecoae.large_workstation.thermal_short"), badge)
+            .progressBar(ratio, barStart, barEnd)
+            .divider()
+            .kv(
+                Component.translatable("gui.neoecoae.tooltip.temperature"),
+                TemperatureFormat.format(telemetry.temperature(), clientUnit.get(), diff),
+                overheated ? EcoTooltip.COLOR_RED : EcoTooltip.COLOR_CYAN
+            )
+            .kv(
+                Component.translatable("gui.neoecoae.tooltip.thermal_band"),
+                bandName,
+                overheated ? EcoTooltip.COLOR_RED : EcoTooltip.COLOR_VALUE
+            )
+            .toHoverTooltips();
     }
 
-    private List<Component> coolingTooltip() {
+    private HoverTooltips coolingRichTooltip() {
         ThermalDifficulty diff = WorkstationThermal.activeDifficulty();
         TemperatureUnit unit = clientUnit.get();
-        List<Component> lines = new ArrayList<>();
-        lines.add(Component.translatable("gui.neoecoae.large_workstation.active_cooling").withStyle(ChatFormatting.WHITE));
-        lines.add(Component.translatable(isActiveCoolingEnabled()
-            ? "gui.neoecoae.common.enabled"
-            : "gui.neoecoae.common.disabled").withStyle(ChatFormatting.GRAY));
-        lines.add(Component.translatable(
-            "gui.neoecoae.large_workstation.coolant_tooltip",
-            coolantName(currentCoolantTier())
-        ).withStyle(ChatFormatting.GRAY));
-        lines.add(Component.translatable(
-            "gui.neoecoae.large_workstation.cooling_rate_tooltip",
-            formatCoolingRate(telemetry.coolingPerSecond(), unit, diff)
-        ).withStyle(ChatFormatting.GRAY));
-        lines.add(Component.translatable(
-            "gui.neoecoae.large_workstation.passive_cooling_tooltip",
-            formatCoolingRate(telemetry.naturalCoolingPerSecond(), unit, diff)
-        ).withStyle(ChatFormatting.GRAY));
-        return lines;
+        boolean on = isActiveCoolingEnabled();
+        return EcoTooltip.builder()
+            .header(
+                Component.translatable("gui.neoecoae.large_workstation.active_cooling"),
+                on ? Badge.ok(Component.translatable("gui.neoecoae.common.enabled"))
+                    : Badge.muted(Component.translatable("gui.neoecoae.common.disabled"))
+            )
+            .divider()
+            .kv(
+                Component.translatable("gui.neoecoae.tooltip.coolant"),
+                coolantName(currentCoolantTier()),
+                currentCoolantTier() > 0 ? EcoTooltip.COLOR_CYAN : EcoTooltip.COLOR_LABEL
+            )
+            .kv(
+                Component.translatable("gui.neoecoae.tooltip.active_cooling"),
+                formatCoolingRate(telemetry.coolingPerSecond(), unit, diff),
+                EcoTooltip.COLOR_BLUE
+            )
+            .kv(
+                Component.translatable("gui.neoecoae.tooltip.passive_cooling"),
+                formatCoolingRate(telemetry.naturalCoolingPerSecond(), unit, diff),
+                EcoTooltip.COLOR_VALUE
+            )
+            .toHoverTooltips();
     }
 
     private static String formatCoolingRate(double kelvinPerSec, TemperatureUnit unit, ThermalDifficulty diff) {
@@ -898,44 +929,58 @@ public final class LargeWorkstationPanel {
         return String.format(Locale.ROOT, "-%.2f %s/s", Math.max(0.0, scaled), unitSymbol(unit));
     }
 
-    private List<Component> overclockTooltip() {
+    private HoverTooltips overclockRichTooltip() {
         ThermalDifficulty diff = WorkstationThermal.activeDifficulty();
         double energyMult = WorkstationThermal.energyMultiplier(telemetry.temperature(), diff);
         int preheatTier = preheatTargetTier();
-        List<Component> lines = new ArrayList<>();
-        lines.add(Component.translatable("gui.neoecoae.large_workstation.overclock").withStyle(ChatFormatting.WHITE));
-        lines.add(Component.translatable(isOverclockEnabled()
-            ? "gui.neoecoae.common.enabled"
-            : "gui.neoecoae.common.disabled").withStyle(ChatFormatting.GRAY));
-        lines.add(Component.translatable(
-            "gui.neoecoae.large_workstation.parallel_limit_tooltip",
-            formatCompact(telemetry.parallelMax())
-        ).withStyle(ChatFormatting.GRAY));
-        lines.add(Component.translatable(
-            "gui.neoecoae.large_workstation.energy_mult_tooltip",
-            String.format(Locale.ROOT, "%.2f", energyMult)
-        ).withStyle(ChatFormatting.GRAY));
+        boolean on = isOverclockEnabled();
+        EcoTooltip.Builder b = EcoTooltip.builder()
+            .header(
+                Component.translatable("gui.neoecoae.large_workstation.overclock"),
+                on ? Badge.ok(Component.translatable("gui.neoecoae.common.enabled"))
+                    : Badge.muted(Component.translatable("gui.neoecoae.common.disabled"))
+            )
+            .divider()
+            .kv(Component.translatable("gui.neoecoae.tooltip.limit"), formatCompact(telemetry.parallelMax()), EcoTooltip.COLOR_PINK)
+            .kv(
+                Component.translatable("gui.neoecoae.tooltip.energy_mult"),
+                String.format(Locale.ROOT, "x%.2f", energyMult),
+                energyMult > 1.0D ? EcoTooltip.COLOR_AMBER : EcoTooltip.COLOR_VALUE
+            );
         if (preheatTier > 0) {
-            lines.add(Component.translatable(
-                "gui.neoecoae.large_workstation.preheat_active",
-                preheatTier
-            ).withStyle(ChatFormatting.GRAY));
+            b.kv(
+                Component.translatable("gui.neoecoae.large_workstation.preheat"),
+                "L" + preheatTier,
+                EcoTooltip.COLOR_AMBER
+            );
         }
-        return lines;
+        return b.divider()
+            .hint(Component.translatable("gui.neoecoae.large_workstation.overclock_hint"))
+            .toHoverTooltips();
     }
 
-    private List<Component> energyTooltip() {
+    private HoverTooltips energyRichTooltip() {
         PowerUnit unit = selectedPowerUnit();
         double stored = PowerUnit.AE.convertTo(unit, telemetry.internalAePower());
         double capacity = PowerUnit.AE.convertTo(unit, LargeIntegratedWorkingStationBlockEntity.MAX_AE_STORAGE);
-        return List.of(
-            Component.translatable(
-                "gui.neoecoae.large_workstation.energy_tooltip",
-                formatCompact(stored),
-                formatCompact(capacity),
-                unit.getSymbolName()
-            ).withStyle(ChatFormatting.WHITE)
+        double ratio = Math.clamp(
+            telemetry.internalAePower() / LargeIntegratedWorkingStationBlockEntity.MAX_AE_STORAGE,
+            0.0D,
+            1.0D
         );
+        return EcoTooltip.builder()
+            .header(
+                Component.translatable("gui.neoecoae.crafting.ui.energy_short"),
+                Badge.purple(Component.literal(EcoHostFormat.percent(ratio)))
+            )
+            .progressBar(ratio, 0xFFDC7BFF, 0xFF8C36D9)
+            .divider()
+            .kv(
+                Component.translatable("gui.neoecoae.tooltip.stored_energy"),
+                formatCompact(stored) + " / " + formatCompact(capacity) + " " + unit.getSymbolName(),
+                EcoTooltip.COLOR_PURPLE
+            )
+            .toHoverTooltips();
     }
 
     private static PowerUnit selectedPowerUnit() {

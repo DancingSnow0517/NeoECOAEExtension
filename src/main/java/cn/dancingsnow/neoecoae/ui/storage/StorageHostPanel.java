@@ -24,6 +24,9 @@ import cn.dancingsnow.neoecoae.ui.kit.EcoPriorityWindow;
 import cn.dancingsnow.neoecoae.ui.kit.EcoProgressBar;
 import cn.dancingsnow.neoecoae.ui.kit.EcoSideBar;
 import cn.dancingsnow.neoecoae.ui.kit.EcoTextures;
+import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip;
+import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.Badge;
+import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.Segment;
 import cn.dancingsnow.neoecoae.util.EcoHostFormat;
 import com.lowdragmc.lowdraglib2.gui.slot.ItemResourceHandlerSlot;
 import com.lowdragmc.lowdraglib2.gui.slot.LocalSlot;
@@ -1319,39 +1322,32 @@ public final class StorageHostPanel {
     }
 
     private static HoverTooltips energyTooltip(HostSnapshot e) {
-        return HoverTooltips.create(
-            Component.translatable(
-                "gui.neoecoae.storage.host.energy_tooltip",
-                EcoHostFormat.fullNumber(Math.round(e.storedEnergy())),
-                EcoHostFormat.fullNumber(Math.round(e.maxEnergy()))
-            ).withStyle(ChatFormatting.WHITE),
-            Component.translatable(
-                "gui.neoecoae.storage.host.drain_tooltip",
-                EcoHostFormat.fullNumber(Math.round(e.idleDrain()))
-            ).withStyle(ChatFormatting.GRAY)
-        );
+        long stored = Math.round(e.storedEnergy());
+        long max = Math.round(e.maxEnergy());
+        long drain = Math.round(e.idleDrain());
+        double ratio = EcoHostFormat.usageRatio(stored, max);
+        return EcoTooltip.builder()
+            .header(
+                Component.translatable("gui.neoecoae.crafting.ui.energy_short"),
+                Badge.purple(Component.literal(EcoHostFormat.percent(ratio)))
+            )
+            .progressBar(ratio, 0xFFDC7BFF, 0xFF8C36D9)
+            .divider()
+            .kv(
+                Component.translatable("gui.neoecoae.tooltip.stored_energy"),
+                EcoHostFormat.fullNumber(stored) + " / " + EcoHostFormat.fullNumber(max) + " AE",
+                EcoTooltip.COLOR_PURPLE
+            )
+            .kv(
+                Component.translatable("gui.neoecoae.tooltip.energy_drain"),
+                EcoHostFormat.fullNumber(drain) + " AE/t",
+                EcoTooltip.COLOR_AMBER
+            )
+            .toHoverTooltips();
     }
 
     private static HoverTooltips capacityTooltip(LocalStats s) {
-        return HoverTooltips.create(capacitySummaryLines(s).toArray());
-    }
-
-    private static List<Object> capacitySummaryLines(LocalStats s) {
-        double ratio = s.unbounded() ? 1.0D : EcoHostFormat.usageRatio(s.totalUsedBytes().toLongClamped(), s.totalMaxBytes());
-        Component usedPart = s.unbounded()
-            ? Component.literal(EcoHostFormat.fullNumber(s.totalUsedBytes())).withStyle(Tooltips.NUMBER_TEXT)
-            : Component.literal(EcoHostFormat.fullNumber(s.totalUsedBytes()))
-                .withStyle(Tooltips.colorFromRatio(ratio, false));
-        Component totalPart = Component.literal(s.unbounded() ? "∞" : EcoHostFormat.fullNumber(s.totalMaxBytes()))
-            .withStyle(Tooltips.NUMBER_TEXT);
-        List<Object> lines = new ArrayList<>();
-        lines.add(Component.translatable("gui.neoecoae.storage.host.bytes_tooltip", usedPart, totalPart)
-            .withStyle(ChatFormatting.WHITE));
-        lines.add(Component.translatable(
-            "gui.neoecoae.storage.host.usage_tooltip",
-            s.unbounded() ? "∞" : EcoHostFormat.percent(ratio)
-        ).withStyle(ChatFormatting.WHITE));
-        return lines;
+        return buildCapacityTooltip(s, null, 0).toHoverTooltips();
     }
 
     private static @Nullable HoverTooltips capacitySegmentTooltip(LocalStats s, Identifier channelId, int accentColor) {
@@ -1359,16 +1355,46 @@ public final class StorageHostPanel {
         if (segBytes.isZero()) {
             return null;
         }
-        ExactAmount totalUsed = totalChannelUsedBytes(s);
-        double share = EcoHostFormat.shareRatio(segBytes, totalUsed);
-        List<Object> lines = capacitySummaryLines(s);
-        lines.add(Component.translatable(
-            "gui.neoecoae.storage.host.resource_share",
-            channelDisplayName(channelId),
-            EcoHostFormat.fullNumber(segBytes),
-            EcoHostFormat.percent(share)
-        ).withColor(accentColor));
-        return HoverTooltips.create(lines.toArray());
+        return buildCapacityTooltip(s, channelId, accentColor).toHoverTooltips();
+    }
+
+    private static EcoTooltip.Builder buildCapacityTooltip(
+        LocalStats s,
+        @Nullable Identifier highlightChannel,
+        int highlightColor
+    ) {
+        double ratio = s.unbounded() ? 1.0D : EcoHostFormat.usageRatio(s.totalUsedBytes().toLongClamped(), s.totalMaxBytes());
+        Badge badge = s.unbounded()
+            ? Badge.purple(Component.literal("∞"))
+            : ratioBadge(ratio);
+        int usageColor = s.unbounded() ? EcoTooltip.COLOR_PURPLE : ratioValueColor(ratio);
+        EcoTooltip.Builder b = EcoTooltip.builder()
+            .header(Component.translatable("gui.neoecoae.tooltip.total_bytes"), badge)
+            .progressBar(ratio, s.unbounded() ? 0xFFF279C7 : 0xFF63C5FF, s.unbounded() ? 0xFFB034A6 : 0xFF2B6AE0)
+            .divider()
+            .kv(Component.translatable("gui.neoecoae.tooltip.used"), EcoHostFormat.fullNumber(s.totalUsedBytes()) + " B", EcoTooltip.COLOR_CYAN)
+            .kv(
+                Component.translatable("gui.neoecoae.tooltip.capacity"),
+                s.unbounded() ? "∞" : EcoHostFormat.fullNumber(s.totalMaxBytes()) + " B",
+                EcoTooltip.COLOR_VALUE
+            )
+            .kv(
+                Component.translatable("gui.neoecoae.tooltip.usage"),
+                s.unbounded() ? "∞" : EcoHostFormat.percent(ratio),
+                usageColor
+            );
+        if (highlightChannel != null) {
+            ExactAmount segBytes = channelUsedBytes(s, highlightChannel);
+            ExactAmount totalUsed = totalChannelUsedBytes(s);
+            double share = EcoHostFormat.shareRatio(segBytes, totalUsed);
+            b.divider().swatchKv(
+                highlightColor,
+                channelDisplayName(highlightChannel),
+                Component.literal(EcoHostFormat.fullNumber(segBytes) + " B (" + EcoHostFormat.percent(share) + ")"),
+                highlightColor | 0xFF000000
+            );
+        }
+        return b;
     }
 
     private static @Nullable HoverTooltips resourceSegmentTooltip(LocalStats s, Identifier channelId, int accentColor) {
@@ -1378,15 +1404,121 @@ public final class StorageHostPanel {
         }
         ExactAmount totalUsed = totalChannelUsedBytes(s);
         double share = EcoHostFormat.shareRatio(segBytes, totalUsed);
-        return HoverTooltips.create(
-            Component.translatable("gui.neoecoae.storage.host.resource_distribution").withStyle(ChatFormatting.WHITE),
-            Component.translatable(
-                "gui.neoecoae.storage.host.resource_share",
+        List<Segment> segments = buildResourceSegments(s, totalUsed);
+        EcoTooltip.Builder b = EcoTooltip.builder()
+            .header(
+                Component.translatable("gui.neoecoae.storage.host.resource_distribution"),
+                Badge.info(Component.literal(EcoHostFormat.percent(share)))
+            );
+        if (!segments.isEmpty()) {
+            b.segmentedBar(segments);
+        }
+        return b.divider()
+            .swatchKv(
+                accentColor,
                 channelDisplayName(channelId),
-                EcoHostFormat.fullNumber(segBytes),
-                EcoHostFormat.percent(share)
-            ).withColor(accentColor)
-        );
+                Component.literal(EcoHostFormat.fullNumber(segBytes) + " B (" + EcoHostFormat.percent(share) + ")"),
+                accentColor | 0xFF000000
+            )
+            .toHoverTooltips();
+    }
+
+    private static HoverTooltips resourceTooltip(LocalStats s) {
+        ExactAmount total = totalChannelUsedBytes(s);
+        List<Segment> segments = buildResourceSegments(s, total);
+        EcoTooltip.Builder b = EcoTooltip.builder()
+            .header(
+                Component.translatable("gui.neoecoae.storage.host.resource_distribution"),
+                segments.isEmpty()
+                    ? Badge.muted(Component.literal("0"))
+                    : Badge.info(Component.literal(Integer.toString(segments.size())))
+            );
+        if (!segments.isEmpty()) {
+            b.segmentedBar(segments).divider();
+            for (ChannelStats ch : s.channels()) {
+                if (ch.usedBytes().isPositive()) {
+                    double share = EcoHostFormat.shareRatio(ch.usedBytes(), total);
+                    int accent = channelAccentColor(ch.channelId());
+                    b.swatchKv(
+                        accent,
+                        channelDisplayName(ch.channelId()),
+                        Component.literal(EcoHostFormat.fullNumber(ch.usedBytes()) + " B (" + EcoHostFormat.percent(share) + ")"),
+                        EcoTooltip.COLOR_VALUE
+                    );
+                }
+            }
+        }
+        return b.toHoverTooltips();
+    }
+
+    private static HoverTooltips channelCardTooltip(ChannelStats ch) {
+        double bytesRatio = ch.unbounded()
+            ? 1.0D
+            : EcoHostFormat.usageRatio(ch.usedBytes().toLongClamped(), ch.totalBytes());
+        int accent = channelAccentColor(ch.channelId()) | 0xFF000000;
+        Badge badge = ch.unbounded() ? Badge.purple(Component.literal("∞")) : ratioBadge(bytesRatio);
+        EcoTooltip.Builder b = EcoTooltip.builder()
+            .header(channelDisplayName(ch.channelId()), badge)
+            .progressBar(bytesRatio, accent, accent)
+            .divider()
+            .kv(
+                Component.translatable("gui.neoecoae.tooltip.types"),
+                EcoHostFormat.compactAmount(ch.usedTypes()) + " / " + (ch.unbounded() ? "∞" : EcoHostFormat.compactAmount(ch.totalTypes())),
+                EcoTooltip.COLOR_BLUE
+            )
+            .kv(
+                Component.translatable("gui.neoecoae.tooltip.bytes"),
+                EcoHostFormat.fullNumber(ch.usedBytes()) + " / " + (ch.unbounded() ? "∞" : EcoHostFormat.fullNumber(ch.totalBytes())),
+                EcoTooltip.COLOR_PINK
+            );
+        if (ch.infiniteSuppliedCount() > 0) {
+            b.kv(
+                Component.translatable("gui.neoecoae.tooltip.infinite_supply"),
+                Integer.toString(ch.infiniteSuppliedCount()),
+                EcoTooltip.COLOR_CYAN
+            );
+        }
+        return b.toHoverTooltips();
+    }
+
+    private static List<Segment> buildResourceSegments(LocalStats s, ExactAmount total) {
+        if (!total.isPositive()) {
+            return List.of();
+        }
+        List<Segment> segments = new ArrayList<>();
+        for (ChannelStats ch : s.channels()) {
+            if (ch.usedBytes().isPositive()) {
+                double share = EcoHostFormat.shareRatio(ch.usedBytes(), total);
+                segments.add(new Segment(share, channelAccentColor(ch.channelId())));
+            }
+        }
+        return segments;
+    }
+
+    private static int channelAccentColor(Identifier id) {
+        EcoCellType type = NERegistries.ECO_CELL_TYPE.getValue(id);
+        return type != null ? type.accentColor() : EcoTooltip.COLOR_CYAN;
+    }
+
+    private static Badge ratioBadge(double ratio) {
+        Component pct = Component.literal(EcoHostFormat.percent(ratio));
+        if (ratio >= 0.90D) {
+            return Badge.danger(pct);
+        }
+        if (ratio >= 0.75D) {
+            return Badge.warn(pct);
+        }
+        return Badge.info(pct);
+    }
+
+    private static int ratioValueColor(double ratio) {
+        if (ratio >= 0.90D) {
+            return EcoTooltip.COLOR_RED;
+        }
+        if (ratio >= 0.75D) {
+            return EcoTooltip.COLOR_AMBER;
+        }
+        return EcoTooltip.COLOR_GREEN;
     }
 
     private static ExactAmount channelUsedBytes(LocalStats s, Identifier channelId) {
@@ -1405,53 +1537,6 @@ public final class StorageHostPanel {
             sum = sum.add(ch.usedBytes());
         }
         return sum;
-    }
-
-    private static HoverTooltips resourceTooltip(LocalStats s) {
-        List<Object> lines = new ArrayList<>();
-        lines.add(Component.translatable("gui.neoecoae.storage.host.resource_distribution").withStyle(ChatFormatting.WHITE));
-        ExactAmount total = totalChannelUsedBytes(s);
-        if (total.isPositive()) {
-            for (ChannelStats ch : s.channels()) {
-                if (ch.usedBytes().isPositive()) {
-                    double share = EcoHostFormat.shareRatio(ch.usedBytes(), total);
-                    lines.add(Component.translatable(
-                        "gui.neoecoae.storage.host.resource_share",
-                        channelDisplayName(ch.channelId()),
-                        EcoHostFormat.fullNumber(ch.usedBytes()),
-                        EcoHostFormat.percent(share)
-                    ).withStyle(ChatFormatting.GRAY));
-                }
-            }
-        }
-        return HoverTooltips.create(lines.toArray());
-    }
-
-    private static HoverTooltips channelCardTooltip(ChannelStats ch) {
-        List<Object> lines = new ArrayList<>();
-        lines.add(channelDisplayName(ch.channelId()).copy().withStyle(ChatFormatting.WHITE));
-        if (ch.unbounded()) {
-            lines.add(Component.translatable(
-                "gui.neoecoae.storage.host.cell_types",
-                Component.literal(EcoHostFormat.compactAmount(ch.usedTypes())).withStyle(Tooltips.NUMBER_TEXT),
-                Component.literal("∞").withStyle(Tooltips.NUMBER_TEXT)
-            ).withStyle(ChatFormatting.GRAY));
-            lines.add(Component.translatable(
-                "gui.neoecoae.storage.host.cell_bytes",
-                Component.literal(EcoHostFormat.fullNumber(ch.usedBytes())).withStyle(Tooltips.NUMBER_TEXT),
-                Component.literal("∞").withStyle(Tooltips.NUMBER_TEXT)
-            ).withStyle(ChatFormatting.GRAY));
-        } else {
-            lines.add(Tooltips.typesUsed(ch.usedTypes(), ch.totalTypes()));
-            lines.add(Tooltips.bytesUsed(ch.usedBytes().toLongClamped(), ch.totalBytes()));
-        }
-        if (ch.infiniteSuppliedCount() > 0) {
-            lines.add(Component.translatable(
-                "gui.neoecoae.storage.host.channel_infinite_supplied",
-                ch.infiniteSuppliedCount()
-            ).withStyle(ChatFormatting.AQUA));
-        }
-        return HoverTooltips.create(lines.toArray());
     }
 
     private static HoverTooltips infiniteCardTooltip(List<AEKey> keys) {

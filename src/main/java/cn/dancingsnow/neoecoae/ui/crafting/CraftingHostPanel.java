@@ -14,6 +14,8 @@ import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
 import cn.dancingsnow.neoecoae.ui.kit.EcoPlayerInventory;
 import cn.dancingsnow.neoecoae.ui.kit.EcoSideBar;
+import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip;
+import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.Badge;
 import cn.dancingsnow.neoecoae.util.EcoHostFormat;
 import com.lowdragmc.lowdraglib2.gui.slot.LocalSlot;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.SyncStrategy;
@@ -284,12 +286,14 @@ public final class CraftingHostPanel {
         });
         coolSwitch.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
             HostSnapshot s = snapshotRef.get();
-            event.hoverTooltips = HoverTooltips.create(
-                Component.translatable("gui.neoecoae.crafting.active_cooling").withStyle(ChatFormatting.WHITE),
-                Component.translatable(
-                    s.core().activeCooling() ? "gui.neoecoae.common.enabled" : "gui.neoecoae.common.disabled"
-                ).withStyle(ChatFormatting.GRAY)
-            );
+            boolean on = s.core().activeCooling();
+            event.hoverTooltips = EcoTooltip.builder()
+                .header(
+                    Component.translatable("gui.neoecoae.crafting.active_cooling"),
+                    on ? Badge.ok(Component.translatable("gui.neoecoae.common.enabled"))
+                        : Badge.muted(Component.translatable("gui.neoecoae.common.disabled"))
+                )
+                .toHoverTooltips();
         });
 
         Button ocSwitch = new Button().noText();
@@ -302,12 +306,14 @@ public final class CraftingHostPanel {
         });
         ocSwitch.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
             HostSnapshot s = snapshotRef.get();
-            event.hoverTooltips = HoverTooltips.create(
-                Component.translatable("gui.neoecoae.crafting.overclock").withStyle(ChatFormatting.WHITE),
-                Component.translatable(
-                    s.core().overclocked() ? "gui.neoecoae.common.enabled" : "gui.neoecoae.common.disabled"
-                ).withStyle(ChatFormatting.GRAY)
-            );
+            boolean on = s.core().overclocked();
+            event.hoverTooltips = EcoTooltip.builder()
+                .header(
+                    Component.translatable("gui.neoecoae.crafting.overclock"),
+                    on ? Badge.ok(Component.translatable("gui.neoecoae.common.enabled"))
+                        : Badge.muted(Component.translatable("gui.neoecoae.common.disabled"))
+                )
+                .toHoverTooltips();
         });
 
         UIElement switchRow = EcoLayout.row(coolSwitch, ocSwitch)
@@ -340,20 +346,23 @@ public final class CraftingHostPanel {
                 .alignItems(AlignItems.CENTER).justifyContent(AlignContent.SPACE_BETWEEN));
         queueCard.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
             HostSnapshot s = snapshotRef.get();
-            String capStr = s.throughput().batchCapacity() < 0 ? "∞" : EcoHostFormat.fullNumber(s.throughput().batchCapacity());
-            event.hoverTooltips = HoverTooltips.create(
-                Component.translatable("gui.neoecoae.crafting.ui.queue").withStyle(ChatFormatting.WHITE),
-                Component.translatable(
-                    "gui.neoecoae.crafting.tooltip.queue_detail",
-                    EcoHostFormat.fullNumber(s.throughput().queuedCrafts()),
-                    capStr
-                ).withStyle(ChatFormatting.GRAY),
-                Component.translatable(
-                    "gui.neoecoae.crafting.tooltip.fx_active",
-                    s.core().activeFx(),
-                    s.core().physicalFx()
-                ).withStyle(ChatFormatting.GRAY)
-            );
+            long queued = s.throughput().queuedCrafts();
+            long cap = s.throughput().batchCapacity();
+            boolean unbounded = cap < 0;
+            double ratio = unbounded ? 1.0D : (cap == 0 ? 0.0D : Math.clamp((double) queued / (double) cap, 0.0D, 1.0D));
+            Badge badge = unbounded
+                ? Badge.purple(Component.literal("∞"))
+                : (ratio >= 0.85D
+                    ? Badge.warn(Component.literal(EcoHostFormat.percent(ratio)))
+                    : Badge.info(Component.literal(EcoHostFormat.percent(ratio))));
+            event.hoverTooltips = EcoTooltip.builder()
+                .header(Component.translatable("gui.neoecoae.crafting.ui.queue"), badge)
+                .progressBar(ratio, 0xFF63B8FF, 0xFF2B6AE0)
+                .divider()
+                .kv(Component.translatable("gui.neoecoae.tooltip.used"), EcoHostFormat.fullNumber(queued), EcoTooltip.COLOR_BLUE)
+                .kv(Component.translatable("gui.neoecoae.tooltip.capacity"), unbounded ? "∞" : EcoHostFormat.fullNumber(cap), EcoTooltip.COLOR_VALUE)
+                .kv(Component.translatable("gui.neoecoae.tooltip.active_fx"), s.core().activeFx() + " / " + s.core().physicalFx(), EcoTooltip.COLOR_CYAN)
+                .toHoverTooltips();
         });
 
         // Col 3: Parallel Card (56 x 52, ml 3) — 4 lines of 9px large text + bordered 50x9 chevron bar
@@ -380,20 +389,33 @@ public final class CraftingHostPanel {
                 .alignItems(AlignItems.CENTER).justifyContent(AlignContent.SPACE_BETWEEN));
         parallelCard.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
             HostSnapshot s = snapshotRef.get();
-            event.hoverTooltips = HoverTooltips.create(
-                Component.translatable("gui.neoecoae.crafting.ui.parallel").withStyle(ChatFormatting.WHITE),
-                Component.translatable(
-                    "gui.neoecoae.crafting.tooltip.parallel_detail",
-                    EcoHostFormat.fullNumber(s.throughput().ftParallel()),
-                    EcoHostFormat.fullNumber(s.throughput().parallelLimit())
-                ).withStyle(ChatFormatting.GRAY),
-                Component.translatable(
-                    "gui.neoecoae.crafting.tooltip.overclock_detail",
-                    s.throughput().effectiveOc(),
-                    s.throughput().theoreticalOc(),
-                    s.throughput().executionTicks()
-                ).withStyle(ChatFormatting.GRAY)
-            );
+            var tp = s.throughput();
+            boolean virtual = s.core().virtualMode();
+            long overflow = Math.max(0L, tp.overflow());
+            int overflowPct = tp.ftParallel() <= 0L ? 0 : (int) Math.clamp(overflow * 100L / tp.ftParallel(), 0L, 100L);
+            double speedRatio = s.core().formed() ? (1.0D / Math.max(1, tp.executionTicks())) : 0.0D;
+            Badge badge = virtual
+                ? Badge.purple(Component.literal("∞"))
+                : (overflow > 0L
+                    ? Badge.warn(Component.literal("+" + overflowPct + "%"))
+                    : Badge.ok(Component.literal("OC " + tp.effectiveOc() + "/" + tp.theoreticalOc())));
+            EcoTooltip.Builder b = EcoTooltip.builder()
+                .header(Component.translatable("gui.neoecoae.crafting.ui.parallel"), badge)
+                .progressBar(speedRatio, 0xFFFA8CD8, 0xFFC23596)
+                .divider()
+                .kv(Component.translatable("gui.neoecoae.crafting.ui.parallel"),
+                    virtual ? "∞" : EcoHostFormat.fullNumber(tp.ftParallel()), EcoTooltip.COLOR_PINK)
+                .kv(Component.translatable("gui.neoecoae.tooltip.limit"),
+                    virtual ? "∞" : EcoHostFormat.fullNumber(tp.parallelLimit()), EcoTooltip.COLOR_VALUE);
+            if (!virtual && overflow > 0L) {
+                b.kv(Component.translatable("gui.neoecoae.tooltip.overflow"),
+                    EcoHostFormat.fullNumber(overflow) + " (" + overflowPct + "%)", EcoTooltip.COLOR_AMBER);
+            }
+            b.kv(Component.translatable("gui.neoecoae.tooltip.overclock"),
+                    tp.effectiveOc() + " / " + tp.theoreticalOc(), EcoTooltip.COLOR_CYAN)
+                .kv(Component.translatable("gui.neoecoae.tooltip.batch_speed"),
+                    tp.executionTicks() + " tick", tp.executionTicks() <= 1 ? EcoTooltip.COLOR_GREEN : EcoTooltip.COLOR_VALUE);
+            event.hoverTooltips = b.toHoverTooltips();
         });
 
         // Col 4: Framed Vertical AE Energy Gauge (18 x 52, ml 4; bar 10 x 52 centered)
@@ -411,18 +433,27 @@ public final class CraftingHostPanel {
             .layout(l -> l.width(18).height(MIDDLE_HEIGHT).marginLeft(4).justifyContent(AlignContent.CENTER));
         energyCol.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
             HostSnapshot s = snapshotRef.get();
-            event.hoverTooltips = HoverTooltips.create(
-                Component.translatable("gui.neoecoae.crafting.ui.energy_short").withStyle(ChatFormatting.WHITE),
-                Component.translatable(
-                    "gui.neoecoae.storage.host.energy_tooltip",
-                    EcoHostFormat.compactAmount(Math.round(s.throughput().storedEnergy())),
-                    EcoHostFormat.compactAmount(Math.round(s.throughput().maxEnergy()))
-                ).withStyle(ChatFormatting.GRAY),
-                Component.translatable(
-                    "gui.neoecoae.crafting.tooltip.energy_usage",
-                    EcoHostFormat.compactAmount(s.throughput().energyUsage())
-                ).withStyle(ChatFormatting.GRAY)
-            );
+            double stored = s.throughput().storedEnergy();
+            double max = s.throughput().maxEnergy();
+            double ratio = max <= 0.0D ? 0.0D : Math.clamp(stored / max, 0.0D, 1.0D);
+            event.hoverTooltips = EcoTooltip.builder()
+                .header(
+                    Component.translatable("gui.neoecoae.crafting.ui.energy_short"),
+                    Badge.purple(Component.literal(EcoHostFormat.percent(ratio)))
+                )
+                .progressBar(ratio, 0xFFDC7BFF, 0xFF8C36D9)
+                .divider()
+                .kv(
+                    Component.translatable("gui.neoecoae.tooltip.stored_energy"),
+                    EcoHostFormat.compactAmount(Math.round(stored)) + " / " + EcoHostFormat.compactAmount(Math.round(max)) + " AE",
+                    EcoTooltip.COLOR_PURPLE
+                )
+                .kv(
+                    Component.translatable("gui.neoecoae.tooltip.energy_drain"),
+                    EcoHostFormat.compactAmount(s.throughput().energyUsage()) + " AE/t",
+                    EcoTooltip.COLOR_AMBER
+                )
+                .toHoverTooltips();
         });
 
         // Col 5 & 6: Coolant & Output Fluid Gauges (28 + 1 + 28 = 57, ml 1; each tank 22 x 52 centered)
@@ -479,18 +510,23 @@ public final class CraftingHostPanel {
         ).layout(l -> l.width(74).height(24).paddingHorizontal(2).alignItems(AlignItems.CENTER));
         statusRow1.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
             HostSnapshot s = snapshotRef.get();
-            event.hoverTooltips = HoverTooltips.create(
-                Component.translatable(
-                    "gui.neoecoae.crafting.tooltip.fx_active",
-                    s.core().activeFx(),
-                    s.core().physicalFx()
-                ).withStyle(ChatFormatting.WHITE),
-                Component.translatable(
-                    "gui.neoecoae.crafting.tooltip.parallel_detail",
-                    EcoHostFormat.fullNumber(s.throughput().ftParallel()),
-                    EcoHostFormat.fullNumber(s.throughput().parallelLimit())
-                ).withStyle(ChatFormatting.GRAY)
-            );
+            event.hoverTooltips = EcoTooltip.builder()
+                .header(
+                    Component.translatable("gui.neoecoae.tooltip.active_fx"),
+                    Badge.info(Component.literal(s.core().activeFx() + " / " + s.core().physicalFx()))
+                )
+                .divider()
+                .kv(
+                    Component.translatable("gui.neoecoae.crafting.ui.parallel"),
+                    s.core().virtualMode() ? "∞" : EcoHostFormat.fullNumber(s.throughput().ftParallel()),
+                    EcoTooltip.COLOR_PINK
+                )
+                .kv(
+                    Component.translatable("gui.neoecoae.tooltip.limit"),
+                    s.core().virtualMode() ? "∞" : EcoHostFormat.fullNumber(s.throughput().parallelLimit()),
+                    EcoTooltip.COLOR_VALUE
+                )
+                .toHoverTooltips();
         });
 
         UIElement statusCoolIcon = new UIElement().addClass("eco-crafting-status-cool-idle").layout(l -> l.width(12).height(12));
@@ -505,18 +541,29 @@ public final class CraftingHostPanel {
         ).layout(l -> l.width(74).height(24).paddingHorizontal(2).alignItems(AlignItems.CENTER));
         statusRow2.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
             HostSnapshot s = snapshotRef.get();
-            Component fluidName = s.coolant().coolantFluid().isEmpty()
-                ? Component.translatable("gui.neoecoae.large_workstation.no_coolant")
-                : s.coolant().coolantFluid().getHoverName();
-            event.hoverTooltips = HoverTooltips.create(
-                fluidName.copy().withStyle(ChatFormatting.WHITE),
-                Component.translatable(
-                    "gui.neoecoae.crafting.tooltip.overclock_detail",
-                    s.throughput().effectiveOc(),
-                    s.throughput().theoreticalOc(),
-                    s.throughput().executionTicks()
-                ).withStyle(ChatFormatting.GRAY)
-            );
+            boolean hasCoolant = !s.coolant().coolantFluid().isEmpty();
+            Component fluidName = hasCoolant
+                ? s.coolant().coolantFluid().getHoverName()
+                : Component.translatable("gui.neoecoae.large_workstation.no_coolant");
+            event.hoverTooltips = EcoTooltip.builder()
+                .header(
+                    fluidName,
+                    hasCoolant
+                        ? Badge.info(Component.literal("OC " + s.throughput().effectiveOc() + "/" + s.throughput().theoreticalOc()))
+                        : Badge.muted(Component.literal("-"))
+                )
+                .divider()
+                .kv(
+                    Component.translatable("gui.neoecoae.tooltip.overclock"),
+                    s.throughput().effectiveOc() + " / " + s.throughput().theoreticalOc(),
+                    EcoTooltip.COLOR_CYAN
+                )
+                .kv(
+                    Component.translatable("gui.neoecoae.tooltip.batch_speed"),
+                    s.throughput().executionTicks() + " tick",
+                    EcoTooltip.COLOR_VALUE
+                )
+                .toHoverTooltips();
         });
 
         UIElement statusSwIcon = new UIElement().addClass("eco-crafting-status-sw-idle").layout(l -> l.width(12).height(12));
@@ -531,14 +578,21 @@ public final class CraftingHostPanel {
         ).layout(l -> l.width(74).height(24).paddingHorizontal(2).alignItems(AlignItems.CENTER));
         statusRow3.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
             HostSnapshot s = snapshotRef.get();
-            Component detail = s.core().networkMultiplier() > 0
-                ? Component.translatable("gui.neoecoae.crafting.tooltip.network_multiplier", s.core().networkMultiplier())
+            int mult = s.core().networkMultiplier();
+            Component detail = mult > 0
+                ? Component.literal("x" + mult)
                 : Component.translatable("gui.neoecoae.crafting.tooltip.network_standalone");
-            event.hoverTooltips = HoverTooltips.create(
-                Component.translatable("gui.neoecoae.crafting.frequency", s.core().networkFrequency())
-                    .withStyle(ChatFormatting.WHITE),
-                detail.copy().withStyle(ChatFormatting.GRAY)
-            );
+            event.hoverTooltips = EcoTooltip.builder()
+                .header(
+                    Component.translatable("gui.neoecoae.tooltip.network"),
+                    mult > 0
+                        ? Badge.info(Component.literal("#" + s.core().networkFrequency()))
+                        : Badge.muted(Component.literal("#" + s.core().networkFrequency()))
+                )
+                .divider()
+                .kv(Component.translatable("gui.neoecoae.tooltip.channel"), "#" + s.core().networkFrequency(), EcoTooltip.COLOR_CYAN)
+                .kv(Component.translatable("gui.neoecoae.tooltip.multiplier"), detail, mult > 0 ? EcoTooltip.COLOR_AMBER : EcoTooltip.COLOR_LABEL)
+                .toHoverTooltips();
         });
 
         UIElement divider1 = new UIElement().addClass("eco-status-divider").layout(l -> l.width(74).height(1));

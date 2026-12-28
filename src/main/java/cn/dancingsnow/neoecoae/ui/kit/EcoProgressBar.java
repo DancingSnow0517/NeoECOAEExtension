@@ -285,6 +285,50 @@ public final class EcoProgressBar {
         parent.addChild(synced);
     }
 
+    /**
+     * Arbitrary-size left-to-right tiled bar with 1px bordered track and repeating fill texture,
+     * supporting rich {@link HoverTooltips}.
+     */
+    public static UIElement horizontalRich(
+        int outerWidth,
+        int outerHeight,
+        String trackClass,
+        String fillClass,
+        DoubleSupplier ratioSupplier,
+        Supplier<HoverTooltips> tooltipSupplier
+    ) {
+        UIElement track = horizontal(outerWidth, outerHeight, trackClass, fillClass, ratioSupplier, List::of, null);
+        attachRichTooltip(track, tooltipSupplier);
+        return track;
+    }
+
+    /**
+     * Arbitrary-size bottom-to-top tiled bar with 1px bordered track and repeating fill texture,
+     * supporting rich {@link HoverTooltips}.
+     */
+    public static UIElement verticalRich(
+        int outerWidth,
+        int outerHeight,
+        String trackClass,
+        String fillClass,
+        DoubleSupplier ratioSupplier,
+        Supplier<HoverTooltips> tooltipSupplier
+    ) {
+        UIElement track = vertical(outerWidth, outerHeight, trackClass, fillClass, ratioSupplier, List::of);
+        attachRichTooltip(track, tooltipSupplier);
+        return track;
+    }
+
+    static void attachRichTooltip(UIElement element, Supplier<HoverTooltips> tooltipSupplier) {
+        element.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
+            HoverTooltips tip = tooltipSupplier.get();
+            if (tip != null && !tip.tooltips().isEmpty()) {
+                event.hoverTooltips = tip;
+                event.stopImmediatePropagation();
+            }
+        });
+    }
+
     static void attachTooltip(UIElement element, Supplier<List<Component>> tooltipSupplier) {
         element.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
             List<Component> lines = tooltipSupplier.get();

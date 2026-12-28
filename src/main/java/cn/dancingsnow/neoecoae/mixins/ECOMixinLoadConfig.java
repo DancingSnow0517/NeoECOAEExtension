@@ -38,6 +38,7 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
         LoadingModList modList = FMLLoader.getCurrent().getLoadingModList();
         if (mixinClassName.endsWith("LDFontManagerMixin")
             || mixinClassName.endsWith("LDGlyphRenderStateMixin")
+            || mixinClassName.endsWith("GlyphRenderStateMixin")
             || mixinClassName.endsWith("GuiRendererMixin")) {
             boolean hasAnvilLibFont = modList != null && modList.getModFileById("anvillib_font") != null;
             if (!hasAnvilLibFont) {

@@ -9,6 +9,8 @@ import cn.dancingsnow.neoecoae.api.workstation.WorkstationModule;
 import cn.dancingsnow.neoecoae.block.workstation.IntegratedWorkingStationBlock;
 import cn.dancingsnow.neoecoae.block.entity.workstation.LargeIntegratedWorkingStationBlockEntity;
 import cn.dancingsnow.neoecoae.client.color.EcoCellStateTintSource;
+import cn.dancingsnow.neoecoae.client.font.EcoTooltipFont;
+import cn.dancingsnow.neoecoae.client.gui.ClientEcoTooltip;
 import cn.dancingsnow.neoecoae.client.model.EcoComputationDriveModel;
 import cn.dancingsnow.neoecoae.client.model.EcoDriveModel;
 import cn.dancingsnow.neoecoae.client.model.MultiblockPartModel;
@@ -19,6 +21,7 @@ import cn.dancingsnow.neoecoae.integration.xei.EcoClientRecipes;
 import cn.dancingsnow.neoecoae.ui.kit.EcoFilterSlot;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
 import cn.dancingsnow.neoecoae.ui.kit.EcoTextures;
+import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerScreen;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -44,6 +47,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.ClientHooks;
 import net.neoforged.neoforge.client.event.InitializeClientRegistriesEvent;
+import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.registries.NeoForgeClientRegistries;
@@ -62,6 +66,7 @@ public final class NeoECOAEClient {
         modBus.addListener(NeoECOAEClient::onRegisterBlockTintSources);
         modBus.addListener(NeoECOAEClient::onRegisterClientEntries);
         modBus.addListener(NeoECOAEClient::onInitializeClientRegistries);
+        modBus.addListener(NeoECOAEClient::onRegisterTooltipComponents);
         NeoForge.EVENT_BUS.addListener(NeoECOAEClient::onScreenRenderPost);
         NeoForge.EVENT_BUS.addListener(ClientConflictHighlighter::onSubmitCustomGeometry);
         NeoForge.EVENT_BUS.addListener(ClientConflictHighlighter::onClientTick);
@@ -83,6 +88,10 @@ public final class NeoECOAEClient {
         event.register(ClientRegistries.ITEM_TINT_SOURCE_TYPE, helper ->
             helper.register(EcoCellStateTintSource.ID, EcoCellStateTintSource.MAP_CODEC)
         );
+    }
+
+    private static void onRegisterTooltipComponents(RegisterClientTooltipComponentFactoriesEvent event) {
+        event.register(EcoTooltip.class, ClientEcoTooltip::new);
     }
 
     private static void onInitializeClientRegistries(InitializeClientRegistriesEvent event) {
@@ -164,7 +173,7 @@ public final class NeoECOAEClient {
         List<Component> lines = Tooltips.getEmptyingTooltip(ButtonToolTips.SetAction, carried, emptying);
         if (!lines.isEmpty()) {
             GuiGraphicsExtractor graphics = event.getGuiGraphics();
-            Font font = Minecraft.getInstance().font;
+            Font font = EcoTooltipFont.defaultTooltip();
             int mouseX = (int) mui.getLastMouseX();
             int mouseY = (int) mui.getLastMouseY();
             List<ClientTooltipComponent> components = ClientHooks.gatherTooltipComponents(

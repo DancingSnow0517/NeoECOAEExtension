@@ -18,6 +18,8 @@ import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
 import cn.dancingsnow.neoecoae.ui.kit.EcoPlayerInventory;
 import cn.dancingsnow.neoecoae.ui.kit.EcoSideBar;
+import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip;
+import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.Badge;
 import cn.dancingsnow.neoecoae.util.EcoHostFormat;
 import com.lowdragmc.lowdraglib2.gui.slot.ItemResourceHandlerSlot;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.SyncStrategy;
@@ -473,15 +475,23 @@ public final class ComputationHostPanel {
         UIElement cpuCard = buildStatCard(cpuRow1, cpuRow2, cpuRow3, cpuBarFill, 4);
         cpuCard.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
             HostSnapshot s = snapshotRef.get();
-            String tot = s.core().endgameActive() ? "∞" : EcoHostFormat.compactBinaryBytes(s.capacity().totalBytes());
-            String free = s.core().endgameActive() ? "∞" : EcoHostFormat.compactBinaryBytes(s.capacity().availableBytes());
-            event.hoverTooltips = HoverTooltips.create(
-                Component.translatable("gui.neoecoae.computation.ui.storage").withStyle(ChatFormatting.WHITE),
-                Component.literal(EcoHostFormat.compactBinaryBytes(s.capacity().usedBytes()) + " / " + tot)
-                    .withStyle(ChatFormatting.AQUA),
-                Component.translatable("gui.neoecoae.computation.ui.stat.free").append(": " + free)
-                    .withStyle(ChatFormatting.GRAY)
-            );
+            boolean endgame = s.core().endgameActive();
+            long used = s.capacity().usedBytes();
+            long total = s.capacity().totalBytes();
+            double ratio = endgame ? 1.0D : (total <= 0L ? 0.0D : Math.clamp((double) used / (double) total, 0.0D, 1.0D));
+            Badge badge = endgame
+                ? Badge.purple(Component.literal("∞"))
+                : (ratio >= 0.85D
+                    ? Badge.warn(Component.literal(EcoHostFormat.percent(ratio)))
+                    : Badge.info(Component.literal(EcoHostFormat.percent(ratio))));
+            event.hoverTooltips = EcoTooltip.builder()
+                .header(Component.translatable("gui.neoecoae.computation.ui.storage"), badge)
+                .progressBar(ratio, 0xFF63C5FF, 0xFF296CE0)
+                .divider()
+                .kv(Component.translatable("gui.neoecoae.tooltip.used"), EcoHostFormat.compactBinaryBytes(used), EcoTooltip.COLOR_CYAN)
+                .kv(Component.translatable("gui.neoecoae.tooltip.limit"), endgame ? "∞" : EcoHostFormat.compactBinaryBytes(total), EcoTooltip.COLOR_VALUE)
+                .kv(Component.translatable("gui.neoecoae.tooltip.free"), endgame ? "∞" : EcoHostFormat.compactBinaryBytes(s.capacity().availableBytes()), EcoTooltip.COLOR_GREEN)
+                .toHoverTooltips();
         });
 
         // Card 2: Threads (54 x 43)
@@ -492,12 +502,21 @@ public final class ComputationHostPanel {
         UIElement thrCard = buildStatCard(thrRow1, thrRow2, thrRow3, thrBarFill, 3);
         thrCard.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
             HostSnapshot s = snapshotRef.get();
-            String max = s.core().endgameActive() ? "∞" : EcoHostFormat.fullNumber(s.capacity().maxThreads());
-            event.hoverTooltips = HoverTooltips.create(
-                Component.translatable("gui.neoecoae.computation.ui.threads").withStyle(ChatFormatting.WHITE),
-                Component.literal(EcoHostFormat.fullNumber(s.capacity().activeThreads()) + " / " + max)
-                    .withStyle(ChatFormatting.LIGHT_PURPLE)
-            );
+            boolean endgame = s.core().endgameActive();
+            int active = s.capacity().activeThreads();
+            int max = s.capacity().maxThreads();
+            double ratio = endgame ? 1.0D : (max <= 0 ? 0.0D : Math.clamp((double) active / (double) max, 0.0D, 1.0D));
+            Badge badge = endgame
+                ? Badge.purple(Component.literal("∞"))
+                : Badge.purple(Component.literal(active + "/" + max));
+            event.hoverTooltips = EcoTooltip.builder()
+                .header(Component.translatable("gui.neoecoae.computation.ui.threads"), badge)
+                .progressBar(ratio, 0xFFC59CFF, 0xFF7A42D4)
+                .divider()
+                .kv(Component.translatable("gui.neoecoae.tooltip.running"), EcoHostFormat.fullNumber(active), EcoTooltip.COLOR_PURPLE)
+                .kv(Component.translatable("gui.neoecoae.tooltip.limit"), endgame ? "∞" : EcoHostFormat.fullNumber(max), EcoTooltip.COLOR_VALUE)
+                .kv(Component.translatable("gui.neoecoae.tooltip.free"), endgame ? "∞" : EcoHostFormat.fullNumber(Math.max(0, max - active)), EcoTooltip.COLOR_GREEN)
+                .toHoverTooltips();
         });
 
         // Card 3: Parallel (54 x 43)
@@ -508,13 +527,22 @@ public final class ComputationHostPanel {
         UIElement parCard = buildStatCard(parRow1, parRow2, parRow3, parBarFill, 3);
         parCard.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
             HostSnapshot s = snapshotRef.get();
-            String cop = s.core().endgameActive() ? "∞" : EcoHostFormat.fullNumber(s.capacity().coProcessors());
-            String full = s.core().endgameActive() ? "∞" : EcoHostFormat.fullNumber(s.capacity().fullCoProcessors());
-            event.hoverTooltips = HoverTooltips.create(
-                Component.translatable("gui.neoecoae.computation.ui.parallel").withStyle(ChatFormatting.WHITE),
-                Component.literal(cop + " / " + full).withStyle(ChatFormatting.LIGHT_PURPLE),
-                Component.literal("x" + Math.max(1, s.core().networkMultiplier())).withStyle(ChatFormatting.GOLD)
-            );
+            boolean endgame = s.core().endgameActive();
+            int cop = s.capacity().coProcessors();
+            int full = s.capacity().fullCoProcessors();
+            int mult = Math.max(1, s.core().networkMultiplier());
+            double ratio = endgame ? 1.0D : (full <= 0 ? 0.0D : Math.clamp((double) cop / (double) full, 0.0D, 1.0D));
+            event.hoverTooltips = EcoTooltip.builder()
+                .header(
+                    Component.translatable("gui.neoecoae.computation.ui.parallel"),
+                    endgame ? Badge.purple(Component.literal("∞")) : Badge.warn(Component.literal("x" + mult))
+                )
+                .progressBar(ratio, 0xFFFA8CD8, 0xFFC23596)
+                .divider()
+                .kv(Component.translatable("gui.neoecoae.computation.ui.parallel"), endgame ? "∞" : EcoHostFormat.fullNumber(cop), EcoTooltip.COLOR_PINK)
+                .kv(Component.translatable("gui.neoecoae.tooltip.limit"), endgame ? "∞" : EcoHostFormat.fullNumber(full), EcoTooltip.COLOR_VALUE)
+                .kv(Component.translatable("gui.neoecoae.tooltip.multiplier"), "x" + mult, EcoTooltip.COLOR_AMBER)
+                .toHoverTooltips();
         });
 
         UIElement middleRow = EcoLayout.row(controlsCard, cpuCard, thrCard, parCard)
@@ -1109,14 +1137,15 @@ public final class ComputationHostPanel {
     ) {
         target.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
             boolean on = stateSupplier.getAsBoolean();
-            event.hoverTooltips = HoverTooltips.create(
-                Component.translatable("gui.neoecoae.computation.ui.switch." + key + "_title")
-                    .withStyle(ChatFormatting.WHITE),
-                Component.translatable(on ? "gui.neoecoae.computation.ui.switch.on" : "gui.neoecoae.computation.ui.switch.off")
-                    .withStyle(on ? ChatFormatting.GREEN : ChatFormatting.GRAY),
-                Component.translatable("gui.neoecoae.computation.ui.switch." + key + "_desc")
-                    .withStyle(ChatFormatting.GRAY)
-            );
+            event.hoverTooltips = EcoTooltip.builder()
+                .header(
+                    Component.translatable("gui.neoecoae.computation.ui.switch." + key + "_title"),
+                    on ? Badge.ok(Component.translatable("gui.neoecoae.computation.ui.switch.on"))
+                        : Badge.muted(Component.translatable("gui.neoecoae.computation.ui.switch.off"))
+                )
+                .divider()
+                .text(Component.translatable("gui.neoecoae.computation.ui.switch." + key + "_desc"), EcoTooltip.COLOR_LABEL)
+                .toHoverTooltips();
         });
     }
 
@@ -1314,23 +1343,39 @@ public final class ComputationHostPanel {
                 if (info == null) {
                     return;
                 }
-                long done = Math.max(0L, info.startItems() - info.remainingItems());
-                int pct = info.startItems() <= 0L ? 0 : (int) Math.clamp(done * 100L / info.startItems(), 0L, 100L);
-                String name = info.outputItem().isEmpty()
-                    ? "CPU #" + (info.index() + 1)
-                    : info.outputItem().getHoverName().getString();
-                List<Object> lines = new ArrayList<>();
-                lines.add(Component.literal(name + " ×" + EcoHostFormat.fullNumber(info.outputAmount()))
-                    .withStyle(ChatFormatting.WHITE));
-                lines.add(Component.literal(pct + "% • " + EcoHostFormat.compactBinaryBytes(info.reservedBytes()))
-                    .withStyle(ChatFormatting.AQUA));
-                if (info.suspended()) {
-                    lines.add(Component.translatable("gui.neoecoae.computation.ui.switch.off")
-                        .withStyle(ChatFormatting.YELLOW));
-                }
-                lines.add(Component.translatable("gui.neoecoae.computation.ui.job_controls_hint")
-                    .withStyle(ChatFormatting.GRAY));
-                event.hoverTooltips = HoverTooltips.create(lines.toArray());
+                long start = Math.max(0L, info.startItems());
+                long done = Math.max(0L, start - info.remainingItems());
+                double ratio = start <= 0L ? 0.0D : Math.clamp((double) done / (double) start, 0.0D, 1.0D);
+                Component title = info.outputItem().isEmpty()
+                    ? Component.literal("CPU #" + (info.index() + 1))
+                    : info.outputItem().getHoverName();
+                Badge badge = info.suspended()
+                    ? Badge.warn(Component.translatable("gui.neoecoae.tooltip.paused"))
+                    : Badge.info(Component.literal(EcoHostFormat.percent(ratio)));
+                int barStart = info.suspended() ? 0xFFFFB85C : (info.cantStoreItems() ? 0xFFFF6B73 : 0xFF5EE39A);
+                int barEnd = info.suspended() ? 0xFFC97B24 : (info.cantStoreItems() ? 0xFFC42B35 : 0xFF289E68);
+                event.hoverTooltips = EcoTooltip.builder()
+                    .header(title, badge)
+                    .progressBar(ratio, barStart, barEnd)
+                    .divider()
+                    .kv(
+                        Component.translatable("gui.neoecoae.tooltip.count"),
+                        "×" + EcoHostFormat.fullNumber(info.outputAmount()),
+                        EcoTooltip.COLOR_VALUE
+                    )
+                    .kv(
+                        Component.translatable("gui.neoecoae.tooltip.progress"),
+                        EcoHostFormat.compactAmount(done) + " / " + EcoHostFormat.compactAmount(start),
+                        EcoTooltip.COLOR_GREEN
+                    )
+                    .kv(
+                        Component.translatable("gui.neoecoae.computation.ui.storage"),
+                        EcoHostFormat.compactBinaryBytes(info.reservedBytes()),
+                        EcoTooltip.COLOR_CYAN
+                    )
+                    .divider()
+                    .hint(Component.translatable("gui.neoecoae.computation.ui.job_controls_hint"))
+                    .toHoverTooltips();
             });
         }
 

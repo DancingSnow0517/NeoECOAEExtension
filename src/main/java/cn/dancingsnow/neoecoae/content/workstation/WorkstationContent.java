@@ -293,6 +293,35 @@ public final class WorkstationContent {
         REGISTRUM.addRawLang("gui.neoecoae.common.enabled", "Enabled");
         REGISTRUM.addRawLang("gui.neoecoae.common.disabled", "Disabled");
 
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.used", "Used");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.capacity", "Capacity");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.limit", "Limit");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.free", "Free");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.usage", "Usage");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.overflow", "Overflow");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.overclock", "Overclock");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.batch_speed", "Speed");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.active_fx", "Active FX");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.stored_energy", "Stored");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.energy_drain", "Drain");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.energy_mult", "Energy Mult");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.types", "Types");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.bytes", "Bytes");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.total_bytes", "Total Bytes");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.infinite_supply", "Infinite");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.running", "Running");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.multiplier", "Multiplier");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.temperature", "Temperature");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.thermal_band", "Heat Zone");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.active_cooling", "Active Cooling");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.passive_cooling", "Passive Cooling");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.coolant", "Coolant");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.channel", "Channel");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.network", "Network");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.count", "Count");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.progress", "Progress");
+        REGISTRUM.addRawLang("gui.neoecoae.tooltip.paused", "Paused");
+
         REGISTRUM.addRawLang("gui.neoecoae.large_workstation.title", "Large Integrated Working Station");
         REGISTRUM.addRawLang("gui.neoecoae.large_workstation.queue_heading", "Task Queue");
         REGISTRUM.addRawLang("gui.neoecoae.large_workstation.empty_task", "No Tasks");

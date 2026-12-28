@@ -1,6 +1,7 @@
 package cn.dancingsnow.neoecoae.ui.kit;
 
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.AlignItems;
 import java.util.List;
@@ -108,6 +109,52 @@ public final class EcoGauge {
         return EcoProgressBar.horizontal(
             width,
             height,
+            "eco-parallel-track",
+            "eco-parallel-fill",
+            ratioSupplier,
+            tooltipSupplier
+        );
+    }
+
+    /**
+     * Bulb-shaped 12x48 thermometer with rich {@link HoverTooltips}.
+     */
+    public static UIElement thermometerRich(
+        DoubleSupplier ratioSupplier,
+        Supplier<HoverTooltips> tooltipSupplier
+    ) {
+        UIElement track = thermometer(ratioSupplier, List::of);
+        EcoProgressBar.attachRichTooltip(track, tooltipSupplier);
+        return track;
+    }
+
+    /**
+     * Segmented 10x48 vertical battery energy bar with rich {@link HoverTooltips}.
+     */
+    public static UIElement energyBarRich(
+        DoubleSupplier ratioSupplier,
+        Supplier<HoverTooltips> tooltipSupplier
+    ) {
+        return EcoProgressBar.verticalRich(
+            10,
+            48,
+            "eco-energy-track",
+            "eco-energy-fill",
+            ratioSupplier,
+            tooltipSupplier
+        );
+    }
+
+    /**
+     * Horizontal 59x9 chevron parallel bar with rich {@link HoverTooltips}.
+     */
+    public static UIElement parallelBarRich(
+        DoubleSupplier ratioSupplier,
+        Supplier<HoverTooltips> tooltipSupplier
+    ) {
+        return EcoProgressBar.horizontalRich(
+            59,
+            9,
             "eco-parallel-track",
             "eco-parallel-fill",
             ratioSupplier,
