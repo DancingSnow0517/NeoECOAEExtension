@@ -127,7 +127,9 @@ public class ElapsedTimeTracker {
             var total = done.add(remaining.getExactStartedWork(type));
             completed.put(type, done);
             totals.put(type, total);
-            if (total.bitLength() > 63) needsExact = true;
+            if (total.bitLength() > 63) {
+                needsExact = true;
+            }
         }
         exact = needsExact;
         for (var type : AEKeyTypes.getAll()) {

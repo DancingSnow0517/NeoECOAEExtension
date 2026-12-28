@@ -137,7 +137,9 @@ public final class MultiBlockBuildController {
             || !NENetworkSwitchUtil.canUseNetworkSwitch(entity.getTier())) {
             return SwitchMode.UNSUPPORTED;
         }
-        if (!host.isFormed()) return selectedSwitch;
+        if (!host.isFormed()) {
+            return selectedSwitch;
+        }
         SwitchMode installed = installedSwitch();
         return switch (installed) {
             case HIGH_ENERGY -> installed;
@@ -147,14 +149,20 @@ public final class MultiBlockBuildController {
     }
 
     private SwitchMode installedSwitch() {
-        if (host.hasHighEnergyNetworkSwitch()) return SwitchMode.HIGH_ENERGY;
+        if (host.hasHighEnergyNetworkSwitch()) {
+            return SwitchMode.HIGH_ENERGY;
+        }
         return host.hasNormalNetworkSwitch() ? SwitchMode.NORMAL : SwitchMode.CASING;
     }
 
     public void cycleSwitch(Player player) {
-        if (!host.canPlayerInteract(player) || isBusy()) return;
+        if (!host.canPlayerInteract(player) || isBusy()) {
+            return;
+        }
         SwitchMode current = switchMode();
-        if (current == SwitchMode.UNSUPPORTED) return;
+        if (current == SwitchMode.UNSUPPORTED) {
+            return;
+        }
         if (host.isFormed()) {
             extensionSwitch = current.next(installedSwitch());
         } else {
@@ -170,11 +178,19 @@ public final class MultiBlockBuildController {
 
     public static @Nullable MultiBlockDefinition withSwitch(@Nullable MultiBlockDefinition base, SwitchMode mode) {
         if (base == NEMultiBlocks.CRAFTING_SYSTEM_L9) {
-            if (mode == SwitchMode.NORMAL) return NEMultiBlocks.CRAFTING_L9_NORMAL;
-            if (mode == SwitchMode.HIGH_ENERGY) return NEMultiBlocks.CRAFTING_L9_HIGH_ENERGY;
+            if (mode == SwitchMode.NORMAL) {
+                return NEMultiBlocks.CRAFTING_L9_NORMAL;
+            }
+            if (mode == SwitchMode.HIGH_ENERGY) {
+                return NEMultiBlocks.CRAFTING_L9_HIGH_ENERGY;
+            }
         } else if (base == NEMultiBlocks.COMPUTATION_SYSTEM_L9) {
-            if (mode == SwitchMode.NORMAL) return NEMultiBlocks.COMPUTATION_L9_NORMAL;
-            if (mode == SwitchMode.HIGH_ENERGY) return NEMultiBlocks.COMPUTATION_L9_HIGH_ENERGY;
+            if (mode == SwitchMode.NORMAL) {
+                return NEMultiBlocks.COMPUTATION_L9_NORMAL;
+            }
+            if (mode == SwitchMode.HIGH_ENERGY) {
+                return NEMultiBlocks.COMPUTATION_L9_HIGH_ENERGY;
+            }
         }
         return base;
     }

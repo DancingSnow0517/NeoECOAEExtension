@@ -31,7 +31,9 @@ public final class ECOCraftingPlanUpdater {
     public ECOCraftingPlanUpdater(ECOCraftingCPULogic host) { this.host = host; }
 
     public void reset() {
-        if (search != null) search.cancel(true);
+        if (search != null) {
+            search.cancel(true);
+        }
         search = null;
         snapshot = null;
         owner = null;
@@ -41,12 +43,22 @@ public final class ECOCraftingPlanUpdater {
 
     public void tick(long tick) {
         var job = host.getJob();
-        if (job != owner) { reset(); owner = job; }
-        if (job == null || job.improvements == null) return;
-        if (!isCurrent(job) || job.link.isCanceled()) { reset(); return; }
+        if (job != owner) {
+            reset();
+            owner = job;
+        }
+        if (job == null || job.improvements == null) {
+            return;
+        }
+        if (!isCurrent(job) || job.link.isCanceled()) {
+            reset();
+            return;
+        }
         if (search != null && search.isDone()) {
             try {
-                if (snapshot != null) install(job, snapshot, search.get());
+                if (snapshot != null) {
+                    install(job, snapshot, search.get());
+                }
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
             } catch (java.util.concurrent.ExecutionException | java.util.concurrent.CancellationException ignored) {
@@ -57,11 +69,16 @@ public final class ECOCraftingPlanUpdater {
                 nextAttempt = tick + 20;
             }
         }
-        if (search != null || attempts >= MAX_ATTEMPTS || tick < nextAttempt || !quiescent(job)) return;
+        if (search != null || attempts >= MAX_ATTEMPTS || tick < nextAttempt || !quiescent(job)) {
+            return;
+        }
         snapshot = Snapshot.capture(job, host.getInventory().list);
         search = job.improvements.remaining(host.getInventory().list, job.remainingAmount);
         attempts++;
-        if (search == null) { snapshot = null; nextAttempt = tick + 20; }
+        if (search == null) {
+            snapshot = null;
+            nextAttempt = tick + 20;
+        }
     }
 
     /** A rebuilt grid leaves the old session's provider revision frozen, so its structure looks current forever. */
@@ -84,7 +101,9 @@ public final class ECOCraftingPlanUpdater {
         if (host.getJob() != job || !quiescent(job) || !expected.matches(job, host.getInventory().list)
                 || !isCurrent(job)
                 || candidate == null || !candidate.executable()
-                || candidate.status() != PlanningStatus.SUCCESS) return false;
+                || candidate.status() != PlanningStatus.SUCCESS) {
+            return false;
+        }
         var plan = candidate.plan();
         if (!plan.finalOutput().equals(new GenericStack(job.finalOutput.what(), job.remainingAmount))
                 || plan.bytes() > job.reservedBytes || !plan.emittedItems().isEmpty()
@@ -94,21 +113,28 @@ public final class ECOCraftingPlanUpdater {
             return false;
         }
         for (var used : plan.usedItems()) {
-            if (used.getLongValue() < 0 || used.getLongValue() > expected.stock().getOrDefault(used.getKey(), 0L))
+            if (used.getLongValue() < 0 || used.getLongValue() > expected.stock().getOrDefault(used.getKey(), 0L)) {
                 return false;
+            }
         }
         ExecutingCraftingJob prepared;
         try {
             var contract = candidate.executionContract();
             if (!contract.executable() || !cn.dancingsnow.neoecoae.grid.crafting.planner.compile.PlanIdentity
-                    .matches(contract.planSignature(), plan)) return false;
+                    .matches(contract.planSignature(), plan)) {
+                return false;
+            }
             prepared = new ExecutingCraftingJob(plan, contract.executionPlan(),
                     host::postChange, job.link, job.playerId);
-            if (!preservesSeeds(job, expected, prepared)) return false;
+            if (!preservesSeeds(job, expected, prepared)) {
+                return false;
+            }
         } catch (RuntimeException unsupported) {
             return false;
         }
-        if (!isCurrent(job)) return false;
+        if (!isCurrent(job)) {
+            return false;
+        }
         Set<AEKey> changed = new HashSet<>();
         for (var tasks : java.util.List.of(job.tasks, prepared.tasks)) {
             for (var pattern : tasks.keySet()) {
@@ -130,11 +156,14 @@ public final class ECOCraftingPlanUpdater {
     private static boolean preservesSeeds(ExecutingCraftingJob job, Snapshot expected, ExecutingCraftingJob prepared) {
         var before = finalStock(expected.stock(), expected.tasks(), job.finalOutput.what(), job.remainingAmount);
         var after = finalStock(expected.stock(), taskCounts(prepared), job.finalOutput.what(), job.remainingAmount);
-        if (before == null || after == null || after.values().stream().anyMatch(amount -> amount.signum() < 0))
+        if (before == null || after == null || after.values().stream().anyMatch(amount -> amount.signum() < 0)) {
             return false;
+        }
         for (AEKey seed : job.seedKeys) {
             if (after.getOrDefault(seed, BigInteger.ZERO).compareTo(
-                    before.getOrDefault(seed, BigInteger.ZERO).max(BigInteger.ZERO)) < 0) return false;
+                    before.getOrDefault(seed, BigInteger.ZERO).max(BigInteger.ZERO)) < 0) {
+                return false;
+            }
         }
         var newProtection = prepared.executionRuntime == null ? Map.<AEKey, PlannerAmount>of()
                 : prepared.executionRuntime.protectedStartupSeed(null);
@@ -142,7 +171,9 @@ public final class ECOCraftingPlanUpdater {
             // A seed either remains assigned to the new schedule or is provably unused until final return.
             if (newProtection.getOrDefault(seed.getKey(), PlannerAmount.ZERO).compareTo(seed.getValue()) < 0
                     && after.getOrDefault(seed.getKey(), BigInteger.ZERO)
-                        .compareTo(seed.getValue().toBigInteger()) < 0) return false;
+                        .compareTo(seed.getValue().toBigInteger()) < 0) {
+                return false;
+            }
         }
         return true;
     }
@@ -156,13 +187,16 @@ public final class ECOCraftingPlanUpdater {
             for (var input : task.getKey().getInputs()) {
                 var possible = input.getPossibleInputs();
                 if (possible.length != 1 || input.getMultiplier() <= 0 || possible[0].amount() <= 0
-                        || input.getRemainingKey(possible[0].what()) != null) return null;
+                        || input.getRemainingKey(possible[0].what()) != null) {
+                    return null;
+                }
                 var consumed = BigInteger.valueOf(possible[0].amount())
                         .multiply(BigInteger.valueOf(input.getMultiplier())).multiply(task.getValue());
                 balance.merge(possible[0].what(), consumed.negate(), BigInteger::add);
             }
-            for (var output : task.getKey().getOutputs())
+            for (var output : task.getKey().getOutputs()) {
                 balance.merge(output.what(), BigInteger.valueOf(output.amount()).multiply(task.getValue()), BigInteger::add);
+            }
         }
         balance.merge(goal, BigInteger.valueOf(amount).negate(), BigInteger::add);
         return balance;
@@ -171,7 +205,9 @@ public final class ECOCraftingPlanUpdater {
     private static Map<IPatternDetails, BigInteger> taskCounts(ExecutingCraftingJob job) {
         Map<IPatternDetails, BigInteger> counts = new LinkedHashMap<>();
         job.tasks.forEach((pattern, progress) -> {
-            if (progress.remainingExact().signum() > 0) counts.put(pattern, progress.remainingExact());
+            if (progress.remainingExact().signum() > 0) {
+                counts.put(pattern, progress.remainingExact());
+            }
         });
         return Map.copyOf(counts);
     }
@@ -180,7 +216,11 @@ public final class ECOCraftingPlanUpdater {
                     Map<AEKey, PlannerAmount> protectedSeeds) {
         static Snapshot capture(ExecutingCraftingJob job, KeyCounter inventory) {
             Map<AEKey, Long> stock = new LinkedHashMap<>();
-            for (var entry : inventory) if (entry.getLongValue() > 0) stock.put(entry.getKey(), entry.getLongValue());
+            for (var entry : inventory) {
+                if (entry.getLongValue() > 0) {
+                    stock.put(entry.getKey(), entry.getLongValue());
+                }
+            }
             return new Snapshot(job.link.getCraftingID(), job.remainingAmount, Map.copyOf(stock), taskCounts(job),
                     job.executionRuntime == null ? Map.of() : Map.copyOf(job.executionRuntime.protectedStartupSeed(null)));
         }

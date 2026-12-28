@@ -51,7 +51,9 @@ public abstract class CellWorkbenchMenuMixin extends UpgradeableMenu<CellWorkben
 
     @Inject(method = "setupInventorySlots", at = @At("HEAD"), cancellable = true)
     private void neoecoae$installedCellSlot(CallbackInfo ci) {
-        if (!(getHost() instanceof StorageCellWorkbench)) return;
+        if (!(getHost() instanceof StorageCellWorkbench)) {
+            return;
+        }
         addSlot(new StorageCellWorkbench.CellSlot(getHost().getSubInventory(ISegmentedInventory.CELLS)),
             SlotSemantics.STORAGE_CELL);
         ci.cancel();
@@ -65,10 +67,14 @@ public abstract class CellWorkbenchMenuMixin extends UpgradeableMenu<CellWorkben
     @Override
     public void clicked(int slot, int button, ClickType type, Player player) {
         if (getHost() instanceof StorageCellWorkbench workbench) {
-            if (!workbench.isValidFor(player)) return;
+            if (!workbench.isValidFor(player)) {
+                return;
+            }
             if (neoecoae$isInstalledCellSlot(slot)) {
                 if (type == ClickType.PICKUP || type == ClickType.QUICK_MOVE || type == ClickType.SWAP
-                    || type == ClickType.THROW) workbench.extractToCursor(player);
+                    || type == ClickType.THROW) {
+                    workbench.extractToCursor(player);
+                }
                 return;
             }
         }
@@ -78,7 +84,9 @@ public abstract class CellWorkbenchMenuMixin extends UpgradeableMenu<CellWorkben
     @Override
     public ItemStack quickMoveStack(Player player, int slot) {
         if (getHost() instanceof StorageCellWorkbench workbench) {
-            if (!workbench.isValidFor(player)) return ItemStack.EMPTY;
+            if (!workbench.isValidFor(player)) {
+                return ItemStack.EMPTY;
+            }
             if (neoecoae$isInstalledCellSlot(slot)) {
                 workbench.extractToCursor(player);
                 return ItemStack.EMPTY;
@@ -126,8 +134,12 @@ public abstract class CellWorkbenchMenuMixin extends UpgradeableMenu<CellWorkben
     @Unique
     private ECOBulkStorageCell neoecoae$bulkCell() {
         var stack = getHost().getSubInventory(ISegmentedInventory.CELLS).getStackInSlot(0);
-        if (!(stack.getItem() instanceof ECOBulkStorageCellItem)) return null;
-        if (getHost() instanceof StorageCellWorkbench workbench) return workbench.bulkCell();
+        if (!(stack.getItem() instanceof ECOBulkStorageCellItem)) {
+            return null;
+        }
+        if (getHost() instanceof StorageCellWorkbench workbench) {
+            return workbench.bulkCell();
+        }
         return ECOStorageCellItem.getCellInventory(stack) instanceof ECOBulkStorageCell bulk ? bulk : null;
     }
 
@@ -139,19 +151,29 @@ public abstract class CellWorkbenchMenuMixin extends UpgradeableMenu<CellWorkben
     @Override
     public void neoecoae$editBulkMarker(MarkerEdit edit) {
         if (edit == null || edit.slot() < 0 || edit.slot() >= 63 || edit.expectedMarker() == null
-            || edit.expectedMarker().length() > 16384 || edit.action() < -1 || edit.action() > 1) return;
+            || edit.expectedMarker().length() > 16384 || edit.action() < -1 || edit.action() > 1) {
+            return;
+        }
         if (isClientSide()) {
             sendClientAction(NEOECOAE_MARKER_EDIT, edit);
             return;
         }
-        if (!stillValid(getPlayer())) return;
+        if (!stillValid(getPlayer())) {
+            return;
+        }
         var stack = getHost().getSubInventory(ISegmentedInventory.CELLS).getStackInSlot(0);
-        if (!(stack.getItem() instanceof ECOBulkStorageCellItem item) || edit.slot() >= item.activeSlots(stack)) return;
+        if (!(stack.getItem() instanceof ECOBulkStorageCellItem item) || edit.slot() >= item.activeSlots(stack)) {
+            return;
+        }
         var config = getHost().getConfig();
         if (!(config.getKey(edit.slot()) instanceof AEItemKey marker)
-            || !BulkItemKeys.write(marker).toString().equals(edit.expectedMarker())) return;
+            || !BulkItemKeys.write(marker).toString().equals(edit.expectedMarker())) {
+            return;
+        }
         var bulk = neoecoae$bulkCell();
-        if (bulk == null) return;
+        if (bulk == null) {
+            return;
+        }
         if (edit.action() == 0) {
             if (!bulk.canRemoveMarker(marker)) {
                 broadcastChanges();
@@ -160,7 +182,9 @@ public abstract class CellWorkbenchMenuMixin extends UpgradeableMenu<CellWorkben
             config.setStack(edit.slot(), null);
         } else {
             var selected = ECOBulkMarkerActions.shift(marker, edit.action());
-            if (selected == null) return;
+            if (selected == null) {
+                return;
+            }
             bulk.setCompressionCutoff(selected);
             config.setStack(edit.slot(), new GenericStack(selected, 0));
         }
@@ -170,7 +194,9 @@ public abstract class CellWorkbenchMenuMixin extends UpgradeableMenu<CellWorkben
 
     @Override
     public void removed(Player player) {
-        if (getHost() instanceof StorageCellWorkbench workbench) workbench.flushConfiguration(player);
+        if (getHost() instanceof StorageCellWorkbench workbench) {
+            workbench.flushConfiguration(player);
+        }
         super.removed(player);
     }
 
@@ -184,7 +210,9 @@ public abstract class CellWorkbenchMenuMixin extends UpgradeableMenu<CellWorkben
             cir.setReturnValue(bulk.getStoredChainFilters().iterator());
         } else if (inventory != null) {
             var keys = new java.util.ArrayList<AEKey>();
-            for (var entry : inventory.getAvailableStacks()) keys.add(entry.getKey());
+            for (var entry : inventory.getAvailableStacks()) {
+                keys.add(entry.getKey());
+            }
             cir.setReturnValue(keys.iterator());
         }
     }

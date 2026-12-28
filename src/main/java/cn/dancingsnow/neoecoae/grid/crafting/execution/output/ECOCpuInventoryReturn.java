@@ -57,39 +57,61 @@ public final class ECOCpuInventoryReturn {
      * another order can start from them. Accounting matches the idle return: only the accepted amount leaves the CPU.
      */
     public void returnReleasedSeeds(ExecutingCraftingJob job, long currentTick) {
-        if (failure != null || currentTick < nextSeedReturnTick) return;
+        if (failure != null || currentTick < nextSeedReturnTick) {
+            return;
+        }
         nextSeedReturnTick = currentTick + SEED_RETURN_INTERVAL;
         if (job.executionRuntime == null || job.exactOrder || host.exactInventory().isEnabled()
                 || job.permanentExecutionError != null
-                || host.outputDeliveryForPersistence().hasPendingFinalOutputs()) return;
+                || host.outputDeliveryForPersistence().hasPendingFinalOutputs()) {
+            return;
+        }
         var grid = host.cpu.getGrid();
-        if (grid == null) return;
+        if (grid == null) {
+            return;
+        }
         var inventory = host.getInventory();
         var surplus = job.executionRuntime.releasedSeedSurplus(inventory);
-        if (surplus.isEmpty()) return;
+        if (surplus.isEmpty()) {
+            return;
+        }
         var storage = grid.getStorageService().getInventory();
         var source = host.cpu.getActionSource();
         for (var entry : surplus.entrySet()) {
             AEKey key = entry.getKey();
             // The final output has its own destination and reserve.
-            if (job.finalOutput != null && key.equals(job.finalOutput.what())) continue;
+            if (job.finalOutput != null && key.equals(job.finalOutput.what())) {
+                continue;
+            }
             long current = inventory.list.get(key);
             long offered = Math.min(current, entry.getValue().longValueSaturated());
-            if (offered <= 0) continue;
+            if (offered <= 0) {
+                continue;
+            }
             long accepted;
             try {
                 accepted = storage.insert(key, offered, Actionable.MODULATE, source);
-                if (accepted < 0 || accepted > offered) throw new IllegalStateException("Invalid storage acceptance");
+                if (accepted < 0 || accepted > offered) {
+                    throw new IllegalStateException("Invalid storage acceptance");
+                }
             } catch (RuntimeException uncertain) {
                 // The receiver may have accepted before throwing. Never automatically replay an uncertain transfer.
                 job.failPermanently("SEED_RETURN_UNCERTAIN");
                 stop("SEED_RETURN_UNCERTAIN");
-                if (NEConfig.ecoCraftingOutputDeliveryDebug) LOGGER.error("ECO cycle seed acceptance is unknown; stopping job {}",
-                    job.link.getCraftingID(), uncertain);
+                if (NEConfig.ecoCraftingOutputDeliveryDebug) {
+                    LOGGER.error("ECO cycle seed acceptance is unknown; stopping job {}",
+                        job.link.getCraftingID(), uncertain);
+                }
                 return;
             }
-            if (accepted == 0) continue;
-            if (accepted == current) inventory.list.remove(key); else inventory.list.set(key, current - accepted);
+            if (accepted == 0) {
+                continue;
+            }
+            if (accepted == current) {
+                inventory.list.remove(key);
+            } else {
+                inventory.list.set(key, current - accepted);
+            }
             host.postChange(key);
             host.markCpuDirty();
         }

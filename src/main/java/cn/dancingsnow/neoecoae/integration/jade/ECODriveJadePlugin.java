@@ -69,7 +69,9 @@ public final class ECODriveJadePlugin implements IWailaPlugin, IBlockComponentPr
 
         @Override
         public void appendServerData(CompoundTag tag, BlockAccessor accessor) {
-            if (!(accessor.getBlockEntity() instanceof ECOStorageSystemBlockEntity host) || !host.getTier().supportsFeature(ECOFeature.INFINITE_STORAGE_HOST)) return;
+            if (!(accessor.getBlockEntity() instanceof ECOStorageSystemBlockEntity host) || !host.getTier().supportsFeature(ECOFeature.INFINITE_STORAGE_HOST)) {
+                return;
+            }
             var data = new CompoundTag();
             data.putInt("qualified", host.getQualifiedInfiniteDisks());
             data.putInt("required", host.getRequiredInfiniteDisks());

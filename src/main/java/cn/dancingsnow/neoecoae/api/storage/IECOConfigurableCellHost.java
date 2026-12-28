@@ -27,7 +27,9 @@ public interface IECOConfigurableCellHost {
     default void openCellConfiguration(Player player, BlockPos drive, UUID installation) {
         var host = getCellWorkbenchBlockEntity();
         if (host.getLevel() == null || host.getLevel().isClientSide || player.level() != host.getLevel()
-            || !player.containerMenu.getCarried().isEmpty()) return;
+            || !player.containerMenu.getCarried().isEmpty()) {
+            return;
+        }
         // The locator checks formation, permissions, host membership and installation before opening.
         MenuOpener.open(CellWorkbenchMenu.TYPE, player,
             new StorageCellWorkbenchLocator(host.getBlockPos(), drive, installation));

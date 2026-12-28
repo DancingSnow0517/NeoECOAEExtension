@@ -365,7 +365,9 @@ public class NEComputationCluster extends NECluster<NEComputationCluster> {
         IActionSource src,
         ICraftingRequester requestingMachine
     ) {
-        if (activeCpus.containsKey(job)) return CraftingSubmitResult.CPU_BUSY;
+        if (activeCpus.containsKey(job)) {
+            return CraftingSubmitResult.CPU_BUSY;
+        }
         ICraftingSubmitResult lastResult = null;
         for (ECOComputationThreadingCoreBlockEntity threadingCore : threadingCores) {
             ECOCraftingCPU cpu = threadingCore.spawn(job);
@@ -405,7 +407,9 @@ public class NEComputationCluster extends NECluster<NEComputationCluster> {
             cpu.markDirty();
             recalculateRemainingStorage();
             updateGridForChangedCpu();
-        } else owner.deactivate(cpu);
+        } else {
+            owner.deactivate(cpu);
+        }
     }
 
     private static boolean mustRetain(ECOCraftingCPU cpu) {

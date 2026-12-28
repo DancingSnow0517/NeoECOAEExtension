@@ -29,7 +29,9 @@ public class CpuSelectionListPagingMixin {
         var host = (ECOCpuListPageHost) menu;
         // Publish local input first so a periodic response cannot undo a wheel/drag since the last frame.
         var request = neoecoae$pages.scrollTo(scrollbar.getCurrentScroll());
-        if (request != null) host.neoecoae$requestCpuPage(request);
+        if (request != null) {
+            host.neoecoae$requestCpuPage(request);
+        }
         if (neoecoae$pages.accept(host.neoecoae$getCpuPage())) {
             scrollbar.setRange(0, Math.max(0, neoecoae$pages.visible().total() - ECOCpuListPage.ROWS), 2);
             scrollbar.setCurrentScroll(neoecoae$pages.offset());

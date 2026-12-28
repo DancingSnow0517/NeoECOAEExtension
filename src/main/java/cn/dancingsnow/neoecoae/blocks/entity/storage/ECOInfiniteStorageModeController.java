@@ -513,7 +513,9 @@ final class ECOInfiniteStorageModeController {
     @Nullable Component recoverDomain(UUID id) {
         String prefix = "command.neoecoae.storage_recover.";
         if (!(host.getLevel() instanceof ServerLevel level) || !host.isFormed() || host.isStorageServerStopping()
-            || !host.getTier().supportsFeature(ECOFeature.INFINITE_STORAGE_HOST)) return Component.translatable(prefix + "invalid_host");
+            || !host.getTier().supportsFeature(ECOFeature.INFINITE_STORAGE_HOST)) {
+            return Component.translatable(prefix + "invalid_host");
+        }
         if (catalog == null) catalog = StorageCatalogSavedData.open(ECOStorageRepository.session(level.getServer()));
         if (!catalog.ready() || host.hasMalformedLegacyRoster() || !host.infiniteMigrationSourceIds().isEmpty())
             return Component.translatable(prefix + "unhealthy");

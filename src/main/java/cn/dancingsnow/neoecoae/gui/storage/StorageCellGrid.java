@@ -57,7 +57,9 @@ final class StorageCellGrid extends UIElement {
         this.columns = columns;
         openConfiguration = addRPCEvent(RPCEventBuilder.simple(BlockPos.class, UUID.class, Boolean.class,
             (position, expected) -> {
-                if (!isOpenMenu(config) || config.cellActions().openConfiguration() == null) return false;
+                if (!isOpenMenu(config) || config.cellActions().openConfiguration() == null) {
+                    return false;
+                }
                 config.cellActions().openConfiguration().accept(position, expected);
                 return true;
             }));

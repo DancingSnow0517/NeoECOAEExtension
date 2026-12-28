@@ -91,7 +91,9 @@ public class MultiBlockDefinition {
 
     /** Local slot requirements, including accepted alternatives, for inspection by addons. */
     public List<cn.dancingsnow.neoecoae.multiblock.placement.PlannedBlock> requirements(int repeats) {
-        if (repeats < expandMin || repeats > getExpandMax()) throw new IllegalArgumentException("Invalid structure length");
+        if (repeats < expandMin || repeats > getExpandMax()) {
+            throw new IllegalArgumentException("Invalid structure length");
+        }
         var context = new cn.dancingsnow.neoecoae.multiblock.placement.MultiBlockPlanContext(repeats);
         createLevel(context);
         return List.copyOf(context.getPlannedBlocks());
@@ -124,7 +126,9 @@ public class MultiBlockDefinition {
         public Builder setRequirementRepeatable(BlockPos origin, Direction direction,
                 ECOMultiblockRequirement requirement) {
             builder.add(context -> {
-                for (int i = 0; i < context.getRepeats(); i++) context.setRequirement(origin.relative(direction, i), requirement);
+                for (int i = 0; i < context.getRepeats(); i++) {
+                    context.setRequirement(origin.relative(direction, i), requirement);
+                }
             });
             return this;
         }

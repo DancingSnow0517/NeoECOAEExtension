@@ -251,13 +251,17 @@ public final class MultiBlockPlacementService {
 
     private static boolean placeBuildBlock(ServerLevel level, WorldPlannedBlock worldBlock, ServerPlayer player) {
         if (player.level() != level || !isBuildPositionAvailable(level, worldBlock.worldPos())
-            || !level.mayInteract(player, worldBlock.worldPos())) return false;
+            || !level.mayInteract(player, worldBlock.worldPos())) {
+            return false;
+        }
         BlockState existingState = level.getBlockState(worldBlock.worldPos());
         // Occupied or unavailable slots are left for the next incremental build.
         boolean replacing = worldBlock.replaces() != null
             && existingState.is(worldBlock.replaces().targetState().getBlock())
             && worldBlock.replaces().requirement().accepts(existingState);
-        if (!replacing && acceptsExisting(level, worldBlock, existingState)) return true;
+        if (!replacing && acceptsExisting(level, worldBlock, existingState)) {
+            return true;
+        }
         if (!replacing && (worldBlock.replaces() != null || !existingState.isAir() && !existingState.canBeReplaced())) {
             return false;
         }
@@ -271,16 +275,22 @@ public final class MultiBlockPlacementService {
         List<ItemStack> refunds = List.of();
         if (replacing) {
             var breakEvent = new BlockEvent.BreakEvent(level, worldBlock.worldPos(), existingState, player);
-            if (MinecraftForge.EVENT_BUS.post(breakEvent)) return false;
+            if (MinecraftForge.EVENT_BUS.post(breakEvent)) {
+                return false;
+            }
             // Captured before the overwrite removes the block entity; creative placement consumes nothing either.
             if (!player.isCreative()) {
                 refunds = Block.getDrops(existingState, level, worldBlock.worldPos(),
                     level.getBlockEntity(worldBlock.worldPos()), player, ItemStack.EMPTY);
             }
         }
-        if (level.getBlockState(worldBlock.worldPos()) != existingState) return false;
+        if (level.getBlockState(worldBlock.worldPos()) != existingState) {
+            return false;
+        }
         BlockSnapshot snapshot = BlockSnapshot.create(level.dimension(), level, worldBlock.worldPos(), Block.UPDATE_ALL);
-        if (!placeWithPermissionCheck(level, worldBlock, player, snapshot)) return false;
+        if (!placeWithPermissionCheck(level, worldBlock, player, snapshot)) {
+            return false;
+        }
         if (!player.isCreative() && !consumeRequiredItem(player, worldBlock.requiredItem())) {
             snapshot.restore();
             return false;

@@ -52,12 +52,16 @@ public class CraftingStatusMenuMixin extends CraftingCPUMenu implements ECOCpuLi
     @Override public ECOCpuListPage neoecoae$getCpuPage() { return neoecoae$cpuPage; }
 
     @Override public void neoecoae$requestCpuPage(ScrollRequest request) {
-        if (request == null || request.sequence() <= neoecoae$cpuScrollSequence) return;
+        if (request == null || request.sequence() <= neoecoae$cpuScrollSequence) {
+            return;
+        }
         if (isClientSide()) {
             sendClientAction(NEOECOAE_SCROLL_CPU, request);
         } else {
             var grid = neoecoae$currentTerminalGrid();
-            if (grid == null) return;
+            if (grid == null) {
+                return;
+            }
             lastCpuSet = grid.getCraftingService().getCpus();
             cpuList = createCpuList();
             neoecoae$cpuOffset = cn.dancingsnow.neoecoae.platform.JdkCompat.clamp(request.offset(), 0,

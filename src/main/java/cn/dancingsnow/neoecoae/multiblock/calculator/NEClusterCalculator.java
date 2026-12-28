@@ -217,7 +217,9 @@ public abstract class NEClusterCalculator<C extends NECluster<C>> extends NEFoot
         boolean accepted = fn.test(actual, value);
         Block block = value instanceof Block direct ? direct
             : value instanceof java.util.function.Supplier<?> supplier && supplier.get() instanceof Block held ? held : null;
-        if (block == null) return accepted;
+        if (block == null) {
+            return accepted;
+        }
         BlockState expected = block.defaultBlockState();
         var role = ECOMultiblockParts.acceptsExpected(
             ECOMultiblockParts.context(level, pos), expected);
@@ -449,7 +451,9 @@ public abstract class NEClusterCalculator<C extends NECluster<C>> extends NEFoot
         Direction facing
     ) {
         BlockState expected = block.get().defaultBlockState();
-        if (expected.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) expected = expected.setValue(BlockStateProperties.HORIZONTAL_FACING, facing);
+        if (expected.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
+            expected = expected.setValue(BlockStateProperties.HORIZONTAL_FACING, facing);
+        }
         BlockState wanted = expected;
         return (state, pos) -> {
             var role = ECOMultiblockParts.acceptsExpected(

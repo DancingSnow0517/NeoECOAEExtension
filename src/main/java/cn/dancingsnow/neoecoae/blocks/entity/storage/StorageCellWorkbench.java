@@ -42,7 +42,9 @@ public final class StorageCellWorkbench extends CellWorkbenchBlockEntity {
             var drive = drive();
             if (drive != null && drive.getCellStack() != null) {
                 var cell = drive.getCellInventory();
-                if (cell != null) cell.persist();
+                if (cell != null) {
+                    cell.persist();
+                }
                 getSubInventory(ISegmentedInventory.CELLS).setItemDirect(0, drive.getCellStack());
                 configuration = stack().copy();
             }
@@ -74,8 +76,12 @@ public final class StorageCellWorkbench extends CellWorkbenchBlockEntity {
         if (extracted || !viewer.equals(player.getUUID()) || controller.isRemoved()
             || player.level() != controller.getLevel()
             || !host.canPlayerInteract(player)
-            || player.level().getBlockEntity(controller.getBlockPos()) != controller) return false;
-        if (player.level().isClientSide) return true;
+            || player.level().getBlockEntity(controller.getBlockPos()) != controller) {
+            return false;
+        }
+        if (player.level().isClientSide) {
+            return true;
+        }
         var drive = drive();
         return host.isFormed() && drive != null && drive.canExtractCell()
             && drive.getCellStack() == stack() && stack().getCount() == 1
@@ -84,7 +90,9 @@ public final class StorageCellWorkbench extends CellWorkbenchBlockEntity {
 
     /** Rebuild the mounted handler only after a real filter, fuzzy-mode or upgrade change. */
     public void flushConfiguration(Player player) {
-        if (player.level().isClientSide || !isValidFor(player)) return;
+        if (player.level().isClientSide || !isValidFor(player)) {
+            return;
+        }
         ItemStack cell = stack();
         if (sameConfiguration(configuration, cell)) {
             return;
@@ -107,12 +115,16 @@ public final class StorageCellWorkbench extends CellWorkbenchBlockEntity {
 
     public void extractToCursor(Player player) {
         if (!(player instanceof ServerPlayer serverPlayer) || !isValidFor(player)
-            || !player.containerMenu.getCarried().isEmpty()) return;
+            || !player.containerMenu.getCarried().isEmpty()) {
+            return;
+        }
         flushConfiguration(player);
         var drive = drive();
         ItemStack cell = drive.getCellStack();
         drive.setCellStack(null);
-        if (drive.getCellStack() != null) return;
+        if (drive.getCellStack() != null) {
+            return;
+        }
         extracted = true;
         // Opening another container disposes of its predecessor's cursor, so assign the cell afterwards.
         try {

@@ -306,14 +306,18 @@ public final class ECOCraftingOutputDelivery {
     /** Fresh claims have not entered CPU inventory yet; retain feedback and surplus before routing them. */
     private OutputRoute routeFreshClaim(ExecutingCraftingJob current, AEKey key, long amount,
             Actionable mode, boolean finalOutputClaim) {
-        if (!finalOutputClaim) return new OutputRoute(0L, 0L, amount);
+        if (!finalOutputClaim) {
+            return new OutputRoute(0L, 0L, amount);
+        }
         long routable = Math.min(amount, Math.max(0L, current.remainingAmount));
         if (current.finalOutput != null && key.equals(current.finalOutput.what())) {
             var available = PlannerAmount.of(host.getInventory().list.get(key)).add(PlannerAmount.of(amount))
                     .subtract(finalOutputReserve(current, key)).max(PlannerAmount.ZERO);
             routable = available.min(PlannerAmount.of(routable)).longValueExact();
         }
-        if (routable == 0L) return new OutputRoute(0L, 0L, amount);
+        if (routable == 0L) {
+            return new OutputRoute(0L, 0L, amount);
+        }
         OutputRoute route;
         boolean previous = deliveringFinalOutput;
         deliveringFinalOutput = true;
@@ -332,7 +336,9 @@ public final class ECOCraftingOutputDelivery {
         if (!finalOutputClaim) {
             return new OutputRoute(0L, 0L, amount);
         }
-        if (current.permanentExecutionError != null) return new OutputRoute(0L, 0L, amount);
+        if (current.permanentExecutionError != null) {
+            return new OutputRoute(0L, 0L, amount);
+        }
 
         long deliveredToRequester = 0L;
         if (!current.link.isStandalone()) {
@@ -345,7 +351,9 @@ public final class ECOCraftingOutputDelivery {
         }
 
         long remainder = amount - deliveredToRequester;
-        if (remainder == 0L) return new OutputRoute(deliveredToRequester, 0L, 0L);
+        if (remainder == 0L) {
+            return new OutputRoute(deliveredToRequester, 0L, 0L);
+        }
         // A crafting card's destination may fill while the order is running. Return only its explicitly
         // rejected remainder to ME storage, as AE2 does, so a produced order can release its requester link.
         IGrid grid = host.cpu.getGrid();
@@ -365,14 +373,18 @@ public final class ECOCraftingOutputDelivery {
 
     private void stopUncertainDelivery(ExecutingCraftingJob current, RuntimeException failure, Actionable mode) {
         if (mode == Actionable.SIMULATE) {
-            if (NEConfig.ecoCraftingOutputDeliveryDebug) LOGGER.warn("ECO final output simulation failed", failure);
+            if (NEConfig.ecoCraftingOutputDeliveryDebug) {
+                LOGGER.warn("ECO final output simulation failed", failure);
+            }
             return;
         }
         current.failPermanently("FINAL_OUTPUT_DELIVERY_UNCERTAIN");
         // Cancelling this job must not automatically return the same uncertain inventory either.
         host.inventoryReturnForPersistence().stop("FINAL_OUTPUT_DELIVERY_UNCERTAIN");
-        if (NEConfig.ecoCraftingOutputDeliveryDebug) LOGGER.error("ECO final output acceptance is unknown; stopping automatic delivery for job {}",
-                current.link.getCraftingID(), failure);
+        if (NEConfig.ecoCraftingOutputDeliveryDebug) {
+            LOGGER.error("ECO final output acceptance is unknown; stopping automatic delivery for job {}",
+                    current.link.getCraftingID(), failure);
+        }
     }
 
     /** Retries dynamic final keys that could not be delivered during their original claim. */
@@ -382,7 +394,9 @@ public final class ECOCraftingOutputDelivery {
         }
         // Delivery can re-enter this CPU through the destination, so walk a key snapshot and re-read each amount.
         for (AEKey key : pendingFinalOutputs.keySet().toArray(new AEKey[0])) {
-            if (current.permanentExecutionError != null || host.getJob() != current) return;
+            if (current.permanentExecutionError != null || host.getJob() != current) {
+                return;
+            }
             long stored = Math.min(pendingFinalOutputs.getLong(key), host.getInventory().list.get(key));
             if (stored <= 0L) {
                 pendingFinalOutputs.removeLong(key);

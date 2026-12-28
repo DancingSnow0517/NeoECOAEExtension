@@ -23,21 +23,27 @@ public record StorageCellWorkbenchLocator(BlockPos controller, BlockPos drive, U
     @Override
     @Nullable
     public <T> T locate(Player player, Class<T> hostInterface) {
-        if (controller == null || drive == null || installation == null) return null;
+        if (controller == null || drive == null || installation == null) {
+            return null;
+        }
         if (!player.level().hasChunkAt(controller)) {
             return null;
         }
         var blockEntity = player.level().getBlockEntity(controller);
         if (!(blockEntity instanceof IECOConfigurableCellHost host)
             || host.getCellWorkbenchBlockEntity() != blockEntity || blockEntity.isRemoved()
-            || blockEntity.getLevel() != player.level()) return null;
+            || blockEntity.getLevel() != player.level()) {
+            return null;
+        }
         if (!player.level().isClientSide && (!host.isFormed() || !host.canPlayerInteract(player)
             || host.getStorageDrivesForIntegration().stream().noneMatch(candidate ->
                 !candidate.isRemoved() && candidate.getBlockPos().equals(drive)
                     && installation.equals(candidate.getCellInteractionId()) && candidate.canExtractCell()
                     && candidate.getCellStack() != null && candidate.getCellStack().getCount() == 1
                     && candidate.getCellStack().getItem() instanceof appeng.api.storage.cells.ICellWorkbenchItem
-                    && ECOStorageCellSettings.canConfigure(candidate.getCellStack())))) return null;
+                    && ECOStorageCellSettings.canConfigure(candidate.getCellStack())))) {
+            return null;
+        }
         var workbench = new StorageCellWorkbench(host, drive, installation, player);
         return hostInterface.isInstance(workbench) && workbench.isValidFor(player)
             ? hostInterface.cast(workbench) : null;

@@ -25,13 +25,19 @@ public class ECOComputationModels {
     public static java.util.Set<ResourceLocation> getAdditionalModels() {
         var result = new java.util.HashSet<>(additionalModels);
         java.util.function.Consumer<Entry> add = entry -> {
-            if (entry.normalModel() != null) result.add(entry.normalModel());
-            if (entry.formedModel() != null) result.add(entry.formedModel());
+            if (entry.normalModel() != null) {
+                result.add(entry.normalModel());
+            }
+            if (entry.formedModel() != null) {
+                result.add(entry.formedModel());
+            }
         };
         deferredRegistration.values().forEach(add);
         cableModels.values().forEach(add);
         hostCableModels.values().forEach(models -> models.values().forEach(add));
-        if (defaultCableModels != null) add.accept(defaultCableModels);
+        if (defaultCableModels != null) {
+            add.accept(defaultCableModels);
+        }
         return java.util.Set.copyOf(result);
     }
 
@@ -101,10 +107,14 @@ public class ECOComputationModels {
         if (tier == null) return null;
         for (var entry : providers.entries()) {
             Entry models = entry.extension().models(tier, host);
-            if (models != null) return models;
+            if (models != null) {
+                return models;
+            }
         }
         Entry models = hostCableModels.getOrDefault(host, Map.of()).get(tier);
-        if (models != null) return models;
+        if (models != null) {
+            return models;
+        }
         return cableModels.getOrDefault(tier, defaultCableModels);
     }
 

@@ -26,12 +26,15 @@ public final class ECOPlanningImprovements {
 
     /** The caller snapshots CPU-owned stock on the server thread before submitting this task. */
     public @Nullable Future<ECOPlanningResult> remaining(KeyCounter stock, long amount) {
-        if (!isCurrent() || amount <= 0) return null;
+        if (!isCurrent() || amount <= 0) {
+            return null;
+        }
         var snapshot = PlannerInventorySnapshot.of(stock);
         return ECOPlanningExecutor.tryImprove(() -> {
             ECOCancellation cancellation = () -> {
-                if (Thread.currentThread().isInterrupted() || !isCurrent())
+                if (Thread.currentThread().isInterrupted() || !isCurrent()) {
                     throw new InterruptedException("Remaining-work search cancelled or stale");
+                }
             };
             return source.forkRemaining(snapshot, cancellation).plan(amount, false, cancellation);
         });

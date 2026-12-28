@@ -77,7 +77,9 @@ public abstract class CellWorkbenchScreenMixin extends UpgradeableScreen<CellWor
     @Override
     public boolean keyPressed(int key, int scanCode, int modifiers) {
         if (neoecoae$markerPopup.isOpen()) {
-            if (key == 256 || minecraft.options.keyInventory.matches(key, scanCode)) neoecoae$markerPopup.close();
+            if (key == 256 || minecraft.options.keyInventory.matches(key, scanCode)) {
+                neoecoae$markerPopup.close();
+            }
             return true;
         }
         return super.keyPressed(key, scanCode, modifiers);

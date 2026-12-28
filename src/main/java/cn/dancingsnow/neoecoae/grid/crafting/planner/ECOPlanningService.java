@@ -73,7 +73,9 @@ public final class ECOPlanningService {
                 || !result.executable()) {
             return null;
         }
-        if (result.improvements() != null) return result.improvements();
+        if (result.improvements() != null) {
+            return result.improvements();
+        }
         var context = new ECOPlanningImprovements(session);
         result.setImprovements(context);
         return context;

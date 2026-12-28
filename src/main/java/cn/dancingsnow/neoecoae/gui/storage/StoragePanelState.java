@@ -221,9 +221,15 @@ record StoragePanelState(Component title, int tier, boolean formed, boolean infi
             entry.putLong("ub", type.usedBytes()); entry.putLong("tb", type.totalBytes());
             entry.putString("text", type.bytesText()); lines.add(entry);
             entry.putInt("swatch", type.swatch()); entry.putString("exactBytes", type.exactUsedBytes().toString());
-            if (type.channel() != null) entry.putString("channel", type.channel().toString());
-            if (type.icon() != null) entry.putString("icon", type.icon().toString());
-            if (type.swatchTexture() != null) entry.putString("swatchTexture", type.swatchTexture().toString());
+            if (type.channel() != null) {
+                entry.putString("channel", type.channel().toString());
+            }
+            if (type.icon() != null) {
+                entry.putString("icon", type.icon().toString());
+            }
+            if (type.swatchTexture() != null) {
+                entry.putString("swatchTexture", type.swatchTexture().toString());
+            }
         }
         tag.put("types", lines);
         return tag;
