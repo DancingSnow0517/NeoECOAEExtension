@@ -1,5 +1,8 @@
 package cn.dancingsnow.neoecoae.blocks.entity.storage;
 
+import cn.dancingsnow.neoecoae.api.storage.IECOConfigurableCellHost;
+import cn.dancingsnow.neoecoae.api.storage.ECOStorageCellPriorities;
+import cn.dancingsnow.neoecoae.api.storage.ECOStorageCellPriorities.Target;
 import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockDefinitions;
 import cn.dancingsnow.neoecoae.api.multiblock.ECOMachineKind;
 import appeng.api.stacks.AEKey;
@@ -77,7 +80,7 @@ import org.slf4j.LoggerFactory;
 
 public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster, ECOStorageSystemBlockEntity>
         implements NEManagedBlockEntity, InternalInventoryHost, IStorageProvider, MultiBlockBuildController.Host,
-        IECOStoragePriorityHost, BlockUIMenuType.MenuData {
+        IECOStoragePriorityHost, IECOConfigurableCellHost, BlockUIMenuType.MenuData {
     private static final Logger LOGGER = LoggerFactory.getLogger(ECOStorageSystemBlockEntity.class);
     private static final Set<ECOStorageSystemBlockEntity> LOADED_STORAGE_HOSTS =
             Collections.newSetFromMap(new WeakHashMap<>());
@@ -113,8 +116,16 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
     @Persisted
     @DescSynced
     private int storagePriority;
-    private record CellPriorityTarget(BlockPos position, UUID installation) {}
-    private final Map<UUID, CellPriorityTarget> cellPriorityTargets = new java.util.HashMap<>();
+    private final ECOStorageCellPriorities cellPriorities = new ECOStorageCellPriorities(
+            this::getStorageDrivesForIntegration,
+            player -> level != null && player.level() == level && isFormed() && canPlayerInteract(player)
+    );
+
+    @Override
+    public net.minecraft.world.level.block.entity.BlockEntity getCellWorkbenchBlockEntity() {
+        return this;
+    }
+
     @Persisted
     @DescSynced
     private ECOStorageHostMode hostMode = ECOStorageHostMode.UNFORMED;
@@ -347,7 +358,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
     public ModularUI createUI(BlockUIMenuType.BlockUIHolder holder) {
         var openingCluster = cluster;
         StorageHostActionUI.Elements actionUI = createActionUI(holder);
-        final CellPriorityTarget[] selectedCellPriority = {null};
+        final Target[] selectedCellPriority = {null};
         UIElement cellPriorityWindow = StoragePriorityUI.createFloatingPanel(new StoragePriorityUI.Config(
             () -> getCellPriority(holder.player, selectedCellPriority[0]),
             priority -> setCellPriorityFromUi(holder.player, selectedCellPriority[0], priority),
@@ -383,7 +394,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
                 new StorageHostUI.CellActions(
                     (position, expected) -> markAndMigrateBulkCell(holder.player, position, expected),
                     (position, expected) -> {
-                        selectedCellPriority[0] = new CellPriorityTarget(position, expected);
+                        selectedCellPriority[0] = new Target(position, expected);
                         cellPriorityWindow.setDisplay(true);
                         if (level != null && level.isClientSide) {
                             rpcToServer("selectCellPriority", position, expected);
@@ -392,7 +403,8 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
                     position -> holder.player.displayClientMessage(
                         net.minecraft.network.chat.Component.translatable(
                             "gui.neoecoae.storage.bulk_cell.compression_display.reserved"), true),
-                    position -> previewBulkCellMigration(holder.player, position)
+                    position -> previewBulkCellMigration(holder.player, position),
+                    (position, expected) -> openCellConfiguration(holder.player, position, expected)
                 ),
                 this::getInfiniteMigrationProgressPercent,
                 this::getInfiniteMigrationBlockText
@@ -404,45 +416,25 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
                 ? StorageCellUi.quickMove(this, holder.player, stack, simulate) : stack);
     }
 
-    @Nullable
-    private ECODriveBlockEntity configurableDrive(Player player, @Nullable CellPriorityTarget target) {
-        if (target == null || !isFormed() || !canPlayerInteract(player)) return null;
-        for (var drive : getStorageDrivesForIntegration()) {
-            if (!drive.isRemoved() && drive.getBlockPos().equals(target.position())
-                && target.installation().equals(drive.getCellInteractionId())
-                && drive.canExtractCell() && drive.getCellStack() != null
-                && cn.dancingsnow.neoecoae.grid.storage.cell.ECOStorageCellSettings.canConfigure(drive.getCellStack())) return drive;
-        }
-        return null;
+    private int getCellPriority(Player player, @Nullable Target clientTarget) {
+        return level != null && level.isClientSide
+                ? cellPriorities.getPriority(player, clientTarget) : cellPriorities.getSelectedPriority(player);
     }
 
-    private int getCellPriority(Player player, @Nullable CellPriorityTarget clientTarget) {
-        var target = level != null && level.isClientSide ? clientTarget : cellPriorityTargets.get(player.getUUID());
-        var drive = configurableDrive(player, target);
-        return drive == null ? 0 : drive.getConfiguredCellPriority();
-    }
-
-    private void setCellPriorityFromUi(Player player, @Nullable CellPriorityTarget clientTarget, int priority) {
+    private void setCellPriorityFromUi(Player player, @Nullable Target clientTarget, int priority) {
         if (level != null && level.isClientSide) {
             if (clientTarget != null) rpcToServer("setCellPriority", clientTarget.position(), clientTarget.installation(), priority);
             return;
         }
-        setConfiguredCellPriority(player, cellPriorityTargets.get(player.getUUID()), priority);
+        cellPriorities.setPriority(player, cellPriorities.getSelectedTarget(player), priority);
     }
 
-    private void changeCellPriorityFromUi(Player player, @Nullable CellPriorityTarget clientTarget, int delta) {
+    private void changeCellPriorityFromUi(Player player, @Nullable Target clientTarget, int delta) {
         if (level != null && level.isClientSide) {
             if (clientTarget != null) rpcToServer("changeCellPriority", clientTarget.position(), clientTarget.installation(), delta);
             return;
         }
-        setConfiguredCellPriority(player, cellPriorityTargets.get(player.getUUID()),
-            StoragePriority.adjust(getCellPriority(player, null), delta));
-    }
-
-    private void setConfiguredCellPriority(Player player, @Nullable CellPriorityTarget target, int priority) {
-        if (level == null || level.isClientSide) return;
-        var drive = configurableDrive(player, target);
-        if (drive != null) drive.setConfiguredCellPriority(priority);
+        cellPriorities.changePriority(player, cellPriorities.getSelectedTarget(player), delta);
     }
 
     @RPCMethod
@@ -450,8 +442,8 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
         if (sender.isServer() || !(level instanceof ServerLevel serverLevel)) return;
         ServerPlayer player = cn.dancingsnow.neoecoae.platform.sync.NERpcSenders.asPlayer(sender);
         if (player == null || player.level() != serverLevel || !canPlayerInteract(player)) return;
-        var target = new CellPriorityTarget(position, expected);
-        if (configurableDrive(player, target) != null) cellPriorityTargets.put(player.getUUID(), target);
+        var target = new Target(position, expected);
+        cellPriorities.select(player, target);
     }
 
     @RPCMethod
@@ -459,10 +451,8 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
         if (sender.isServer() || !(level instanceof ServerLevel serverLevel)) return;
         ServerPlayer player = cn.dancingsnow.neoecoae.platform.sync.NERpcSenders.asPlayer(sender);
         if (player == null || player.level() != serverLevel || !canPlayerInteract(player)) return;
-        var target = new CellPriorityTarget(position, expected);
-        if (configurableDrive(player, target) == null) return;
-        cellPriorityTargets.put(player.getUUID(), target);
-        setConfiguredCellPriority(player, target, priority);
+        var target = new Target(position, expected);
+        cellPriorities.setPriority(player, target, priority);
     }
 
     @RPCMethod
@@ -470,10 +460,8 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
         if (sender.isServer() || !(level instanceof ServerLevel serverLevel)) return;
         ServerPlayer player = cn.dancingsnow.neoecoae.platform.sync.NERpcSenders.asPlayer(sender);
         if (player == null || player.level() != serverLevel || !canPlayerInteract(player)) return;
-        var target = new CellPriorityTarget(position, expected);
-        if (configurableDrive(player, target) == null) return;
-        cellPriorityTargets.put(player.getUUID(), target);
-        setConfiguredCellPriority(player, target, StoragePriority.adjust(getCellPriority(player, null), delta));
+        var target = new Target(position, expected);
+        cellPriorities.changePriority(player, target, delta);
     }
 
     private CompoundTag previewBulkCellMigration(Player player, BlockPos position) {

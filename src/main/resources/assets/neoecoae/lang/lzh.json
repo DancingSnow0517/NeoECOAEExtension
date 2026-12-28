@@ -193,6 +193,7 @@
   "gui.neoecoae.multiblock.switch.casing": "外殼，點擊選擇網路交換模組",
   "gui.neoecoae.multiblock.switch.normal": "一般網路交換模組，點擊切換",
   "gui.neoecoae.multiblock.switch.high": "高能網路交換模組，點擊切換",
+  "gui.neoecoae.storage.cell.action.configure": "設定儲存元件",
   "gui.neoecoae.multiblock.build_space_blocked": "地不足或不可置：%s, %s, %s。請清其處而復試。",
   "gui.neoecoae.multiblock.status.not_enough_items": "材不足",
   "gui.neoecoae.multiblock.status.ready_to_build": "可啟營構",

@@ -45,6 +45,8 @@
     "ae2.menu.CraftingCpuMenuMixin",
     "ae2.menu.PatternProviderMenuMixin",
     "ae2.menu.CraftingStatusMenuMixin",
+    "ae2.menu.CellWorkbenchMenuMixin",
+    "ae2.storage.CellWorkbenchBlockEntityMixin",
     "ae2.menu.IOPortMenuMixin",
     "ae2.menu.SetStockAmountMenuMixin",
     "ae2.menu.MenuOpenerMixin",

@@ -36,6 +36,7 @@ final class StorageCellGrid extends UIElement {
     private final List<CellSlot> slots = new ArrayList<>();
     private final RPCEmitter migrateMarked;
     private final RPCEmitter previewMigration;
+    private final RPCEmitter openConfiguration;
     private final ECOBulkCellActionsPopup actionsPopup;
     private final ECOBulkMigrationDialog migrationDialog;
     private BlockPos previewedPosition;
@@ -54,6 +55,12 @@ final class StorageCellGrid extends UIElement {
         this.sync = sync;
         this.panelTier = panelTier;
         this.columns = columns;
+        openConfiguration = addRPCEvent(RPCEventBuilder.simple(BlockPos.class, UUID.class, Boolean.class,
+            (position, expected) -> {
+                if (!isOpenMenu(config) || config.cellActions().openConfiguration() == null) return false;
+                config.cellActions().openConfiguration().accept(position, expected);
+                return true;
+            }));
         previewMigration = addRPCEvent(RPCEventBuilder.simple(BlockPos.class, CompoundTag.class, position -> {
             previewedPosition = null;
             previewedCell = null;
@@ -79,6 +86,8 @@ final class StorageCellGrid extends UIElement {
         actionsPopup = new ECOBulkCellActionsPopup(
             this::openMigrationDialog,
             config.cellActions().openPriority(),
+            config.cellActions().openConfiguration() == null ? null
+                : (position, expected) -> openConfiguration.send(ignored -> {}, position, expected),
             config.cellActions().openCompressionDisplay());
         menuSlots.forEach((position, slot) -> {
             var element = new CellSlot(position, slot);

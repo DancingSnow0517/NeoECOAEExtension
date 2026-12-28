@@ -433,6 +433,7 @@ public class GuiLangs {
         provider.add("gui.neoecoae.multiblock.switch.casing", "Casing. Click to select a network switch.");
         provider.add("gui.neoecoae.multiblock.switch.normal", "Network switch. Click to change.");
         provider.add("gui.neoecoae.multiblock.switch.high", "High-energy network switch. Click to change.");
+        provider.add("gui.neoecoae.storage.cell.action.configure", "Configure cell");
         provider.add("gui.neoecoae.multiblock.build_space_blocked", "Not enough space or position unavailable: %s, %s, %s. Clear this position and try again.");
         provider.add("gui.neoecoae.multiblock.status.conflicts_detected", "Conflicts detected");
         provider.add("gui.neoecoae.multiblock.status.build_in_progress", "Build in progress");

@@ -42,7 +42,8 @@ import java.util.List;
 import java.util.UUID;
 
 public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity<cn.dancingsnow.neoecoae.multiblock.cluster.NEStorageCluster, ECODriveBlockEntity>
-    implements NEManagedBlockEntity, IStorageProvider, ICellHost, ISaveProvider, cn.dancingsnow.neoecoae.grid.storage.cell.DeferredCellPersistence {
+    implements NEManagedBlockEntity, IStorageProvider, ICellHost, ISaveProvider,
+        cn.dancingsnow.neoecoae.api.storage.IECOCellWorkbenchDrive, cn.dancingsnow.neoecoae.grid.storage.cell.DeferredCellPersistence {
     private static final String RESTORE_RECEIPTS_TAG = "neoecoae_restore_receipts";
 
     @Getter

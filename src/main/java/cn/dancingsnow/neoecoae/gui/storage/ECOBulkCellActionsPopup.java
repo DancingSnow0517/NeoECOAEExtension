@@ -31,6 +31,7 @@ final class ECOBulkCellActionsPopup extends UIElement {
     private enum Action {
         MIGRATE("gui.neoecoae.storage.bulk_cell.action.migrate"),
         PRIORITY("gui.neoecoae.storage.bulk_cell.action.priority"),
+        CONFIGURE("gui.neoecoae.storage.cell.action.configure"),
         COMPRESSION("gui.neoecoae.storage.bulk_cell.action.compression_display");
 
         private final Component label;
@@ -39,6 +40,7 @@ final class ECOBulkCellActionsPopup extends UIElement {
 
     private final Consumer<BlockPos> migrate;
     private final BiConsumer<BlockPos, UUID> priority;
+    private final BiConsumer<BlockPos, UUID> configure;
     private final Consumer<BlockPos> compressionDisplay;
     private BlockPos position;
     private UUID installation;
@@ -51,9 +53,10 @@ final class ECOBulkCellActionsPopup extends UIElement {
     private int pressed = -1;
 
     ECOBulkCellActionsPopup(Consumer<BlockPos> migrate, BiConsumer<BlockPos, UUID> priority,
-        Consumer<BlockPos> compressionDisplay) {
+        BiConsumer<BlockPos, UUID> configure, Consumer<BlockPos> compressionDisplay) {
         this.migrate = migrate;
         this.priority = priority;
+        this.configure = configure;
         this.compressionDisplay = compressionDisplay;
         setId("eco-bulk-cell-actions");
         setFocusable(true);
@@ -88,8 +91,10 @@ final class ECOBulkCellActionsPopup extends UIElement {
         this.installation = cell.interactionId();
         this.selected = selected;
         bulk = cell.stack().getItem() instanceof ECOBulkStorageCellItem;
-        actions = bulk ? List.of(Action.MIGRATE, Action.PRIORITY, Action.COMPRESSION)
-            : List.of(Action.PRIORITY);
+        boolean configurable = configure != null && cell.stack().getItem() instanceof appeng.api.storage.cells.ICellWorkbenchItem;
+        actions = bulk ? (configurable ? List.of(Action.MIGRATE, Action.PRIORITY, Action.CONFIGURE, Action.COMPRESSION)
+                : List.of(Action.MIGRATE, Action.PRIORITY, Action.COMPRESSION))
+                : configurable ? List.of(Action.PRIORITY, Action.CONFIGURE) : List.of(Action.PRIORITY);
         var font = Minecraft.getInstance().font;
         width = MIN_WIDTH;
         for (var action : actions) {
@@ -146,6 +151,7 @@ final class ECOBulkCellActionsPopup extends UIElement {
         switch (action) {
             case MIGRATE -> migrate.accept(selected);
             case PRIORITY -> priority.accept(selected, expected);
+            case CONFIGURE -> configure.accept(selected, expected);
             case COMPRESSION -> compressionDisplay.accept(selected);
         }
     }

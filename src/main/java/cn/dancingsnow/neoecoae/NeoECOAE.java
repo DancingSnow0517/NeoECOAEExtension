@@ -133,6 +133,7 @@ public class NeoECOAE {
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT,
             cn.dancingsnow.neoecoae.config.NEClientConfig.SPEC, "neoeco/client.toml");
         ECONetwork.register();
+        cn.dancingsnow.neoecoae.menu.StorageCellWorkbenchLocator.register();
         MinecraftForge.EVENT_BUS.addListener(
                 cn.dancingsnow.neoecoae.network.ECOWorkstationSettingsS2CPacket::onPlayerLoggedIn
         );

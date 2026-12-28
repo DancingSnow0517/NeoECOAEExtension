@@ -893,6 +893,7 @@
   "gui.neoecoae.multiblock.switch.casing": "Casing. Click to select a network switch.",
   "gui.neoecoae.multiblock.switch.normal": "Network switch. Click to change.",
   "gui.neoecoae.multiblock.switch.high": "High-energy network switch. Click to change.",
+  "gui.neoecoae.storage.cell.action.configure": "Configure cell",
   "gui.neoecoae.multiblock.build_space_blocked": "Not enough space or position unavailable: %s, %s, %s. Clear this position and try again.",
   "gui.neoecoae.multiblock.builder": "Structure Builder",
   "gui.neoecoae.multiblock.close_builder": "Close builder",
