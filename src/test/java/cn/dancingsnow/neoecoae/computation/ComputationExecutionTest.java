@@ -18,6 +18,8 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.CraftingPlan;
 import appeng.crafting.execution.CraftingSubmitResult;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
@@ -60,8 +62,25 @@ final class ComputationExecutionTest {
         assertFalse(active.isPlaceholder());
         assertEquals(10_000L, active.getAvailableStorage());
 
-        host.registeredPlan = plan;
-        assertEquals(14_000L, active.getAvailableStorage());
+        host.register(plan);
+        assertEquals(4_000L, active.getAvailableStorage());
+        assertEquals(6_000L, placeholder.getAvailableStorage());
+
+        ICraftingPlan secondPlan = new CraftingPlan(
+            new GenericStack(iron, 32L),
+            2_500L,
+            false,
+            false,
+            new KeyCounter(),
+            new KeyCounter(),
+            new KeyCounter(),
+            Map.of()
+        );
+        EcoCraftingCpu secondActive = new EcoCraftingCpu(host, secondPlan);
+        host.register(secondPlan);
+        assertEquals(4_000L, active.getAvailableStorage());
+        assertEquals(2_500L, secondActive.getAvailableStorage());
+        assertEquals(3_500L, placeholder.getAvailableStorage());
     }
 
     @Test
@@ -122,15 +141,19 @@ final class ComputationExecutionTest {
 
     private static final class FakeHost implements EcoCraftingCpuHost {
         private final Level level;
-        private final long availableStorage;
+        private final long totalStorage;
         private final int coProcessors;
-        private @Nullable ICraftingPlan registeredPlan;
+        private final List<ICraftingPlan> registeredPlans = new ArrayList<>();
         private int deactivatedCount;
 
-        private FakeHost(Level level, long availableStorage, int coProcessors) {
+        private FakeHost(Level level, long totalStorage, int coProcessors) {
             this.level = level;
-            this.availableStorage = availableStorage;
+            this.totalStorage = totalStorage;
             this.coProcessors = coProcessors;
+        }
+
+        private void register(ICraftingPlan plan) {
+            registeredPlans.add(plan);
         }
 
         @Override
@@ -145,7 +168,11 @@ final class ComputationExecutionTest {
 
         @Override
         public long pooledAvailableStorage() {
-            return availableStorage;
+            long used = 0L;
+            for (ICraftingPlan plan : registeredPlans) {
+                used = ComputationCapabilitySnapshot.saturatingAdd(used, Math.max(0L, plan.bytes()));
+            }
+            return totalStorage - Math.min(totalStorage, used);
         }
 
         @Override
@@ -175,7 +202,7 @@ final class ComputationExecutionTest {
 
         @Override
         public boolean isPlanRegistered(ICraftingPlan plan) {
-            return plan == registeredPlan;
+            return registeredPlans.contains(plan);
         }
 
         @Override

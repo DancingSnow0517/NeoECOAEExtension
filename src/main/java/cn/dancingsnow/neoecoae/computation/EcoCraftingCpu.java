@@ -94,11 +94,10 @@ public final class EcoCraftingCpu implements ICraftingCPU {
 
     @Override
     public long getAvailableStorage() {
-        long free = host.pooledAvailableStorage();
         if (placeholder || plan == null || !host.isPlanRegistered(plan)) {
-            return free;
+            return host.pooledAvailableStorage();
         }
-        return ComputationCapabilitySnapshot.saturatingAdd(free, reservedBytes);
+        return reservedBytes;
     }
 
     @Override
