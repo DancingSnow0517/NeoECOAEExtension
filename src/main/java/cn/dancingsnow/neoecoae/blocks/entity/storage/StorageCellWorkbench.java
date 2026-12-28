@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.blocks.entity.storage;
 
+import cn.dancingsnow.neoecoae.platform.nbt.NEItemData;
+import net.minecraft.nbt.CompoundTag;
 import appeng.api.inventories.ISegmentedInventory;
 import appeng.api.inventories.InternalInventory;
 import appeng.blockentity.misc.CellWorkbenchBlockEntity;
@@ -25,7 +27,9 @@ public final class StorageCellWorkbench extends CellWorkbenchBlockEntity {
     private final BlockPos drivePosition;
     private final UUID installation;
     private final UUID viewer;
-    private ItemStack configuration = ItemStack.EMPTY;
+    // AE2 15 stores the partition under "list". Keep changing balances out of the comparison.
+    private static final String[] CONFIG_KEYS = {"list", "upgrades", "neoecoae_fuzzy_mode", "FuzzyMode", "fuzzyMode"};
+    private CompoundTag configuration = new CompoundTag();
     private boolean extracted;
 
     public StorageCellWorkbench(IECOConfigurableCellHost host, BlockPos drivePosition,
@@ -46,7 +50,7 @@ public final class StorageCellWorkbench extends CellWorkbenchBlockEntity {
                     cell.persist();
                 }
                 getSubInventory(ISegmentedInventory.CELLS).setItemDirect(0, drive.getCellStack());
-                configuration = stack().copy();
+                configuration = configurationOf(stack());
             }
         }
     }
@@ -97,16 +101,30 @@ public final class StorageCellWorkbench extends CellWorkbenchBlockEntity {
         if (sameConfiguration(configuration, cell)) {
             return;
         }
-        drive().reloadCellConfiguration();
-        configuration = cell.copy();
+        var drive = drive();
+        if (drive == null || drive.getCellStack() != cell) {
+            return;
+        }
+        drive.reloadCellConfiguration();
+        configuration = configurationOf(cell);
     }
 
-    private static boolean sameConfiguration(ItemStack before, ItemStack after) {
-        // AE2 15 CellConfig.Holder uses "list". Never compare changing storage contents.
-        for (String key : java.util.List.of("list", "upgrades", "neoecoae_fuzzy_mode", "FuzzyMode")) {
-            var oldValue = before.hasTag() ? before.getTag().get(key) : null;
-            var newValue = after.hasTag() ? after.getTag().get(key) : null;
-            if (!Objects.equals(oldValue, newValue)) {
+    private static CompoundTag configurationOf(ItemStack cell) {
+        var tag = NEItemData.read(cell);
+        var result = new CompoundTag();
+        for (String key : CONFIG_KEYS) {
+            var value = tag.get(key);
+            if (value != null) {
+                result.put(key, value.copy());
+            }
+        }
+        return result;
+    }
+
+    private static boolean sameConfiguration(CompoundTag before, ItemStack cell) {
+        var tag = NEItemData.read(cell);
+        for (String key : CONFIG_KEYS) {
+            if (!Objects.equals(before.get(key), tag.get(key))) {
                 return false;
             }
         }
@@ -120,7 +138,10 @@ public final class StorageCellWorkbench extends CellWorkbenchBlockEntity {
         }
         flushConfiguration(player);
         var drive = drive();
-        ItemStack cell = drive.getCellStack();
+        if (drive == null || !drive.canExtractCell() || drive.getCellStack() != stack()) {
+            return;
+        }
+        var cell = stack();
         drive.setCellStack(null);
         if (drive.getCellStack() != null) {
             return;
