@@ -3,9 +3,11 @@ package cn.dancingsnow.neoecoae.content.crafting;
 import static cn.dancingsnow.neoecoae.NeoECOAE.REGISTRUM;
 
 import appeng.api.AECapabilities;
+import appeng.api.networking.GridServices;
 import appeng.api.upgrades.Upgrades;
 import appeng.blockentity.AEBaseBlockEntity;
 import cn.dancingsnow.neoecoae.NeoECOAE;
+import cn.dancingsnow.neoecoae.api.crafting.IEcoPatternStorageService;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import cn.dancingsnow.neoecoae.block.crafting.EcoCraftingCasingBlock;
 import cn.dancingsnow.neoecoae.block.crafting.EcoCraftingInterfaceBlock;
@@ -28,6 +30,7 @@ import cn.dancingsnow.neoecoae.client.model.MultiblockPartModel;
 import cn.dancingsnow.neoecoae.client.renderer.EcoCraftingMonitorRenderer;
 import cn.dancingsnow.neoecoae.content.NETiers;
 import cn.dancingsnow.neoecoae.content.core.CoreItems;
+import cn.dancingsnow.neoecoae.crafting.EcoPatternStorageService;
 import dev.anvilcraft.lib.v2.registrum.util.entry.BlockEntityEntry;
 import dev.anvilcraft.lib.v2.registrum.util.entry.BlockEntry;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullBiConsumer;
@@ -531,6 +534,7 @@ public final class CraftingContent {
         REGISTRUM.addRawLang("gui.neoecoae.crafting.input_hatch.set", "Set");
         REGISTRUM.addRawLang("gui.neoecoae.crafting.output_hatch.title", "ECO Fluid Output Hatch");
         REGISTRUM.addRawLang("gui.neoecoae.crafting.output_hatch.hint", "Auto-ejects heated coolant to adjacent fluid handlers.");
+        REGISTRUM.addRawLang("tooltip.neoecoae.upload_pattern", "Upload Pattern into available ECO Crafting System");
     }
 
     private CraftingContent() {
@@ -541,7 +545,10 @@ public final class CraftingContent {
     }
 
     public static void onCommonSetup(FMLCommonSetupEvent event) {
-        event.enqueueWork(() -> Upgrades.add(CoreItems.NETWORK_PULL_CARD.get(), INPUT_HATCH.get(), 1));
+        event.enqueueWork(() -> {
+            Upgrades.add(CoreItems.NETWORK_PULL_CARD.get(), INPUT_HATCH.get(), 1);
+            GridServices.register(IEcoPatternStorageService.class, EcoPatternStorageService.class);
+        });
     }
 
     private static BlockEntry<EcoCraftingParallelCoreBlock> parallelCoreBlock(

@@ -579,5 +579,6 @@
   "tooltip.neoecoae.computation_cell.install": "Install in an ECO - CD Crystal Matrix Drive",
   "tooltip.neoecoae.infinite_component.components": "Insert 64 into an L9 Storage Subsystem Host",
   "tooltip.neoecoae.infinite_component.header": "L9 Infinite Storage Activation Core",
-  "tooltip.neoecoae.infinite_component.matrices": "Requires at least 12 empty standard L9 Storage Matrices"
+  "tooltip.neoecoae.infinite_component.matrices": "Requires at least 12 empty standard L9 Storage Matrices",
+  "tooltip.neoecoae.upload_pattern": "Upload Pattern into available ECO Crafting System"
 }

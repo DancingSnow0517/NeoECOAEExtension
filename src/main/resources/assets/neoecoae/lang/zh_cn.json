@@ -579,5 +579,6 @@
   "tooltip.neoecoae.computation_cell.install": "§7§o右键计算子系统主机可以直接安装",
   "tooltip.neoecoae.infinite_component.components": "组件槽：64 个无限存储组件（放入存储主机页面的槽位中）",
   "tooltip.neoecoae.infinite_component.header": "无限存储：启用条件",
-  "tooltip.neoecoae.infinite_component.matrices": "驱动器：同一台已成型主机内至少 12 张合格的空 L9 存储矩阵"
+  "tooltip.neoecoae.infinite_component.matrices": "驱动器：同一台已成型主机内至少 12 张合格的空 L9 存储矩阵",
+  "tooltip.neoecoae.upload_pattern": "上传样板至可用的 ECO 合成子系统"
 }

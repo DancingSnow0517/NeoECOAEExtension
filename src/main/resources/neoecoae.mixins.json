@@ -11,10 +11,12 @@
     "ae2.CraftingServiceMixin",
     "ae2.CraftingCPUMenuMixin",
     "ae2.CraftingCpuListEntryMixin",
-    "ae2.CraftingStatusMenuMixin"
+    "ae2.CraftingStatusMenuMixin",
+    "ae2.PatternEncodingTermMenuMixin"
   ],
   "client": [
     "ae2.client.CpuSelectionListMixin",
+    "ae2.client.PatternEncodingTermScreenMixin",
     "guideme.client.DefaultExtensionsMixin",
     "ldlib2.client.LDFontManagerMixin",
     "ldlib2.client.LDGlyphRenderStateMixin",

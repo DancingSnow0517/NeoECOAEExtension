@@ -17,6 +17,7 @@ import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
 import appeng.util.inv.filter.IAEItemFilter;
 import cn.dancingsnow.neoecoae.api.crafting.IEcoBatchCraftingProvider;
+import cn.dancingsnow.neoecoae.api.crafting.IEcoPatternStorage;
 import cn.dancingsnow.neoecoae.computation.engine.exec.CompiledExecutionPlan;
 import cn.dancingsnow.neoecoae.config.NEServerConfig;
 import cn.dancingsnow.neoecoae.content.crafting.CraftingContent;
@@ -48,7 +49,7 @@ import org.jspecify.annotations.Nullable;
  * via {@link ICraftingProvider} and {@link PatternContainer}.
  */
 public final class EcoCraftingPatternBusBlockEntity extends CraftingMemberBlockEntity
-    implements InternalInventoryHost, IEcoBatchCraftingProvider, PatternContainer {
+    implements InternalInventoryHost, IEcoBatchCraftingProvider, IEcoPatternStorage, PatternContainer {
     public static final int ROW_SIZE = 9;
     public static final int COL_SIZE = 7;
     public static final int SLOTS_PER_PAGE = NEServerConfig.PATTERN_BUS_SLOTS_PER_PAGE;
@@ -69,7 +70,8 @@ public final class EcoCraftingPatternBusBlockEntity extends CraftingMemberBlockE
         });
         this.getMainNode()
             .setIdlePowerUsage(16.0D)
-            .addService(ICraftingProvider.class, this);
+            .addService(ICraftingProvider.class, this)
+            .addService(IEcoPatternStorage.class, this);
     }
 
     public int activeSlotCount() {
@@ -90,6 +92,16 @@ public final class EcoCraftingPatternBusBlockEntity extends CraftingMemberBlockE
         return PatternDetailsHelper.decodePattern(stack, level) instanceof IMolecularAssemblerSupportedPattern;
     }
 
+    @Override
+    public boolean canAcceptPattern(ItemStack stack) {
+        if (!isSupportedPattern(stack)) {
+            return false;
+        }
+        EcoCraftingSystemBlockEntity controller = findController();
+        return controller != null && controller.isMultiblockFormed();
+    }
+
+    @Override
     public boolean containsPattern(ItemStack pattern) {
         if (pattern.isEmpty()) {
             return false;
@@ -108,6 +120,7 @@ public final class EcoCraftingPatternBusBlockEntity extends CraftingMemberBlockE
      * Inserts a molecular-assembler pattern into the first free slot if not already present in the
      * cluster/logical-network pattern domain.
      */
+    @Override
     public boolean insertPattern(ItemStack stack) {
         if (!isSupportedPattern(stack)) {
             return false;
