@@ -51,15 +51,18 @@
 }
 
 .eco-title {
+  font-size: 8.5;
   text-color: #403e53;
   text-shadow: false;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-title-large {
-  font-size: 9;
+  font-size: 8.5;
   text-color: #403e53;
   text-shadow: false;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
@@ -105,7 +108,7 @@
 }
 
 .eco-material-count-ok {
-  font-size: 4.5;
+  font-size: 5;
   text-color: #55ff55;
   text-shadow: true;
   horizontal-align: right;
@@ -114,7 +117,7 @@
 }
 
 .eco-material-count-missing {
-  font-size: 4.5;
+  font-size: 5;
   text-color: #ff5555;
   text-shadow: true;
   horizontal-align: right;
@@ -143,18 +146,18 @@ button.eco-switch-off:host {
 }
 
 // ============================================================================
-// Typography Scales (pixel-grid-aligned to Minecraft font.lineHeight = 9:
-// 9 = 1.0x native pixel grid; 4.5 = 0.5x exact half-scale for micro readouts)
+// Typography Scales (AnvilLib SDF font: smooth arbitrary sizes 5.5..8.5)
 // ============================================================================
 .eco-label-md {
-  font-size: 9;
+  font-size: 8;
   text-color: #303448;
   text-shadow: false;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-compact {
-  font-size: 6;
+  font-size: 7.5;
   text-color: #303448;
   text-shadow: false;
   text-wrap: hover-roll;
@@ -162,183 +165,207 @@ button.eco-switch-off:host {
 }
 
 .eco-label-sm {
-  font-size: 9;
+  font-size: 7.5;
   text-color: #303448;
   text-shadow: false;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-sm-adaptive {
-  font-size: 9;
+  font-size: 7.5;
   text-color: #303448;
   text-shadow: false;
+  vertical-align: center;
   adaptive-width: true;
   text-wrap: none;
 }
 
 .eco-label-sm-center {
-  font-size: 9;
+  font-size: 7.5;
   text-color: #303448;
   text-shadow: false;
   horizontal-align: center;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-xs {
-  font-size: 9;
+  font-size: 7;
   text-color: #596177;
   text-shadow: false;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-xs-dark {
-  font-size: 9;
+  font-size: 7;
   text-color: #303448;
   text-shadow: false;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-xs-center {
-  font-size: 9;
+  font-size: 7;
   text-color: #596177;
   text-shadow: false;
   horizontal-align: center;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-xxs-center {
-  font-size: 4.5;
+  font-size: 5.5;
   text-color: #303448;
   text-shadow: false;
   horizontal-align: center;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-xxs-muted {
-  font-size: 4.5;
+  font-size: 5.5;
   text-color: #596177;
   text-shadow: false;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-xxs-muted-center {
-  font-size: 4.5;
+  font-size: 5.5;
   text-color: #596177;
   text-shadow: false;
   horizontal-align: center;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-xxs-ok {
-  font-size: 4.5;
+  font-size: 5.5;
   text-color: #226b58;
   text-shadow: false;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-xxs-danger {
-  font-size: 4.5;
+  font-size: 5.5;
   text-color: #9b4438;
   text-shadow: false;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-xxs-accent {
-  font-size: 4.5;
+  font-size: 5.5;
   text-color: #2f5e8e;
   text-shadow: false;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-xxs-accent-center {
-  font-size: 4.5;
+  font-size: 5.5;
   text-color: #2f5e8e;
   text-shadow: false;
   horizontal-align: center;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-light-xxs {
-  font-size: 4.5;
+  font-size: 5.5;
   text-color: #f2f2f2;
   text-shadow: false;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-light-muted-xxs {
-  font-size: 4.5;
+  font-size: 5.5;
   text-color: #bec6dd;
   text-shadow: false;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-xs-ok {
-  font-size: 9;
+  font-size: 7;
   text-color: #226b58;
   text-shadow: false;
   horizontal-align: center;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-light {
-  font-size: 9;
+  font-size: 7;
   text-color: #f2f2f2;
   text-shadow: false;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-light-muted {
-  font-size: 9;
+  font-size: 7;
   text-color: #bec6dd;
   text-shadow: false;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-muted {
-  font-size: 9;
+  font-size: 7.5;
   text-color: #596177;
   text-shadow: false;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-accent {
-  font-size: 9;
+  font-size: 7.5;
   text-color: #2f5e8e;
   text-shadow: false;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-accent-center {
-  font-size: 9;
+  font-size: 7.5;
   text-color: #2f5e8e;
   text-shadow: false;
   horizontal-align: center;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-ok {
-  font-size: 9;
+  font-size: 7.5;
   text-color: #226b58;
   text-shadow: false;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-warn {
-  font-size: 9;
+  font-size: 7.5;
   text-color: #8a5a12;
   text-shadow: false;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-danger {
-  font-size: 9;
+  font-size: 7.5;
   text-color: #9b4438;
   text-shadow: false;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-toolbar-text {
-  font-size: 9;
+  font-size: 8.5;
   text-color: #f2f2f2;
   text-shadow: true;
   horizontal-align: center;
@@ -346,9 +373,9 @@ button.eco-switch-off:host {
 }
 
 .eco-toolbar-text-sm {
-  font-size: 9;
-  text-color: #f2f2f2;
-  text-shadow: true;
+  font-size: 7.5;
+  text-color: #303448;
+  text-shadow: false;
   horizontal-align: center;
   vertical-align: center;
 }
@@ -394,7 +421,7 @@ button.eco-compact-btn:host {
 }
 
 button.eco-compact-btn .__button_text__ {
-  font-size: 9;
+  font-size: 7;
   text-color: #403e53;
   text-shadow: false;
 }
@@ -428,8 +455,8 @@ text-field.eco-text-field {
   text-color: #f2f2f2;
   error-color: #ff1900;
   cursor-color: #f2f2f2;
-  text-shadow: true;
-  font-size: 9;
+  text-shadow: false;
+  font-size: 7.5;
   focus-overlay: empty;
   padding-top: 2;
   padding-bottom: 1;
@@ -965,38 +992,42 @@ item-slot.eco-host-infinite-slot {
 }
 
 .eco-label-xxs {
-  font-size: 4.5;
+  font-size: 5.5;
   text-color: #303448;
   text-shadow: false;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-xxs-adaptive {
-  font-size: 4.5;
+  font-size: 5.5;
   text-color: #303448;
   text-shadow: false;
+  vertical-align: center;
   adaptive-width: true;
   text-wrap: none;
 }
 
 .eco-label-xxs-right {
-  font-size: 4.5;
+  font-size: 5.5;
   text-color: #303448;
   text-shadow: false;
   horizontal-align: right;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-xs-right {
-  font-size: 9;
+  font-size: 7;
   text-color: #303448;
   text-shadow: false;
   horizontal-align: right;
+  vertical-align: center;
   text-wrap: hover-roll;
 }
 
 .eco-label-item-channel {
-  font-size: 4.5;
+  font-size: 6;
   text-color: #ec8600;
   text-shadow: false;
   vertical-align: center;
@@ -1004,7 +1035,7 @@ item-slot.eco-host-infinite-slot {
 }
 
 .eco-label-fluid-channel {
-  font-size: 4.5;
+  font-size: 6;
   text-color: #3894ff;
   text-shadow: false;
   vertical-align: center;
@@ -1012,7 +1043,7 @@ item-slot.eco-host-infinite-slot {
 }
 
 .eco-label-infinite-channel {
-  font-size: 4.5;
+  font-size: 6;
   text-color: #8b3dff;
   text-shadow: false;
   vertical-align: center;
@@ -1085,7 +1116,7 @@ item-slot.eco-crafting-output-slot {
 }
 
 .eco-crafting-output-count {
-  font-size: 4.5;
+  font-size: 5;
   text-color: #ffffff;
   text-shadow: true;
   horizontal-align: right;
@@ -1259,7 +1290,7 @@ item-slot.eco-computation-drive-slot {
 }
 
 .eco-xei-cooling-text {
-  font-size: 9;
+  font-size: 7.5;
   text-color: #000000;
   text-shadow: false;
   horizontal-align: left;
@@ -1268,7 +1299,7 @@ item-slot.eco-computation-drive-slot {
 }
 
 .eco-xei-meta-left {
-  font-size: 4.5;
+  font-size: 5.5;
   text-color: #403e53;
   text-shadow: false;
   horizontal-align: left;
@@ -1301,7 +1332,7 @@ button.eco-preview-mini-btn-active:host {
 }
 
 .eco-preview-info-label {
-  font-size: 4.5;
+  font-size: 5.5;
   text-color: #46485a;
   text-shadow: false;
   horizontal-align: left;
@@ -1310,7 +1341,7 @@ button.eco-preview-mini-btn-active:host {
 }
 
 .eco-preview-info-value {
-  font-size: 4.5;
+  font-size: 5.5;
   text-color: #1f2130;
   text-shadow: false;
   horizontal-align: right;
@@ -1323,14 +1354,14 @@ button.eco-preview-mini-btn-active:host {
 }
 
 .eco-label-xs-2xs {
-  font-size: 4.5;
+  font-size: 5.5;
   text-color: #5e5c72;
   text-shadow: false;
   vertical-align: center;
 }
 
 .eco-label-sm-2xs-right {
-  font-size: 4.5;
+  font-size: 5.5;
   text-color: #3f3d52;
   text-shadow: false;
   horizontal-align: right;
@@ -1338,7 +1369,7 @@ button.eco-preview-mini-btn-active:host {
 }
 
 .eco-label-sm-2xs-center {
-  font-size: 4.5;
+  font-size: 5.5;
   text-color: #3f3d52;
   text-shadow: false;
   horizontal-align: center;

@@ -60,6 +60,8 @@ public final class EcoFluidTank {
             slot.setFluid(initialRes.toStack((int) Math.min(Integer.MAX_VALUE, initialAmt)), false);
         }
         slot.amountLabel.setAllowHitTest(false);
+        slot.amountLabel.layout(l -> l.paddingBottom(1).paddingRight(1));
+        slot.amountLabel.textStyle(t -> t.fontSize(5.0f));
         slot.setAllowClickFilled(allowFill);
         slot.setAllowClickDrained(allowDrain);
         slot.layout(l -> l.width(width).height(height).paddingAll(1));

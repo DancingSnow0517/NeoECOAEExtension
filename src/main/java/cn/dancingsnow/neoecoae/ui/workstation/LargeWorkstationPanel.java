@@ -318,7 +318,7 @@ public final class LargeWorkstationPanel {
         controlsTitle.layout(l -> l.width(59));
         controlsTitle.setOverflowVisible(false);
 
-        TextElement ocLabel = sizedLabel("gui.neoecoae.large_workstation.overclock_short", 15, "eco-label-xxs-center", 5);
+        TextElement ocLabel = sizedLabel("gui.neoecoae.large_workstation.overclock_short", 22, "eco-label-xxs-center", 6);
         Button ocSwitch = new Button().noText();
         ocSwitch.addClass(isOverclockEnabled() ? "eco-toggle-on" : "eco-toggle-off");
         ocSwitch.layout(l -> l.width(15).height(26).marginTop(1).paddingAll(0));
@@ -348,9 +348,9 @@ public final class LargeWorkstationPanel {
             Component.translatable("gui.neoecoae.large_workstation.overclock_hint").withStyle(ChatFormatting.GRAY)
         ));
         UIElement ocCol = EcoLayout.column(ocLabel, ocSwitch)
-            .layout(l -> l.width(15).alignItems(AlignItems.CENTER));
+            .layout(l -> l.width(22).alignItems(AlignItems.CENTER));
 
-        TextElement coolLabel = sizedLabel("gui.neoecoae.large_workstation.cooling_short", 15, "eco-label-xxs-center", 5);
+        TextElement coolLabel = sizedLabel("gui.neoecoae.large_workstation.cooling_short", 22, "eco-label-xxs-center", 6);
         Button coolSwitch = new Button().noText();
         coolSwitch.addClass(isActiveCoolingEnabled() ? "eco-toggle-on" : "eco-toggle-off");
         coolSwitch.layout(l -> l.width(15).height(26).marginTop(1).paddingAll(0));
@@ -369,10 +369,10 @@ public final class LargeWorkstationPanel {
                 : "gui.neoecoae.common.disabled").withStyle(ChatFormatting.GRAY)
         ));
         UIElement coolCol = EcoLayout.column(coolLabel, coolSwitch)
-            .layout(l -> l.width(15).alignItems(AlignItems.CENTER));
+            .layout(l -> l.width(22).alignItems(AlignItems.CENTER));
 
         UIElement switchesRow = EcoLayout.row(ocCol, coolCol)
-            .layout(l -> l.width(59).marginTop(2).gapColumn(10)
+            .layout(l -> l.width(59).marginTop(1).gapColumn(4)
                 .justifyContent(AlignContent.CENTER).alignItems(AlignItems.CENTER));
 
         // 2 + 6 + 2 + 32 + 2 = 44px inside 46px -> spans y=43..89 (2px below parallelCard, flush with queueBox!)
@@ -382,7 +382,7 @@ public final class LargeWorkstationPanel {
 
         TextElement bandCaption = new TextElement();
         bandCaption.addClass("eco-label-xxs-muted-center");
-        bandCaption.layout(l -> l.width(65).height(6).marginTop(3));
+        bandCaption.layout(l -> l.width(65).height(7).marginTop(2));
         bandCaption.setOverflowVisible(false);
 
         UIElement centerCol = EcoLayout.column(parallelCard, controlsCard, bandCaption)

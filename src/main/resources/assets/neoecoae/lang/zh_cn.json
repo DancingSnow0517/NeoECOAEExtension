@@ -220,7 +220,7 @@
   "gui.neoecoae.crafting.ui.parallel_limit_short": "上限 %s",
   "gui.neoecoae.crafting.ui.parallel_overflow_percent_short": "占比 %s",
   "gui.neoecoae.crafting.ui.parallel_overflow_short": "溢出 %s",
-  "gui.neoecoae.crafting.ui.queue": "队列 %s / %s",
+  "gui.neoecoae.crafting.ui.queue": "队列",
   "gui.neoecoae.crafting.ui.queue_capacity_short": "容量 %s",
   "gui.neoecoae.crafting.ui.queue_count_short": "数量 %s",
   "gui.neoecoae.crafting.ui.queue_used_short": "占用 %s",
