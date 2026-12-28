@@ -14,6 +14,8 @@ import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
 import cn.dancingsnow.neoecoae.ui.kit.EcoPlayerInventory;
 import cn.dancingsnow.neoecoae.ui.kit.EcoSideBar;
+import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip;
+import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.Badge;
 import cn.dancingsnow.neoecoae.util.TemperatureFormat;
 import cn.dancingsnow.neoecoae.util.WorkstationThermal;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
@@ -104,46 +106,57 @@ public final class SmartCoolingPanel {
             .layout(l -> l.gapAll(3));
         root.setOverflowVisible(true);
 
-        TemperatureUnit unit = NEClientConfig.temperatureUnit();
         ThermalDifficulty diff = WorkstationThermal.activeDifficulty();
         Runnable[] refreshRef = new Runnable[1];
 
         DoubleConsumer onAssignTarget;
-        DoubleConsumer onAdjustTarget;
         if (host != null) {
             RPCEmitter assignTarget = root.addRPCEvent(RPCEventBuilder.simple(Double.class, kelvin -> {
                 if (kelvin != null && !host.isRemoved()) {
                     host.setTargetKelvin(kelvin);
                 }
             }));
-            RPCEmitter adjustTarget = root.addRPCEvent(RPCEventBuilder.simple(Double.class, delta -> {
-                if (delta != null && !host.isRemoved()) {
-                    host.setTargetKelvin(host.targetKelvin() + Math.clamp(delta, -10.0, 10.0));
-                }
-            }));
             onAssignTarget = assignTarget::send;
-            onAdjustTarget = adjustTarget::send;
         } else {
             onAssignTarget = kelvin -> {
-                previewTargetKelvin = Math.clamp(kelvin, WorkstationThermal.MIN_TEMPERATURE, WorkstationThermal.overheatTemperature(diff));
-                if (refreshRef[0] != null) refreshRef[0].run();
-            };
-            onAdjustTarget = delta -> {
                 previewTargetKelvin = Math.clamp(
-                    previewTargetKelvin + Math.clamp(delta, -10.0, 10.0),
+                    kelvin,
                     WorkstationThermal.MIN_TEMPERATURE,
-                    WorkstationThermal.overheatTemperature(diff)
+                    WorkstationThermal.maxTargetTemperature(diff)
                 );
                 if (refreshRef[0] != null) refreshRef[0].run();
             };
         }
 
         // 1. Left Card: Heat (79px wide) with tight 1px header-to-card spacing
-        UIElement thermometer = EcoGauge.thermometer(
+        UIElement thermometer = EcoGauge.thermometerRich(
             () -> WorkstationThermal.temperatureEnabled(diff)
                 ? WorkstationThermal.toPercent(readCurrentKelvin(), diff) / 100.0
                 : 0.0,
-            () -> List.of(Component.literal(TemperatureFormat.format(currentKelvin, unit, diff)))
+            () -> {
+                TemperatureUnit liveUnit = NEClientConfig.temperatureUnit();
+                double ratio = WorkstationThermal.temperatureEnabled(diff)
+                    ? Math.clamp(WorkstationThermal.toPercent(currentKelvin, diff) / 100.0D, 0.0D, 1.0D)
+                    : 0.0D;
+                return EcoTooltip.builder()
+                    .header(
+                        Component.translatable("gui.neoecoae.large_workstation.thermal_short"),
+                        Badge.info(Component.literal(liveUnit.symbol()))
+                    )
+                    .progressBar(ratio, ratio >= 0.65D ? 0xFFFFB85C : 0xFF56C9FF, ratio >= 0.65D ? 0xFFD96E24 : 0xFF2874DB)
+                    .divider()
+                    .kv(
+                        Component.translatable("gui.neoecoae.smart_cooling.current_label"),
+                        TemperatureFormat.format(currentKelvin, liveUnit, diff),
+                        EcoTooltip.COLOR_CYAN
+                    )
+                    .kv(
+                        Component.translatable("gui.neoecoae.smart_cooling.target_label"),
+                        TemperatureFormat.format(readTargetKelvin(), liveUnit, diff),
+                        EcoTooltip.COLOR_VALUE
+                    )
+                    .toHoverTooltips();
+            }
         );
 
         UIElement sliderHandle = new UIElement()
@@ -188,12 +201,12 @@ public final class SmartCoolingPanel {
         TextField targetField = new TextField();
         targetField.addClass("eco-text-field");
         targetField.setTextRegexValidator("-?\\d{0,4}(\\.\\d{0,2})?");
-        targetField.setText(formatNumber(readTargetKelvin(), unit, diff), false);
+        targetField.setText(formatNumber(readTargetKelvin(), NEClientConfig.temperatureUnit(), diff), false);
         targetField.layout(l -> l.width(44).height(12));
         targetField.setTextResponder(raw -> {
             try {
                 double parsed = Double.parseDouble(raw);
-                double kelvin = toKelvin(parsed, unit, diff);
+                double kelvin = TemperatureFormat.toKelvin(parsed, NEClientConfig.temperatureUnit(), diff);
                 sliderHandle.layout(l -> l.top(handleTop(kelvin, diff)));
                 onAssignTarget.accept(kelvin);
             } catch (NumberFormatException ignored) {
@@ -201,8 +214,20 @@ public final class SmartCoolingPanel {
             }
         });
 
-        Button decBtn = stepButton("-", -1, onAdjustTarget);
-        Button incBtn = stepButton("+", 1, onAdjustTarget);
+        DoubleConsumer stepInDisplayUnit = step -> {
+            TemperatureUnit liveUnit = NEClientConfig.temperatureUnit();
+            double displayed = TemperatureFormat.fromKelvin(readTargetKelvin(), liveUnit, diff);
+            double nextKelvin = Math.clamp(
+                TemperatureFormat.toKelvin(displayed + step, liveUnit, diff),
+                WorkstationThermal.MIN_TEMPERATURE,
+                WorkstationThermal.maxTargetTemperature(diff)
+            );
+            sliderHandle.layout(l -> l.top(handleTop(nextKelvin, diff)));
+            targetField.setText(formatNumber(nextKelvin, liveUnit, diff), false);
+            onAssignTarget.accept(nextKelvin);
+        };
+        Button decBtn = stepButton("-", -1, stepInDisplayUnit);
+        Button incBtn = stepButton("+", 1, stepInDisplayUnit);
         UIElement stepRow = EcoLayout.row(decBtn, incBtn).layout(l -> l.width(44).gapColumn(2));
 
         sliderControl.addEventListener(UIEvents.MOUSE_DOWN, e -> {
@@ -216,7 +241,7 @@ public final class SmartCoolingPanel {
             double localY = e.y - sliderControl.getPositionY() - HANDLE_HEIGHT / 2.0;
             double kelvin = kelvinFromSliderY(localY, diff);
             sliderHandle.layout(l -> l.top(handleTop(kelvin, diff)));
-            targetField.setText(formatNumber(kelvin, unit, diff), false);
+            targetField.setText(formatNumber(kelvin, NEClientConfig.temperatureUnit(), diff), false);
             onAssignTarget.accept(kelvin);
             if (sliderControl.getModularUI() != null) {
                 sliderControl.getModularUI().getDragHandler().startDrag(sliderControl, null, sliderControl);
@@ -228,7 +253,7 @@ public final class SmartCoolingPanel {
             double localY = e.y - sliderControl.getPositionY() - HANDLE_HEIGHT / 2.0;
             double kelvin = kelvinFromSliderY(localY, diff);
             sliderHandle.layout(l -> l.top(handleTop(kelvin, diff)));
-            targetField.setText(formatNumber(kelvin, unit, diff), false);
+            targetField.setText(formatNumber(kelvin, NEClientConfig.temperatureUnit(), diff), false);
             onAssignTarget.accept(kelvin);
             e.stopImmediatePropagation();
         });
@@ -339,19 +364,14 @@ public final class SmartCoolingPanel {
         playerInv.hotbar.layout(l -> l.marginTop(4));
         root.addChild(playerInv);
 
-        // 5. Left-top AE2 Open Guide button
-        Button guideBtn = player != null
-            ? EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/large_integrated_working_station.md")
-            : EcoSideBar.createGuideButton();
-        root.addChild(EcoSideBar.leftButtons(List.of(guideBtn)));
-
         Runnable refresh = () -> {
+            TemperatureUnit liveUnit = NEClientConfig.temperatureUnit();
             boolean enabled = host != null ? host.isEnabled() : previewEnabled;
             double targetKelvin = readTargetKelvin();
             int circulation = host != null ? host.circulation() : previewCirculation;
-            currentValue.setText(Component.literal(TemperatureFormat.format(currentKelvin, unit, diff)));
+            currentValue.setText(Component.literal(TemperatureFormat.format(currentKelvin, liveUnit, diff)));
             if (!targetField.isFocused() && !draggingSlider) {
-                targetField.setText(formatNumber(targetKelvin, unit, diff), false);
+                targetField.setText(formatNumber(targetKelvin, liveUnit, diff), false);
                 sliderHandle.layout(l -> l.top(handleTop(targetKelvin, diff)));
             }
             usageValue.setText(Component.translatable("gui.neoecoae.smart_cooling.rate", circulation));
@@ -363,6 +383,17 @@ public final class SmartCoolingPanel {
             coolantFilter.refresh();
         };
         refreshRef[0] = refresh;
+
+        // 5. Left-top AE2 Open Guide + Temperature Unit toggle rail
+        Button guideBtn = player != null
+            ? EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/large_integrated_working_station.md")
+            : EcoSideBar.createGuideButton();
+        Button tempUnitBtn = buildTempUnitButton(() -> {
+            targetField.setText(formatNumber(readTargetKelvin(), NEClientConfig.temperatureUnit(), diff), false);
+            refresh.run();
+        });
+        root.addChild(EcoSideBar.leftButtons(List.of(guideBtn, tempUnitBtn)));
+
         refresh.run();
 
         if (host != null && player != null) {
@@ -439,22 +470,34 @@ public final class SmartCoolingPanel {
         return Math.clamp(Math.round(max - fraction * (max - min)), min, max);
     }
 
-    private static String formatNumber(double kelvin, TemperatureUnit unit, ThermalDifficulty diff) {
-        double val = switch (unit) {
-            case KELVIN -> kelvin;
-            case CELSIUS -> kelvin - 273.15;
-            case FAHRENHEIT -> (kelvin - 273.15) * 9.0 / 5.0 + 32.0;
-            case PERCENT -> WorkstationThermal.toPercent(kelvin, diff);
+    private static Button buildTempUnitButton(Runnable onUnitChanged) {
+        TemperatureUnit initial = NEClientConfig.temperatureUnit();
+        Button button = EcoSideBar.createIconButton(initial.iconClass());
+        UIElement icon = EcoSideBar.iconChild(button);
+        TemperatureUnit[] displayed = {initial};
+        Runnable syncIcon = () -> {
+            TemperatureUnit current = NEClientConfig.temperatureUnit();
+            if (displayed[0] != current) {
+                icon.removeClass(displayed[0].iconClass());
+                icon.addClass(current.iconClass());
+                displayed[0] = current;
+            }
         };
-        return String.format(Locale.ROOT, "%.1f", val);
+        button.setOnClick(e -> {
+            TemperatureUnit next = NEClientConfig.temperatureUnit().next();
+            NEClientConfig.setTemperatureUnit(next);
+            syncIcon.run();
+            onUnitChanged.run();
+        });
+        button.addEventListener(UIEvents.TICK, e -> syncIcon.run());
+        button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
+            Component.translatable("gui.neoecoae.large_workstation.temp_unit").withStyle(ChatFormatting.WHITE),
+            Component.literal(NEClientConfig.temperatureUnit().symbol()).withStyle(ChatFormatting.GRAY)
+        ));
+        return button;
     }
 
-    private static double toKelvin(double displayed, TemperatureUnit unit, ThermalDifficulty diff) {
-        return switch (unit) {
-            case KELVIN -> displayed;
-            case CELSIUS -> displayed + 273.15;
-            case FAHRENHEIT -> (displayed - 32.0) * 5.0 / 9.0 + 273.15;
-            case PERCENT -> WorkstationThermal.fromPercent(displayed, diff);
-        };
+    private static String formatNumber(double kelvin, TemperatureUnit unit, ThermalDifficulty diff) {
+        return String.format(Locale.ROOT, "%.1f", TemperatureFormat.fromKelvin(kelvin, unit, diff));
     }
 }

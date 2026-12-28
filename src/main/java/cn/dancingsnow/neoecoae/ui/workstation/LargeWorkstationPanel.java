@@ -48,7 +48,6 @@ import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
@@ -68,7 +67,6 @@ public final class LargeWorkstationPanel {
     private static final int VISIBLE_TASK_ROWS = 3;
 
     private final @Nullable LargeIntegratedWorkingStationBlockEntity controller;
-    private final AtomicReference<TemperatureUnit> clientUnit = new AtomicReference<>(NEClientConfig.temperatureUnit());
     private Telemetry telemetry;
     private boolean previewOverclock;
     private boolean previewActiveCooling;
@@ -582,7 +580,7 @@ public final class LargeWorkstationPanel {
         Runnable refreshAll = () -> {
             ThermalDifficulty diff = WorkstationThermal.activeDifficulty();
             boolean tempOn = WorkstationThermal.temperatureEnabled(diff);
-            TemperatureUnit unit = clientUnit.get();
+            TemperatureUnit unit = NEClientConfig.temperatureUnit();
 
             Telemetry t = this.telemetry;
             double kelvin = t.temperature();
@@ -760,30 +758,30 @@ public final class LargeWorkstationPanel {
     }
 
     private Button buildTempUnitButton(Runnable refreshAll) {
-        Button button = EcoSideBar.createIconButton(tempUnitIconClass(clientUnit.get()));
+        TemperatureUnit initial = NEClientConfig.temperatureUnit();
+        Button button = EcoSideBar.createIconButton(initial.iconClass());
         UIElement icon = EcoSideBar.iconChild(button);
+        TemperatureUnit[] displayed = {initial};
+        Runnable syncIcon = () -> {
+            TemperatureUnit current = NEClientConfig.temperatureUnit();
+            if (displayed[0] != current) {
+                icon.removeClass(displayed[0].iconClass());
+                icon.addClass(current.iconClass());
+                displayed[0] = current;
+            }
+        };
         button.setOnClick(e -> {
-            TemperatureUnit prev = clientUnit.get();
-            TemperatureUnit next = prev.next();
-            clientUnit.set(next);
-            icon.removeClass(tempUnitIconClass(prev));
-            icon.addClass(tempUnitIconClass(next));
+            TemperatureUnit next = NEClientConfig.temperatureUnit().next();
+            NEClientConfig.setTemperatureUnit(next);
+            syncIcon.run();
             refreshAll.run();
         });
+        button.addEventListener(UIEvents.TICK, e -> syncIcon.run());
         button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
             Component.translatable("gui.neoecoae.large_workstation.temp_unit").withStyle(ChatFormatting.WHITE),
-            Component.literal(unitSymbol(clientUnit.get())).withStyle(ChatFormatting.GRAY)
+            Component.literal(NEClientConfig.temperatureUnit().symbol()).withStyle(ChatFormatting.GRAY)
         ));
         return button;
-    }
-
-    private static String tempUnitIconClass(TemperatureUnit unit) {
-        return switch (unit) {
-            case KELVIN -> "eco-icon-temp-k";
-            case CELSIUS -> "eco-icon-temp-c";
-            case FAHRENHEIT -> "eco-icon-temp-f";
-            case PERCENT -> "eco-icon-temp-pct";
-        };
     }
 
     private boolean isOverclockEnabled() {
@@ -880,7 +878,7 @@ public final class LargeWorkstationPanel {
             .divider()
             .kv(
                 Component.translatable("gui.neoecoae.tooltip.temperature"),
-                TemperatureFormat.format(telemetry.temperature(), clientUnit.get(), diff),
+                TemperatureFormat.format(telemetry.temperature(), NEClientConfig.temperatureUnit(), diff),
                 overheated ? EcoTooltip.COLOR_RED : EcoTooltip.COLOR_CYAN
             )
             .kv(
@@ -893,7 +891,7 @@ public final class LargeWorkstationPanel {
 
     private HoverTooltips coolingRichTooltip() {
         ThermalDifficulty diff = WorkstationThermal.activeDifficulty();
-        TemperatureUnit unit = clientUnit.get();
+        TemperatureUnit unit = NEClientConfig.temperatureUnit();
         boolean on = isActiveCoolingEnabled();
         return EcoTooltip.builder()
             .header(
@@ -926,7 +924,7 @@ public final class LargeWorkstationPanel {
             case FAHRENHEIT -> kelvinPerSec * 9.0 / 5.0;
             case PERCENT -> kelvinPerSec * 100.0 / WorkstationThermal.temperatureSpan(diff);
         };
-        return String.format(Locale.ROOT, "-%.2f %s/s", Math.max(0.0, scaled), unitSymbol(unit));
+        return String.format(Locale.ROOT, "-%.2f %s/s", Math.max(0.0, scaled), unit.symbol());
     }
 
     private HoverTooltips overclockRichTooltip() {
@@ -1036,15 +1034,6 @@ public final class LargeWorkstationPanel {
             case 6 -> Component.translatable("gui.neoecoae.large_workstation.cooling_sodium");
             case 9 -> Component.translatable("gui.neoecoae.large_workstation.cooling_cryotheum");
             default -> Component.translatable("gui.neoecoae.large_workstation.no_coolant");
-        };
-    }
-
-    private static String unitSymbol(TemperatureUnit unit) {
-        return switch (unit) {
-            case KELVIN -> "K";
-            case CELSIUS -> "°C";
-            case FAHRENHEIT -> "°F";
-            case PERCENT -> "%";
         };
     }
 
