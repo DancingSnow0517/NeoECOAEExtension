@@ -19,6 +19,7 @@ final class ECOCraftingCpuPersistence {
 
     void read(CompoundTag data) {
         cn.dancingsnow.neoecoae.integration.thunderbolt.ECOOverloadCpuAccountingBridge.clear(host);
+        host.inventoryReturnForPersistence().read(data);
         host.taskSchedulerForPersistence().reset();
         host.jobAttachmentsForPersistence().reset();
         host.outputDeliveryForPersistence().clearPendingFinalOutputs();
@@ -58,6 +59,7 @@ final class ECOCraftingCpuPersistence {
     }
 
     void write(CompoundTag data) {
+        host.inventoryReturnForPersistence().write(data);
         host.bigOrder.write(data);
         data.putBoolean("ecoExactInventory", host.exactInventory().isEnabled());
         data.put("inventory", host.getInventory().writeToNBT());

@@ -15,7 +15,6 @@ import appeng.api.features.IPlayerRegistry;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
-import appeng.crafting.execution.CraftingCpuHelper;
 import cn.dancingsnow.neoecoae.api.me.bigorder.*;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlannerOptions;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.ECOBigOrderPlanner;
@@ -95,6 +94,11 @@ public final class ECOBigOrderController {
             }
             return false;
         }
+        if (host.inventoryReturnForPersistence().failure() != null) {
+            order.fail(host.inventoryReturnForPersistence().failure());
+            host.markCpuDirty();
+            return true;
+        }
         if (current.suspended) return true;
         if (planning != null) {
             if (!planning.isDone()) return true;
@@ -132,7 +136,7 @@ public final class ECOBigOrderController {
                     } else if (!host.cpu.getCluster().replaceBigOrderPlan(host.cpu, plan)) {
                         order.waitFor(ECOBigOrderState.WAITING_CAPACITY, "CAPACITY");
                     } else {
-                        var missing = CraftingCpuHelper.tryExtractInitialItems(plan, grid, host.getInventory(), action);
+                        var missing = host.extractInitialItems(plan, grid, action);
                         if (missing != null) {
                             releaseReservation();
                             order.waitFor(ECOBigOrderState.WAITING_MATERIALS, "MATERIALS");

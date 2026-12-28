@@ -43,7 +43,7 @@ public final class ECOCraftingJobLifecycleController {
 
     public ICraftingSubmitResult submit(IGrid grid, ICraftingPlan plan, IActionSource src,
                                  @Nullable ICraftingRequester requester) {
-        if (host.getJob() != null) {
+        if (host.getJob() != null || host.hasOwnedItems() || host.getPermanentExecutionError() != null) {
             return CraftingSubmitResult.CPU_BUSY;
         }
         if (!host.cpu.isActive()) {
@@ -51,13 +51,6 @@ public final class ECOCraftingJobLifecycleController {
         }
         if (host.cpu.getAvailableStorage() < plan.bytes()) {
             return CraftingSubmitResult.CPU_TOO_SMALL;
-        }
-
-        if (!host.getInventory().list.isEmpty() && host.exactInventory().isEnabled()) {
-            return CraftingSubmitResult.CPU_BUSY;
-        }
-        if (!host.getInventory().list.isEmpty()) {
-            AELog.warn("Crafting CPU inventory is not empty yet a job was submitted.");
         }
 
         var attachedPlanningResult = (Object) plan instanceof ECOCraftingPlanDiagnostics diagnostics
@@ -86,8 +79,7 @@ public final class ECOCraftingJobLifecycleController {
         }
 
         host.exactInventory().setEnabled(plan instanceof ECOExactCraftingPlan);
-        var missingIngredient = CraftingCpuHelper.tryExtractInitialItems(
-                plan, grid, host.getInventory(), src);
+        var missingIngredient = host.extractInitialItems(plan, grid, src);
         if (missingIngredient != null) {
             return CraftingSubmitResult.missingIngredient(missingIngredient);
         }

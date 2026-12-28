@@ -58,24 +58,17 @@ public final class ECOCraftingOutputDelivery {
 
     public void deliverStoredFinalOutput() {
         var current = host.getJob();
-        if (current == null) {
+        if (current == null || current.permanentExecutionError != null) {
             return;
         }
         deliverPendingFinalOutputs(current);
-        if (host.getJob() != current || current.finalOutput == null) {
+        if (host.getJob() != current || current.finalOutput == null || current.permanentExecutionError != null) {
             return;
         }
         AEKey key = current.finalOutput.what();
         long storedFinalOutput = host.getInventory().list.get(key);
         if (storedFinalOutput > 0L) {
-            PlannerAmount reserve = PlannerAmount.ZERO;
-            for (var task : current.tasks.entrySet()) {
-                reserve = reserve.add(ECOPhaseScheduler.growingPatternFeedbackReserveExact(
-                    task.getKey(), task.getValue().value, key));
-            }
-            if (current.executionRuntime != null) {
-                reserve = reserve.max(current.executionRuntime.reservedInputQuantity(key));
-            }
+            PlannerAmount reserve = finalOutputReserve(current, key);
             // Keep material reserved for the next growth phase, then deliver only the excess final output.
             PlannerAmount deliverable = PlannerAmount.of(storedFinalOutput)
                 .subtract(reserve).max(PlannerAmount.ZERO);
@@ -234,7 +227,7 @@ public final class ECOCraftingOutputDelivery {
         boolean finalOutputClaim = current.finalOutput != null
                 && request.expectedKey().equals(current.finalOutput.what());
         if (request.mode() == Actionable.SIMULATE) {
-            OutputRoute route = routeClaimedOutput(
+            OutputRoute route = routeFreshClaim(
                     current, request.actualKey(), claim, request.mode(), finalOutputClaim);
             long remaining = finalOutputClaim
                     ? Math.max(0L, current.remainingAmount - route.deliveredAmount())
@@ -258,7 +251,7 @@ public final class ECOCraftingOutputDelivery {
         // The waiting inventory is server-thread local. A mismatch can only be caused by a re-entrant callback;
         // route no more than the amount actually removed and retain the uncommitted tail in the CPU.
         claim = Math.min(claim, claimed);
-        OutputRoute route = routeClaimedOutput(
+        OutputRoute route = routeFreshClaim(
                 current, request.actualKey(), claim, Actionable.MODULATE, finalOutputClaim);
 
         if (route.storedInCpu() > 0L) {
@@ -298,37 +291,88 @@ public final class ECOCraftingOutputDelivery {
         return new ECOCraftingOutputClaimResult(status, requested, claimed, 0L, 0L, 0L, remaining, false);
     }
 
+    private PlannerAmount finalOutputReserve(ExecutingCraftingJob current, AEKey key) {
+        PlannerAmount reserve = PlannerAmount.ZERO;
+        for (var task : current.tasks.entrySet()) {
+            reserve = reserve.add(ECOPhaseScheduler.growingPatternFeedbackReserveExact(
+                    task.getKey(), task.getValue().value, key));
+        }
+        if (current.executionRuntime != null) {
+            reserve = reserve.max(current.executionRuntime.reservedInputQuantity(key));
+        }
+        return reserve;
+    }
+
+    /** Fresh claims have not entered CPU inventory yet; retain feedback and surplus before routing them. */
+    private OutputRoute routeFreshClaim(ExecutingCraftingJob current, AEKey key, long amount,
+            Actionable mode, boolean finalOutputClaim) {
+        if (!finalOutputClaim) return new OutputRoute(0L, 0L, amount);
+        long routable = Math.min(amount, Math.max(0L, current.remainingAmount));
+        if (current.finalOutput != null && key.equals(current.finalOutput.what())) {
+            var available = PlannerAmount.of(host.getInventory().list.get(key)).add(PlannerAmount.of(amount))
+                    .subtract(finalOutputReserve(current, key)).max(PlannerAmount.ZERO);
+            routable = available.min(PlannerAmount.of(routable)).longValueExact();
+        }
+        if (routable == 0L) return new OutputRoute(0L, 0L, amount);
+        OutputRoute route;
+        boolean previous = deliveringFinalOutput;
+        deliveringFinalOutput = true;
+        try {
+            route = routeClaimedOutput(current, key, routable, mode, true);
+        } finally {
+            deliveringFinalOutput = previous;
+        }
+        return new OutputRoute(route.deliveredToRequester(), route.deliveredToNetwork(),
+                route.storedInCpu() + (amount - routable));
+    }
+
     /** Routes a claimed final output without allowing a failing destination to consume the waiting ledger. */
     private OutputRoute routeClaimedOutput(ExecutingCraftingJob current, AEKey actualKey, long amount,
                                            Actionable mode, boolean finalOutputClaim) {
         if (!finalOutputClaim) {
             return new OutputRoute(0L, 0L, amount);
         }
+        if (current.permanentExecutionError != null) return new OutputRoute(0L, 0L, amount);
 
+        long deliveredToRequester = 0L;
         if (!current.link.isStandalone()) {
             try {
-                long inserted = current.link.insert(actualKey, amount, mode);
-                inserted = clampRoutedAmount(inserted, amount);
-                return new OutputRoute(inserted, 0L, amount - inserted);
+                deliveredToRequester = checkedRoutedAmount(current.link.insert(actualKey, amount, mode), amount);
             } catch (RuntimeException failure) {
-                LOGGER.warn("ECO crafting requester rejected a claimed output; retaining it in the CPU", failure);
+                stopUncertainDelivery(current, failure, mode);
                 return new OutputRoute(0L, 0L, amount);
             }
         }
 
+        long remainder = amount - deliveredToRequester;
+        if (remainder == 0L) return new OutputRoute(deliveredToRequester, 0L, 0L);
+        // A crafting card's destination may fill while the order is running. Return only its explicitly
+        // rejected remainder to ME storage, as AE2 does, so a produced order can release its requester link.
         IGrid grid = host.cpu.getGrid();
         if (grid == null) {
-            return new OutputRoute(0L, 0L, amount);
+            return new OutputRoute(deliveredToRequester, 0L, remainder);
         }
         try {
             long inserted = grid.getStorageService().getInventory().insert(
-                    actualKey, amount, mode, host.cpu.getActionSource());
-            inserted = clampRoutedAmount(inserted, amount);
-            return new OutputRoute(0L, inserted, amount - inserted);
+                    actualKey, remainder, mode, host.cpu.getActionSource());
+            inserted = checkedRoutedAmount(inserted, remainder);
+            return new OutputRoute(deliveredToRequester, inserted, remainder - inserted);
         } catch (RuntimeException failure) {
-            LOGGER.warn("ECO crafting network rejected a claimed output; retaining it in the CPU", failure);
-            return new OutputRoute(0L, 0L, amount);
+            stopUncertainDelivery(current, failure, mode);
+            return new OutputRoute(deliveredToRequester, 0L, remainder);
         }
+    }
+
+    private void stopUncertainDelivery(ExecutingCraftingJob current, RuntimeException failure, Actionable mode) {
+        if (mode == Actionable.SIMULATE) {
+            if (NEConfig.ecoCraftingOutputDeliveryDebug) LOGGER.warn("ECO final output simulation failed", failure);
+            return;
+        }
+        current.failPermanently("FINAL_OUTPUT_DELIVERY_UNCERTAIN");
+        // Cancelling this job must not automatically return the same uncertain inventory either.
+        host.inventoryReturnForPersistence().stop("FINAL_OUTPUT_DELIVERY_UNCERTAIN");
+        if (NEConfig.ecoCraftingOutputDeliveryDebug) LOGGER.error("ECO final output acceptance is unknown; stopping automatic delivery for job {}",
+                current.link.getCraftingID(), failure);
     }
 
     /** Retries dynamic final keys that could not be delivered during their original claim. */
@@ -338,13 +382,16 @@ public final class ECOCraftingOutputDelivery {
         }
         // Delivery can re-enter this CPU through the destination, so walk a key snapshot and re-read each amount.
         for (AEKey key : pendingFinalOutputs.keySet().toArray(new AEKey[0])) {
+            if (current.permanentExecutionError != null || host.getJob() != current) return;
             long stored = Math.min(pendingFinalOutputs.getLong(key), host.getInventory().list.get(key));
             if (stored <= 0L) {
                 pendingFinalOutputs.removeLong(key);
                 continue;
             }
-            long amount = Math.min(stored, Math.max(0L, current.remainingAmount));
+            long amount = Math.min(stored, current.remainingAmount);
             if (amount <= 0L) {
+                // Surplus remains owned by the CPU and is returned normally after the requested amount finishes.
+                pendingFinalOutputs.removeLong(key);
                 continue;
             }
             long inserted = deliverFinalOutputToDestination(current, key, amount);
@@ -368,15 +415,7 @@ public final class ECOCraftingOutputDelivery {
     private long deliverFinalOutputToDestination(ExecutingCraftingJob current, AEKey key, long amount) {
         try {
             deliveringFinalOutput = true;
-            long inserted;
-            if (current.link.isStandalone()) {
-                var grid = host.cpu.getGrid();
-                inserted = grid == null ? 0L : grid.getStorageService().getInventory()
-                        .insert(key, amount, Actionable.MODULATE, host.cpu.getActionSource());
-            } else {
-                inserted = current.link.insert(key, amount, Actionable.MODULATE);
-            }
-            return clampRoutedAmount(inserted, amount);
+            return routeClaimedOutput(current, key, amount, Actionable.MODULATE, true).deliveredAmount();
         } catch (RuntimeException failure) {
             if (NEConfig.ecoCraftingOutputDeliveryDebug) LOGGER.error("Final output delivery failed; items remain in the CPU inventory", failure);
             return 0L;
@@ -385,15 +424,18 @@ public final class ECOCraftingOutputDelivery {
         }
     }
 
-    private static long clampRoutedAmount(long inserted, long offered) {
-        return inserted <= 0L ? 0L : Math.min(inserted, offered);
+    private static long checkedRoutedAmount(long inserted, long offered) {
+        if (inserted < 0L || inserted > offered) {
+            throw new IllegalStateException("Invalid final output acceptance: " + inserted + " for " + offered);
+        }
+        return inserted;
     }
 
     private boolean finishIfComplete(ExecutingCraftingJob expected) {
         if (host.getJob() != expected) {
             return !host.hasJob();
         }
-        if (expected.remainingAmount > 0L || !expected.waitingFor.list.isEmpty()
+        if (expected.permanentExecutionError != null || expected.remainingAmount > 0L || !expected.waitingFor.list.isEmpty()
                 || host.taskSchedulerForOutput().hasPendingTasks(expected)
                 || !pendingFinalOutputs.isEmpty()
                 || (expected.executionRuntime != null && !expected.executionRuntime.isComplete())) {

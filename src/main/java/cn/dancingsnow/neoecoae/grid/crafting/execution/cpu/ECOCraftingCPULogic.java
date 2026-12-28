@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.grid.crafting.execution.cpu;
 
+import cn.dancingsnow.neoecoae.grid.crafting.execution.output.ECOCpuInventoryReturn;
 import cn.dancingsnow.neoecoae.integration.ae2craftingtime.ECOCraftingTimeCompat;
 
 import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
@@ -114,6 +115,8 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
      */
     @Getter
     private boolean cantStoreItems = false;
+    private final ECOCpuInventoryReturn inventoryReturn = new ECOCpuInventoryReturn(this);
+    private final java.util.Set<AEKey> returningKeys = new java.util.LinkedHashSet<>();
     private boolean returningItemsToNetwork;
 
     @Getter
@@ -170,7 +173,7 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
         if (this.job == null) {
             energyTransaction.returnIdleCredit(eg);
             this.storeItems();
-            if (!this.inventory.list.isEmpty()) {
+            if (!this.inventory.list.isEmpty() || inventoryReturn.failure() != null) {
                 cantStoreItems = true;
             } else {
                 if (markedForDeletion) {
@@ -197,6 +200,10 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
             return;
         }
 
+        inventoryReturn.returnReleasedSeeds(job, currentTick);
+        if (job == null || job.suspended) {
+            return;
+        }
         taskScheduler.beginResolveTick(currentTick);
         try {
             if (!ECOCraftingDispatchPolicyRegistry.mayTick(createCpuContext(currentTick))) {
@@ -432,56 +439,91 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
      * 尝试将所有本地存储的物品转存回存储网络。
      */
     public void storeItems() {
+        storeItems(false);
+    }
+
+    /** Permanent removal must attempt the complete remaining inventory before the ordinary drop path runs. */
+    public void storeItemsForRemoval() {
+        storeItems(true);
+    }
+
+    private void storeItems(boolean completePass) {
         Preconditions.checkState(job == null, "CPU should not have a job to prevent re-insertion when dumping items");
-        if (returningItemsToNetwork) return;
+        if (returningItemsToNetwork) {
+            return;
+        }
+
         returningItemsToNetwork = true;
+        returningKeys.clear();
         try {
-            returnItemsToNetwork();
+            inventoryReturn.run(completePass);
         } finally {
             returningItemsToNetwork = false;
+            if (!returningKeys.isEmpty()) {
+                var changed = java.util.List.copyOf(returningKeys);
+                returningKeys.clear();
+                changed.forEach(this::notifyListeners);
+            }
         }
     }
 
-    private void returnItemsToNetwork() {
-        if (this.inventory.list.isEmpty())
-            return;
+    public ECOCpuInventoryReturn inventoryReturnForPersistence() {
+        return inventoryReturn;
+    }
 
-        var g = cpu.getGrid();
-        if (g == null)
-            return;
+    /** Initial extraction remains synchronous; a failed submission retains every unreturned input. */
+    public @Nullable GenericStack extractInitialItems(ICraftingPlan plan, IGrid grid, IActionSource source) {
+        var storage = grid.getStorageService().getInventory();
 
-        var storage = g.getStorageService().getInventory();
-
-        if (exactInventory().isEnabled()) {
-            for (var entry : exactInventory().snapshot().entrySet()) {
-                this.postChange(entry.getKey());
-                var inserted = cn.dancingsnow.neoecoae.api.storage.ECOBigIntegerStorage.insert(
-                        storage, entry.getKey(), entry.getValue(), Actionable.MODULATE, cpu.getActionSource());
-                if (inserted.signum() > 0) {
-                    if (!exactInventory().debit(Map.of(entry.getKey(), inserted)))
-                        throw new IllegalStateException("CPU exact return exceeded retained inventory");
-                    markCpuDirty();
-                }
+        for (var entry : plan.usedItems()) {
+            long wanted = entry.getLongValue();
+            if (wanted < 0) {
+                throw new IllegalArgumentException("Negative initial material requirement");
             }
-            return;
-        }
-        for (var entry : this.inventory.list) {
-            this.postChange(entry.getKey());
-            var inserted = storage.insert(entry.getKey(), entry.getLongValue(), Actionable.MODULATE,
-                    cpu.getActionSource());
 
-            entry.setValue(entry.getLongValue() - inserted);
-        }
-        this.inventory.list.removeZeros();
+            if (wanted == 0) {
+                continue;
+            }
 
-        markCpuDirty();
+            long taken;
+            try {
+                taken = storage.extract(entry.getKey(), wanted, Actionable.MODULATE, source);
+                if (taken < 0 || taken > wanted) {
+                    throw new IllegalStateException("Invalid initial material extraction");
+                }
+            } catch (RuntimeException failure) {
+                inventoryReturn.stop("INITIAL_EXTRACTION_UNCERTAIN " + entry.getKey() + " x " + wanted);
+                if (job != null) {
+                    job.failPermanently(inventoryReturn.failure());
+                }
+                throw failure;
+            }
+
+            if (taken > 0) {
+                inventory.insert(entry.getKey(), taken, Actionable.MODULATE);
+                markCpuDirty();
+            }
+
+            if (taken < wanted) {
+                if (job == null) {
+                    storeItems();
+                }
+                return new GenericStack(entry.getKey(), wanted - taken);
+            }
+        }
+
+        return null;
     }
 
     public void postChange(@Nullable AEKey what) {
         taskScheduler.invalidateInputTemplates(what);
         lastModifiedOnTick = TickHandler.instance().getCurrentTick();
         viewRevision++;
-        notifyListeners(what);
+        if (returningItemsToNetwork && what != null) {
+            returningKeys.add(what);
+        } else {
+            notifyListeners(what);
+        }
     }
 
     private void notifyListeners(@Nullable AEKey what) {
@@ -839,7 +881,7 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
 
     /** 供 CPU 菜单和集成使用的稳定诊断接口；返回 null 表示任务仍可执行。 */
     public @Nullable String getPermanentExecutionError() {
-        return job == null ? null : job.permanentExecutionError;
+        return job == null ? inventoryReturn.failure() : job.permanentExecutionError;
     }
 
     public void setJobSuspended(boolean suspended) {

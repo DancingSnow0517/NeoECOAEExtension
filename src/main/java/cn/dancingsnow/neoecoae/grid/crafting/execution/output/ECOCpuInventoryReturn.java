@@ -1,18 +1,23 @@
 package cn.dancingsnow.neoecoae.grid.crafting.execution.output;
 
+import cn.dancingsnow.neoecoae.config.NEConfig;
 import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
 import cn.dancingsnow.neoecoae.api.storage.ECOBigIntegerStorage;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.job.ExecutingCraftingJob;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPULogic;
 import cn.dancingsnow.neoecoae.grid.storage.supply.StorageReturnBudget;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import net.minecraft.nbt.CompoundTag;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPULogic;
 
 /** Bounded idle-CPU delivery. The existing CPU inventory remains the only persisted resource ledger. */
 public final class ECOCpuInventoryReturn {
     static final int KEYS_PER_TICK = 256;
     private static final long NANOS_PER_PASS = 1_000_000L;
+    private static final long SEED_RETURN_INTERVAL = 20L;
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(ECOCraftingCPULogic.class);
+    private long nextSeedReturnTick = Long.MIN_VALUE;
     private final ECOCraftingCPULogic host;
     private ArrayList<AEKey> keys = new ArrayList<>();
     private int cursor, used;
@@ -22,7 +27,7 @@ public final class ECOCpuInventoryReturn {
     public ECOCpuInventoryReturn(ECOCraftingCPULogic host) { this.host = host; }
     public String failure() { return failure; }
 
-    void stop(String reason) {
+    public void stop(String reason) {
         failure = reason;
         host.markCpuDirty();
     }
@@ -37,8 +42,52 @@ public final class ECOCpuInventoryReturn {
     }
 
     public void write(CompoundTag data) {
+        data.putBoolean("ecoInventoryReturnRetiring", host.isMarkedForDeletion());
         if (failure == null) data.remove("ecoInventoryReturnFailure");
         else data.putString("ecoInventoryReturnFailure", failure);
+    }
+
+    /**
+     * A running job hands back cycle seeds it has finished borrowing instead of holding them until it ends, so
+     * another order can start from them. Accounting matches the idle return: only the accepted amount leaves the CPU.
+     */
+    public void returnReleasedSeeds(ExecutingCraftingJob job, long currentTick) {
+        if (failure != null || currentTick < nextSeedReturnTick) return;
+        nextSeedReturnTick = currentTick + SEED_RETURN_INTERVAL;
+        if (job.executionRuntime == null || job.exactOrder || host.exactInventory().isEnabled()
+                || job.permanentExecutionError != null
+                || host.outputDeliveryForPersistence().hasPendingFinalOutputs()) return;
+        var grid = host.cpu.getGrid();
+        if (grid == null) return;
+        var inventory = host.getInventory();
+        var surplus = job.executionRuntime.releasedSeedSurplus(inventory);
+        if (surplus.isEmpty()) return;
+        var storage = grid.getStorageService().getInventory();
+        var source = host.cpu.getActionSource();
+        for (var entry : surplus.entrySet()) {
+            AEKey key = entry.getKey();
+            // The final output has its own destination and reserve.
+            if (job.finalOutput != null && key.equals(job.finalOutput.what())) continue;
+            long current = inventory.list.get(key);
+            long offered = Math.min(current, entry.getValue().longValueSaturated());
+            if (offered <= 0) continue;
+            long accepted;
+            try {
+                accepted = storage.insert(key, offered, Actionable.MODULATE, source);
+                if (accepted < 0 || accepted > offered) throw new IllegalStateException("Invalid storage acceptance");
+            } catch (RuntimeException uncertain) {
+                // The receiver may have accepted before throwing. Never automatically replay an uncertain transfer.
+                job.failPermanently("SEED_RETURN_UNCERTAIN");
+                stop("SEED_RETURN_UNCERTAIN");
+                if (NEConfig.ecoCraftingOutputDeliveryDebug) LOGGER.error("ECO cycle seed acceptance is unknown; stopping job {}",
+                    job.link.getCraftingID(), uncertain);
+                return;
+            }
+            if (accepted == 0) continue;
+            if (accepted == current) inventory.list.remove(key); else inventory.list.set(key, current - accepted);
+            host.postChange(key);
+            host.markCpuDirty();
+        }
     }
 
     public void run(boolean completePass) {
@@ -79,8 +128,7 @@ public final class ECOCpuInventoryReturn {
                     BigInteger accepted = ECOBigIntegerStorage.insert(storage, key, amount, Actionable.MODULATE, source);
                     if (accepted.signum() > 0) {
                         changed = true;
-                        if (!host.exactInventory().debit(java.util.Map.of(key, accepted)))
-                            throw new IllegalStateException("CPU exact return exceeded retained inventory");
+                        host.exactInventory().debitTransferred(key, accepted);
                     }
                 } else {
                     long accepted = storage.insert(key, offered, Actionable.MODULATE, source);
@@ -94,9 +142,10 @@ public final class ECOCpuInventoryReturn {
                 }
             }
         } catch (RuntimeException uncertain) {
+            // The receiver may have accepted before throwing. Never automatically replay an uncertain transfer.
             failure = "Inventory return stopped: " + uncertain;
             host.markCpuDirty();
-            throw uncertain;
+            LOGGER.error("CPU inventory return stopped after uncertain acceptance", uncertain);
         } finally {
             if (changed) host.markCpuDirty();
         }

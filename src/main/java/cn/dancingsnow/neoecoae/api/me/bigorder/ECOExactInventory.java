@@ -114,6 +114,17 @@ public final class ECOExactInventory extends ListCraftingInventory {
         return true;
     }
 
+    /** A confirmed external transfer must survive a failing notification. */
+    public void debitTransferred(AEKey key, BigInteger accepted) {
+        var debit = PlannerAmount.of(accepted);
+        var owned = quantity(key);
+        if (!enabled || debit.signum() <= 0 || debit.compareTo(owned) > 0) {
+            throw new IllegalStateException("Invalid exact inventory transfer");
+        }
+        set(key, owned.subtract(debit));
+        listener.onChange(key);
+    }
+
     public void restore(Map<AEKey, BigInteger> inputs) {
         restoreQuantities(fromBigIntegers(inputs));
     }

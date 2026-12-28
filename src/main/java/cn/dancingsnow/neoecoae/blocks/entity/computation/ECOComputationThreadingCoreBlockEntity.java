@@ -169,8 +169,13 @@ public class ECOComputationThreadingCoreBlockEntity extends cn.dancingsnow.neoec
     public void prepareForPermanentRemoval() {
         if (level == null || level.isClientSide()) return;
         for (int i = 0; i < cpus.length; i++) {
+            // Ownership already moved to the core drop; later drop/clear callbacks must not transfer it again.
+            if (packedExactInventories.get(i)) continue;
             ECOCraftingCPU cpu = cpus[i];
-            if (cpu != null) cpu.getLogic().cancel();
+            if (cpu != null) {
+                cpu.getLogic().cancel();
+                if (!cpu.getLogic().hasJob()) cpu.getLogic().storeItemsForRemoval();
+            }
             if (deferredInit[i] != null) {
                 ECOCraftingJobLifecycle.cancelPersistedJob(level, deferredInit[i]);
             }
@@ -193,8 +198,11 @@ public class ECOComputationThreadingCoreBlockEntity extends cn.dancingsnow.neoec
             KeyCounter owned = new KeyCounter();
             ECOCraftingCPU cpu = cpus[i];
             if (cpu != null) {
+                if (cpu.getLogic().inventoryReturnForPersistence().failure() != null) {
+                    continue;
+                }
                 cpu.getLogic().getOwnedItems(owned);
-            } else if (deferredInit[i] != null) {
+            } else if (deferredInit[i] != null && !deferredInit[i].contains("ecoInventoryReturnFailure")) {
                 collectDeferredOwnedItems(deferredInit[i], owned);
             }
             addOwnedDrops(owned, drops, level, pos);
@@ -223,7 +231,12 @@ public class ECOComputationThreadingCoreBlockEntity extends cn.dancingsnow.neoec
             boolean exact = cpu != null ? cpu.getLogic().exactInventory().isEnabled()
                 : deferredInit[i] != null && (deferredInit[i].getBoolean("ecoExactInventory")
                     || deferredInit[i].getCompound("job").getBoolean("exactOrder"));
-            if (!exact) continue;
+            boolean frozen = cpu != null
+                    ? cpu.getLogic().inventoryReturnForPersistence().failure() != null
+                    : deferredInit[i] != null && deferredInit[i].contains("ecoInventoryReturnFailure");
+            if (!exact && !frozen) {
+                continue;
+            }
             CompoundTag saved;
             if (cpu != null) {
                 cpu.getLogic().cancel();
