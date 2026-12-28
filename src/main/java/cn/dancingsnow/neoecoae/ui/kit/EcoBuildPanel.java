@@ -384,7 +384,7 @@ public final class EcoBuildPanel {
             currentUnloaded.addAll(plan.unloadedPositions());
             refreshMaterialsGrid.run();
 
-            if (level.isClientSide()) {
+            if (level.isClientSide() && window.isDisplayed()) {
                 if (!currentConflicts.isEmpty() || !currentUnloaded.isEmpty()) {
                     highlightConflictsClient(level, currentConflicts, currentUnloaded);
                 } else {
