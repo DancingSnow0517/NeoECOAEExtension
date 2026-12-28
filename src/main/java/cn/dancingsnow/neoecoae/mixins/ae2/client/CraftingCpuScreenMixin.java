@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.mixins.ae2.client;
 
+import cn.dancingsnow.neoecoae.api.me.menu.ECOCpuListPageHost;
 import cn.dancingsnow.neoecoae.config.NEConfig;
 import appeng.client.gui.me.crafting.CraftingCPUScreen;
 import appeng.menu.me.crafting.CraftingStatusMenu;
@@ -84,6 +85,11 @@ public abstract class CraftingCpuScreenMixin extends AEBaseScreen<CraftingCPUMen
         if (!(getMenu() instanceof CraftingStatusMenu menu)) return false;
 
         int selectedSerial = menu.getSelectedCpuSerial();
+        if (menu instanceof ECOCpuListPageHost host) {
+            var selected = host.neoecoae$getCpuPage().selected();
+            return selected != null && selected.serial() == selectedSerial && selected.currentJob() != null
+                    && IOverlayTextureHolder.of(selected).neoecoae$getOverlay() != null;
+        }
         return menu.cpuList.cpus().stream().anyMatch(cpu ->
             cpu.serial() == selectedSerial
                 && cpu.currentJob() != null

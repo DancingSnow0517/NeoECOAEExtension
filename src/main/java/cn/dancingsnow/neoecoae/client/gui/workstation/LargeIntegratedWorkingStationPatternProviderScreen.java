@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.client.gui.workstation;
 
+import appeng.client.gui.Icon;
 import appeng.client.gui.ICompositeWidget;
 import appeng.api.config.LockCraftingMode;
 import appeng.core.localization.GuiText;
@@ -43,6 +44,7 @@ public class LargeIntegratedWorkingStationPatternProviderScreen
     private static final int PATTERN_TOP = 22;
     private static final int PATTERN_WIDTH = 162;
     // The middle inventory row has matching horizontal and vertical separators between all nine cells.
+    private static final Blitter LOCKED_PATTERN = Icon.LOCKED.getBlitter().blending(true).opacity(0.35F);
     private static final Blitter PATTERN_ROW_BACKGROUND = Blitter
         .texture("guis/large_integrated_working_station_interface_integrated.png", 256, 256)
         .src(PATTERN_LEFT, 178, PATTERN_WIDTH, WorkstationPatternScroll.ROW_HEIGHT);
@@ -164,12 +166,16 @@ public class LargeIntegratedWorkingStationPatternProviderScreen
             // unlocked every row yet. Locked rows remain visual placeholders because their slots stay
             // inactive in updatePatternSlots(), but the fixed viewport must not collapse into a blank area.
             int pixels = (int) Math.floor(patternScroll.offset());
-            int physicalRows = (menu.getSlots(SlotSemantics.ENCODED_PATTERN).size()
-                + WorkstationPatternScroll.COLUMNS - 1) / WorkstationPatternScroll.COLUMNS;
-            int rowsToDraw = Math.max(WorkstationPatternScroll.VISIBLE_ROWS, physicalRows);
+            int activeRows = menu.getPatternSlotCount() / WorkstationPatternScroll.COLUMNS;
+            int rowsToDraw = Math.max(WorkstationPatternScroll.VISIBLE_ROWS, activeRows);
             for (int row = 0; row < rowsToDraw; row++) {
-                PATTERN_ROW_BACKGROUND.dest(PATTERN_LEFT, PATTERN_TOP + row * WorkstationPatternScroll.ROW_HEIGHT
-                    - pixels).blit(graphics);
+                int rowTop = PATTERN_TOP + row * WorkstationPatternScroll.ROW_HEIGHT - pixels;
+                PATTERN_ROW_BACKGROUND.dest(PATTERN_LEFT, rowTop).blit(graphics);
+                if (row >= activeRows) {
+                    for (int column = 0; column < WorkstationPatternScroll.COLUMNS; column++) {
+                        LOCKED_PATTERN.dest(PATTERN_LEFT + 1 + column * 18, rowTop + 1).blit(graphics);
+                    }
+                }
             }
         } finally {
             graphics.pose().popPose();

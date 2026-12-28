@@ -94,6 +94,7 @@
     "ae2.client.SetStockAmountScreenMixin",
     "ae2.client.FluidHatchNumberEntryWidgetMixin",
     "ae2.client.CpuSelectionListMixin",
+    "ae2.client.CpuSelectionListPagingMixin",
     "ae2.client.CraftConfirmScreenMixin",
     "ae2.client.CraftingJobStatusPacketMixin",
     "ae2.client.MEStorageScreenPinnedMixin",
