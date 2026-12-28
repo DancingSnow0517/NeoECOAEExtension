@@ -65,6 +65,20 @@ public final class ECOPlanningService {
         return request;
     }
 
+    /** Retain the recipe context for CPU remaining-work searches; confirmation is already final. */
+    public static @Nullable ECOPlanningImprovements startImprovements(ECOCraftingPlannerService.Session session,
+            ECOPlanningResult result) {
+        var network = session.currentNetwork();
+        if (network == null || !network.multiplePaths()
+                || !result.executable()) {
+            return null;
+        }
+        if (result.improvements() != null) return result.improvements();
+        var context = new ECOPlanningImprovements(session);
+        result.setImprovements(context);
+        return context;
+    }
+
     static ICraftingPlan plan(ECOCraftingPlannerService.Session session, AEKey goal, long requestedAmount,
                                       CalculationStrategy strategy) throws InterruptedException {
         return plan(session, goal, requestedAmount, strategy, ECOPlanningService::checkpoint, null);
@@ -164,6 +178,9 @@ public final class ECOPlanningService {
             }
             searchState = result != null && result.routeSearchIncomplete() ? LIMITED
                 : candidate != plan && !executable ? FAILED : COMPLETE;
+            if (candidateResult != null) {
+                startImprovements(session, candidateResult);
+            }
             completion.complete(candidate);
         }
 

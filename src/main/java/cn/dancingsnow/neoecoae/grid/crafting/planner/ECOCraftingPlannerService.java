@@ -131,6 +131,7 @@ public final class ECOCraftingPlannerService {
         private final Set<ResourceLocation> fuzzyPlanningItemIds;
         private final long planningRequestId = ECOPlanningStageLogger.nextRequestId();
         private ECOPlanningBudget planningBudget;
+        private boolean remainingSearch;
         private volatile CompiledNetwork compiled;
         private volatile CondensationGraph condensation;
         private volatile AcyclicRoutePlan ordinaryRoute;
@@ -429,6 +430,10 @@ public final class ECOCraftingPlannerService {
         }
 
         private void ensureCompiled(ECOCancellation cancellation) throws InterruptedException {
+            if (remainingSearch) {
+                cancellation.checkpoint();
+                return;
+            }
             if (compiled != null && (condensation != null || ordinaryRoute != null)
                     && compiledContractGeneration == AE2PatternIntrospection.reloadGeneration()) {
                 long reused = ECOPlanningStageLogger.start();
@@ -494,6 +499,46 @@ public final class ECOCraftingPlannerService {
             }
         }
 
+        boolean belongsTo(ICraftingService service) {
+            return craftingService == service;
+        }
+
+        boolean isStructureCurrent() {
+            return compiled != null && compiledProviderRevision >= 0
+                    && compiledProviderRevision == CompiledStructureCache.revision(craftingService)
+                    && compiledContractGeneration == AE2PatternIntrospection.reloadGeneration();
+        }
+
+        @org.jetbrains.annotations.Nullable
+        CompiledNetwork currentNetwork() {
+            return isStructureCurrent() ? compiled : null;
+        }
+
+        Session forkRemaining(PlannerInventorySnapshot stock, ECOCancellation cancellation) {
+            var network = currentNetwork();
+            if (network == null) {
+                throw new IllegalStateException("STALE_PLANNING_STRUCTURE");
+            }
+            var fork = new Session(craftingService, goal, stock, cyclePlanningEnabled,
+                    ignorePatternSubstitutions, fuzzyPlanningItemIds, false);
+            // The running CPU owns its inputs and may not request fresh emissions.
+            fork.compiled = new CompiledNetwork(
+                    goal, network.producers(), Set.of(),
+                    network.reachablePatternCount(), network.edgeCount(), network.fastProducers(),
+                    network.multiplePaths(), network.materialRoute(), network.materialAlternatives()
+            );
+            fork.condensation = condensation;
+            fork.ordinaryRoute = ordinaryRoute;
+            fork.liteCraftingMode = liteCraftingMode;
+            fork.compiledProviderRevision = compiledProviderRevision;
+            fork.compiledContractGeneration = compiledContractGeneration;
+            fork.remainingSearch = true;
+            fork.planningBudget = new ECOPlanningBudget(
+                    cancellation, ECOPlanningImprovements.MAX_WORK, ECOPlanningImprovements.MAX_NANOS, System::nanoTime
+            );
+            return fork;
+        }
+
         PlannerInventorySnapshot inventorySnapshot() { return inventorySnapshot; }
 
         private void logTotal(long startedNanos, ECOPlanningResult result) {
@@ -556,6 +601,9 @@ public final class ECOCraftingPlannerService {
             result.setLiteCraftingMode(liteCraftingMode);
             if ((Object) result.plan() instanceof ECOCraftingPlanDiagnostics diagnostics) {
                 diagnostics.neoecoae$setPlanningResult(result);
+            }
+            if (remainingSearch) {
+                return;
             }
             if (result.plan() != null) {
                 ECOPlanningResultRegistry.register(result.plan(), result);

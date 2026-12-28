@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.grid.crafting.execution.cpu;
 
+import cn.dancingsnow.neoecoae.grid.crafting.execution.job.ECOCraftingPlanUpdater;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.output.ECOCpuInventoryReturn;
 import cn.dancingsnow.neoecoae.integration.ae2craftingtime.ECOCraftingTimeCompat;
 
@@ -115,6 +116,7 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
      */
     @Getter
     private boolean cantStoreItems = false;
+    private final ECOCraftingPlanUpdater planUpdater = new ECOCraftingPlanUpdater(this);
     private final ECOCpuInventoryReturn inventoryReturn = new ECOCpuInventoryReturn(this);
     private final java.util.Set<AEKey> returningKeys = new java.util.LinkedHashSet<>();
     private boolean returningItemsToNetwork;
@@ -204,6 +206,7 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
         if (job == null || job.suspended) {
             return;
         }
+        planUpdater.tick(currentTick);
         taskScheduler.beginResolveTick(currentTick);
         try {
             if (!ECOCraftingDispatchPolicyRegistry.mayTick(createCpuContext(currentTick))) {
@@ -616,6 +619,7 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
 
     void setJobFromPersistence(@Nullable ExecutingCraftingJob restoredJob) {
         releaseExactRefillSchedule();
+        planUpdater.reset();
         this.job = restoredJob;
         viewRevision++;
         super.job = restoredJob;
@@ -625,6 +629,7 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
     public void setJobFromLifecycle(@Nullable ExecutingCraftingJob nextJob) {
         releaseExactRefillSchedule();
         if (nextJob != null && this.job != null) nextJob.inheritCraftingGraph(this.job);
+        planUpdater.reset();
         this.job = nextJob;
         viewRevision++;
         super.job = nextJob;

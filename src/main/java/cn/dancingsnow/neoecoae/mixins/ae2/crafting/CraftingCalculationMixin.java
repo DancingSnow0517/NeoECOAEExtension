@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.mixins.ae2.crafting;
 
+import cn.dancingsnow.neoecoae.grid.crafting.planner.ECOPlanningService;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.CalculationStrategy;
 import appeng.api.networking.crafting.ICraftingPlan;
@@ -219,6 +220,9 @@ public abstract class CraftingCalculationMixin implements ECOCraftingCalculation
             diagnostics.neoecoae$setPlanningResult(diagnostic);
         }
         if (selected != null && PlanIdentity.matches(plan, selected.plan())) {
+            if (neoecoae$plannerSession != null) {
+                ECOPlanningService.startImprovements(neoecoae$plannerSession, selected);
+            }
             ECOPlanningResultRegistry.register(plan, selected);
         }
     }

@@ -53,6 +53,15 @@ public final class ECOPlanningResult {
     private java.util.Map<appeng.api.stacks.AEKey, PlannerAmount> exactMissingItems = java.util.Map.of();
     private Set<ResourceLocation> fuzzyPlanningItemIds = Set.of();
     private final UUID planningId;
+    private volatile @Nullable cn.dancingsnow.neoecoae.grid.crafting.planner.ECOPlanningImprovements improvements;
+
+    public @Nullable cn.dancingsnow.neoecoae.grid.crafting.planner.ECOPlanningImprovements improvements() {
+        return improvements;
+    }
+
+    public void setImprovements(cn.dancingsnow.neoecoae.grid.crafting.planner.ECOPlanningImprovements improvements) {
+        this.improvements = improvements;
+    }
     private volatile ECOExecutionRequirement executionRequirement;
     private volatile @Nullable ECOExecutionPlan executionPlan;
     private volatile @Nullable String executionPlanError;

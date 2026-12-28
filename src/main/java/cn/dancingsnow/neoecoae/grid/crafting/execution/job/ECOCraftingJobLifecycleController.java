@@ -55,6 +55,9 @@ public final class ECOCraftingJobLifecycleController {
 
         var attachedPlanningResult = (Object) plan instanceof ECOCraftingPlanDiagnostics diagnostics
                 ? diagnostics.neoecoae$getPlanningResult() : null;
+        if (attachedPlanningResult == null) {
+            attachedPlanningResult = ECOPlanningResultRegistry.findExact(plan);
+        }
         var contract = ECOPlanningResultRegistry.resolveContract(plan, attachedPlanningResult);
         var executionPlan = contract == null ? ECOPlanningResultRegistry.resolveExecutionPlan(plan)
                 : contract.executionPlan();
@@ -98,6 +101,12 @@ public final class ECOCraftingJobLifecycleController {
         );
         if (contract != null) {
             job.fuzzyPlanningItemIds = contract.fuzzyPlanningItemIds();
+            if (attachedPlanningResult != null && contract.planningId().equals(attachedPlanningResult.planningId())) {
+                var improvements = attachedPlanningResult.improvements();
+                if (improvements != null && improvements.belongsTo(grid.getCraftingService())) {
+                    job.improvements = improvements;
+                }
+            }
         }
         if (plan instanceof ECOExactCraftingPlan exact) {
             job.fuzzyPlanningItemIds = exact.fuzzyPlanningItemIds();

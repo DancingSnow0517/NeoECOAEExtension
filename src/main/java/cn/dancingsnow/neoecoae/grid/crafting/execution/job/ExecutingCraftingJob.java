@@ -93,9 +93,12 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
         super.tasks = legacyTasks;
     }
     @Nullable
-    public final ECOExecutionPlan executionPlan;
+    public ECOExecutionPlan executionPlan;
     @Nullable
-    public final ECOExecutionRuntime executionRuntime;
+    public ECOExecutionRuntime executionRuntime;
+    @Nullable cn.dancingsnow.neoecoae.grid.crafting.planner.ECOPlanningImprovements improvements;
+    final Set<AEKey> seedKeys = new HashSet<>();
+    final long reservedBytes;
     private ECOGrowthDispatchBarrier growthBarrier;
     public final ElapsedTimeTracker timeTracker;
     public GenericStack finalOutput;
@@ -182,6 +185,10 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
             @Nullable Integer playerId
     ) {
         this.finalOutput = plan.finalOutput();
+        this.reservedBytes = plan.bytes();
+        if (executionPlan != null) {
+            executionPlan.phases().forEach(phase -> seedKeys.addAll(phase.plannerInitialSeed().keySet()));
+        }
         this.graphPlan = plan;
         this.remainingAmount = this.finalOutput.amount();
         this.exactOrder = plan instanceof ECOExactCraftingPlan;
@@ -254,6 +261,7 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
         this.graphData = data.contains("craftingGraph", Tag.TAG_COMPOUND) ? data.getCompound("craftingGraph") : null;
 
         this.finalOutput = ECOKeyFactory.readTag(data.getCompound(NBT_FINAL_OUTPUT));
+        this.reservedBytes = data.getLong("optimizationReservedBytes");
         this.remainingAmount = data.getLong(NBT_REMAINING_AMOUNT);
         this.exactOrder = data.getBoolean("exactOrder");
         var fuzzyItems = new HashSet<net.minecraft.resources.ResourceLocation>();
@@ -320,6 +328,15 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
         }
         this.executionPlan = restoredPlan;
         this.executionRuntime = restoredRuntime;
+        if (restoredPlan != null) {
+            restoredPlan.phases().forEach(phase -> seedKeys.addAll(phase.plannerInitialSeed().keySet()));
+        }
+        for (var tag : data.getList("optimizationSeeds", Tag.TAG_COMPOUND)) {
+            var key = ECOKeyFactory.fromTagGeneric((CompoundTag) tag);
+            if (key != null) {
+                seedKeys.add(key);
+            }
+        }
         this.suspended = data.getBoolean(NBT_SUSPENDED) || executionMetadataLost;
         this.permanentExecutionError = data.contains(NBT_PERMANENT_EXECUTION_ERROR, Tag.TAG_STRING)
             ? data.getString(NBT_PERMANENT_EXECUTION_ERROR) : null;
@@ -501,6 +518,10 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
         ListTag stopped = new ListTag();
         stoppedProcessingOutputs.forEach(key -> stopped.add(key.toTagGeneric()));
         if (!stopped.isEmpty()) data.put("stoppedProcessingOutputs", stopped);
+        data.putLong("optimizationReservedBytes", reservedBytes);
+        var seeds = new net.minecraft.nbt.ListTag();
+        seedKeys.forEach(key -> seeds.add(key.toTagGeneric()));
+        data.put("optimizationSeeds", seeds);
         data.put(NBT_TIME_TRACKER, timeTracker.writeToNBT());
 
         final ListTag list = new ListTag();
@@ -557,6 +578,17 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
             var task = tasks.get(member);
             return task == null ? 0L : task.value;
         });
+    }
+
+    void replaceRemainingPlan(ExecutingCraftingJob prepared) {
+        timeTracker.replaceRemainingWork(prepared.timeTracker);
+        tasks.clear();
+        tasks.putAll(prepared.tasks);
+        executionPlan = prepared.executionPlan;
+        executionRuntime = prepared.executionRuntime;
+        growthBarrier = null;
+        invalidateProcessingSteps();
+        seedKeys.addAll(prepared.seedKeys);
     }
 
     public void failPermanently(String reason) {
