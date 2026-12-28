@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.multiblock.placement;
 
+import org.jetbrains.annotations.Nullable;
 import cn.dancingsnow.neoecoae.all.NEMultiBlocks;
 import cn.dancingsnow.neoecoae.all.NEBlocks;
 import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockRequirements;
@@ -201,8 +202,14 @@ public final class MultiBlockPlacementService {
         }
 
         WorldPlannedBlock current = session.getCurrentBlock();
-        if (current.replaces() != null && session.getSkippedBlockCount() > 0) {
-            return PlacementTickResult.MISSING_ITEMS;
+        if (current.replaces() != null && !canUpgradeSwitch(current.replaces().targetState(), current.targetState())) {
+            if (session.getSkippedBlockCount() > 0) {
+                return PlacementTickResult.MISSING_ITEMS;
+            }
+            var failure = checkRemainingWall(level, session, player);
+            if (failure != null) {
+                return failure;
+            }
         }
         if (!isBuildPositionAvailable(level, current.worldPos()) || !level.mayInteract(player, current.worldPos())) {
             return PlacementTickResult.BLOCKED;
@@ -216,6 +223,30 @@ public final class MultiBlockPlacementService {
         }
         session.advance(PLACEMENT_DELAY_TICKS);
         return session.isFinished() ? PlacementTickResult.COMPLETED : PlacementTickResult.ADVANCED;
+    }
+
+    /** An extension can leave new columns incomplete, but must not open the old wall on a known shortage. */
+    @Nullable
+    private static PlacementTickResult checkRemainingWall(ServerLevel level, MultiBlockBuildSession session,
+                                                         ServerPlayer player) {
+        var materials = new ArrayList<RequiredItem>();
+        for (var block : session.remainingBlocks()) {
+            var old = block.replaces();
+            if (old == null || !isBuildPositionAvailable(level, block.worldPos())
+                || !level.mayInteract(player, block.worldPos())) {
+                return PlacementTickResult.BLOCKED;
+            }
+            var actual = level.getBlockState(block.worldPos());
+            if (acceptsExisting(level, block, actual)) {
+                continue;
+            }
+            if (!actual.is(old.targetState().getBlock()) || !old.requirement().accepts(actual)) {
+                return PlacementTickResult.BLOCKED;
+            }
+            mergeItem(materials, block.requiredItem());
+        }
+        return player.isCreative() || hasRequiredItems(player, materials)
+            ? null : PlacementTickResult.MISSING_ITEMS;
     }
 
     private static boolean placeBuildBlock(ServerLevel level, WorldPlannedBlock worldBlock, ServerPlayer player) {
@@ -234,7 +265,9 @@ public final class MultiBlockPlacementService {
             return false;
         }
         if (!player.isCreative()
-            && countMatchingItems(player, worldBlock.requiredItem()) < worldBlock.requiredItem().getCount()) return true;
+            && countMatchingItems(player, worldBlock.requiredItem()) < worldBlock.requiredItem().getCount()) {
+            return false;
+        }
         List<ItemStack> refunds = List.of();
         if (replacing) {
             var breakEvent = new BlockEvent.BreakEvent(level, worldBlock.worldPos(), existingState, player);
@@ -345,7 +378,15 @@ public final class MultiBlockPlacementService {
         }
 
         for (int slot = 0; slot < itemHandler.getSlots(); slot++) {
-            count += countMatchingItems(itemHandler.getStackInSlot(slot), target, visitedHandlers);
+            var nested = itemHandler.getStackInSlot(slot);
+            if (ItemStack.isSameItemSameTags(nested, target)) {
+                var available = itemHandler.extractItem(slot, nested.getCount(), true);
+                if (ItemStack.isSameItemSameTags(available, target)) {
+                    count += Math.min(available.getCount(), nested.getCount());
+                }
+            } else {
+                count += countMatchingItems(nested, target, visitedHandlers);
+            }
         }
         return count;
     }

@@ -36,6 +36,10 @@ public class MultiBlockBuildSession {
         return pendingBlocks.get(nextBlockIndex);
     }
 
+    List<WorldPlannedBlock> remainingBlocks() {
+        return pendingBlocks.subList(nextBlockIndex, pendingBlocks.size());
+    }
+
     public void advance(int nextDelay) {
         nextBlockIndex++;
         waitTicks = Math.max(0, nextDelay);
