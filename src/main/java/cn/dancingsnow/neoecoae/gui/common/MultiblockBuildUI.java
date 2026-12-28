@@ -43,13 +43,20 @@ public final class MultiblockBuildUI {
         MultiBlockBuildController controller = host.getBuildController();
         return create(new Config(host::getSelectedBuildLength, host.getMinBuildLength(), host.getMaxBuildLength(),
             length -> controller.setBuildLength(player, length), delta -> controller.changeBuildLength(player, delta),
-            host::isMirrorBuild, () -> controller.setMirrorBuild(player, !host.isMirrorBuild()),
-            () -> !host.isFormed() && !host.isBuildInProgress() && host.getBuildDefinition() != null,
-            () -> controller.autoBuild(player)));
+            () -> host.isFormed() ? host.isMirrored() : host.isMirrorBuild(), () -> controller.setMirrorBuild(player, !host.isMirrorBuild()),
+            () -> !host.isBuildInProgress() && host.getBuildDefinition() != null,
+            () -> controller.autoBuild(player)), () -> controller.switchMode().ordinal(),
+                () -> controller.cycleSwitch(player), host::isFormed);
     }
 
     public static Elements create(Config config) {
-        Context context = new Context(config);
+        return create(config, () -> 0, () -> {}, () -> false);
+    }
+
+    private static Elements create(
+            Config config, IntSupplier mode, Runnable cycle, BooleanSupplier formed
+    ) {
+        Context context = new Context(config, mode, cycle, formed);
         UIElement window = NeoUiJsonLoader.load(LAYOUT, context);
         context.attach(window);
         Button open = HostSideButtonBar.createButton().noText().addPostIcon(AETextures.icon(ECOIcon.CRAFT_HAMMER))
@@ -66,8 +73,15 @@ public final class MultiblockBuildUI {
         private UIElement dragBar;
         private TextField lengthInput;
 
-        private Context(Config config) {
+        private final IntSupplier mode;
+        private final Runnable cycle;
+        private final BooleanSupplier formed;
+
+        private Context(Config config, IntSupplier mode, Runnable cycle, BooleanSupplier formed) {
             this.config = config;
+            this.mode = mode;
+            this.cycle = cycle;
+            this.formed = formed;
         }
 
         @Override
@@ -78,7 +92,8 @@ public final class MultiblockBuildUI {
                     Component.translatable("gui.neoecoae.multiblock.close_builder"));
                 case "length_field" -> editable(lengthField());
                 case "length_step" -> editable(lengthStep(node.get("step").getAsInt()));
-                case "mirror" -> editable(mirrorSwitch());
+                case "mirror" -> mirrorSwitch();
+                case "switch_mode" -> editable(switchButton());
                 case "build" -> editable(HostSubWindowControls.textButton(() ->
                     Component.translatable("gui.neoecoae.multiblock.build"))
                     .setOnClick(event -> lengthInput.updateScreen())
@@ -125,8 +140,39 @@ public final class MultiblockBuildUI {
                 .setOnServerClick(event -> config.changeLength().accept(step));
         }
 
+        private Button switchButton() {
+            var value = new BindableValue<Integer>(mode.getAsInt());
+            value.bind(DataBindingBuilder.intValS2C(mode::getAsInt).build());
+            value.setDisplay(false);
+            var button = HostSubWindowControls.textButton(() -> Component.literal(switch (value.getValue()) {
+                case 2 -> "I";
+                case 3 -> "II";
+                default -> "–";
+            })).setOnServerClick(event -> cycle.run());
+            button.addChild(value);
+            value.registerValueListener(current -> button.setDisplay(current != 0));
+            button.setDisplay(value.getValue() != 0);
+            button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
+                String key = switch (value.getValue()) {
+                    case 2 -> "normal";
+                    case 3 -> "high";
+                    default -> "casing";
+                };
+                event.hoverTooltips = HoverTooltips.empty().append(
+                        Component.translatable("gui.neoecoae.multiblock.switch." + key)
+                );
+            });
+            return button;
+        }
+
         private Button mirrorSwitch() {
             Button button = new Button().noText().setOnServerClick(event -> config.toggleMirrored().run());
+            var allowed = new BindableValue<Boolean>(config.editable().getAsBoolean() && !formed.getAsBoolean());
+            allowed.bind(DataBindingBuilder.boolS2C(() -> config.editable().getAsBoolean() && !formed.getAsBoolean()).build());
+            allowed.registerValueListener(button::setActive);
+            allowed.setDisplay(false);
+            button.addChild(allowed);
+            button.setActive(allowed.getValue());
             BindableValue<Boolean> mirrored = new BindableValue<>(config.mirrored().getAsBoolean());
             mirrored.bind(DataBindingBuilder.boolS2C(config.mirrored()::getAsBoolean).build());
             mirrored.registerValueListener(value -> updateMirror(button, Boolean.TRUE.equals(value)));

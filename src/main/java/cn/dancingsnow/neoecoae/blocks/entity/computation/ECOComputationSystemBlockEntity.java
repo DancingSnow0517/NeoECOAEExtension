@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.blocks.entity.computation;
 
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockDefinitions;
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMachineKind;
 import appeng.api.config.CpuSelectionMode;
 import appeng.api.networking.IGridNodeListener;
 import appeng.api.orientation.OrientationStrategies;
@@ -88,6 +90,7 @@ public class ECOComputationSystemBlockEntity extends NEBlockEntity<NEComputation
     @Getter
     private final MultiBlockBuildController buildController = new MultiBlockBuildController(this);
     // Transient derived state rebuilt by the calculator; the BlockState property is render-only persistence.
+    @lombok.Getter
     @Setter
     private boolean mirrored;
 
@@ -581,7 +584,9 @@ public class ECOComputationSystemBlockEntity extends NEBlockEntity<NEComputation
 
     @Override
     public @Nullable MultiBlockDefinition getBuildDefinition() {
-        return NEMultiBlocks.getComputationSystemDefinition(tier);
+        return ECOMultiblockDefinitions.resolve(
+                this, ECOMachineKind.COMPUTATION, tier, () -> NEMultiBlocks.getComputationSystemDefinition(tier)
+        );
     }
 
     @Override

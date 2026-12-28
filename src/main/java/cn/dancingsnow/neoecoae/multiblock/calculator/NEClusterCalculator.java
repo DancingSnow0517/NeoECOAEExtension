@@ -213,7 +213,17 @@ public abstract class NEClusterCalculator<C extends NECluster<C>> extends NEFoot
     }
 
     public static <T> boolean validateBlock(Level level, BlockPos pos, BiPredicate<BlockState, T> fn, T value) {
-        return fn.test(level.getBlockState(pos), value);
+        BlockState actual = level.getBlockState(pos);
+        boolean accepted = fn.test(actual, value);
+        Block block = value instanceof Block direct ? direct
+            : value instanceof java.util.function.Supplier<?> supplier && supplier.get() instanceof Block held ? held : null;
+        if (block == null) return accepted;
+        BlockState expected = block.defaultBlockState();
+        var role = ECOMultiblockParts.acceptsExpected(
+            ECOMultiblockParts.context(level, pos), expected);
+        return ECOMultiblockRequirements.accepts(
+            new ECOMultiblockRequirements.Context(level, pos.immutable(), expected, actual),
+            role == null ? accepted : role);
     }
 
     public static BlockPos expandTowards(Level level, Direction direction, BlockPos start, java.util.function.Supplier<? extends Block> type) {
@@ -438,8 +448,16 @@ public abstract class NEClusterCalculator<C extends NECluster<C>> extends NEFoot
         java.util.function.Supplier<? extends Block> block,
         Direction facing
     ) {
-        return (state, pos) -> state.is(block.get())
-            && state.getValue(BlockStateProperties.HORIZONTAL_FACING) == facing;
+        BlockState expected = block.get().defaultBlockState();
+        if (expected.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) expected = expected.setValue(BlockStateProperties.HORIZONTAL_FACING, facing);
+        BlockState wanted = expected;
+        return (state, pos) -> {
+            var role = ECOMultiblockParts.acceptsExpected(
+                new ECOMultiblockParts.Context(null, pos.immutable(), state, null), wanted);
+            return ECOMultiblockRequirements.accepts(
+                new ECOMultiblockRequirements.Context(null, pos.immutable(), wanted, state),
+                role == null ? state.is(block.get()) && state.getOptionalValue(BlockStateProperties.HORIZONTAL_FACING).orElse(facing) == facing : role);
+        };
     }
 
     protected record ControllerContext<T extends NEBlockEntity<?, ?>>(

@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.multiblock.placement;
 
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockRequirement;
+
 import cn.dancingsnow.neoecoae.multiblock.definition.MultiBlockContext;
 import lombok.Getter;
 import net.minecraft.core.BlockPos;
@@ -22,8 +24,14 @@ public class MultiBlockPlanContext extends MultiBlockContext {
         plannedBlocks.add(new PlannedBlock(
             pos.immutable(),
             blockState,
-            blockState.getBlock().asItem().getDefaultInstance().copy()
+            MultiBlockItemFormResolver.requiredItem(blockState)
         ));
+    }
+
+    @Override
+    public void setRequirement(BlockPos pos, ECOMultiblockRequirement requirement) {
+        plannedBlocks.add(new PlannedBlock(pos.immutable(), requirement.defaultState(),
+            MultiBlockItemFormResolver.requiredItem(requirement.defaultState()), requirement));
     }
 
     @Override

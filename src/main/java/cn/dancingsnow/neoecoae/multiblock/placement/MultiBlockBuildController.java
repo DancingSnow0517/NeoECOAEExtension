@@ -1,5 +1,8 @@
 package cn.dancingsnow.neoecoae.multiblock.placement;
 
+import cn.dancingsnow.neoecoae.all.NEMultiBlocks;
+import cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity;
+import cn.dancingsnow.neoecoae.multiblock.network.NENetworkSwitchUtil;
 import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockReplacement;
 import cn.dancingsnow.neoecoae.platform.JdkCompat;
 
@@ -22,7 +25,25 @@ import java.util.UUID;
  * their existing NBT keys and network field layout do not change.
  */
 public final class MultiBlockBuildController {
+    private static final int FIXED_COLUMNS = 4;
     private final Host host;
+    private SwitchMode selectedSwitch = SwitchMode.CASING;
+    private SwitchMode extensionSwitch = SwitchMode.CASING;
+
+    public enum SwitchMode {
+        UNSUPPORTED, CASING, NORMAL, HIGH_ENERGY;
+
+        SwitchMode next(SwitchMode installed) {
+            return switch (this) {
+                case CASING -> NORMAL;
+                case NORMAL -> HIGH_ENERGY;
+                case HIGH_ENERGY -> installed;
+                case UNSUPPORTED -> UNSUPPORTED;
+            };
+        }
+    }
+
+
     private MultiBlockBuildSession buildSession;
     private UUID buildPlayerId;
     private final cn.dancingsnow.neoecoae.multiblock.BuildPreviewState terminalPreview=new cn.dancingsnow.neoecoae.multiblock.BuildPreviewState();
@@ -55,7 +76,7 @@ public final class MultiBlockBuildController {
         ServerPlayer buildPlayer = buildPlayerId == null
             ? null
             : serverLevel.getServer().getPlayerList().getPlayer(buildPlayerId);
-        if (buildPlayer == null) {
+        if (buildPlayer == null || buildPlayer.level() != serverLevel || !host.canPlayerInteract(buildPlayer)) {
             finish(false);
             return;
         }
@@ -65,7 +86,13 @@ public final class MultiBlockBuildController {
             case WAITING, ADVANCED -> {
             }
             case COMPLETED -> finish(true);
-            case MISSING_ITEMS, BLOCKED -> {
+            case MISSING_ITEMS -> {
+                buildSession.skip(1);
+                if (buildSession.isFinished()) {
+                    finish(true);
+                }
+            }
+            case BLOCKED -> {
                 reportFailure(buildPlayer, MultiBlockPlacementService.placementFailureMessage(
                     buildPlayer, placement, buildSession.getCurrentBlock()));
                 finish(false);
@@ -100,16 +127,67 @@ public final class MultiBlockBuildController {
         host.buildStateChanged();
     }
 
+    public SwitchMode switchMode() {
+        return switchMode(host.getBuildDefinition());
+    }
+
+    private SwitchMode switchMode(@Nullable MultiBlockDefinition base) {
+        if ((base != NEMultiBlocks.CRAFTING_SYSTEM_L9 && base != NEMultiBlocks.COMPUTATION_SYSTEM_L9)
+            || !(host instanceof NEBlockEntity<?, ?> entity) || entity.getTier() == null
+            || !NENetworkSwitchUtil.canUseNetworkSwitch(entity.getTier())) {
+            return SwitchMode.UNSUPPORTED;
+        }
+        if (!host.isFormed()) return selectedSwitch;
+        SwitchMode installed = installedSwitch();
+        return switch (installed) {
+            case HIGH_ENERGY -> installed;
+            case NORMAL -> extensionSwitch == SwitchMode.HIGH_ENERGY ? extensionSwitch : installed;
+            default -> extensionSwitch;
+        };
+    }
+
+    private SwitchMode installedSwitch() {
+        if (host.hasHighEnergyNetworkSwitch()) return SwitchMode.HIGH_ENERGY;
+        return host.hasNormalNetworkSwitch() ? SwitchMode.NORMAL : SwitchMode.CASING;
+    }
+
+    public void cycleSwitch(Player player) {
+        if (!host.canPlayerInteract(player) || isBusy()) return;
+        SwitchMode current = switchMode();
+        if (current == SwitchMode.UNSUPPORTED) return;
+        if (host.isFormed()) {
+            extensionSwitch = current.next(installedSwitch());
+        } else {
+            selectedSwitch = current.next(SwitchMode.CASING);
+        }
+        host.buildStateChanged();
+    }
+
+    private @Nullable MultiBlockDefinition selectedDefinition() {
+        MultiBlockDefinition base = host.getBuildDefinition();
+        return withSwitch(base, switchMode(base));
+    }
+
+    public static @Nullable MultiBlockDefinition withSwitch(@Nullable MultiBlockDefinition base, SwitchMode mode) {
+        if (base == NEMultiBlocks.CRAFTING_SYSTEM_L9) {
+            if (mode == SwitchMode.NORMAL) return NEMultiBlocks.CRAFTING_L9_NORMAL;
+            if (mode == SwitchMode.HIGH_ENERGY) return NEMultiBlocks.CRAFTING_L9_HIGH_ENERGY;
+        } else if (base == NEMultiBlocks.COMPUTATION_SYSTEM_L9) {
+            if (mode == SwitchMode.NORMAL) return NEMultiBlocks.COMPUTATION_L9_NORMAL;
+            if (mode == SwitchMode.HIGH_ENERGY) return NEMultiBlocks.COMPUTATION_L9_HIGH_ENERGY;
+        }
+        return base;
+    }
+
     public void autoBuild(Player player) {
         if (!host.canPlayerInteract(player)
             || !(host.getBuildLevel() instanceof ServerLevel serverLevel)
             || !(player instanceof ServerPlayer serverPlayer)
-            || host.isFormed()
             || isBusy()) {
             return;
         }
 
-        MultiBlockDefinition definition = host.getBuildDefinition();
+        MultiBlockDefinition definition = selectedDefinition();
         if (definition == null) {
             return;
         }
@@ -119,24 +197,19 @@ public final class MultiBlockBuildController {
             definition.getExpandMax()
         );
         host.setSelectedBuildLength(buildLength);
-        MultiBlockPlacementPlan plan = MultiBlockPlacementService.preview(
-            serverLevel,
-            host.getBuildPosition(),
-            host.getBuildState(),
-            definition,
-            buildLength,
-            host.isMirrorBuild()
-        );
-        if (!plan.getConflictPositions().isEmpty()) {
-            BlockPos conflict = plan.getConflictPositions().get(0);
-            reportFailure(serverPlayer, Component.translatable("gui.neoecoae.multiblock.build_space_blocked",
-                conflict.getX(), conflict.getY(), conflict.getZ()));
+        var plan = createPlan(serverLevel, definition, buildLength);
+        if (plan == null) {
+            reportFailure(serverPlayer, Component.translatable("gui.neoecoae.multiblock.extend_only"));
             return;
         }
-        if (!serverPlayer.isCreative()
-            && !MultiBlockPlacementService.hasRequiredItems(serverPlayer, plan.getRequiredItems())) {
-            reportFailure(serverPlayer, MultiBlockPlacementService.missingItemsMessage(serverPlayer, plan.getRequiredItems()));
-            return;
+        if (!plan.getConflictPositions().isEmpty()) {
+            var conflict = plan.getConflictPositions().get(0);
+            serverPlayer.displayClientMessage(Component.translatable("gui.neoecoae.multiblock.build_space_blocked",
+                    conflict.getX(), conflict.getY(), conflict.getZ()), false);
+        }
+        if (!serverPlayer.isCreative() && !MultiBlockPlacementService.hasRequiredItems(serverPlayer, plan.getRequiredItems())) {
+            serverPlayer.displayClientMessage(MultiBlockPlacementService.missingItemsMessage(
+                    serverPlayer, plan.getRequiredItems()), false);
         }
 
         if (plan.getMissingBlocks().isEmpty()) {
@@ -167,7 +240,7 @@ public final class MultiBlockBuildController {
     }
 
     public void setMirrorBuild(Player player, boolean mirrorBuild) {
-        if (!host.canPlayerInteract(player) || isBusy()) {
+        if (!host.canPlayerInteract(player) || host.isFormed() || isBusy()) {
             return;
         }
         host.setMirrorBuild(mirrorBuild);
@@ -176,10 +249,10 @@ public final class MultiBlockBuildController {
 
     public @Nullable MultiBlockPlacementPlan createLocalPreviewPlan() {
         Level level = host.getBuildLevel();
-        if (level == null || host.isFormed()) {
+        if (level == null) {
             return null;
         }
-        MultiBlockDefinition definition = host.getBuildDefinition();
+        MultiBlockDefinition definition = selectedDefinition();
         if (definition == null) {
             return null;
         }
@@ -188,14 +261,37 @@ public final class MultiBlockBuildController {
             definition.getExpandMin(),
             definition.getExpandMax()
         );
-        return MultiBlockPlacementService.preview(
-            level,
-            host.getBuildPosition(),
-            host.getBuildState(),
-            definition,
-            buildLength,
-            host.isMirrorBuild()
-        );
+        return createPlan(level, definition, buildLength);
+    }
+
+    /** A formed system may upgrade its switch without adding another column. */
+    private @Nullable MultiBlockPlacementPlan createPlan(Level level, MultiBlockDefinition definition, int buildLength) {
+        if (!host.isFormed()) {
+            return MultiBlockPlacementService.preview(level, host.getBuildPosition(), host.getBuildState(),
+                definition, buildLength, host.isMirrorBuild());
+        }
+        int formedLength = getFormedBuildLength();
+        if (formedLength < definition.getExpandMin() || buildLength < formedLength
+            || (buildLength == formedLength && !hasPendingUpgrade())) {
+            return null;
+        }
+        return MultiBlockPlacementService.previewExtension(level, host.getBuildPosition(), host.getBuildState(),
+            definition, formedLength, buildLength, host.isMirrored());
+    }
+
+    private boolean hasPendingUpgrade() {
+        SwitchMode mode = switchMode();
+        return mode != SwitchMode.UNSUPPORTED && mode != installedSwitch();
+    }
+
+    /** Repeat count of the formed structure: its footprint spans the repeats plus four fixed columns. */
+    private int getFormedBuildLength() {
+        if (!(host instanceof NEBlockEntity<?, ?> entity) || entity.getCluster() == null) {
+            return 0;
+        }
+        BlockPos min = entity.getCluster().getBoundsMin();
+        BlockPos max = entity.getCluster().getBoundsMax();
+        return Math.max(max.getX() - min.getX(), max.getZ() - min.getZ()) + 1 - FIXED_COLUMNS;
     }
 
     private void finish(boolean rebuild) {
@@ -235,6 +331,18 @@ public final class MultiBlockBuildController {
         void setSelectedBuildLength(int length);
 
         boolean isMirrorBuild();
+
+        default boolean isMirrored() {
+            return isMirrorBuild();
+        }
+
+        default boolean hasNormalNetworkSwitch() {
+            return false;
+        }
+
+        default boolean hasHighEnergyNetworkSwitch() {
+            return false;
+        }
 
         void setMirrorBuild(boolean mirrorBuild);
 

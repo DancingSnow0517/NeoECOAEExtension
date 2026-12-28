@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.blocks.entity.crafting;
 
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockDefinitions;
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMachineKind;
 import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
@@ -165,6 +167,7 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
     private final MultiBlockBuildController buildController = new MultiBlockBuildController(this);
     private final ECOCraftingCoolingController coolingController = new ECOCraftingCoolingController(this);
     // Transient derived state rebuilt by the calculator; the BlockState property is render-only persistence.
+    @lombok.Getter
     @Setter
     private boolean mirrored;
 
@@ -1236,7 +1239,9 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
 
     @Override
     public @Nullable MultiBlockDefinition getBuildDefinition() {
-        return NEMultiBlocks.getCraftingSystemDefinition(tier);
+        return ECOMultiblockDefinitions.resolve(
+                this, ECOMachineKind.CRAFTING, tier, () -> NEMultiBlocks.getCraftingSystemDefinition(tier)
+        );
     }
 
     @Override

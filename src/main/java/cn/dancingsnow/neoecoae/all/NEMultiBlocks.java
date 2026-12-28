@@ -63,12 +63,20 @@ public class NEMultiBlocks {
         NEBlocks.COMPUTATION_COOLING_CONTROLLER_L6
     );
 
-    public static final MultiBlockDefinition COMPUTATION_SYSTEM_L9 = createComputationSystem(
-        NEBlocks.COMPUTATION_SYSTEM_L9,
-        NEBlocks.COMPUTATION_THREADING_CORE_L9,
-        NEBlocks.COMPUTATION_PARALLEL_CORE_L9,
-        NEBlocks.COMPUTATION_COOLING_CONTROLLER_L9
-    );
+    public static final MultiBlockDefinition COMPUTATION_SYSTEM_L9 = computationL9(NEBlocks.COMPUTATION_CASING.getDefaultState());
+    public static final MultiBlockDefinition COMPUTATION_L9_NORMAL = computationL9(NEBlocks.COMPUTATION_NETWORK_SWITCH.getDefaultState());
+    public static final MultiBlockDefinition COMPUTATION_L9_HIGH_ENERGY = computationL9(
+        NEBlocks.COMPUTATION_HIGH_ENERGY_NETWORK_SWITCH.getDefaultState());
+
+    private static MultiBlockDefinition computationL9(BlockState switchSlot) {
+        return createComputationSystem(
+            NEBlocks.COMPUTATION_SYSTEM_L9,
+            NEBlocks.COMPUTATION_THREADING_CORE_L9,
+            NEBlocks.COMPUTATION_PARALLEL_CORE_L9,
+            NEBlocks.COMPUTATION_COOLING_CONTROLLER_L9,
+            switchSlot
+        );
+    }
 
     public static final MultiBlockDefinition CRAFTING_SYSTEM_L4 = createCraftingSystem(
         NEBlocks.CRAFTING_SYSTEM_L4,
@@ -80,10 +88,18 @@ public class NEMultiBlocks {
         NEBlocks.CRAFTING_PARALLEL_CORE_L6
     );
 
-    public static final MultiBlockDefinition CRAFTING_SYSTEM_L9 = createCraftingSystem(
-        NEBlocks.CRAFTING_SYSTEM_L9,
-        NEBlocks.CRAFTING_PARALLEL_CORE_L9
-    );
+    public static final MultiBlockDefinition CRAFTING_SYSTEM_L9 = craftingL9(NEBlocks.CRAFTING_CASING.getDefaultState());
+    public static final MultiBlockDefinition CRAFTING_L9_NORMAL = craftingL9(NEBlocks.CRAFTING_NETWORK_SWITCH.getDefaultState());
+    public static final MultiBlockDefinition CRAFTING_L9_HIGH_ENERGY = craftingL9(
+        NEBlocks.CRAFTING_HIGH_ENERGY_NETWORK_SWITCH.getDefaultState());
+
+    private static MultiBlockDefinition craftingL9(BlockState switchSlot) {
+        return createCraftingSystem(
+            NEBlocks.CRAFTING_SYSTEM_L9,
+            NEBlocks.CRAFTING_PARALLEL_CORE_L9,
+            switchSlot
+        );
+    }
 
     private static MultiBlockDefinition createLargeIntegratedWorkingStation(boolean smartCooling) {
         BlockState casing = NEBlocks.LARGE_INTEGRATED_WORKING_STATION_CASING.getDefaultState();
@@ -119,12 +135,20 @@ public class NEMultiBlocks {
         BlockEntry<ECOCraftingSystem> main,
         BlockEntry<ECOCraftingParallelCore> parallelCore
     ) {
+        return createCraftingSystem(main, parallelCore, NEBlocks.CRAFTING_CASING.getDefaultState());
+    }
+
+    private static MultiBlockDefinition createCraftingSystem(
+        BlockEntry<ECOCraftingSystem> main,
+        BlockEntry<ECOCraftingParallelCore> parallelCore,
+        BlockState switchSlot
+    ) {
         BlockState casing = NEBlocks.CRAFTING_CASING.getDefaultState();
         return MultiBlockDefinition.builder(main)
             .setBlock(pos(1, 1, 0), main.getDefaultState())
             .setBlock(pos(1, 0, 0), casing)
             .setBlock(pos(2, 0, 0), casing)
-            .setBlock(pos(2, 1, 0), casing)
+            .setBlock(pos(2, 1, 0), switchSlot)
             .setBlock(pos(1, 2, 0), casing)
             .setBlock(pos(2, 2, 0), casing)
             .setBlock(pos(1, 0, 1), casing)
@@ -168,7 +192,11 @@ public class NEMultiBlocks {
                     level.setBlockAndUpdate(pos, newState);
                 }
             })
-            .create(DEFINITIONS::add);
+            .create(definition -> {
+                if (switchSlot == casing) {
+                    DEFINITIONS.add(definition);
+                }
+            });
     }
 
     private static MultiBlockDefinition createComputationSystem(
@@ -177,12 +205,22 @@ public class NEMultiBlocks {
         BlockEntry<ECOComputationParallelCore> parallelCore,
         BlockEntry<ECOComputationCoolingController> cooler
     ) {
+        return createComputationSystem(main, threadingCore, parallelCore, cooler, NEBlocks.COMPUTATION_CASING.getDefaultState());
+    }
+
+    private static MultiBlockDefinition createComputationSystem(
+        BlockEntry<ECOComputationSystem> main,
+        BlockEntry<ECOComputationThreadingCore> threadingCore,
+        BlockEntry<ECOComputationParallelCore> parallelCore,
+        BlockEntry<ECOComputationCoolingController> cooler,
+        BlockState switchSlot
+    ) {
         BlockState casing = NEBlocks.COMPUTATION_CASING.getDefaultState();
         return MultiBlockDefinition.builder(main)
             .setBlock(pos(1, 1, 0), main.getDefaultState())
             .setBlock(pos(1, 0, 0), casing)
             .setBlock(pos(2, 0, 0), casing)
-            .setBlock(pos(2, 1, 0), casing)
+            .setBlock(pos(2, 1, 0), switchSlot)
             .setBlock(pos(1, 2, 0), casing)
             .setBlock(pos(2, 2, 0), casing)
             .setBlock(pos(1, 0, 1), casing)
@@ -226,7 +264,11 @@ public class NEMultiBlocks {
                     if (be != null) level.setBlockEntity(be);
                 }
             })
-            .create(DEFINITIONS::add);
+            .create(definition -> {
+                if (switchSlot == casing) {
+                    DEFINITIONS.add(definition);
+                }
+            });
     }
 
     private static MultiBlockDefinition storageSystem(java.util.function.Supplier<? extends Block> owner, BlockState system, BlockState energyCell) {

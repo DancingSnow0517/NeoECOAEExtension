@@ -1,9 +1,14 @@
 package cn.dancingsnow.neoecoae.multiblock.placement;
 
+import cn.dancingsnow.neoecoae.all.NEMultiBlocks;
+import cn.dancingsnow.neoecoae.all.NEBlocks;
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockRequirements;
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockParts;
+import java.util.Map;
+import java.util.HashMap;
+import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import cn.dancingsnow.neoecoae.multiblock.definition.MultiBlockDefinition;
 import cn.dancingsnow.neoecoae.multiblock.network.NENetworkSwitchUtil;
-import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingSystemBlockEntity;
-import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationSystemBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -68,60 +73,115 @@ public final class MultiBlockPlacementService {
         int repeats,
         boolean mirrored
     ) {
-        Direction facing = controllerState.getOptionalValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING)
-            .orElse(Direction.NORTH);
         MultiBlockPlanContext context = new MultiBlockPlanContext(repeats);
         definition.createLevel(context);
+        return plan(level, controllerPos, controllerState, definition, context.getPlannedBlocks(), Map.of(), mirrored);
+    }
 
+    /** Preserve unchanged formed parts and place the old end cap replacements last. */
+    public static MultiBlockPlacementPlan previewExtension(
+        Level level,
+        BlockPos controllerPos,
+        BlockState controllerState,
+        MultiBlockDefinition definition,
+        int currentRepeats,
+        int repeats,
+        boolean mirrored
+    ) {
+        Map<BlockPos, PlannedBlock> current = new HashMap<>();
+        for (PlannedBlock plannedBlock : definition.requirements(currentRepeats)) {
+            current.put(plannedBlock.relativePos(), plannedBlock);
+        }
+
+        return plan(level, controllerPos, controllerState, definition, definition.requirements(repeats), current, mirrored);
+    }
+
+    private static MultiBlockPlacementPlan plan(Level level, BlockPos controllerPos, BlockState controllerState,
+            MultiBlockDefinition definition, List<PlannedBlock> target, Map<BlockPos, PlannedBlock> current,
+            boolean mirrored) {
+        Direction facing = controllerState.getOptionalValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING)
+            .orElse(Direction.NORTH);
         List<WorldPlannedBlock> allBlocks = new ArrayList<>();
         List<WorldPlannedBlock> missingBlocks = new ArrayList<>();
+        List<WorldPlannedBlock> replacedBlocks = new ArrayList<>();
         List<BlockPos> conflictPositions = new ArrayList<>();
         List<RequiredItem> requiredItems = new ArrayList<>();
         int reusedBlockCount = 0;
-        var controller = level.getBlockEntity(controllerPos);
-        boolean acceptsSwitch = (controller instanceof ECOCraftingSystemBlockEntity crafting
-                && NENetworkSwitchUtil.canUseNetworkSwitch(crafting.getTier()))
-            || (controller instanceof ECOComputationSystemBlockEntity computation
-                && NENetworkSwitchUtil.canUseNetworkSwitch(computation.getTier()));
-        BlockPos switchPos = acceptsSwitch
-            ? NENetworkSwitchUtil.switchPosition(controllerPos, controllerState, mirrored) : null;
 
-        for (PlannedBlock plannedBlock : context.getPlannedBlocks()) {
+        BlockPos switchPos = MultiBlockRotation.CONTROLLER_ANCHOR.east();
+        boolean hasSwitch = definition == NEMultiBlocks.CRAFTING_L9_NORMAL || definition == NEMultiBlocks.CRAFTING_L9_HIGH_ENERGY
+            || definition == NEMultiBlocks.COMPUTATION_L9_NORMAL || definition == NEMultiBlocks.COMPUTATION_L9_HIGH_ENERGY;
+        for (PlannedBlock plannedBlock : target) {
             if (plannedBlock.relativePos().equals(MultiBlockRotation.CONTROLLER_ANCHOR)) {
                 continue;
             }
-            BlockPos worldPos = MultiBlockRotation.localToWorld(plannedBlock.relativePos(), controllerPos, facing, mirrored);
-            BlockState targetState = MultiBlockRotation.rotateState(plannedBlock.targetState(), facing, mirrored);
-            WorldPlannedBlock worldBlock = new WorldPlannedBlock(worldPos, targetState, plannedBlock.requiredItem().copy());
+            WorldPlannedBlock worldBlock = toWorld(plannedBlock, controllerPos, facing, mirrored);
             allBlocks.add(worldBlock);
-
-            if (!isBuildPositionAvailable(level, worldPos)) {
-                conflictPositions.add(worldPos);
+            if (!isBuildPositionAvailable(level, worldBlock.worldPos())) {
+                conflictPositions.add(worldBlock.worldPos());
                 continue;
             }
-            BlockState existingState = level.getBlockState(worldPos);
-            if (existingState.equals(targetState)
-                    || (acceptsSwitch && worldPos.equals(switchPos)
-                        && NENetworkSwitchUtil.isCompatibleSwitch(existingState, targetState))) {
+            PlannedBlock old = current.get(plannedBlock.relativePos());
+            boolean switchSlot = hasSwitch && plannedBlock.relativePos().equals(switchPos);
+            if (!switchSlot && old != null && old.requirement().equals(plannedBlock.requirement())) {
                 reusedBlockCount++;
                 continue;
             }
-            if (existingState.isAir() || existingState.canBeReplaced()) {
+
+            BlockState existingState = level.getBlockState(worldBlock.worldPos());
+            if (switchSlot && canUpgradeSwitch(existingState, worldBlock.targetState())) {
+                missingBlocks.add(worldBlock.replacingExisting(existingState));
+                mergeItem(requiredItems, worldBlock.requiredItem());
+                continue;
+            }
+            if (acceptsExisting(level, worldBlock, existingState)
+                    || (plannedBlock.relativePos().equals(switchPos)
+                    && (definition == NEMultiBlocks.CRAFTING_SYSTEM_L9 || definition == NEMultiBlocks.COMPUTATION_SYSTEM_L9)
+                    && NENetworkSwitchUtil.isCompatibleSwitch(existingState, worldBlock.targetState()))) {
+                reusedBlockCount++;
+                continue;
+            }
+            if (old != null && !switchSlot) {
+                WorldPlannedBlock oldBlock = toWorld(old, controllerPos, facing, mirrored);
+                if (acceptsExisting(level, oldBlock, existingState)) {
+                    replacedBlocks.add(worldBlock.replacingExisting(existingState));
+                    mergeItem(requiredItems, worldBlock.requiredItem());
+                    continue;
+                }
+            } else if (existingState.isAir() || existingState.canBeReplaced()) {
                 missingBlocks.add(worldBlock);
                 mergeItem(requiredItems, worldBlock.requiredItem());
                 continue;
             }
-            conflictPositions.add(worldPos);
+            conflictPositions.add(worldBlock.worldPos());
+        }
+        // Leave the existing end wall intact while the extension has unresolved conflicts.
+        if (conflictPositions.isEmpty()) {
+            missingBlocks.addAll(replacedBlocks);
         }
 
         return new MultiBlockPlacementPlan(allBlocks, missingBlocks, conflictPositions, requiredItems, reusedBlockCount);
     }
 
-    public static boolean buildInstant(ServerLevel level, MultiBlockPlacementPlan plan, ServerPlayer player) {
-        if (!plan.getConflictPositions().isEmpty()
-            || (!player.isCreative() && !hasRequiredItems(player, plan.getRequiredItems()))) {
-            return false;
+    private static boolean canUpgradeSwitch(BlockState existing, BlockState target) {
+        if (target.is(NEBlocks.CRAFTING_HIGH_ENERGY_NETWORK_SWITCH.get())) {
+            return existing.is(NEBlocks.CRAFTING_CASING.get()) || existing.is(NEBlocks.CRAFTING_NETWORK_SWITCH.get());
         }
+        if (target.is(NEBlocks.COMPUTATION_HIGH_ENERGY_NETWORK_SWITCH.get())) {
+            return existing.is(NEBlocks.COMPUTATION_CASING.get()) || existing.is(NEBlocks.COMPUTATION_NETWORK_SWITCH.get());
+        }
+        return (target.is(NEBlocks.CRAFTING_NETWORK_SWITCH.get()) && existing.is(NEBlocks.CRAFTING_CASING.get()))
+            || (target.is(NEBlocks.COMPUTATION_NETWORK_SWITCH.get()) && existing.is(NEBlocks.COMPUTATION_CASING.get()));
+    }
+
+    private static WorldPlannedBlock toWorld(PlannedBlock plannedBlock, BlockPos controllerPos, Direction facing, boolean mirrored) {
+        return new WorldPlannedBlock(
+            MultiBlockRotation.localToWorld(plannedBlock.relativePos(), controllerPos, facing, mirrored),
+            MultiBlockRotation.rotateState(plannedBlock.targetState(), facing, mirrored),
+            plannedBlock.requiredItem().copy(),
+            plannedBlock.requirement().transform(state -> MultiBlockRotation.rotateState(state, facing, mirrored)));
+    }
+    public static boolean buildInstant(ServerLevel level, MultiBlockPlacementPlan plan, ServerPlayer player) {
         for (WorldPlannedBlock worldBlock : plan.getMissingBlocks()) {
             if (!placeBuildBlock(level, worldBlock, player)) return false;
         }
@@ -141,10 +201,13 @@ public final class MultiBlockPlacementService {
         }
 
         WorldPlannedBlock current = session.getCurrentBlock();
+        if (current.replaces() != null && session.getSkippedBlockCount() > 0) {
+            return PlacementTickResult.MISSING_ITEMS;
+        }
         if (!isBuildPositionAvailable(level, current.worldPos()) || !level.mayInteract(player, current.worldPos())) {
             return PlacementTickResult.BLOCKED;
         }
-        if (!player.isCreative() && !level.getBlockState(current.worldPos()).equals(current.targetState())
+        if (!player.isCreative() && !acceptsExisting(level, current, level.getBlockState(current.worldPos()))
                 && countMatchingItems(player, current.requiredItem()) < current.requiredItem().getCount()) {
             return PlacementTickResult.MISSING_ITEMS;
         }
@@ -156,18 +219,53 @@ public final class MultiBlockPlacementService {
     }
 
     private static boolean placeBuildBlock(ServerLevel level, WorldPlannedBlock worldBlock, ServerPlayer player) {
-        if (!isBuildPositionAvailable(level, worldBlock.worldPos())
+        if (player.level() != level || !isBuildPositionAvailable(level, worldBlock.worldPos())
             || !level.mayInteract(player, worldBlock.worldPos())) return false;
         BlockState existingState = level.getBlockState(worldBlock.worldPos());
-        if (existingState.equals(worldBlock.targetState())) return true;
-        if (!(existingState.isAir() || existingState.canBeReplaced())) return false;
-        if (!placeWithPermissionCheck(level, worldBlock, player)) return false;
-        if (!player.isCreative() && !consumeRequiredItem(player, worldBlock.requiredItem())) {
-            level.setBlock(worldBlock.worldPos(), existingState, Block.UPDATE_ALL);
+        // Occupied or unavailable slots are left for the next incremental build.
+        boolean replacing = worldBlock.replaces() != null
+            && existingState.is(worldBlock.replaces().targetState().getBlock())
+            && worldBlock.replaces().requirement().accepts(existingState);
+        if (!replacing && acceptsExisting(level, worldBlock, existingState)) return true;
+        if (!replacing && (worldBlock.replaces() != null || !existingState.isAir() && !existingState.canBeReplaced())) {
             return false;
+        }
+        if (worldBlock.requiredItem().isEmpty() && !player.isCreative()) {
+            return false;
+        }
+        if (!player.isCreative()
+            && countMatchingItems(player, worldBlock.requiredItem()) < worldBlock.requiredItem().getCount()) return true;
+        List<ItemStack> refunds = List.of();
+        if (replacing) {
+            var breakEvent = new BlockEvent.BreakEvent(level, worldBlock.worldPos(), existingState, player);
+            if (MinecraftForge.EVENT_BUS.post(breakEvent)) return false;
+            // Captured before the overwrite removes the block entity; creative placement consumes nothing either.
+            if (!player.isCreative()) {
+                refunds = Block.getDrops(existingState, level, worldBlock.worldPos(),
+                    level.getBlockEntity(worldBlock.worldPos()), player, ItemStack.EMPTY);
+            }
+        }
+        if (level.getBlockState(worldBlock.worldPos()) != existingState) return false;
+        BlockSnapshot snapshot = BlockSnapshot.create(level.dimension(), level, worldBlock.worldPos(), Block.UPDATE_ALL);
+        if (!placeWithPermissionCheck(level, worldBlock, player, snapshot)) return false;
+        if (!player.isCreative() && !consumeRequiredItem(player, worldBlock.requiredItem())) {
+            snapshot.restore();
+            return false;
+        }
+        for (ItemStack refund : refunds) {
+            player.getInventory().placeItemBackInInventory(refund);
         }
         playPlacementSound(level, worldBlock);
         return true;
+    }
+
+    public static boolean acceptsExisting(Level level, WorldPlannedBlock planned, BlockState actual) {
+        var role = ECOMultiblockParts.acceptsExpected(
+            ECOMultiblockParts.context(level, planned.worldPos()), planned.targetState());
+        return ECOMultiblockRequirements.accepts(
+            new ECOMultiblockRequirements.Context(
+                level, planned.worldPos(), planned.targetState(), actual),
+            role == null ? planned.requirement().accepts(actual) : role);
     }
 
     private static boolean isBuildPositionAvailable(Level level, BlockPos pos) {
@@ -299,7 +397,10 @@ public final class MultiBlockPlacementService {
                 }
             }
 
-            remaining = consumeFromStack(itemHandler.getStackInSlot(slot), target, remaining, visitedHandlers);
+            // A slot that refused extraction must not be mutated through its borrowed stack.
+            if (!ItemStack.isSameItemSameTags(slotStack, target)) {
+                remaining = consumeFromStack(itemHandler.getStackInSlot(slot), target, remaining, visitedHandlers);
+            }
         }
         return remaining;
     }
@@ -315,9 +416,9 @@ public final class MultiBlockPlacementService {
         requiredItems.add(new RequiredItem(toAdd, toAdd.getCount()));
     }
 
-    private static boolean placeWithPermissionCheck(ServerLevel level, WorldPlannedBlock worldBlock, ServerPlayer player) {
+    private static boolean placeWithPermissionCheck(ServerLevel level, WorldPlannedBlock worldBlock,
+            ServerPlayer player, BlockSnapshot snapshot) {
         BlockPos pos = worldBlock.worldPos();
-        BlockSnapshot snapshot = BlockSnapshot.create(level.dimension(), level, pos, Block.UPDATE_ALL);
         BlockState placedAgainst = level.getBlockState(pos.below());
         if (!level.setBlock(pos, worldBlock.targetState(), Block.UPDATE_ALL)) {
             return false;
@@ -327,6 +428,27 @@ public final class MultiBlockPlacementService {
         if (event.isCanceled()) {
             snapshot.restore();
             return false;
+        }
+        BlockState placedState = level.getBlockState(pos);
+        if (!acceptsExisting(level, worldBlock, placedState)) {
+            // Placement listeners may rotate the new block. Keep its derived state and only
+            // restore planned directions; accepted alternative blocks already passed above.
+            if (placedState.is(worldBlock.targetState().getBlock())) {
+                BlockState correctedState = placedState;
+                for (var property : worldBlock.targetState().getProperties()) {
+                    if (property instanceof DirectionProperty directionProperty) {
+                        correctedState = correctedState.setValue(directionProperty,
+                            worldBlock.targetState().getValue(directionProperty));
+                    }
+                }
+                if (correctedState != placedState) {
+                    level.setBlock(pos, correctedState, Block.UPDATE_ALL);
+                }
+            }
+            if (!acceptsExisting(level, worldBlock, level.getBlockState(pos))) {
+                snapshot.restore();
+                return false;
+            }
         }
         return true;
     }

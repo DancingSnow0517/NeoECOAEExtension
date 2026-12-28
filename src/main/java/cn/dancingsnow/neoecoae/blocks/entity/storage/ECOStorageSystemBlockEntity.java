@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.blocks.entity.storage;
 
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockDefinitions;
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMachineKind;
 import appeng.api.stacks.AEKey;
 import appeng.api.orientation.OrientationStrategies;
 import appeng.api.orientation.RelativeSide;
@@ -171,6 +173,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
     private long performanceMaxNanos;
 
     // Transient derived state rebuilt by the calculator; the BlockState property is render-only persistence.
+    @lombok.Getter
     @Setter
     private boolean mirrored;
     private boolean chunkUnloaded;
@@ -1171,7 +1174,9 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
 
     @Override
     public @Nullable MultiBlockDefinition getBuildDefinition() {
-        return NEMultiBlocks.getStorageSystemDefinition(tier);
+        return ECOMultiblockDefinitions.resolve(
+                this, ECOMachineKind.STORAGE, tier, () -> NEMultiBlocks.getStorageSystemDefinition(tier)
+        );
     }
 
     @Override

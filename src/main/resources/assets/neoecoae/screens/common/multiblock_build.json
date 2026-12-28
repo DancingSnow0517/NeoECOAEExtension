@@ -39,6 +39,8 @@
           "layout": { "position": "absolute", "left": 0, "top": 6, "width": 34, "height": 12 } },
         { "type": "custom", "name": "mirror", "id": "multiblock-build-mirror",
           "layout": { "position": "absolute", "left": 38, "top": 4, "width": 22, "height": 12 } },
+        { "type": "custom", "name": "switch_mode", "id": "multiblock-build-switch",
+          "layout": { "position": "absolute", "left": 62, "top": 1, "width": 18, "height": 18 } },
         { "type": "custom", "name": "build", "id": "multiblock-build-start",
           "layout": { "position": "absolute", "left": 82, "top": 0, "width": 78, "height": 20 } }
       ]
