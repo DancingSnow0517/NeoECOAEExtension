@@ -384,12 +384,12 @@ public final class EcoBuildPanel {
             currentUnloaded.addAll(plan.unloadedPositions());
             refreshMaterialsGrid.run();
 
-            if (level.isClientSide() && window.isDisplayed()) {
-                if (!currentConflicts.isEmpty() || !currentUnloaded.isEmpty()) {
-                    highlightConflictsClient(level, currentConflicts, currentUnloaded);
-                } else {
-                    clearConflictsClient();
-                }
+            if (level.isClientSide()
+                && window.getModularUI() != null
+                && window.isDisplayed()
+                && currentConflicts.isEmpty()
+                && currentUnloaded.isEmpty()) {
+                clearConflictsClient();
             }
 
             boolean hasItems = WorldBuildExecutor.hasAllMaterials(player, currentMaterials);
