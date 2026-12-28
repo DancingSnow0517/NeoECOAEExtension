@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.mixins.ae2.crafting;
 
+import java.util.Collections;
+import com.google.common.collect.ArrayListMultimap;
 import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
@@ -68,7 +70,7 @@ import cn.dancingsnow.neoecoae.integration.thunderbolt.ThunderboltApi;
 
 @Mixin(value=CraftingService.class, remap = false)
 public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings, ECOCraftingOutputRouter,
-        IGridServiceProvider, ECOCraftingProviderRevision, ECOCraftingServiceDiagnostics,
+        IGridServiceProvider, ECOCraftingProviderRevision, ECOCraftingServiceDiagnostics, ECOProviderStateSnapshot.PrioritySource,
         cn.dancingsnow.neoecoae.platform.mixin.CraftingServiceEarlyBridge {
     @Unique
     private static final Logger NEOECOAE_SUBMISSION_LOGGER = LoggerFactory.getLogger("neoecoae.submit");
@@ -76,6 +78,21 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
     private volatile long neoecoae$providerRevision;
     @Unique
     private volatile int neoecoae$providerMutationDepth;
+
+    // AE2 sorts by mounted priority before de-duplicating patterns. Keep one entry per mount
+    // so removing the highest provider exposes the next one, including negative priorities.
+    @Unique
+    private final ArrayListMultimap<IPatternDetails, Integer> neoecoae$patternPriorities =
+            ArrayListMultimap.create(16, 1);
+
+    @Override
+    public int neoecoae$patternPriority(IPatternDetails pattern) {
+        synchronized (neoecoae$patternPriorities) {
+            var priorities = neoecoae$patternPriorities.get(pattern);
+            return priorities.isEmpty() ? 0 : Collections.max(priorities);
+        }
+    }
+
 
     @Inject(method = "beginCraftingCalculation", at = @At("HEAD"))
     private void neoecoae$publishBulkBeforePlanning(net.minecraft.world.level.Level level,
@@ -137,7 +154,19 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
             @Nullable ECOProviderStateSnapshot before,
             @Nullable ECOProviderStateSnapshot after) {
         if (!ECOProviderStateSnapshot.equivalent(before, after)) {
-            neoecoae$providerRevision++;
+            synchronized (neoecoae$patternPriorities) {
+                if (before != null) {
+                    for (var pattern : before.neoecoae$patterns()) {
+                        neoecoae$patternPriorities.remove(pattern, before.neoecoae$priority());
+                    }
+                }
+                if (after != null) {
+                    for (var pattern : after.neoecoae$patterns()) {
+                        neoecoae$patternPriorities.put(pattern, after.neoecoae$priority());
+                    }
+                }
+                neoecoae$providerRevision++;
+            }
         }
     }
 

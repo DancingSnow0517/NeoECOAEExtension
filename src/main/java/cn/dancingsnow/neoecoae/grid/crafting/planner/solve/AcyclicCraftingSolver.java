@@ -50,8 +50,6 @@ public final class AcyclicCraftingSolver {
     }
     private final CandidateResolver candidates = new CandidateResolver();
     private static final int MAX_LITE_EXPANSIONS_PER_KEY = 2;
-    private static final long ORDERED_RETRY_WORK = 200_000L;
-    private static final long ORDERED_RETRY_NANOS = 500_000_000L;
 
     /**
      * Fixed-route traversal using the shared joint-output queue and exact material ledger. A material may be
@@ -314,7 +312,6 @@ public final class AcyclicCraftingSolver {
         int retryBudget = Math.max(1, network.reachablePatternCount() + 1);
         SolveState state = null;
         SolveState missingRoute = null;
-        boolean orderedRetryLimited = false;
         cn.dancingsnow.neoecoae.grid.crafting.planner.graph.CraftingDependencyGraph universe = null;
         ActiveRouteSelector.RetryCheck retryCheck = null;
         for (int attempt = 0; attempt < retryBudget; attempt++) {
@@ -351,34 +348,37 @@ public final class AcyclicCraftingSolver {
             if (state == null) {
                 return cyclicRouteOutcome(network, inventory, choices, trace, missingRoute);
             }
-            boolean insufficientSupply = false;
             if (attempt == 0 && currentRoute != null && deferredPatterns.isEmpty() && !ignorePatternSubstitutions
                     && network.multiplePaths() && !state.missing.isEmpty()
                     && candidates.advanceAfterFailure(network, state, new HashMap<>(choices))) {
-                // A wide aggregate is still a valid material report. Skip retries only on a quantity
-                // proof over ALL producers. This snapshot may exclude seeds, so only ComponentPlanner
-                // can publish an order-wide proof using the original inventory.
-                if (additionalGoal && !state.bytes.fitsLong() && state.unsupported.isEmpty()) {
-                    var assessment = RouteQuantityProof.beforeExpensiveSearch(
-                            network, inventory, amount.longValueExact(), cancellation, false
-                    );
-                    insufficientSupply = assessment != null && assessment.insufficientOutput() != null;
-                }
-                if (!insufficientSupply) {
-                    // All probes share this slice. runOnce owns a fresh ledger, so a limited retry
-                    // leaves the completed aggregate intact for candidate and joint search.
-                    var retry = ECOPlanningBudget.allowance(cancellation, ORDERED_RETRY_WORK, ORDERED_RETRY_NANOS);
+                // This snapshot may exclude cycle seeds. ComponentPlanner checks the full inventory
+                // before ruling out other routes. The single-firing limit belongs inside the retry.
+                var supply = additionalGoal && network.fastProducersOf(network.goal()).size() <= 1
+                        ? RouteQuantityProof.prepareBounded(network, inventory, cancellation)
+                        : null;
+                if (supply == null || hasDirectSplit(network, state)
+                        || supply.insufficientOutput(amount.longValueExact(), currentRoute, cancellation) == null) {
                     workspace.tryOrderedProducers = true;
                     try {
-                        state = runOnce(network, new AcyclicRoutePlan(currentRoute), workspace, goals, additionalGoal,
-                                deferredPatterns, Set.of(), false, retry, metrics);
-                    } catch (ECOPlanningBudget.Exhausted limited) {
-                        cancellation.checkpoint();
-                        orderedRetryLimited = true;
-                        trace.addDiagnostic(new PlannerDiagnostic(PlannerDiagnostic.Code.ROUTE_SEARCH_BUDGET_EXHAUSTED,
-                                "stage=ordered_producers " + limited.getMessage() + "; resuming aggregate route search"));
+                        var ordered = runOnce(
+                                network, orderedRoute(network, currentRoute), workspace,
+                                goals, additionalGoal, deferredPatterns, Set.of(), false,
+                                cancellation, metrics
+                        );
+                        // A truncated split is not a complete shortage report. Let the normal
+                        // producer retry use the original ledger unless the split actually closed.
+                        if (!workspace.orderedRetryLimited
+                                || ordered.missing.isEmpty() && ordered.unsupported.isEmpty()) {
+                            state = ordered;
+                        }
                     } finally {
                         workspace.tryOrderedProducers = false;
+                    }
+                    if (workspace.orderedRetryLimited) {
+                        trace.addDiagnostic(new PlannerDiagnostic(
+                                PlannerDiagnostic.Code.ROUTE_SEARCH_BUDGET_EXHAUSTED,
+                                "Single-firing retry limited; priority search incomplete"
+                        ));
                     }
                 }
             }
@@ -397,7 +397,7 @@ public final class AcyclicCraftingSolver {
             }
             // The material trial must rebuild its reachable components and seed reservations on a
             // producer change. Return the failed ledger to ComponentPlanner for that retry.
-            if (insufficientSupply || state.orderedProducerShortage || (network.materialRoute() && additionalGoal)
+            if (state.orderedProducerShortage || (network.materialRoute() && additionalGoal)
                     || !candidates.advanceAfterFailure(network, state, choices)) {
                 // A later unsupported alternative must not erase a completely calculated material list.
                 if (!state.unsupported.isEmpty() && missingRoute != null) state = missingRoute;
@@ -407,7 +407,7 @@ public final class AcyclicCraftingSolver {
                         "No batch-safe candidate remains for " + state.unsupported));
                     return new Outcome(PlanningStatus.PARTIAL_UNSUPPORTED, state, trace);
                 }
-                if (orderedRetryLimited && !additionalGoal) {
+                if (workspace.orderedRetryLimited && !additionalGoal) {
                     // An external cycle demand has no whole-order fallback here. Retain its preview
                     // without promoting an unfinished mixed-producer search to a boundary deficit.
                     return new Outcome(PlanningStatus.PARTIAL_UNSUPPORTED, state, trace, Map.of(), state);
@@ -445,6 +445,48 @@ public final class AcyclicCraftingSolver {
         }
         trace.addDiagnostic(new PlannerDiagnostic(PlannerDiagnostic.Code.NATIVE_FALLBACK, "Candidate retry budget exhausted"));
         return new Outcome(PlanningStatus.PARTIAL_UNSUPPORTED, state, trace, Map.of(), missingRoute);
+    }
+
+    /** Even a proven shortage can have a useful partial allocation across stock-only recipes. */
+    private static boolean hasDirectSplit(CompiledNetwork network, SolveState state) {
+        for (var missing : state.missing) {
+            for (var parent : state.parents.getOrDefault(missing.getKey(), Set.of())) {
+                var producers = network.fastProducersOf(parent);
+                if (producers.size() > 1 && producers.stream().allMatch(pattern ->
+                        JointRouteOptimizer.ordinaryConsumables(pattern) && pattern.inputs().stream()
+                                .allMatch(input -> network.producersOf(input.key()).isEmpty()))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Reserve single-source demands first. A selectable producer can then use the remaining
+     * stock without starving a sibling. Joint outputs need their original dependency ranks. */
+    private static AcyclicRoutePlan orderedRoute(CompiledNetwork network, List<AEKey> route) {
+        if (network.materialRoute()) {
+            return new AcyclicRoutePlan(route);
+        }
+        for (var key : route) {
+            for (var pattern : network.fastProducersOf(key)) {
+                if (pattern.outputs().size() != 1 || !JointRouteOptimizer.ordinaryConsumables(pattern)) {
+                    return new AcyclicRoutePlan(route);
+                }
+            }
+        }
+        var ordered = new ArrayList<>(route);
+        ordered.sort((left, right) -> compareDemand(network, left, right));
+        return new AcyclicRoutePlan(ordered);
+    }
+
+    static int compareDemand(CompiledNetwork network, AEKey left, AEKey right) {
+        var first = network.fastProducersOf(left);
+        var second = network.fastProducersOf(right);
+        if (first.size() <= 1 || second.size() <= 1) {
+            return Boolean.compare(first.size() > 1, second.size() > 1);
+        }
+        return Integer.compare(second.get(0).priority(), first.get(0).priority());
     }
 
     private static Outcome cyclicRouteOutcome(CompiledNetwork network, PlannerInventorySnapshot inventory,
@@ -877,6 +919,7 @@ public final class AcyclicCraftingSolver {
             orderedKeys.removeAll(route.keys());
             state.bytes = state.bytes.add(PlannerAmount.of(orderedKeys.size()).multiply(8L));
         }
+        workspace.orderedRetryLimited |= specialResolver.orderedRetryLimited();
         return state;
     }
 

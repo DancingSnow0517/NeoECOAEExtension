@@ -20,6 +20,7 @@ import java.util.List;
  * @param netGrowthValidated   capability evidence issued by the smart pattern bus when it publishes this
  *                             decoded pattern. The compiler carries the verdict and never guesses it by
  *                             re-reading {@link IPatternDetails}.
+ * @param priority             highest mounted provider priority for this pattern at compilation time
  */
 public record CompiledPattern(
     int id,
@@ -32,13 +33,35 @@ public record CompiledPattern(
     String unsupportedReason,
     boolean netGrowthValidated,
     PatternSemantics semantics,
-    SpecialPatternAnalysis specialAnalysis
+    SpecialPatternAnalysis specialAnalysis,
+    int priority
 ) {
     public CompiledPattern {
+        if (semantics == null) {
+            semantics = new AE2PatternSemanticAdapter().analyze(details);
+        }
+        if (specialAnalysis == null) {
+            specialAnalysis = SpecialPatternAnalysis.NONE;
+        }
+    }
 
-
-        if (semantics == null) semantics = new AE2PatternSemanticAdapter().analyze(details);
-        if (specialAnalysis == null) specialAnalysis = SpecialPatternAnalysis.NONE;
+    public CompiledPattern(
+            int id,
+            IPatternDetails details,
+            AEKey producedKey,
+            PlannerAmount outputPerPattern,
+            List<CompiledInput> inputs,
+            List<GenericStack> outputs,
+            boolean fastSupported,
+            String unsupportedReason,
+            boolean netGrowthValidated,
+            PatternSemantics semantics,
+            SpecialPatternAnalysis specialAnalysis
+    ) {
+        this(
+                id, details, producedKey, outputPerPattern, inputs, outputs, fastSupported,
+                unsupportedReason, netGrowthValidated, semantics, specialAnalysis, 0
+        );
     }
 
     /**

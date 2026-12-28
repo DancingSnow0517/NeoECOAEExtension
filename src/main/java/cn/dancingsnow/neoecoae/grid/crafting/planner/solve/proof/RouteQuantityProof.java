@@ -122,6 +122,63 @@ public final class RouteQuantityProof {
             return rejected;
         }
 
+        public @Nullable PlannerAmount insufficientOutput(
+                long requested,
+                List<AEKey> dagOrder,
+                ECOCancellation cancellation
+        ) throws InterruptedException {
+            return insufficientOutput(requested, Map.of(), Set.of(), dagOrder, cancellation, false);
+        }
+
+        /**
+         * The forward bound lets sibling recipes each spend the whole stock. Walk the DAG
+         * goal-first to sum unavoidable demand before consuming stock and rounding up batches.
+         * Only single-output recipes with identical input costs can force the next demand.
+         */
+        private @Nullable PlannerAmount mandatoryInputBound(
+                long requested,
+                List<AEKey> dagOrder,
+                ECOCancellation cancellation
+        ) throws InterruptedException {
+            var required = new Object2ObjectOpenHashMap<AEKey, PlannerAmount>();
+            required.put(model.goal, PlannerAmount.of(requested));
+            for (var key : dagOrder) {
+                cancellation.checkpoint();
+                var demand = required.remove(key);
+                if (demand == null || model.emitted.contains(key) || inventory.isUnbounded(key)) {
+                    continue;
+                }
+                var available = positiveStock(key);
+                if (demand.compareTo(available) <= 0) {
+                    continue;
+                }
+
+                var producers = model.producers.getOrDefault(key, List.of());
+                if (producers.isEmpty()) {
+                    explanation = "mandatory input " + key + " needs at least " + demand + ", stock=" + available;
+                    return PlannerAmount.of(requested - 1);
+                }
+                var first = producers.get(0);
+                var recipe = first.recipe();
+                if (recipe.outputs().size() != 1 || producers.stream().anyMatch(other ->
+                        !other.recipe().outputs().equals(recipe.outputs())
+                                || !other.recipe().inputs().equals(recipe.inputs()))) {
+                    continue;
+                }
+
+                var firings = demand.subtract(available).ceilDiv(first.amount());
+                for (var input : recipe.inputs()) {
+                    cancellation.checkpoint();
+                    if (input.alternatives().size() == 1) {
+                        var fixed = input.alternatives().get(0);
+                        var amount = firings.multiply(input.multiplier()).multiply(fixed.units());
+                        required.merge(fixed.key(), amount, PlannerAmount::add);
+                    }
+                }
+            }
+            return null;
+        }
+
         public @Nullable PlannerAmount insufficientOutput(long requested, Map<AEKey, Integer> choices, Set<AEKey> fixed,
                 ECOCancellation cancellation) throws InterruptedException {
             return insufficientOutput(requested, choices, fixed, cancellation, false);
@@ -129,6 +186,17 @@ public final class RouteQuantityProof {
 
         public @Nullable PlannerAmount insufficientOutput(long requested, Map<AEKey, Integer> choices, Set<AEKey> fixed,
                 ECOCancellation cancellation, boolean captureProof) throws InterruptedException {
+            return insufficientOutput(requested, choices, fixed, null, cancellation, captureProof);
+        }
+
+        public @Nullable PlannerAmount insufficientOutput(
+                long requested,
+                Map<AEKey, Integer> choices,
+                Set<AEKey> fixed,
+                @Nullable List<AEKey> dagOrder,
+                ECOCancellation cancellation,
+                boolean captureProof
+        ) throws InterruptedException {
             boolean global = fixed.isEmpty();
             evidence = null;
             var budget = ECOPlanningBudget.allowance(
@@ -137,6 +205,12 @@ public final class RouteQuantityProof {
             long started = System.nanoTime();
             calls++;
             try {
+                if (dagOrder != null && requested > 0) {
+                    var bound = mandatoryInputBound(requested, dagOrder, budget);
+                    if (bound != null) {
+                        return bound;
+                    }
+                }
                 return propagate(requested, choices, fixed, budget, global && captureProof);
             } catch (ECOPlanningBudget.Exhausted unknown) {
                 limited++;
