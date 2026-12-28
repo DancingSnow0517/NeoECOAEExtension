@@ -40,6 +40,8 @@ public final class ECONetwork {
             ECOCompressionSyncS2CPacket.STREAM_CODEC, ECOCompressionSyncS2CPacket::handle);
         register(6, ECOCraftingJobNetworkS2CPacket.class, NetworkDirection.PLAY_TO_CLIENT,
             ECOCraftingJobNetworkS2CPacket.STREAM_CODEC, ECOCraftingJobNetworkS2CPacket::handle);
+        register(7, ECOWorkstationSettingsS2CPacket.class, NetworkDirection.PLAY_TO_CLIENT,
+                ECOWorkstationSettingsS2CPacket.STREAM_CODEC, ECOWorkstationSettingsS2CPacket::handle);
     }
 
     private static <P> void register(int id, Class<P> type, NetworkDirection direction,
@@ -61,7 +63,7 @@ public final class ECONetwork {
     }
 
     static String protocolVersion(String modVersion) {
-        // Version 14 separates deferred supply consent from the existing force-start flag.
-        return "14/" + modVersion;
+        // Version 15 adds workstation recipe fields, live settings and paged CPU synchronization.
+        return "15/" + modVersion;
     }
 }

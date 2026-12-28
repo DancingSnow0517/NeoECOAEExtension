@@ -277,6 +277,10 @@ FastPath true 表示整批接收；false 或普通异常保证未接收，可由
 
 大型工作站使用 `getTemperatureKelvin()` 读取开尔文；旧 `getTemperature()` 保留 0–100 刻度。智能冷却控制器使用 `getTargetTemperatureKelvin()` 和 `setTargetTemperature(double)` 读写开尔文；原整数读写方法仍按旧百分比工作。
 
+### 自定义工作站冷却
+
+`CoolingRecipeBuilder.workstationCoolingRate(double)` 和 `workstationParallelism(int)` 对应 JSON 的 `workstation_cooling_rate` 与 `workstation_parallelism`，也可用 KubeJS 同名驼峰方法。速率单位为 100 mB/t 下的 K/s，MEDIUM 按温差缩放。并行上限仅用于 NONE 模式的主动冷却超频批次。正等级的默认值按 0、2、6、9 档线性插值，超过 9 档沿用第 9 档默认值。省略或填零使用默认值。过热恢复使用 `data/neoecoae/tags/fluids/workstation_recovery_coolants.json`，默认含凛冰溶液，仍需有效配方。虚拟合成的冷却液注册独立生效。
+
 ## 内置档位数值
 
 档位数值回调收到内置档位和默认 [ECOTierValues](../src/main/java/cn/dancingsnow/neoecoae/api/ECOTierValues.java)，返回完整替换值（可用 `withCpuThreads` 等改单项），返回 null 交给下一个回调。可替换合成并行、超频并行、计算并行、线程数、闪存晶阵字节数和部件默认待机功耗；存储盘容量与储电方块容量在物品/方块实体创建时固定，不在此列。必须在 setup 阶段于两端注册，且结果只依赖参数：线程数决定线程核心的 CPU 槽位，已加载的核心不随之改变，调小后超出的已存任务不会恢复。`ECOTier.getDefaultValues()` 返回内置原值。自定义 `IECOTier` 直接实现对应 getter，不经过此回调。

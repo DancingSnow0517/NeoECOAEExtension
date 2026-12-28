@@ -198,7 +198,7 @@ The <ItemLink id="neoecoae:large_integrated_working_station_smart_cooling_module
 | Temperature still rising with cooling on     | Heat production exceeds cooling; use a stronger coolant, or check the fluid amount and output hatch                                   |
 | Temperature keeps falling and losing tiers after switching to Cryotheum  | Cooling exceeds heat production; use a weaker coolant, or use the smart cooling controller                                 |
 | Tasks report an upgrade card mismatch     | Install the upgrade card that recipe supports in the workstation controller; if the ME network cannot read the pattern, check that the structure is formed and that the pattern's materials, products and batch size match the recipe |
-| Overheat recovery progress does not grow or resets to zero   | Confirm that Cryotheum Solution is being supplied, active cooling is on, the output hatch is clear, and nothing interrupts or reloads during recovery                          |
+| Overheat recovery progress does not grow or resets to zero   | Check the recovery coolant (default Cryotheum Solution), active cooling is on, the output hatch is clear, and nothing interrupts or reloads during recovery                          |
 
 > Every temperature problem can be solved by installing the <ItemLink id="neoecoae:large_integrated_working_station_smart_cooling_module" />
 
@@ -251,3 +251,9 @@ Switching modes does not discard existing batches. The temperature and overheat 
 - Preheating and smart thermostatting use the same power priority; extra resources such as lightning cannot be replaced by energy.
 
 JEI / EMI show energy use, processing time and extra requirements below each recipe; with Applied Flux installed FE recipes display FE, otherwise the equivalent AE.
+
+## Server controls and custom coolants
+
+Operators can inspect settings with `/neoecoae workstation`. Append `temperature none`, `temperature easy` or `temperature medium` to select the thermal rules. Use `ignore_upgrade_cards true` to bypass card requirements and `ignore_upgrade_cards false` to restore them. Commands apply after saving. Reload the world after manual config edits.
+
+Cooling recipes may set `workstation_cooling_rate` in K/s at 100 mB per tick and `workstation_parallelism` for overclocked batches with active cooling in NONE mode. Defaults interpolate between the built-in tiers. Recovery requires a valid coolant in `#neoecoae:workstation_recovery_coolants` for 15 uninterrupted seconds.

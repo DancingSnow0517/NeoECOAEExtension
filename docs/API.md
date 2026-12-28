@@ -279,6 +279,10 @@ Modules are controlled by the fixed [LargeWorkstationModule](../src/main/java/cn
 
 Read workstation temperature in kelvin with `getTemperatureKelvin()`; `getTemperature()` retains the legacy 0–100 scale. For the smart cooling controller, use `getTargetTemperatureKelvin()` and `setTargetTemperature(double)`; the original integer target accessors still use the legacy percentage.
 
+### Custom workstation coolants
+
+`CoolingRecipeBuilder.workstationCoolingRate(double)` and `workstationParallelism(int)` correspond to `workstation_cooling_rate` and `workstation_parallelism` in JSON. KubeJS exposes the same camelCase methods. Rates use K/s at 100 mB/t. MEDIUM scales by temperature. Parallelism applies to active overclocked cooling in NONE mode. Omitted or zero values interpolate between tiers 0, 2, 6 and 9, capped at the tier 9 default. Recovery fluids need a valid recipe and the `neoecoae:workstation_recovery_coolants` fluid tag. Virtual crafting uses its own registry.
+
 ## Built-in tier values
 
 Tier value providers receive a built-in tier and its default [ECOTierValues](../src/main/java/cn/dancingsnow/neoecoae/api/ECOTierValues.java) and return the complete replacement (use `withCpuThreads` and friends for single fields), or null to delegate. They cover crafting parallel, overclocked parallel, CPU accelerators, threads, crystal-array bytes and the default component idle power; storage-cell bytes and energy-cell capacity are fixed when the item or block entity is created and are not covered. Register on both logical sides during setup and keep results a pure function of the arguments: thread counts size a threading core's CPU slots, loaded cores keep their size, and saved jobs beyond a reduced count are not restored. `ECOTier.getDefaultValues()` returns the built-in numbers. Custom `IECOTier` implementations return their own getters and bypass providers.

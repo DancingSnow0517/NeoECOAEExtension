@@ -133,6 +133,9 @@ public class NeoECOAE {
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT,
             cn.dancingsnow.neoecoae.config.NEClientConfig.SPEC, "neoeco/client.toml");
         ECONetwork.register();
+        MinecraftForge.EVENT_BUS.addListener(
+                cn.dancingsnow.neoecoae.network.ECOWorkstationSettingsS2CPacket::onPlayerLoggedIn
+        );
         cn.dancingsnow.neoecoae.platform.sync.ManagedRpcNetwork.register(
             net.minecraftforge.fml.ModList.get().getModContainerById(MOD_ID).orElseThrow()
                 .getModInfo().getVersion().toString());

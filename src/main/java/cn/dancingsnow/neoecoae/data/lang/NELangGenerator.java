@@ -23,6 +23,14 @@ public class NELangGenerator {
         provider.add("command.neoecoae.storage_force_recover.select_host", "Right-click a formed L9 storage host to recover the domain.");
         provider.add("command.neoecoae.storage_force_recover.success", "Infinite storage force recovered: %s");
         provider.add("command.neoecoae.storage_force_recover.invalid_host", "Specify or right-click a formed L9 storage host.");
+        provider.add(
+                "command.neoecoae.workstation.settings",
+                "Large workstation temperature = %s, ignore upgrade cards = %s"
+        );
+        provider.add(
+                "command.neoecoae.workstation.save_failed",
+                "Could not save large workstation settings. Check the server log."
+        );
 
         provider.add("item.neoecoae.dev_resource_generator", "Dev Random Resource Generator / Cell");
         provider.add("neoecoae.configuration.keyReuse", "AE key reuse");

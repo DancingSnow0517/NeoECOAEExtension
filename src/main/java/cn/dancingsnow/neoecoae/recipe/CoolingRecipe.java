@@ -16,8 +16,19 @@ import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.fluids.FluidStack;
 
-public record CoolingRecipe(SizedFluidIngredient input, FluidStack output, int coolant, int maxOverclock,
-                            ResourceLocation id) implements Recipe<CoolingRecipe.Input> {
+public record CoolingRecipe(
+        SizedFluidIngredient input,
+        FluidStack output,
+        int coolant,
+        int maxOverclock,
+        double workstationCoolingRate,
+        int workstationParallelism,
+        ResourceLocation id
+) implements Recipe<CoolingRecipe.Input> {
+    public CoolingRecipe(SizedFluidIngredient input, FluidStack output, int coolant, int maxOverclock, ResourceLocation id) {
+        this(input, output, coolant, maxOverclock, 0, 0, id);
+    }
+
     public CoolingRecipe(SizedFluidIngredient input, FluidStack output, int coolant, int maxOverclock) {
         this(input, output, coolant, maxOverclock, new ResourceLocation("neoecoae", "runtime_cooling"));
     }
@@ -25,6 +36,10 @@ public record CoolingRecipe(SizedFluidIngredient input, FluidStack output, int c
     public CoolingRecipe {
         if (input.ingredient().isEmpty()) throw new IllegalArgumentException("Coolant input cannot be empty");
         if (coolant <= 0 || maxOverclock < 0) throw new IllegalArgumentException("Invalid coolant or overclock value");
+        if (!Double.isFinite(workstationCoolingRate) || workstationCoolingRate < 0
+                || workstationCoolingRate > Float.MAX_VALUE || workstationParallelism < 0) {
+            throw new IllegalArgumentException("Invalid workstation cooling rate or parallelism");
+        }
         output = output.copy();
     }
 
@@ -44,7 +59,9 @@ public record CoolingRecipe(SizedFluidIngredient input, FluidStack output, int c
     public static class Serializer implements RecipeSerializer<CoolingRecipe> {
         @Override public CoolingRecipe fromJson(ResourceLocation id, JsonObject json) {
             return new CoolingRecipe(SizedFluidIngredient.fromJson(json.get("input")), RecipeJson.fluid(json.get("output")),
-                GsonHelper.getAsInt(json, "coolant"), GsonHelper.getAsInt(json, "max_overclock", 0), id);
+                GsonHelper.getAsInt(json, "coolant"), GsonHelper.getAsInt(json, "max_overclock", 0),
+                GsonHelper.getAsDouble(json, "workstation_cooling_rate", 0),
+                GsonHelper.getAsInt(json, "workstation_parallelism", 0), id);
         }
 
         public static JsonObject toJson(CoolingRecipe recipe) {
@@ -53,12 +70,18 @@ public record CoolingRecipe(SizedFluidIngredient input, FluidStack output, int c
             json.add("output", RecipeJson.fluid(recipe.output()));
             json.addProperty("coolant", recipe.coolant());
             json.addProperty("max_overclock", recipe.maxOverclock());
+            if (recipe.workstationCoolingRate() > 0) {
+                json.addProperty("workstation_cooling_rate", recipe.workstationCoolingRate());
+            }
+            if (recipe.workstationParallelism() > 0) {
+                json.addProperty("workstation_parallelism", recipe.workstationParallelism());
+            }
             return json;
         }
 
         @Override public CoolingRecipe fromNetwork(ResourceLocation id, FriendlyByteBuf buffer) {
             return new CoolingRecipe(SizedFluidIngredient.read(buffer), buffer.readFluidStack(),
-                buffer.readVarInt(), buffer.readVarInt(), id);
+                buffer.readVarInt(), buffer.readVarInt(), buffer.readDouble(), buffer.readVarInt(), id);
         }
 
         @Override public void toNetwork(FriendlyByteBuf buffer, CoolingRecipe recipe) {
@@ -66,6 +89,8 @@ public record CoolingRecipe(SizedFluidIngredient input, FluidStack output, int c
             buffer.writeFluidStack(recipe.output());
             buffer.writeVarInt(recipe.coolant());
             buffer.writeVarInt(recipe.maxOverclock());
+            buffer.writeDouble(recipe.workstationCoolingRate());
+            buffer.writeVarInt(recipe.workstationParallelism());
         }
     }
 

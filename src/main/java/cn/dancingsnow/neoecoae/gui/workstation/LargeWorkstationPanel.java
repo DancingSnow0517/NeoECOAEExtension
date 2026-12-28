@@ -62,6 +62,7 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
     private final LargeWorkstationTaskScroll taskScroll = new LargeWorkstationTaskScroll();
     private final Button overclock;
     private final Button cooling;
+    private FluidStack coolant = FluidStack.EMPTY;
     private CompoundTag state = new CompoundTag();
     private List<Task> tasks = List.of();
     private int serverOffset;
@@ -193,6 +194,7 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
 
     private void read(Tag value) {
         state = value instanceof CompoundTag tag ? tag : new CompoundTag();
+        coolant = FluidStack.loadFluidStackFromNBT(state.getCompound("coolantFluid"));
         HolderLookup.Provider registries = config.registries().get();
         List<Task> decoded = new ArrayList<>();
         var entries = state.getList("tasks", Tag.TAG_COMPOUND);
@@ -490,7 +492,7 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
                     card("rate", unit().formatDifference(state.getDouble("coolingPerSecond"), 2), unit().symbol()),
                     CraftingTooltipCard.PRIMARY)
                 .row(null, CraftingTooltipCard.MUTED, card("cooling_capacity"), card("rate", unit().formatDifference(
-                    LargeWorkstationThermal.coolingPerSecond(state.getInt("coolantTier"), state.getDouble("temperature")) * circulation, 2), unit().symbol()),
+                    state.getDouble("coolantRate") * circulation, 2), unit().symbol()),
                     CraftingTooltipCard.PRIMARY);
         }
         if (smart || toggle) {
@@ -498,7 +500,7 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
         }
         if (smart) {
             card.row(null, CraftingTooltipCard.MUTED,
-                card("energy", CraftingTooltipCard.group(ECOLargeIntegratedWorkingStationBlockEntity.SMART_COOLING_AE_PER_TICK))
+                card("energy", CraftingTooltipCard.group(Math.round(state.getDouble("pumpPower"))))
                     .withStyle(style -> style.withColor(CraftingTooltipCard.MUTED)),
                 card("coolant_usage", CraftingTooltipCard.group(state.getInt("coolantPerTick"))), CraftingTooltipCard.MUTED);
         }
@@ -530,18 +532,7 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
             .withStyle(key.endsWith(".none") ? ChatFormatting.GRAY : ChatFormatting.GOLD);
     }
     private Component coolantTitle() {
-        if (state.getInt("coolantTier") == 0) return tr("no_coolant");
-        return Component.translatable("gui.neoecoae.large_integrated_working_station.tier."
-            + switch (state.getInt("coolantTier")) { case 2 -> "water"; case 6 -> "sodium"; case 9 -> "cryotheum"; default -> "none"; });
-    }
-
-    private Component coolingName() {
-        return tr(switch (state.getInt("coolantTier")) {
-            case 2 -> "cooling_water";
-            case 6 -> "cooling_sodium";
-            case 9 -> "cooling_cryotheum";
-            default -> "no_coolant";
-        });
+        return coolant.isEmpty() ? tr("no_coolant") : coolant.getDisplayName();
     }
 
     private Component shortStatus() {
@@ -598,7 +589,15 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
             192, 124 - energyHeight, 8, energyHeight);
         sprite(context, WorkstationTextures.temperatureIcon(temperatureEnabled() ? state.getDouble("temperature")
             : LargeWorkstationThermal.MIN_TEMPERATURE), 180, 136, 12, 12);
-        if (state.getInt("coolantTier") > 0) sprite(context, WorkstationTextures.coolingIcon(state.getInt("coolantTier")), 180, 161, 12, 12);
+        if (!coolant.isEmpty()) {
+            context.graphics.flush();
+            var pose = context.pose;
+            pose.pushPose();
+            pose.translate(getPositionX() + 180, getPositionY() + 161, 0);
+            pose.scale(0.75F, 0.75F, 1);
+            AEKeyRendering.drawInGui(Minecraft.getInstance(), context.graphics, 0, 0, ECOKeyFactory.fluid(coolant));
+            pose.popPose();
+        }
         if (state.getBoolean("overclocked")) sprite(context, WorkstationTextures.widget(24, 87, 12, 12), 180, 186, 12, 12);
         int band = WorkstationTextures.temperatureBand(state.getDouble("temperature"));
         text(context, temperatureEnabled() ? state.getBoolean("overheated") ? tr("status_overheated")
@@ -607,7 +606,7 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
         text(context, temperatureEnabled() ? tr("temperature_short", unit().format(state.getDouble("temperature"), 1))
             : tr("thermal_disabled_short"),
             198, 144, 44, 0.65f, MUTED);
-        text(context, coolingName(), 198, 159, 44, 0.75f, TEXT);
+        text(context, coolantTitle(), 198, 159, 44, 0.75f, TEXT);
         text(context, temperatureEnabled() ? tr("cooling_rate_short",
                 unit().formatDifference(state.getDouble("coolingPerSecond"), 2), unit().symbol())
             : tr("thermal_disabled_short"), 198, 169, 44, 0.65f, state.getDouble("coolingPerSecond") > 0 ? SUCCESS : MUTED);

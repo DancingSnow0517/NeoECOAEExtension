@@ -286,8 +286,8 @@ public class NEConfig {
     public static long storageOutputFlushThreshold = 64;
     public static int smartCoolingRefillThresholdPercent = 75;
     public static boolean postCraftingEvent;
-    public static boolean largeWorkstationIgnoreUpgradeCards = false;
-    public static LargeWorkstationThermalDifficulty largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.MEDIUM;
+    public static volatile boolean largeWorkstationIgnoreUpgradeCards = false;
+    public static volatile LargeWorkstationThermalDifficulty largeWorkstationThermalDifficulty = LargeWorkstationThermalDifficulty.MEDIUM;
     public static int craftingPatternBusPages = 1;
     public static int ecoFastPathCacheSize = 512;
     public static int ecoPlanningMaxMillis = 120_000;
@@ -353,4 +353,30 @@ public class NEConfig {
         return PATTERN_BUS_SLOTS_PER_PAGE * PATTERN_BUS_MAX_PAGES;
     }
 
+
+    public static void setLargeWorkstationThermalDifficulty(LargeWorkstationThermalDifficulty difficulty) {
+        largeWorkstationThermalDifficulty = saveWorkstationSetting(LARGE_WORKSTATION_THERMAL_DIFFICULTY, difficulty);
+    }
+
+    public static void setLargeWorkstationIgnoreUpgradeCards(boolean ignore) {
+        largeWorkstationIgnoreUpgradeCards = saveWorkstationSetting(LARGE_WORKSTATION_IGNORE_UPGRADE_CARDS, ignore);
+    }
+
+    private static <T> T saveWorkstationSetting(ForgeConfigSpec.ConfigValue<T> setting, T value) {
+        setting.clearCache();
+        T previous = setting.get();
+        if (!previous.equals(value)) {
+            setting.set(value);
+            try {
+                setting.save();
+            } catch (RuntimeException failure) {
+                setting.set(previous);
+                throw failure;
+            }
+        }
+
+        // worldRestart keeps manual edits pending. Only activate the option named by this command.
+        setting.clearCache();
+        return setting.get();
+    }
 }

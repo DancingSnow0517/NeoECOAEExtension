@@ -23,6 +23,7 @@ public class NEDataGen {
     public static void configureDataGen() {
         REGISTRATE.addDataGenerator(ProviderType.LANG, NELangGenerator::accept);
         REGISTRATE.addDataGenerator(ProviderType.RECIPE, NERecipeGenerator::accept);
+        REGISTRATE.addDataGenerator(ProviderType.FLUID_TAGS, NETagGenerator::fluidTag);
         REGISTRATE.addDataGenerator(ProviderType.ITEM_TAGS, NETagGenerator::itemTag);
     }
 

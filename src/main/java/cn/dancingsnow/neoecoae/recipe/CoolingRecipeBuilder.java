@@ -24,6 +24,18 @@ public class CoolingRecipeBuilder implements RecipeBuilder {
     private FluidStack output = FluidStack.EMPTY;
     private int coolant = 0;
     private int maxOverclock = 9;
+    private double workstationCoolingRate;
+    private int workstationParallelism;
+
+    public CoolingRecipeBuilder workstationCoolingRate(double rate) {
+        this.workstationCoolingRate = rate;
+        return this;
+    }
+
+    public CoolingRecipeBuilder workstationParallelism(int parallelism) {
+        this.workstationParallelism = parallelism;
+        return this;
+    }
 
     public CoolingRecipeBuilder output(FluidStack output) { this.output = output.copy(); return this; }
     public CoolingRecipeBuilder coolant(int coolant) { this.coolant = coolant; return this; }
@@ -83,7 +95,9 @@ public class CoolingRecipeBuilder implements RecipeBuilder {
         if (maxOverclock < 0) {
             throw new IllegalStateException("maxOverclock must not be negative");
         }
-        CoolingRecipe recipe = new CoolingRecipe(input, output, coolant, maxOverclock, id);
+        CoolingRecipe recipe = new CoolingRecipe(
+                input, output, coolant, maxOverclock, workstationCoolingRate, workstationParallelism, id
+        );
         recipeOutput.accept(new NEFinishedRecipe(id, NERecipeTypes.COOLING_SERIALIZER.get(), CoolingRecipe.Serializer.toJson(recipe)));
     }
 }

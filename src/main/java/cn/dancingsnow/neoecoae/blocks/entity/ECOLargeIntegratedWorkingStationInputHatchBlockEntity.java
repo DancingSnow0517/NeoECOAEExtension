@@ -48,7 +48,9 @@ public class ECOLargeIntegratedWorkingStationInputHatchBlockEntity
     }
 
     /** Smart-cooling target in kelvin. */
-    public double getTargetTemperatureKelvin() { return targetTemperature; }
+    public double getTargetTemperatureKelvin() {
+        return Math.min(targetTemperature, LargeWorkstationThermal.maxTargetTemperature());
+    }
 
     @Deprecated
     public int getTargetTemperature() { return (int) Math.round(Math.max(0, Math.min(99, targetTemperature - LargeWorkstationThermal.MIN_TEMPERATURE))); }
