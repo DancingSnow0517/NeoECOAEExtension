@@ -12,6 +12,8 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
+import cn.dancingsnow.neoecoae.block.entity.computation.EcoComputationSystemBlockEntity;
+import cn.dancingsnow.neoecoae.computation.EcoCraftingCpu;
 import cn.dancingsnow.neoecoae.computation.engine.exec.CompiledExecutionPlan;
 import cn.dancingsnow.neoecoae.computation.engine.plan.PlanGraph.InputSpec;
 import cn.dancingsnow.neoecoae.computation.engine.plan.PlanGraph.ProcessSpec;
@@ -153,11 +155,35 @@ public final class Ae2CraftingPlannerBridge {
             }
         }
 
+        // Snapshot anchored returnable seeds currently held by active ECO CPUs on this grid so
+        // concurrent follow-up orders can plan and borrow seeds without net-consuming them.
+        Map<AEKey, Long> gridAnchored = new LinkedHashMap<>();
+        if (cyclePlanning) {
+            for (EcoComputationSystemBlockEntity host : grid.getMachines(EcoComputationSystemBlockEntity.class)) {
+                if (host.isRemoved() || !host.isMultiblockFormed()) {
+                    continue;
+                }
+                for (EcoCraftingCpu activeCpu : host.localActiveCpus()) {
+                    activeCpu.logic().collectAnchoredReturnableSeeds(gridAnchored);
+                }
+            }
+        }
+        Map<AEKey, BigInteger> loanableSeeds = new LinkedHashMap<>();
+        if (!gridAnchored.isEmpty()) {
+            for (AEKey node : visitedNodes) {
+                long loanable = gridAnchored.getOrDefault(node, 0L);
+                if (loanable > 0L) {
+                    loanableSeeds.put(node, BigInteger.valueOf(loanable));
+                }
+            }
+        }
+
         PlanGraph<AEKey, IPatternDetails> graph = new PlanGraph<>(
             Collections.unmodifiableMap(stock),
             Collections.unmodifiableList(processes),
             Collections.unmodifiableSet(emittable),
-            multiplePaths
+            multiplePaths,
+            Collections.unmodifiableMap(loanableSeeds)
         );
         return new PlanningSnapshot(graph, target, Math.max(1L, amount), options);
     }

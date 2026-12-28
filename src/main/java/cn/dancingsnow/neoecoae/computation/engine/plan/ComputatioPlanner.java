@@ -68,7 +68,8 @@ public final class ComputatioPlanner {
             ? graph.processes()
             : pruneCycles(graph.processes(), target);
 
-        Dispensatio.Builder<N, SolverToken<N, P>> builder = buildBaseModel(graph, activeProcesses);
+        Map<N, BigInteger> activeLoanableSeeds = activeLoanableSeeds(graph, target, options);
+        Dispensatio.Builder<N, SolverToken<N, P>> builder = buildBaseModel(graph, activeProcesses, activeLoanableSeeds);
         BigInteger targetStock = graph.stock().getOrDefault(target, BigInteger.ZERO);
 
         Set<N> preserveSeeds = options.cyclePlanning() && options.keepSeed()
@@ -76,14 +77,16 @@ public final class ComputatioPlanner {
             : Set.of();
 
         // First attempt: full requested amount (with seed preservation when applicable)
-        SolveOutcome<N, P> full = solveForAmount(builder, target, targetStock, requestedAmount, preserveSeeds, options, deadlineNanos);
+        SolveOutcome<N, P> full = solveForAmount(
+            builder, target, targetStock, requestedAmount, preserveSeeds, activeLoanableSeeds, options, deadlineNanos
+        );
         if (full.plan() != null) {
             return buildSolvedResult(graph, target, requestedAmount, requestedAmount, full.plan());
         }
 
         if (options.craftLess() && requestedAmount.compareTo(BigInteger.ONE) > 0 && !isCancelled(deadlineNanos)) {
             PlanResult<N, P> partial = searchMaxFeasible(
-                graph, builder, target, targetStock, requestedAmount, preserveSeeds, options, deadlineNanos
+                graph, builder, target, targetStock, requestedAmount, preserveSeeds, activeLoanableSeeds, options, deadlineNanos
             );
             if (partial != null) {
                 return partial;
@@ -103,7 +106,7 @@ public final class ComputatioPlanner {
         // accurate byte usage rather than only bare missing ingredients.
         if (!full.missing().isEmpty() && !isCancelled(deadlineNanos)) {
             PlanResult<N, P> simulated = buildSimulatedMissingResult(
-                graph, builder, target, targetStock, requestedAmount, full.missing(), status, options, deadlineNanos
+                graph, builder, target, targetStock, requestedAmount, full.missing(), activeLoanableSeeds, status, options, deadlineNanos
             );
             if (simulated != null) {
                 return simulated;
@@ -132,12 +135,14 @@ public final class ComputatioPlanner {
         BigInteger targetStock,
         BigInteger requestedAmount,
         Map<N, BigInteger> shortage,
+        Map<N, BigInteger> loanableSeeds,
         PlanResult.Status status,
         PlannerOptions options,
         long deadlineNanos
     ) {
         for (Map.Entry<N, BigInteger> entry : shortage.entrySet()) {
-            BigInteger base = graph.stock().getOrDefault(entry.getKey(), BigInteger.ZERO);
+            BigInteger base = graph.stock().getOrDefault(entry.getKey(), BigInteger.ZERO)
+                .add(loanableSeeds.getOrDefault(entry.getKey(), BigInteger.ZERO));
             builder.stock(entry.getKey(), base.add(entry.getValue()));
         }
         // Keep target demand relative to the ORIGINAL stock + requestedAmount when target itself is in shortage.
@@ -148,6 +153,7 @@ public final class ComputatioPlanner {
             simTargetStock.subtract(shortage.getOrDefault(target, BigInteger.ZERO)),
             requestedAmount,
             Set.of(),
+            loanableSeeds,
             options,
             deadlineNanos
         );
@@ -164,7 +170,9 @@ public final class ComputatioPlanner {
         for (Map.Entry<N, BigInteger> entry : solvedSim.requiredInitialStock().entrySet()) {
             N key = entry.getKey();
             BigInteger needed = entry.getValue();
-            BigInteger have = graph.stock().getOrDefault(key, BigInteger.ZERO);
+            BigInteger returnable = solvedSim.returnableSeeds().getOrDefault(key, BigInteger.ZERO);
+            BigInteger loanable = loanableSeeds.getOrDefault(key, BigInteger.ZERO).min(returnable);
+            BigInteger have = graph.stock().getOrDefault(key, BigInteger.ZERO).add(loanable);
             BigInteger used = needed.min(have);
             BigInteger miss = needed.subtract(used);
             if (used.signum() > 0) {
@@ -200,12 +208,13 @@ public final class ComputatioPlanner {
         BigInteger targetStock,
         BigInteger requestedAmount,
         Set<N> preserveSeeds,
+        Map<N, BigInteger> loanableSeeds,
         PlannerOptions options,
         long deadlineNanos
     ) {
         // Quick check for amount == 1 so impossible requests terminate immediately.
         SolveOutcome<N, P> one = solveForAmount(
-            builder, target, targetStock, BigInteger.ONE, preserveSeeds, options, deadlineNanos
+            builder, target, targetStock, BigInteger.ONE, preserveSeeds, loanableSeeds, options, deadlineNanos
         );
         if (one.plan() == null) {
             return null;
@@ -221,7 +230,7 @@ public final class ComputatioPlanner {
             probes++;
             BigInteger mid = lo.add(hi).shiftRight(1);
             SolveOutcome<N, P> attempt = solveForAmount(
-                builder, target, targetStock, mid, preserveSeeds, options, deadlineNanos
+                builder, target, targetStock, mid, preserveSeeds, loanableSeeds, options, deadlineNanos
             );
             if (attempt.plan() != null) {
                 bestAmount = mid;
@@ -240,19 +249,28 @@ public final class ComputatioPlanner {
         BigInteger targetStock,
         BigInteger amount,
         Set<N> preserveSeeds,
+        Map<N, BigInteger> loanableSeeds,
         PlannerOptions options,
         long deadlineNanos
     ) {
         BigInteger targetDemand = targetStock.add(amount);
 
+        // Mandatory ending demand for every borrowed seed: borrowed seeds can NEVER be net-consumed
+        // by the plan (every borrowed unit must remain as ending surplus to return).
+        for (Map.Entry<N, BigInteger> loan : loanableSeeds.entrySet()) {
+            builder.demand(loan.getKey(), loan.getValue());
+        }
+
         if (!preserveSeeds.isEmpty()) {
             builder.demand(target, targetDemand);
             for (N seed : preserveSeeds) {
-                builder.demand(seed, BigInteger.ONE);
+                BigInteger mandatory = loanableSeeds.getOrDefault(seed, BigInteger.ZERO);
+                builder.demand(seed, mandatory.add(BigInteger.ONE));
             }
             SolveOutcome<N, P> kept = runSolver(builder.build(), options, deadlineNanos, false);
             for (N seed : preserveSeeds) {
-                builder.demand(seed, BigInteger.ZERO);
+                BigInteger mandatory = loanableSeeds.getOrDefault(seed, BigInteger.ZERO);
+                builder.demand(seed, mandatory);
             }
             if (kept.plan() != null) {
                 return kept;
@@ -313,14 +331,38 @@ public final class ComputatioPlanner {
         return new SolveOutcome<>(status, null, missing);
     }
 
+    private static <N, P> Map<N, BigInteger> activeLoanableSeeds(
+        PlanGraph<N, P> graph,
+        N target,
+        PlannerOptions options
+    ) {
+        if (!options.cyclePlanning() || graph.loanableSeeds().isEmpty()) {
+            return Map.of();
+        }
+        Map<N, BigInteger> active = new LinkedHashMap<>();
+        for (Map.Entry<N, BigInteger> entry : graph.loanableSeeds().entrySet()) {
+            N key = entry.getKey();
+            BigInteger amt = entry.getValue();
+            if (key != null && !key.equals(target) && amt != null && amt.signum() > 0) {
+                active.put(key, amt);
+            }
+        }
+        return active.isEmpty() ? Map.of() : Collections.unmodifiableMap(active);
+    }
+
     private static <N, P> Dispensatio.Builder<N, SolverToken<N, P>> buildBaseModel(
         PlanGraph<N, P> graph,
-        List<ProcessSpec<N, P>> processes
+        List<ProcessSpec<N, P>> processes,
+        Map<N, BigInteger> loanableSeeds
     ) {
         Dispensatio.Builder<N, SolverToken<N, P>> builder = Dispensatio.problem();
-        for (Map.Entry<N, BigInteger> entry : graph.stock().entrySet()) {
-            if (entry.getValue().signum() > 0) {
-                builder.stock(entry.getKey(), entry.getValue());
+        Set<N> stockKeys = new LinkedHashSet<>(graph.stock().keySet());
+        stockKeys.addAll(loanableSeeds.keySet());
+        for (N key : stockKeys) {
+            BigInteger total = graph.stock().getOrDefault(key, BigInteger.ZERO)
+                .add(loanableSeeds.getOrDefault(key, BigInteger.ZERO));
+            if (total.signum() > 0) {
+                builder.stock(key, total);
             }
         }
         for (ProcessSpec<N, P> spec : processes) {
@@ -581,6 +623,23 @@ public final class ComputatioPlanner {
             requiredInitialStock.merge(target, extra, BigInteger::add);
         }
 
+        // Exact returnable seed/catalyst quota: any non-target key extracted as initial stock
+        // whose net ending surplus (initial + produced - consumed) remains positive is guaranteed
+        // to be returned by this job (e.g. preserved doubling seeds and 1:1 reusable catalysts).
+        Map<N, BigInteger> returnableSeeds = new LinkedHashMap<>();
+        for (Map.Entry<N, BigInteger> entry : requiredInitialStock.entrySet()) {
+            N key = entry.getKey();
+            if (key.equals(target)) {
+                continue;
+            }
+            BigInteger initial = entry.getValue();
+            BigInteger endingSurplus = initial.add(balance.getOrDefault(key, BigInteger.ZERO));
+            BigInteger returnable = initial.min(endingSurplus);
+            if (returnable.signum() > 0) {
+                returnableSeeds.put(key, returnable);
+            }
+        }
+
         return new PlanResult<>(
             PlanResult.Status.SOLVED,
             target,
@@ -592,7 +651,8 @@ public final class ComputatioPlanner {
             Collections.unmodifiableMap(emittedItems),
             Map.of(),
             Collections.unmodifiableMap(processCounts),
-            plan
+            plan,
+            Collections.unmodifiableMap(returnableSeeds)
         );
     }
 

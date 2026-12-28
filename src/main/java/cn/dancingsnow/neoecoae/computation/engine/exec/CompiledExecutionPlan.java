@@ -31,9 +31,19 @@ public record CompiledExecutionPlan<N, P>(
     N finalTarget,
     long finalAmount,
     List<CompiledTask<N, P>> tasks,
-    Map<N, Long> emittedItems
+    Map<N, Long> emittedItems,
+    Map<N, Long> returnableSeeds
 ) {
     private static final BigInteger MAX_LONG = BigInteger.valueOf(Long.MAX_VALUE);
+
+    public CompiledExecutionPlan(
+        N finalTarget,
+        long finalAmount,
+        List<CompiledTask<N, P>> tasks,
+        Map<N, Long> emittedItems
+    ) {
+        this(finalTarget, finalAmount, tasks, emittedItems, Map.of());
+    }
 
     public CompiledExecutionPlan {
         Objects.requireNonNull(finalTarget, "finalTarget");
@@ -42,6 +52,9 @@ public record CompiledExecutionPlan<N, P>(
         }
         tasks = List.copyOf(tasks);
         emittedItems = Collections.unmodifiableMap(new LinkedHashMap<>(emittedItems));
+        returnableSeeds = returnableSeeds == null
+            ? Map.of()
+            : Collections.unmodifiableMap(new LinkedHashMap<>(returnableSeeds));
     }
 
     /**
@@ -184,7 +197,14 @@ public record CompiledExecutionPlan<N, P>(
             }
         }
         List<CompiledTask<N, P>> tasks = annotateCycles(rawTasks);
-        return new CompiledExecutionPlan<>(result.target(), finalAmt, tasks, emitted);
+        Map<N, Long> returnable = new LinkedHashMap<>();
+        result.returnableSeeds().forEach((k, v) -> {
+            long amt = saturateLong(v);
+            if (amt > 0L) {
+                returnable.put(k, amt);
+            }
+        });
+        return new CompiledExecutionPlan<>(result.target(), finalAmt, tasks, emitted, returnable);
     }
 
     /**

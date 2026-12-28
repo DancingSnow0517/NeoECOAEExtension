@@ -23,8 +23,41 @@ public record PlanResult<N, P>(
     Map<N, BigInteger> emittedItems,
     Map<N, BigInteger> missingItems,
     Map<P, BigInteger> processCounts,
-    @Nullable Plan<N, SolverToken<N, P>> rawPlan
+    @Nullable Plan<N, SolverToken<N, P>> rawPlan,
+    Map<N, BigInteger> returnableSeeds
 ) {
+    public PlanResult(
+        Status status,
+        N target,
+        BigInteger requestedAmount,
+        BigInteger plannedAmount,
+        boolean simulation,
+        boolean multiplePaths,
+        Map<N, BigInteger> requiredInitialStock,
+        Map<N, BigInteger> emittedItems,
+        Map<N, BigInteger> missingItems,
+        Map<P, BigInteger> processCounts,
+        @Nullable Plan<N, SolverToken<N, P>> rawPlan
+    ) {
+        this(
+            status,
+            target,
+            requestedAmount,
+            plannedAmount,
+            simulation,
+            multiplePaths,
+            requiredInitialStock,
+            emittedItems,
+            missingItems,
+            processCounts,
+            rawPlan,
+            Map.of()
+        );
+    }
+
+    public PlanResult {
+        returnableSeeds = returnableSeeds == null ? Map.of() : Map.copyOf(returnableSeeds);
+    }
     public enum Status {
         SOLVED,
         MISSING_ITEMS,

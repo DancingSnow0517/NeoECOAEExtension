@@ -23,6 +23,7 @@ import appeng.crafting.execution.CraftingSubmitResult;
 import appeng.crafting.inv.ListCraftingInventory;
 import appeng.me.service.CraftingService;
 import cn.dancingsnow.neoecoae.api.crafting.IEcoBatchCraftingProvider;
+import cn.dancingsnow.neoecoae.block.entity.computation.EcoComputationSystemBlockEntity;
 import cn.dancingsnow.neoecoae.computation.engine.exec.CompiledExecutionPlan;
 import cn.dancingsnow.neoecoae.computation.engine.exec.CompiledExecutionPlan.CompiledTask;
 import cn.dancingsnow.neoecoae.computation.engine.exec.ExecutionEngine;
@@ -144,6 +145,44 @@ public final class EcoCraftingCpuLogic {
 
     public void getAllWaitingFor(Set<AEKey> out) {
         engine.collectInFlightKeys(out);
+        for (Map.Entry<AEKey, Long> entry : engine.waitingSeedsView().entrySet()) {
+            if (entry.getValue() > 0L) {
+                out.add(entry.getKey());
+            }
+        }
+    }
+
+    public void collectAnchoredReturnableSeeds(Map<AEKey, Long> out) {
+        if (hasJob()) {
+            engine.collectAnchoredReturnableSeeds(out);
+        }
+    }
+
+    public boolean hasWaitingSeeds() {
+        return hasJob() && engine.hasWaitingSeeds();
+    }
+
+    public long receiveSeedDirect(AEKey what, long amount) {
+        if (!hasJob() || amount <= 0L) {
+            return 0L;
+        }
+        long accepted = engine.onSeedReceived(what, amount, false);
+        if (accepted <= 0L) {
+            return 0L;
+        }
+        inventory.insert(what, accepted, Actionable.MODULATE);
+        postChange(what);
+        touchModifiedTick();
+        cpu.markDirty();
+        return accepted;
+    }
+
+    public Map<AEKey, Long> earlyReturnQuotaView() {
+        return engine.earlyReturnQuotaView();
+    }
+
+    public Map<AEKey, Long> waitingSeedsView() {
+        return engine.waitingSeedsView();
     }
 
     public void getAllItems(KeyCounter out) {
@@ -187,16 +226,17 @@ public final class EcoCraftingCpuLogic {
             return CraftingSubmitResult.CPU_TOO_SMALL;
         }
 
-        GenericStack missing = CraftingCpuHelper.tryExtractInitialItems(plan, grid, inventory, src);
-        if (missing != null) {
-            storeItems();
-            return CraftingSubmitResult.missingIngredient(missing);
-        }
-
         CompiledExecutionPlan<AEKey, IPatternDetails> compiled =
             (plan instanceof EcoCraftingPlan ecoPlan && ecoPlan.executionPlan() != null)
                 ? ecoPlan.executionPlan()
                 : compileLegacyPlan(plan);
+
+        Map<AEKey, Long> initialWaitingSeeds = new LinkedHashMap<>();
+        GenericStack missing = extractInitialItemsWithSeedDeferral(plan, compiled, grid, src, initialWaitingSeeds);
+        if (missing != null) {
+            storeItems();
+            return CraftingSubmitResult.missingIngredient(missing);
+        }
 
         UUID craftId = UUID.randomUUID();
         boolean standalone = requester == null;
@@ -205,7 +245,7 @@ public final class EcoCraftingCpuLogic {
         this.finalOutput = plan.finalOutput();
         this.cantStoreItems = false;
 
-        engine.start(compiled, inventoryPort, System.nanoTime());
+        engine.start(compiled, inventoryPort, System.nanoTime(), initialWaitingSeeds);
 
         CraftingService craftingService = (CraftingService) grid.getCraftingService();
         craftingService.addLink(cpuLink);
@@ -242,6 +282,9 @@ public final class EcoCraftingCpuLogic {
             return;
         }
 
+        pullWaitingSeedsFromStorage();
+        releaseEarlySeeds();
+
         Level level = cpu.level();
         long gameTick = level != null ? level.getGameTime() : 0L;
         int maxActions = Math.min(MAX_REMAINING_ACTIONS_CAP, Math.max(1, 1 + cpu.getCoProcessors()));
@@ -257,6 +300,7 @@ public final class EcoCraftingCpuLogic {
             cpu.markDirty();
         }
 
+        releaseEarlySeeds();
         tryFinishJob();
     }
 
@@ -284,22 +328,32 @@ public final class EcoCraftingCpuLogic {
     }
 
     /**
-     * Intercepts newly inserted ME items that this CPU is actively waiting for.
+     * Intercepts newly inserted ME items that this CPU is actively waiting for (either in-flight
+     * craft outputs or deferred borrowed seeds returned after a lender canceled mid-craft).
      */
     public long insert(AEKey what, long amount, Actionable mode) {
         if (!hasJob() || amount <= 0L) {
             return 0L;
         }
-        long accept = engine.onItemReturned(what, amount, mode == Actionable.SIMULATE);
-        if (accept <= 0L || mode == Actionable.SIMULATE) {
-            return accept;
+        boolean simulate = mode == Actionable.SIMULATE;
+        long craftAccept = engine.onItemReturned(what, amount, simulate);
+        long rem = amount - craftAccept;
+        long seedAccept = rem > 0L ? engine.onSeedReceived(what, rem, simulate) : 0L;
+        long totalAccept = craftAccept + seedAccept;
+        if (totalAccept <= 0L || simulate) {
+            return totalAccept;
         }
 
-        long toInventory = accept;
-        if (finalOutput != null && finalOutput.what().equals(what) && !engine.hasRemainingTasks() && link != null) {
-            long delivered = link.insert(what, accept, Actionable.MODULATE);
+        long toInventory = craftAccept;
+        if (craftAccept > 0L
+            && finalOutput != null
+            && finalOutput.what().equals(what)
+            && !engine.hasRemainingTasks()
+            && link != null) {
+            long delivered = link.insert(what, craftAccept, Actionable.MODULATE);
             toInventory -= delivered;
         }
+        toInventory += seedAccept;
         if (toInventory > 0L) {
             inventory.insert(what, toInventory, Actionable.MODULATE);
         }
@@ -307,8 +361,9 @@ public final class EcoCraftingCpuLogic {
         postChange(what);
         touchModifiedTick();
         cpu.markDirty();
+        releaseEarlySeeds();
         tryFinishJob();
-        return accept;
+        return totalAccept;
     }
 
     private void tryFinishJob() {
@@ -378,6 +433,15 @@ public final class EcoCraftingCpuLogic {
         for (Map.Entry<AEKey, Long> entry : snapshot) {
             AEKey key = entry.getKey();
             long held = entry.getValue();
+            long handedOff = handoffToWaitingCpus(grid, key, held);
+            if (handedOff > 0L) {
+                inventory.extract(key, handedOff, Actionable.MODULATE);
+                postChange(key);
+                held -= handedOff;
+            }
+            if (held <= 0L) {
+                continue;
+            }
             long inserted = storage.insert(key, held, Actionable.MODULATE, src);
             if (inserted > 0L) {
                 inventory.extract(key, inserted, Actionable.MODULATE);
@@ -392,6 +456,151 @@ public final class EcoCraftingCpuLogic {
             touchModifiedTick();
             cpu.markDirty();
         }
+    }
+
+    private @Nullable GenericStack extractInitialItemsWithSeedDeferral(
+        ICraftingPlan plan,
+        CompiledExecutionPlan<AEKey, IPatternDetails> compiled,
+        IGrid grid,
+        IActionSource src,
+        Map<AEKey, Long> waitingSeedsOut
+    ) {
+        MEStorage storage = grid.getStorageService().getInventory();
+        Map<AEKey, Long> returnable = compiled.returnableSeeds();
+        Map<AEKey, Long> gridAnchored = returnable.isEmpty() ? Map.of() : collectGridLoanableSeeds(grid);
+
+        for (Object2LongMap.Entry<AEKey> entry : plan.usedItems()) {
+            AEKey what = entry.getKey();
+            long needed = entry.getLongValue();
+            if (needed <= 0L) {
+                continue;
+            }
+            long extracted = storage.extract(what, needed, Actionable.MODULATE, src);
+            if (extracted > 0L) {
+                inventory.insert(what, extracted, Actionable.MODULATE);
+            }
+            long shortfall = needed - extracted;
+            if (shortfall > 0L) {
+                long allowedDefer = Math.min(
+                    returnable.getOrDefault(what, 0L),
+                    gridAnchored.getOrDefault(what, 0L)
+                );
+                if (shortfall <= allowedDefer) {
+                    waitingSeedsOut.merge(what, shortfall, CompiledExecutionPlan::saturatingAdd);
+                } else {
+                    return new GenericStack(what, shortfall);
+                }
+            }
+        }
+        return null;
+    }
+
+    private Map<AEKey, Long> collectGridLoanableSeeds(IGrid grid) {
+        Map<AEKey, Long> anchored = new LinkedHashMap<>();
+        for (EcoComputationSystemBlockEntity host : grid.getMachines(EcoComputationSystemBlockEntity.class)) {
+            if (host.isRemoved() || !host.isMultiblockFormed()) {
+                continue;
+            }
+            for (EcoCraftingCpu other : host.localActiveCpus()) {
+                if (other != this.cpu) {
+                    other.logic().collectAnchoredReturnableSeeds(anchored);
+                }
+            }
+        }
+        return anchored;
+    }
+
+    private void pullWaitingSeedsFromStorage() {
+        if (!engine.hasWaitingSeeds()) {
+            return;
+        }
+        IGrid grid = cpu.grid();
+        if (grid == null) {
+            return;
+        }
+        MEStorage storage = grid.getStorageService().getInventory();
+        IActionSource src = cpu.actionSource();
+        List<Map.Entry<AEKey, Long>> snapshot = new ArrayList<>(engine.waitingSeedsView().entrySet());
+        for (Map.Entry<AEKey, Long> entry : snapshot) {
+            AEKey key = entry.getKey();
+            long need = entry.getValue();
+            if (need <= 0L) {
+                continue;
+            }
+            long extracted = storage.extract(key, need, Actionable.MODULATE, src);
+            if (extracted > 0L) {
+                long accepted = engine.onSeedReceived(key, extracted, false);
+                if (accepted > 0L) {
+                    inventory.insert(key, accepted, Actionable.MODULATE);
+                    postChange(key);
+                    touchModifiedTick();
+                    cpu.markDirty();
+                }
+                long excess = extracted - accepted;
+                if (excess > 0L) {
+                    storage.insert(key, excess, Actionable.MODULATE, src);
+                }
+            }
+        }
+    }
+
+    private void releaseEarlySeeds() {
+        if (!hasJob() || !engine.hasEarlyReturnQuota()) {
+            return;
+        }
+        Map<AEKey, Long> releasable = engine.computeReleasableSeeds(inventoryPort);
+        if (releasable.isEmpty()) {
+            return;
+        }
+        IGrid grid = cpu.grid();
+        if (grid == null) {
+            return;
+        }
+        MEStorage storage = grid.getStorageService().getInventory();
+        IActionSource src = cpu.actionSource();
+
+        for (Map.Entry<AEKey, Long> entry : releasable.entrySet()) {
+            AEKey key = entry.getKey();
+            long toRelease = Math.min(entry.getValue(), inventory.list.get(key));
+            if (toRelease <= 0L) {
+                continue;
+            }
+            long delivered = handoffToWaitingCpus(grid, key, toRelease);
+            long rem = toRelease - delivered;
+            if (rem > 0L) {
+                delivered += storage.insert(key, rem, Actionable.MODULATE, src);
+            }
+            if (delivered > 0L) {
+                inventory.extract(key, delivered, Actionable.MODULATE);
+                engine.recordEarlySeedReleased(key, delivered);
+                postChange(key);
+                touchModifiedTick();
+                cpu.markDirty();
+            }
+        }
+    }
+
+    private long handoffToWaitingCpus(IGrid grid, AEKey key, long available) {
+        if (available <= 0L) {
+            return 0L;
+        }
+        long remaining = available;
+        for (EcoComputationSystemBlockEntity host : grid.getMachines(EcoComputationSystemBlockEntity.class)) {
+            if (host.isRemoved() || !host.isMultiblockFormed()) {
+                continue;
+            }
+            for (EcoCraftingCpu other : host.localActiveCpus()) {
+                if (other == this.cpu || !other.logic().hasWaitingSeeds()) {
+                    continue;
+                }
+                long accepted = other.logic().receiveSeedDirect(key, remaining);
+                remaining -= accepted;
+                if (remaining <= 0L) {
+                    return available;
+                }
+            }
+        }
+        return available - remaining;
     }
 
     public void save(ValueOutput out) {
@@ -410,6 +619,8 @@ public final class EcoCraftingCpuLogic {
         inventory.serialize(out.childrenList("inventory"));
         saveKeyMap(out.childrenList("waitingFor"), engine.inFlightView());
         saveKeyMap(out.childrenList("pendingOutputs"), engine.pendingOutputsView());
+        saveKeyMap(out.childrenList("earlyReturnQuota"), engine.earlyReturnQuotaView());
+        saveKeyMap(out.childrenList("waitingSeeds"), engine.waitingSeedsView());
 
         ValueOutput.ValueOutputList taskList = out.childrenList("tasks");
         for (TaskRuntime<AEKey, IPatternDetails> rt : engine.runtimes()) {
@@ -458,6 +669,12 @@ public final class EcoCraftingCpuLogic {
 
         Map<AEKey, Long> pending = new LinkedHashMap<>();
         in.childrenList("pendingOutputs").ifPresent(list -> loadKeyMap(list, pending));
+
+        Map<AEKey, Long> earlyReturn = new LinkedHashMap<>();
+        in.childrenList("earlyReturnQuota").ifPresent(list -> loadKeyMap(list, earlyReturn));
+
+        Map<AEKey, Long> waitingSeeds = new LinkedHashMap<>();
+        in.childrenList("waitingSeeds").ifPresent(list -> loadKeyMap(list, waitingSeeds));
 
         Map<Integer, Long> startedWork = new LinkedHashMap<>();
         in.childrenList("startedWork").ifPresent(list -> loadUnitWork(list, startedWork));
@@ -551,6 +768,8 @@ public final class EcoCraftingCpuLogic {
             restoredTasks,
             inFlight,
             pending,
+            earlyReturn,
+            waitingSeeds,
             elapsedNanos,
             startedWork,
             completedWork,

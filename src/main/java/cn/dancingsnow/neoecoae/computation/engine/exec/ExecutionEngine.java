@@ -126,6 +126,8 @@ public final class ExecutionEngine<N, P> {
     private final List<TaskRuntime<N, P>> runtimes = new ArrayList<>();
     private final Map<N, Long> inFlight = new LinkedHashMap<>();
     private final Map<N, Long> pendingOutputs = new LinkedHashMap<>();
+    private final Map<N, Long> earlyReturnQuota = new LinkedHashMap<>();
+    private final Map<N, Long> waitingSeeds = new LinkedHashMap<>();
     private final Map<BackoffKey, Long> backoffUntilTick = new HashMap<>();
     private final Map<BackoffKey, Integer> backoffDuration = new HashMap<>();
 
@@ -164,6 +166,50 @@ public final class ExecutionEngine<N, P> {
         return Collections.unmodifiableMap(pendingOutputs);
     }
 
+    public Map<N, Long> earlyReturnQuotaView() {
+        return Collections.unmodifiableMap(earlyReturnQuota);
+    }
+
+    public Map<N, Long> waitingSeedsView() {
+        return Collections.unmodifiableMap(waitingSeeds);
+    }
+
+    public boolean hasWaitingSeeds() {
+        return !waitingSeeds.isEmpty();
+    }
+
+    public boolean hasEarlyReturnQuota() {
+        return !earlyReturnQuota.isEmpty();
+    }
+
+    /**
+     * Returns the guaranteed returnable seed quota anchored by this CPU for {@code key}, or {@code 0}
+     * if this CPU does not anchor a real seed (i.e. inactive, no quota, or itself still waiting for
+     * {@code key}). Requiring {@code waitingSeeds[key] == 0} guarantees an acyclic handoff chain
+     * with at least one real physical seed in flight or held on the grid.
+     */
+    public long anchoredReturnableQuota(N key) {
+        if (!active || waitingSeeds.getOrDefault(key, 0L) > 0L) {
+            return 0L;
+        }
+        return earlyReturnQuota.getOrDefault(key, 0L);
+    }
+
+    /**
+     * Collects all anchored returnable seeds currently promised by this CPU into {@code out}.
+     */
+    public void collectAnchoredReturnableSeeds(Map<N, Long> out) {
+        if (!active || earlyReturnQuota.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<N, Long> entry : earlyReturnQuota.entrySet()) {
+            long quota = entry.getValue();
+            if (quota > 0L && waitingSeeds.getOrDefault(entry.getKey(), 0L) == 0L) {
+                out.merge(entry.getKey(), quota, CompiledExecutionPlan::saturatingAdd);
+            }
+        }
+    }
+
     public long getInFlight(N key) {
         return inFlight.getOrDefault(key, 0L);
     }
@@ -197,6 +243,19 @@ public final class ExecutionEngine<N, P> {
      * Starts a compiled execution plan.
      */
     public void start(CompiledExecutionPlan<N, P> plan, InventoryPort<N> inventory, long nowNanos) {
+        start(plan, inventory, nowNanos, Map.of());
+    }
+
+    /**
+     * Starts a compiled execution plan with an optional set of deferred borrowed seeds that will
+     * arrive via direct handoff from another active CPU or from network storage.
+     */
+    public void start(
+        CompiledExecutionPlan<N, P> plan,
+        InventoryPort<N> inventory,
+        long nowNanos,
+        Map<N, Long> initialWaitingSeeds
+    ) {
         clearState();
         progressTracker.reset(nowNanos);
 
@@ -225,6 +284,19 @@ public final class ExecutionEngine<N, P> {
             }
         }
 
+        plan.returnableSeeds().forEach((k, v) -> {
+            if (v != null && v > 0L) {
+                earlyReturnQuota.put(k, v);
+            }
+        });
+        if (initialWaitingSeeds != null) {
+            initialWaitingSeeds.forEach((k, v) -> {
+                if (v != null && v > 0L) {
+                    waitingSeeds.put(k, v);
+                }
+            });
+        }
+
         if (progressTracker.startedWorkSnapshot().isEmpty() && plan.finalAmount() > 0L) {
             progressTracker.addExpectedWork(plan.finalAmount(), amountPerUnit.applyAsInt(plan.finalTarget()));
         }
@@ -247,6 +319,37 @@ public final class ExecutionEngine<N, P> {
         Map<Integer, Long> completedWork,
         long nowNanos
     ) {
+        restore(
+            active,
+            suspended,
+            restoredRuntimes,
+            restoredInFlight,
+            restoredPending,
+            Map.of(),
+            Map.of(),
+            elapsedNanos,
+            startedWork,
+            completedWork,
+            nowNanos
+        );
+    }
+
+    /**
+     * Restores persisted runtime state including early-return quotas and deferred seed loans.
+     */
+    public void restore(
+        boolean active,
+        boolean suspended,
+        List<TaskRuntime<N, P>> restoredRuntimes,
+        Map<N, Long> restoredInFlight,
+        Map<N, Long> restoredPending,
+        Map<N, Long> restoredEarlyReturnQuota,
+        Map<N, Long> restoredWaitingSeeds,
+        long elapsedNanos,
+        Map<Integer, Long> startedWork,
+        Map<Integer, Long> completedWork,
+        long nowNanos
+    ) {
         clearState();
         this.active = active;
         this.suspended = suspended;
@@ -263,6 +366,16 @@ public final class ExecutionEngine<N, P> {
                 pendingOutputs.put(k, v);
             }
         });
+        restoredEarlyReturnQuota.forEach((k, v) -> {
+            if (v != null && v > 0L) {
+                earlyReturnQuota.put(k, v);
+            }
+        });
+        restoredWaitingSeeds.forEach((k, v) -> {
+            if (v != null && v > 0L) {
+                waitingSeeds.put(k, v);
+            }
+        });
         progressTracker.restore(elapsedNanos, startedWork, completedWork, nowNanos);
     }
 
@@ -273,6 +386,8 @@ public final class ExecutionEngine<N, P> {
         Map<N, Long> notify = new LinkedHashMap<>();
         notify.putAll(inFlight);
         notify.putAll(pendingOutputs);
+        notify.putAll(earlyReturnQuota);
+        notify.putAll(waitingSeeds);
         clearState();
         return notify.keySet();
     }
@@ -281,6 +396,8 @@ public final class ExecutionEngine<N, P> {
         runtimes.clear();
         inFlight.clear();
         pendingOutputs.clear();
+        earlyReturnQuota.clear();
+        waitingSeeds.clear();
         backoffUntilTick.clear();
         backoffDuration.clear();
         active = false;
@@ -496,6 +613,110 @@ public final class ExecutionEngine<N, P> {
         // Instant event-driven wakeup for any task consuming this returned key.
         wakeTasksConsuming(key);
         return accept;
+    }
+
+    /**
+     * Accepts a real borrowed seed delivered either via direct inter-CPU handoff, machine output
+     * interception after a lender canceled, or pull from ME storage. Does NOT mutate crafting
+     * progress because borrowed seeds represent deferred initial stock rather than craft output.
+     *
+     * @return exact amount accepted ({@code 0..amount})
+     */
+    public long onSeedReceived(N key, long amount, boolean simulate) {
+        if (!active || amount <= 0L) {
+            return 0L;
+        }
+        long need = waitingSeeds.getOrDefault(key, 0L);
+        if (need <= 0L) {
+            return 0L;
+        }
+        long accept = Math.min(amount, need);
+        if (simulate) {
+            return accept;
+        }
+        removePositive(waitingSeeds, key, accept);
+        wakeTasksConsuming(key);
+        return accept;
+    }
+
+    /**
+     * Computes how many units of each {@code earlyReturnQuota} seed can be safely released right now
+     * without ever starving this CPU's remaining crafts:
+     * <ul>
+     *   <li>If no remaining task consumes {@code key}, up to {@code min(quota, stored)} is releasable
+     *       immediately (handles 1:1 catalysts as soon as their last step finishes).</li>
+     *   <li>If remaining tasks still consume {@code key}, releases only surplus units while keeping
+     *       at least {@code minKeep} in hand AND preserving {@code stored + pending + inFlight >= remainingDemand}
+     *       (handles doubling seeds right after their very first {@code 1 -> 2} craft returns).</li>
+     * </ul>
+     */
+    public Map<N, Long> computeReleasableSeeds(InventoryPort<N> inventory) {
+        if (!active || earlyReturnQuota.isEmpty()) {
+            return Map.of();
+        }
+        Map<N, Long> releasable = null;
+        for (Map.Entry<N, Long> entry : earlyReturnQuota.entrySet()) {
+            N key = entry.getKey();
+            long quota = entry.getValue();
+            if (quota <= 0L) {
+                continue;
+            }
+            long stored = inventory.getStored(key);
+            if (stored <= 0L) {
+                continue;
+            }
+            long remainingDemand = 0L;
+            long minKeep = 0L;
+            for (TaskRuntime<N, P> rt : runtimes) {
+                if (rt.remainingRuns <= 0L) {
+                    continue;
+                }
+                long unitIn = rt.task().unitInputAmount(key);
+                if (unitIn > 0L) {
+                    remainingDemand = CompiledExecutionPlan.saturatingAdd(
+                        remainingDemand,
+                        CompiledExecutionPlan.saturatingMul(rt.remainingRuns, unitIn)
+                    );
+                    if (rt.task().inCycle()) {
+                        minKeep = Math.max(minKeep, unitIn);
+                    }
+                }
+            }
+
+            long canRelease;
+            if (remainingDemand == 0L) {
+                canRelease = Math.min(quota, stored);
+            } else {
+                long keepFloor = Math.max(1L, minKeep);
+                if (stored <= keepFloor) {
+                    continue;
+                }
+                long futureSupply = CompiledExecutionPlan.saturatingAdd(
+                    pendingOutputs.getOrDefault(key, 0L),
+                    inFlight.getOrDefault(key, 0L)
+                );
+                long totalSupply = CompiledExecutionPlan.saturatingAdd(stored, futureSupply);
+                long excess = Math.max(0L, totalSupply - remainingDemand);
+                canRelease = Math.min(quota, Math.min(stored - keepFloor, excess));
+            }
+            if (canRelease > 0L) {
+                if (releasable == null) {
+                    releasable = new LinkedHashMap<>();
+                }
+                releasable.put(key, canRelease);
+            }
+        }
+        return releasable == null ? Map.of() : releasable;
+    }
+
+    /**
+     * Records that {@code released} physical units of {@code key} were actually handed off or
+     * returned to network storage, decrementing {@code earlyReturnQuota}.
+     */
+    public void recordEarlySeedReleased(N key, long released) {
+        if (released > 0L) {
+            removePositive(earlyReturnQuota, key, released);
+        }
     }
 
     /**

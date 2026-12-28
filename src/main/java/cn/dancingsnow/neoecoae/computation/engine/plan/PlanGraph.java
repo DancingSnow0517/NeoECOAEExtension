@@ -16,8 +16,21 @@ public record PlanGraph<N, P>(
     Map<N, BigInteger> stock,
     List<ProcessSpec<N, P>> processes,
     Set<N> emittable,
-    boolean multiplePaths
+    boolean multiplePaths,
+    Map<N, BigInteger> loanableSeeds
 ) {
+    public PlanGraph(
+        Map<N, BigInteger> stock,
+        List<ProcessSpec<N, P>> processes,
+        Set<N> emittable,
+        boolean multiplePaths
+    ) {
+        this(stock, processes, emittable, multiplePaths, Map.of());
+    }
+
+    public PlanGraph {
+        loanableSeeds = loanableSeeds == null ? Map.of() : Map.copyOf(loanableSeeds);
+    }
     /**
      * One input slot of a process: requires {@code multiplier} units per execution drawn in any
      * combination from {@code options}.
