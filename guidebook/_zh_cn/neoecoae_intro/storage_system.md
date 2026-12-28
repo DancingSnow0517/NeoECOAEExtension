@@ -98,6 +98,8 @@ ECO 存储子系统 分为 L4、L6 和 L9 三个等级，由**存储子系统主
 
 安装 AE2 Omni Cells、AE2 闪电科技、AppFlux 等模组后，可以使用对应的存储矩阵
 
+空手右键主机面板里的存储矩阵，可以调整优先级。支持 AE2 存储元件工作台的矩阵还可以直接配置分区和升级卡。换盘后，请从主机重新打开配置。
+
 # 接入 ME 网络
 
 <BlockImage id="neoecoae:storage_interface" scale="2"></BlockImage>

@@ -98,6 +98,8 @@ A higher-tier subsystem can use lower-tier storage matrices, but a lower-tier su
 
 With AE2 Omni Cells, AE2 Lightning Tech, AppFlux and similar mods installed, the matching storage matrices become available.
 
+With an empty cursor, right-click an installed matrix in the controller to adjust priority. Matrices that support the AE2 Cell Workbench also let you configure partitions and upgrades in place. Reopen the configuration from the controller after replacing a matrix.
+
 # Connecting to the ME Network
 
 <BlockImage id="neoecoae:storage_interface" scale="2"></BlockImage>
