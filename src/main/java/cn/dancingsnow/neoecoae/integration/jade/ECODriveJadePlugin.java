@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.integration.jade;
 
+import cn.dancingsnow.neoecoae.api.capability.ECOFeature;
 import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.blocks.ECOIntegratedWorkingStation;
 import cn.dancingsnow.neoecoae.blocks.ECOLargeIntegratedWorkingStationSmartCoolingModule;
@@ -11,7 +12,6 @@ import cn.dancingsnow.neoecoae.blocks.entity.storage.ECODriveBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.storage.ECOStorageSystemBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.storage.ECOStorageSystemBlock;
 import cn.dancingsnow.neoecoae.blocks.storage.ECODriveBlock;
-import cn.dancingsnow.neoecoae.api.ECOTier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -69,7 +69,7 @@ public final class ECODriveJadePlugin implements IWailaPlugin, IBlockComponentPr
 
         @Override
         public void appendServerData(CompoundTag tag, BlockAccessor accessor) {
-            if (!(accessor.getBlockEntity() instanceof ECOStorageSystemBlockEntity host) || host.getTier() != ECOTier.L9) return;
+            if (!(accessor.getBlockEntity() instanceof ECOStorageSystemBlockEntity host) || !host.getTier().supportsFeature(ECOFeature.INFINITE_STORAGE_HOST)) return;
             var data = new CompoundTag();
             data.putInt("qualified", host.getQualifiedInfiniteDisks());
             data.putInt("required", host.getRequiredInfiniteDisks());

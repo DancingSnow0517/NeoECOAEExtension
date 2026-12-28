@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.recipe;
 
+import cn.dancingsnow.neoecoae.api.workstation.ECOWorkstationModules;
 import net.minecraft.network.chat.Component;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -45,7 +46,12 @@ public enum LargeWorkstationModule implements StringRepresentable {
     public boolean hasUpgradeCard() { return true; }
 
     public static boolean isUpgradeCard(ItemStack stack) {
-        if (stack.isEmpty()) return false;
+        if (stack.isEmpty()) {
+            return false;
+        }
+        if (ECOWorkstationModules.customFromCard(stack) != null) {
+            return true;
+        }
         ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         for (var module : values()) if (module.hasUpgradeCard() && module.upgradeCardId().equals(id)) return true;
         return false;
@@ -83,6 +89,10 @@ public enum LargeWorkstationModule implements StringRepresentable {
             case "ae2cs" -> CRYSTAL_SCIENCE;
             default -> throw new IllegalArgumentException("Unsupported workstation source: " + type);
         };
+    }
+
+    public static boolean supportsAddonSource(ResourceLocation type) {
+        return type != null && supportsSourceType(type) && fromSourceType(type) != CRYSTAL_SCIENCE;
     }
 
     public static boolean supportsSourceType(ResourceLocation type) {

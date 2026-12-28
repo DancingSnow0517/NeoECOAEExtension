@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.integration.common.xei.recipe;
 
+import cn.dancingsnow.neoecoae.api.workstation.ECOWorkstationModules;
 import appeng.api.stacks.GenericStack;
 import cn.dancingsnow.neoecoae.grid.crafting.display.format.DisplayNumbers;
 import cn.dancingsnow.neoecoae.integration.appflux.WorkstationFluxEnergy;
@@ -63,11 +64,11 @@ public final class LargeWorkstationRecipeDisplay {
             var upgrade = upgradeCard(recipe);
             if (!upgrade.isEmpty()) result.add(new DisplayCard(upgrade, moduleTooltip(recipe, null)));
         } else {
-            for (var module : group.supportedModules()) {
-                var cardId = module.upgradeCardId();
+            for (var cardId : group.upgradeCards()) {
                 var stack = BuiltInRegistries.ITEM.getOptional(cardId).map(ItemStack::new).orElse(ItemStack.EMPTY);
                 if (stack.isEmpty()) continue;
-                result.add(new DisplayCard(stack, variantsTooltip(recipe, group.availableVariants(module))));
+                result.add(new DisplayCard(stack, variantsTooltip(recipe, group.variants().stream()
+                    .filter(variant -> variant.unlocksCard(cardId)).toList())));
             }
         }
         for (var provider : CARD_PROVIDERS.values()) {
@@ -177,11 +178,11 @@ public final class LargeWorkstationRecipeDisplay {
     }
 
     public static ItemStack upgradeCard(LargeWorkstationRecipe recipe) {
-        var module = LargeWorkstationModule.fromSourceType(recipe.sourceType());
-        if (module == LargeWorkstationModule.REGULAR || !module.hasUpgradeCard()) {
+        var module = ECOWorkstationModules.fromSourceType(recipe.sourceType());
+        if (!module.custom() && module.legacy() == LargeWorkstationModule.REGULAR) {
             return ItemStack.EMPTY;
         }
-        return BuiltInRegistries.ITEM.getOptional(module.upgradeCardId()).map(ItemStack::new).orElse(ItemStack.EMPTY);
+        return BuiltInRegistries.ITEM.getOptional(module.upgradeCard()).map(ItemStack::new).orElse(ItemStack.EMPTY);
     }
 
     public static List<Component> moduleTooltip(LargeWorkstationRecipe recipe) {
@@ -190,7 +191,7 @@ public final class LargeWorkstationRecipeDisplay {
 
     private static List<Component> moduleTooltip(LargeWorkstationRecipe recipe, @Nullable LargeWorkstationRecipeGroup group) {
         if (group != null) return variantsTooltip(recipe, group.variants());
-        var module = LargeWorkstationModule.fromSourceType(recipe.sourceType());
+        var module = ECOWorkstationModules.fromSourceType(recipe.sourceType());
         var result = new ArrayList<Component>();
         addVariant(result, recipe, module.title().copy().withStyle(style -> style.withColor(module.color())), false);
         addFluxHint(result, recipe.feEnergy() > 0);
@@ -213,6 +214,10 @@ public final class LargeWorkstationRecipeDisplay {
     }
 
     private static Component variantTitle(LargeWorkstationRecipeGroup.Variant variant) {
+        var custom = variant.customModule();
+        if (custom != null) {
+            return custom.title().copy().withStyle(style -> style.withColor(custom.color()));
+        }
         return variant.unrestricted() ? LargeWorkstationModule.REGULAR.title().copy().withStyle(style -> style.withColor(LargeWorkstationModule.REGULAR.color()))
             : moduleNames(variant.modules().stream().sorted().toList());
     }

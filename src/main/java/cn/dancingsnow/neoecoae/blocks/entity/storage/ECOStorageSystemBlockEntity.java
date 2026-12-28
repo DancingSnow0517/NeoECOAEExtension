@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.blocks.entity.storage;
 
+import cn.dancingsnow.neoecoae.api.power.ECOPowerRole;
 import cn.dancingsnow.neoecoae.api.storage.IECOConfigurableCellHost;
 import cn.dancingsnow.neoecoae.api.storage.ECOStorageCellPriorities;
 import cn.dancingsnow.neoecoae.api.storage.ECOStorageCellPriorities.Target;
@@ -236,7 +237,7 @@ public class ECOStorageSystemBlockEntity extends NEBlockEntity<NEStorageCluster,
         }
 
         infiniteModeController.refreshHostAccess();
-        getMainNode().setIdlePowerUsage(256 + (1 << (1 + 4 * tier.getTier())));
+        applyIdlePower(ECOPowerRole.STORAGE_CONTROLLER, 256 + (1 << (1 + 4 * tier.getTier())), 0);
     }
 
     @Override

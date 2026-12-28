@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.multiblock.cluster;
 
+import cn.dancingsnow.neoecoae.api.capability.ECOFeature;
+import cn.dancingsnow.neoecoae.api.computation.ECOComputationCells;
 import appeng.api.config.CpuSelectionMode;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingPlan;
@@ -8,10 +10,8 @@ import appeng.api.networking.crafting.ICraftingSubmitResult;
 import appeng.api.networking.crafting.CraftingSubmitErrorCode;
 import appeng.api.networking.security.IActionSource;
 import appeng.crafting.execution.CraftingSubmitResult;
-import cn.dancingsnow.neoecoae.api.ECOTier;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationDriveBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationSystemBlockEntity;
-import cn.dancingsnow.neoecoae.items.ECOComputationCellItem;
 import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
 import net.minecraft.world.item.ItemStack;
 
@@ -107,7 +107,7 @@ public class NEComputationNetworkCluster {
         }
         for (NEComputationCluster member : members) {
             ECOComputationSystemBlockEntity controller = member.getController();
-            if (controller == null || controller.getTier().getTier() != ECOTier.L9.getTier()
+            if (controller == null || !controller.getTier().supportsFeature(ECOFeature.VIRTUAL_CRAFTING)
                 || !hasMaxBuildLength(member, controller)
                 || !controller.hasHighEnergyNetworkSwitch() || !hasAllDriveSlotsFilled(member)) {
                 return false;
@@ -125,7 +125,7 @@ public class NEComputationNetworkCluster {
     private static boolean allFilled(List<ECOComputationDriveBlockEntity> drives) {
         for (ECOComputationDriveBlockEntity drive : drives) {
             ItemStack stack = drive.getCellStack();
-            if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof ECOComputationCellItem)) {
+            if (ECOComputationCells.describe(stack) == null) {
                 return false;
             }
         }
@@ -148,7 +148,7 @@ public class NEComputationNetworkCluster {
         for (NEComputationCluster member : members) {
             ECOComputationSystemBlockEntity controller = member.getController();
             if (controller != null) {
-                wrongTier |= controller.getTier().getTier() != ECOTier.L9.getTier();
+                wrongTier |= !controller.getTier().supportsFeature(ECOFeature.VIRTUAL_CRAFTING);
                 wrongLength |= !hasMaxBuildLength(member, controller);
                 noHighEnergySwitch |= !controller.hasHighEnergyNetworkSwitch();
             }

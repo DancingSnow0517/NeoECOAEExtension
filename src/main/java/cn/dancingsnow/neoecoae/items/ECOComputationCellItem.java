@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.items;
 
+import cn.dancingsnow.neoecoae.api.computation.ECOComputationCells;
+import cn.dancingsnow.neoecoae.api.computation.IECOComputationCellItem;
 import appeng.core.localization.Tooltips;
 import cn.dancingsnow.neoecoae.api.IECOTier;
 import lombok.Getter;
@@ -10,7 +12,7 @@ import net.minecraft.world.item.TooltipFlag;
 
 import java.util.List;
 
-public class ECOComputationCellItem extends Item {
+public class ECOComputationCellItem extends Item implements IECOComputationCellItem {
     @Getter
     private final IECOTier tier;
     public ECOComputationCellItem(Properties properties, IECOTier tier) {
@@ -20,11 +22,11 @@ public class ECOComputationCellItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, net.minecraft.world.level.Level level, List<Component> tooltipComponents, TooltipFlag tooltipFlag) {
-        if (stack.getItem() instanceof ECOComputationCellItem cellItem) {
-            IECOTier tier = cellItem.getTier();
+        var memory = ECOComputationCells.describe(stack);
+        if (memory != null) {
             tooltipComponents.add(Component.translatable(
                 "tooltip.neoecoae.computation_cell",
-                Tooltips.ofUnformattedNumber(tier.getCPUTotalBytes())
+                Tooltips.ofUnformattedNumber(memory.bytes())
             ));
             tooltipComponents.add(Component.translatable("tooltip.neoecoae.computation_cell.install"));
         }

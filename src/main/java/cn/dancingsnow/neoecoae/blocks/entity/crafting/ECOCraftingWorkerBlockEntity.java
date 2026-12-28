@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.blocks.entity.crafting;
 
+import cn.dancingsnow.neoecoae.api.power.ECOPowerRole;
 import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 
@@ -94,7 +95,7 @@ public class ECOCraftingWorkerBlockEntity extends cn.dancingsnow.neoecoae.blocks
         }
         if (wasUnloading && cluster != null) cluster.invalidateDispatchTopology();
         onThreadAvailabilityChanged();
-        getMainNode().setIdlePowerUsage(64);
+        applyIdlePower(ECOPowerRole.CRAFTING_WORKER, 64, 0);
         reconcileJobTermination();
         refreshDisplayedJob();
     }

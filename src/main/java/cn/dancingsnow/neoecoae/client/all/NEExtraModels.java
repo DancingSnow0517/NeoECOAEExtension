@@ -44,7 +44,9 @@ public class NEExtraModels {
 
     @SubscribeEvent
     public static void onRegisterExtraModels(ModelEvent.RegisterAdditional event) {
-        for (ResourceLocation model : MODELS) {
+        var models = new java.util.LinkedHashSet<>(MODELS);
+        models.addAll(ECOComputationModels.getAdditionalModels());
+        for (var model : models) {
             event.register(model);
         }
     }

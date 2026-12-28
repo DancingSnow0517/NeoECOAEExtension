@@ -1,5 +1,8 @@
 package cn.dancingsnow.neoecoae.multiblock.calculator;
 
+import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationParallelCoreBlockEntity;
+import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationThreadingCoreBlockEntity;
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockParts;
 import cn.dancingsnow.neoecoae.all.NEBlocks;
 import cn.dancingsnow.neoecoae.api.IECOTier;
 import cn.dancingsnow.neoecoae.blocks.computation.ECOComputationCoolingController;
@@ -21,7 +24,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.jetbrains.annotations.Nullable;
 
@@ -343,9 +345,11 @@ public class NEComputationClusterCalculator extends NEClusterCalculator<NEComput
         IECOTier tier,
         Direction facing
     ) {
-        return (s, p) -> s.getBlock() instanceof ECOComputationParallelCore core
-            && tier.supportsComponentTier(core.getBlockEntity(level, p).getTier())
-            && s.getValue(BlockStateProperties.HORIZONTAL_FACING) == facing;
+        return (s, p) -> {
+            var context = ECOMultiblockParts.context(level, p);
+            return ECOMultiblockParts.matchesTiered(context, ECOMultiblockParts.Role.COMPUTATION_PARALLEL_CORE, tier,
+                s.getBlock() instanceof ECOComputationParallelCore, facing, ECOComputationParallelCoreBlockEntity.class);
+        };
     }
 
     private BiPredicate<BlockState, BlockPos> matchingThreadingCore(
@@ -353,9 +357,11 @@ public class NEComputationClusterCalculator extends NEClusterCalculator<NEComput
         IECOTier tier,
         Direction facing
     ) {
-        return (s, p) -> s.getBlock() instanceof ECOComputationThreadingCore core
-            && tier.supportsComponentTier(core.getBlockEntity(level, p).getTier())
-            && s.getValue(BlockStateProperties.HORIZONTAL_FACING) == facing;
+        return (s, p) -> {
+            var context = ECOMultiblockParts.context(level, p);
+            return ECOMultiblockParts.matchesTiered(context, ECOMultiblockParts.Role.COMPUTATION_THREADING_CORE, tier,
+                s.getBlock() instanceof ECOComputationThreadingCore, facing, ECOComputationThreadingCoreBlockEntity.class);
+        };
     }
 
     private BiPredicate<BlockState, BlockPos> matchingCoolingController(
@@ -363,9 +369,11 @@ public class NEComputationClusterCalculator extends NEClusterCalculator<NEComput
         IECOTier tier,
         Direction facing
     ) {
-        return (s, p) -> s.getBlock() instanceof ECOComputationCoolingController core
-            && tier.supportsComponentTier(core.getBlockEntity(level, p).getTier())
-            && s.getValue(BlockStateProperties.HORIZONTAL_FACING) == facing;
+        return (s, p) -> {
+            var context = ECOMultiblockParts.context(level, p);
+            return ECOMultiblockParts.matchesTiered(context, ECOMultiblockParts.Role.COOLING_CONTROLLER, tier,
+                s.getBlock() instanceof ECOComputationCoolingController, facing, ECOComputationCoolingControllerBlockEntity.class);
+        };
     }
 
 }

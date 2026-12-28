@@ -1,6 +1,6 @@
 package cn.dancingsnow.neoecoae.multiblock.cluster;
 
-import cn.dancingsnow.neoecoae.api.ECOTier;
+import cn.dancingsnow.neoecoae.api.capability.ECOFeature;
 import cn.dancingsnow.neoecoae.api.me.network.CraftingCapabilitySnapshot;
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingPatternDispatch;
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingSystemBlockEntity;
@@ -424,7 +424,7 @@ public class NECraftingNetworkCluster {
                 return false;
             }
             topology.add(new CraftingCapabilitySnapshot.VirtualHost(
-                controller.getTier().getTier() == ECOTier.L9.getTier(),
+                controller.getTier().supportsFeature(ECOFeature.VIRTUAL_CRAFTING),
                 controller.hasHighEnergyNetworkSwitch(),
                 member.getWorkers().size(),
                 controller.getMaxBuildLength()

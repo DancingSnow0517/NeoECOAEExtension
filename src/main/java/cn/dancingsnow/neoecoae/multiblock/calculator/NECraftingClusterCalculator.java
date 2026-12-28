@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.multiblock.calculator;
 
+import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingParallelCoreBlockEntity;
+import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockParts;
 import cn.dancingsnow.neoecoae.all.NEBlocks;
 import cn.dancingsnow.neoecoae.api.IECOTier;
 import cn.dancingsnow.neoecoae.blocks.crafting.ECOCraftingParallelCore;
@@ -18,7 +20,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.jetbrains.annotations.Nullable;
 
@@ -314,9 +315,10 @@ public class NECraftingClusterCalculator extends NEClusterCalculator<NECraftingC
         IECOTier tier,
         Direction facing
     ) {
-        return (s, p) -> s.getBlock() instanceof ECOCraftingParallelCore core
-            && tier.supportsComponentTier(core.getBlockEntity(level, p).getTier())
-            && s.getValue(BlockStateProperties.HORIZONTAL_FACING) == facing;
+        return (s, p) -> ECOMultiblockParts.matchesTiered(
+            ECOMultiblockParts.context(level, p), ECOMultiblockParts.Role.CRAFTING_PARALLEL_CORE, tier,
+            s.getBlock() instanceof ECOCraftingParallelCore, facing,
+            ECOCraftingParallelCoreBlockEntity.class);
     }
 
 }

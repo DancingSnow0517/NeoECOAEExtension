@@ -273,7 +273,16 @@ FastPath true 表示整批接收；false 或普通异常保证未接收，可由
 
 [LargeWorkstationRecipe](../src/main/java/cn/dancingsnow/neoecoae/recipe/LargeWorkstationRecipe.java) 保留源 ID/类型、输入输出、加工时间与 AE/FE 成本，`processing(ticks, feEnergy, feAlternative)` 描述来源配方的时间/FE 合同。`energy()` 为 AE 预算；AE 与 FE 均非零且非 alternative 时同时支付，alternative 时二选一，FE-only 的 AE 设零。当前 20.5.2 修订中，大型集成工作站实际新批次固定为 1 tick；JEI/EMI 继续展示来源时间，吞吐由并行数量决定。来源时间不能用作运行进度时长。
 
-运行模块由固定枚举 [LargeWorkstationModule](../src/main/java/cn/dancingsnow/neoecoae/recipe/LargeWorkstationModule.java) 与内置配方适配器决定。移植约定中的大集成范围为常规、AdvancedAE、ExtendedAE、AE2LT 四类；源码中的其他枚举占位不构成已接入承诺。本分支没有公开的 `ECOWorkstationRecipeAdapters` / `ECOWorkstationModules` 动态注册入口，也没有 1.21.1 的功耗、结构、独立晶阵或存储通道扩展注册器。接入额外来源需另行实现并验证对应业务适配。
+### Forge 附属扩展
+
+使用 `api.extension.ECOAddonApi.supports(feature)` 检查能力。注册项使用附属自己的资源 ID，优先级高的先匹配，同级按 ID 排序。请在两端初始化时注册一致的业务规则，模型在客户端烘焙前声明。
+
+- `ECOWorkstationRecipeAdapters` 按原配方类型查找适配器，返回值必须保留配方 ID 和类型。新增适配限常规、AdvancedAE、ExtendedAE 和 AE2LT。注册或注销适配器、模块卡后，下次查找会重建索引。已接受的批次沿用锁定的费用和产出。
+- `ECOWorkstationModules` 可为以上三种联动来源指定专用卡。卡物品须独立，常规配方始终可用。用 `group.upgradeCards()` 查询展示卡片，用 `LargeWorkstationRecipes.findForModule` 按主机实际安装的卡匹配。原枚举和存档方块状态保持兼容。
+- `ECOPowerProfiles` 提供包含存储盘消耗的完整待机功耗，返回空值则继续匹配。更新已加载主机时调用 `refreshIdlePower()`。`IECOTier.supportsFeature` 分别控制网络交换、虚拟合成、无限存储主机和存储盘能力。
+- `ECOMultiblockDefinitions` 提供搭建定义。`ECOMultiblockParts` 和 `ECOMultiblockRequirements` 参与结构校验。有业务行为的核心仍须提供兼容的方块实体、朝向和等级。用 `ECOMultiblockReplacement.begin` 开启替换会话并在结束时关闭。
+- `IECOComputationCellItem` 和 `ECOComputationCells` 描述计算晶阵的等级和容量。`ECOComputationModels` 可按主机方块和等级注册线缆，动态模型还需调用 `registerAdditionalModel`。
+- `ECOStorageChannelDisplays` 提供别名、名称、顺序、颜色、图标和色带。图标与色带使用 8×8 纹理。`INativeMEStorageRestrictedItem` 可按物品栈限制原生 ME 箱和驱动器的插入。
 
 大型工作站使用 `getTemperatureKelvin()` 读取开尔文；旧 `getTemperature()` 保留 0–100 刻度。智能冷却控制器使用 `getTargetTemperatureKelvin()` 和 `setTargetTemperature(double)` 读写开尔文；原整数读写方法仍按旧百分比工作。
 

@@ -1,8 +1,8 @@
 package cn.dancingsnow.neoecoae.blocks.entity.storage;
 
+import cn.dancingsnow.neoecoae.api.capability.ECOFeature;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
-import cn.dancingsnow.neoecoae.api.ECOTier;
 import cn.dancingsnow.neoecoae.api.storage.IECOStorageMigrationCell;
 import cn.dancingsnow.neoecoae.platform.nbt.NEItemData;
 import cn.dancingsnow.neoecoae.grid.storage.cell.ECOStorageCell;
@@ -90,7 +90,7 @@ final class ECOInfiniteStorageModeController {
         try {
             var cluster = host.getCluster();
             boolean formed = host.isFormed() && cluster != null && !cluster.isDestroyed();
-            if (host.getTier() != ECOTier.L9) {
+            if (!host.getTier().supportsFeature(ECOFeature.INFINITE_STORAGE_HOST)) {
                 publish(formed, false);
                 return;
             }
@@ -513,7 +513,7 @@ final class ECOInfiniteStorageModeController {
     @Nullable Component recoverDomain(UUID id) {
         String prefix = "command.neoecoae.storage_recover.";
         if (!(host.getLevel() instanceof ServerLevel level) || !host.isFormed() || host.isStorageServerStopping()
-            || host.getTier() != ECOTier.L9) return Component.translatable(prefix + "invalid_host");
+            || !host.getTier().supportsFeature(ECOFeature.INFINITE_STORAGE_HOST)) return Component.translatable(prefix + "invalid_host");
         if (catalog == null) catalog = StorageCatalogSavedData.open(ECOStorageRepository.session(level.getServer()));
         if (!catalog.ready() || host.hasMalformedLegacyRoster() || !host.infiniteMigrationSourceIds().isEmpty())
             return Component.translatable(prefix + "unhealthy");

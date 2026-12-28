@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.blocks.entity.storage;
 
+import cn.dancingsnow.neoecoae.api.capability.ECOFeature;
+import cn.dancingsnow.neoecoae.api.power.ECOPowerRole;
 import appeng.api.networking.IGridNodeListener;
 import appeng.api.storage.IStorageMounts;
 import appeng.api.storage.IStorageProvider;
@@ -376,15 +378,15 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
             return;
         }
         updateCellState();
-        double power = 256;
+        double cellDrain = 0;
         if (cluster != null && cluster.getController() != null) {
             IECOTier mainTier = cluster.getController().getTier();
             IECOStorageCell cellInventory = getCellInventory();
-            if (cellInventory != null && mainTier.compareTo(cellInventory.getTier()) >= 0) {
-                power += cellInventory.getIdleDrain();
+            if (cellInventory != null && mainTier.supportsComponentTier(cellInventory.getTier())) {
+                cellDrain = cellInventory.getIdleDrain();
             }
         }
-        getMainNode().setIdlePowerUsage(power);
+        applyIdlePower(ECOPowerRole.STORAGE_DRIVE, 256, cellDrain);
         IStorageProvider.requestUpdate(getMainNode());
     }
 
@@ -499,7 +501,7 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
             IECOTier mainTier = cluster.getController().getTier();
             IECOStorageCell cellInventory = getCellInventory();
             if (cellInventory != null
-                && mainTier.compareTo(cellInventory.getTier()) >= 0
+                && mainTier.supportsComponentTier(cellInventory.getTier())
                 && !cluster.getController().isStorageInterfaceTransferMode()
                 && !(cellInventory instanceof ExternalCell external && external.transferLocked())
                 && !infiniteOccupied
@@ -597,7 +599,7 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
             return;
         }
         IECOStorageCell cellInventory = getCellInventory();
-        independentStorage = cellInventory != null && cellInventory.getTier() == cn.dancingsnow.neoecoae.api.ECOTier.L9
+        independentStorage = cellInventory != null && cellInventory.getTier().supportsFeature(ECOFeature.INFINITE_STORAGE_CELL)
             && (!(cellInventory instanceof ECOStorageCell ordinary)
                 || ordinary instanceof cn.dancingsnow.neoecoae.grid.storage.bulk.ECOBulkStorageCell
                 || ordinary instanceof cn.dancingsnow.neoecoae.grid.storage.cell.ECOInfiniteResourceCell

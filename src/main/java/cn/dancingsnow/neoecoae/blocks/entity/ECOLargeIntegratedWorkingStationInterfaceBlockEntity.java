@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.blocks.entity;
 
+import cn.dancingsnow.neoecoae.api.workstation.ECOWorkstationModules;
 import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 
 import appeng.api.crafting.IPatternDetails;
@@ -319,23 +320,23 @@ public final class ECOLargeIntegratedWorkingStationInterfaceBlockEntity
 
     @Override
     public AEItemKey getTerminalIcon() {
-        return terminalIcon(terminalModule());
+        return terminalIcon(terminalModule().legacy());
     }
 
     @Override
     public PatternContainerGroup getTerminalGroup() {
-        LargeWorkstationModule module = terminalModule();
+        var module = terminalModule();
         // Upload selectors can group by name alone, so the module must be in the name as well as the tooltip.
         // Keep it first: narrow provider lists truncate the long interface name.
         Component name = Component.empty().append(module.shortTitle()).append(" · ").append(getName());
-        return new PatternContainerGroup(terminalIcon(module), name,
+        return new PatternContainerGroup(terminalIcon(module.legacy()), name,
             List.of(Component.translatable("gui.neoecoae.workstation.module_current", module.title())));
     }
 
-    private LargeWorkstationModule terminalModule() {
+    private ECOWorkstationModules.Module terminalModule() {
         var currentCluster = getCluster();
         var controller = currentCluster == null ? null : currentCluster.getController();
-        return controller == null ? LargeWorkstationModule.REGULAR : controller.getInstalledModule();
+        return ECOWorkstationModules.installed(controller);
     }
 
     private AEItemKey terminalIcon(LargeWorkstationModule module) {

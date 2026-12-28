@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.gui.workstation;
 
+import cn.dancingsnow.neoecoae.api.workstation.ECOWorkstationModules;
 import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 
 import cn.dancingsnow.neoecoae.platform.JdkCompat;
@@ -187,7 +188,7 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
         if (hasProblem()) lines.add(pauseText());
         lines.add(tr("task_count", state.getInt("totalTasks")));
         if (state.getInt("totalTasks") > 0) lines.add(tr("task_source",
-            LargeWorkstationModule.byName(state.getString("recipeModule")).title()));
+            description(state, true).title()));
         if (state.getBoolean("ignoreUpgradeCards")) lines.add(tr("compat_all_unlocked").withStyle(ChatFormatting.GRAY));
         return lines;
     }
@@ -207,7 +208,7 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
                 : cn.dancingsnow.neoecoae.platform.nbt.NEStacks.read(registries, entry.getCompound("item")), registries == null ? FluidStack.EMPTY
                 : FluidStack.loadFluidStackFromNBT(entry.getCompound("fluid")), entry.getLong("amount"),
                 entry.getInt("progress"), entry.getString("status"), entry.getString("detail"), entry.getBoolean("returnable"),
-                entry.getBoolean("current"), LargeWorkstationModule.byName(entry.getString("module")),
+                entry.getBoolean("current"), description(entry, false),
                 entry.getInt("elapsedTicks"), entry.getInt("processingTicks")));
         }
         int first = state.contains("taskOffset") ? state.getInt("taskOffset") : state.getInt("offset");
@@ -338,7 +339,7 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
     /** Installed upgrade module card. */
     CraftingListCard.Builder moduleCardBuilder() {
         var selected = module();
-        var source = LargeWorkstationModule.byName(state.getString("recipeModule"));
+        var source = description(state, true);
         var card = CraftingListCard.builder()
             .header(CraftingListCard.Glyph.PUZZLE, tr("module_slot"), Component.empty(), CraftingTooltipCard.MUTED)
             .row(null, CraftingTooltipCard.MUTED, card("installed_module"), selected.title(), 0xFF000000 | selected.color())
@@ -514,7 +515,20 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
         return card;
     }
 
-    private LargeWorkstationModule module() { return LargeWorkstationModule.byName(state.getString("module")); }
+    private ECOWorkstationModules.Module module() {
+        return description(state, false);
+    }
+
+    private static ECOWorkstationModules.Module description(CompoundTag tag, boolean recipe) {
+        String id = tag.getString(recipe ? "customRecipeModule" : "customModule");
+        if (!id.isEmpty()) {
+            var custom = ECOWorkstationModules.find(ResourceLocation.tryParse(id));
+            if (custom != null) {
+                return custom;
+            }
+        }
+        return ECOWorkstationModules.builtin(LargeWorkstationModule.byName(tag.getString(recipe ? "recipeModule" : "module")));
+    }
     private boolean temperatureEnabled() {
         return !state.contains("temperatureEnabled") || state.getBoolean("temperatureEnabled");
     }
@@ -550,13 +564,20 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
     @Override
     public void drawBackgroundAdditional(GUIContext context) {
         var module = module();
-        if (module != LargeWorkstationModule.REGULAR) sprite(context, WorkstationTextures.module(module), 6, 6, 15, 15);
+        if (module.icon() != null) {
+            sprite(context, SpriteTexture.of(module.icon()).setSprite(0, 0, 15, 15), 6, 6, 15, 15);
+        } else if (module.legacy() != LargeWorkstationModule.REGULAR) {
+            sprite(context, WorkstationTextures.module(module.legacy()), 6, 6, 15, 15);
+        }
         text(context, Component.translatable("block.neoecoae.large_integrated_working_station"), 25, 9, 115, 0.85f, TEXT);
         text(context, tr("queue_heading"), 9, 28, 72, 0.7f, TEXT);
         text(context, tr("module_slot"), 176, 28, 69, 0.7f, TEXT);
         // The atlas alpha matches the baked circuit exactly; retain the chip and its original shadow.
-        if (module != LargeWorkstationModule.REGULAR) {
-            sprite(context, WorkstationTextures.circuit(module), WorkstationTextures.CIRCUIT_X, WorkstationTextures.CIRCUIT_Y, 28, 28);
+        if (module.circuit() != null) {
+            sprite(context, SpriteTexture.of(module.circuit()).setSprite(0, 0, 28, 28),
+                WorkstationTextures.CIRCUIT_X, WorkstationTextures.CIRCUIT_Y, 28, 28);
+        } else if (module.legacy() != LargeWorkstationModule.REGULAR) {
+            sprite(context, WorkstationTextures.circuit(module.legacy()), WorkstationTextures.CIRCUIT_X, WorkstationTextures.CIRCUIT_Y, 28, 28);
         }
         text(context, module.shortTitle(), 181, 41, 35, 0.75f, 0xFFF2F2F2);
         text(context, tr(!state.getBoolean("moduleInstalled") ? "module_empty" : "module_installed"),
@@ -739,7 +760,7 @@ final class LargeWorkstationPanel extends BindableValue<Tag> {
     }
 
     private record Task(UUID id, @Nullable ResourceLocation recipeId, ItemStack item, FluidStack fluid, long amount, int progress, String status, String detail,
-                        boolean returnable, boolean current, LargeWorkstationModule module, int elapsedTicks, int processingTicks) {
+                        boolean returnable, boolean current, ECOWorkstationModules.Module module, int elapsedTicks, int processingTicks) {
         Component title() { return !item.isEmpty() ? item.getHoverName() : !fluid.isEmpty() ? fluid.getDisplayName() : tr("empty_task"); }
         boolean problem() { return current && !status.isEmpty() && !status.endsWith(".none") && !status.equals(PREFIX + "task_output"); }
         int statusColor() {

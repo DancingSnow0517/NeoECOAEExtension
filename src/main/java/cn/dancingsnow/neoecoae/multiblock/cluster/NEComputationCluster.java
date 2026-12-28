@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.multiblock.cluster;
 
+import cn.dancingsnow.neoecoae.api.computation.ECOComputationCells;
 import appeng.api.config.CpuSelectionMode;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
@@ -18,7 +19,6 @@ import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationDriveBloc
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationParallelCoreBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationSystemBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationThreadingCoreBlockEntity;
-import cn.dancingsnow.neoecoae.items.ECOComputationCellItem;
 import cn.dancingsnow.neoecoae.multiblock.network.NELogicalNetworkManager;
 import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
 import lombok.Getter;
@@ -153,7 +153,7 @@ public class NEComputationCluster extends NECluster<NEComputationCluster> {
      * Own real byte capacity from installed computation cells, ignoring network pooling.
      */
     public long getTotalStorage() {
-        return collectStorage(upperDrives) + collectStorage(lowerDrives);
+        return NEMath.saturatingAdd(collectStorage(upperDrives), collectStorage(lowerDrives));
     }
 
     /**
@@ -259,11 +259,9 @@ public class NEComputationCluster extends NECluster<NEComputationCluster> {
     private long collectStorage(List<ECOComputationDriveBlockEntity> driveBlockEntities) {
         long ret = 0;
         for (ECOComputationDriveBlockEntity driveBlockEntity : driveBlockEntities) {
-            ItemStack itemStack = driveBlockEntity.getCellStack();
-            if (itemStack != null && !itemStack.isEmpty()) {
-                if (itemStack.getItem() instanceof ECOComputationCellItem cellItem) {
-                    ret += cellItem.getTier().getCPUTotalBytes();
-                }
+            var memory = ECOComputationCells.describe(driveBlockEntity.getCellStack());
+            if (memory != null) {
+                ret = NEMath.saturatingAdd(ret, memory.bytes());
             }
         }
         return ret;

@@ -1,10 +1,10 @@
 package cn.dancingsnow.neoecoae.blocks.computation;
 
+import cn.dancingsnow.neoecoae.api.computation.ECOComputationCells;
 import appeng.api.orientation.IOrientationStrategy;
 import appeng.api.orientation.OrientationStrategies;
 import cn.dancingsnow.neoecoae.blocks.NEBlock;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationSystemBlockEntity;
-import cn.dancingsnow.neoecoae.items.ECOComputationCellItem;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.factory.BlockUIMenuType;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.ModularUI;
 import net.minecraft.core.BlockPos;
@@ -61,7 +61,7 @@ public class ECOComputationSystem extends NEBlock<ECOComputationSystemBlockEntit
         InteractionHand hand,
         BlockHitResult hit
     ) {
-        if (!(heldItem.getItem() instanceof ECOComputationCellItem)
+        if (ECOComputationCells.describe(heldItem) == null
             || !(level.getBlockEntity(pos) instanceof ECOComputationSystemBlockEntity be)) {
             return InteractionResult.PASS;
         }

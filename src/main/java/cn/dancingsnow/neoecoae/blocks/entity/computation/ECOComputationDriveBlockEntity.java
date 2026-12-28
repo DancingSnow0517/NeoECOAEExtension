@@ -5,7 +5,6 @@ import cn.dancingsnow.neoecoae.api.computation.ECOComputationCells;
 
 import cn.dancingsnow.neoecoae.api.IECOTier;
 import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockParts;
-import cn.dancingsnow.neoecoae.items.ECOComputationCellItem;
 import cn.dancingsnow.neoecoae.util.CellHostItemHandler;
 import cn.dancingsnow.neoecoae.util.ICellHost;
 import cn.dancingsnow.neoecoae.util.ServerTaskUtil;
@@ -150,6 +149,6 @@ public class ECOComputationDriveBlockEntity
 
     @Override
     public boolean isItemValid(ItemStack stack) {
-        return !stack.isEmpty() && stack.getItem() instanceof ECOComputationCellItem;
+        return ECOComputationCells.describe(stack) != null;
     }
 }

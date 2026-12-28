@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.blocks.entity;
 
+import com.lowdragmc.lowdraglib.syncdata.annotation.RequireRerender;
+import cn.dancingsnow.neoecoae.api.workstation.ECOWorkstationModules;
 import cn.dancingsnow.neoecoae.all.NETags;
 import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 
@@ -115,6 +117,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
     private final NEIntegratedWorkingStationControllerCalculator calculator;
     private final LargeWorkstationCoolingOutput coolingOutput = new LargeWorkstationCoolingOutput();
+    @DescSynced
+    @RequireRerender
+    private String customModuleId = "";
     private final LargeWorkstationModuleInventory moduleInventory = new LargeWorkstationModuleInventory(this::moduleChanged);
     /** Accepted ordinary-path batches, bounded by MAX_PENDING_BATCHES backpressure. */
     private final Deque<PendingBatch> pendingBatches = new ArrayDeque<>();
@@ -638,9 +643,12 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     }
 
     @org.jetbrains.annotations.Nullable
-    public cn.dancingsnow.neoecoae.api.workstation.ECOWorkstationModules.Module getInstalledModuleDescription() {
+    public ECOWorkstationModules.Module getInstalledModuleDescription() {
+        if (level != null && level.isClientSide && !customModuleId.isEmpty()) {
+            return ECOWorkstationModules.find(ResourceLocation.tryParse(customModuleId));
+        }
         return moduleInventory == null ? null
-            : cn.dancingsnow.neoecoae.api.workstation.ECOWorkstationModules.customFromCard(moduleInventory.getStackInSlot(0));
+            : ECOWorkstationModules.customFromCard(moduleInventory.getStackInSlot(0));
     }
 
     public net.minecraft.resources.ResourceLocation getModuleAppearanceId() {
@@ -652,9 +660,17 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     public IItemHandlerModifiable getModuleInventory() { return moduleInventory; }
 
     private void moduleChanged() {
-        if (level == null || level.isClientSide) return;
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        syncModuleId();
         refreshModuleAppearance();
         settingsChanged();
+    }
+
+    private void syncModuleId() {
+        var custom = ECOWorkstationModules.customFromCard(moduleInventory.getStackInSlot(0));
+        customModuleId = custom == null ? "" : custom.id().toString();
     }
 
     public Component getOverclockSettingsText() {
@@ -950,10 +966,20 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         LargeWorkstationModule module = LargeWorkstationModule.REGULAR;
         if (head != null && head.recipeId != null && level != null) {
             var adapted = LargeWorkstationRecipes.getById(level, head.recipeId);
-            if (adapted != null) module = LargeWorkstationModule.fromSourceType(adapted.sourceType());
+            if (adapted != null) {
+                module = LargeWorkstationModule.fromSourceType(adapted.sourceType());
+                var recipeModule = ECOWorkstationModules.customForSource(adapted.sourceType());
+                if (recipeModule != null) {
+                    snapshot.putString("customRecipeModule", recipeModule.id().toString());
+                }
+            }
         }
         snapshot.putString("recipeModule", module.getSerializedName());
         snapshot.putString("module", getInstalledModule().getSerializedName());
+        var custom = getInstalledModuleDescription();
+        if (custom != null) {
+            snapshot.putString("customModule", custom.id().toString());
+        }
         snapshot.putBoolean("moduleInstalled", !moduleInventory.getStackInSlot(0).isEmpty());
         snapshot.putString("pause", pauseTranslationKey());
         snapshot.putString("coolingProblem", PauseReason.values()[JdkCompat.clamp(coolingProblemId, 0, PauseReason.values().length - 1)].translationKey);
@@ -997,6 +1023,10 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             var source = batch.recipeId == null || level == null ? null : LargeWorkstationRecipes.getById(level, batch.recipeId);
             entry.putString("module", (source == null ? LargeWorkstationModule.REGULAR
                 : LargeWorkstationModule.fromSourceType(source.sourceType())).getSerializedName());
+            var custom = source == null ? null : ECOWorkstationModules.customForSource(source.sourceType());
+            if (custom != null) {
+                entry.putString("customModule", custom.id().toString());
+            }
             GenericStack output = firstPositive(batch.outputTotal);
             if (output != null) {
                 entry.putLong("amount", output.amount());
@@ -1120,6 +1150,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         fePreferred = data.getBoolean("fePreferred");
         uiThermalUsage = new LargeWorkstationThermalUsage();
         moduleInventory.deserializeNBT(data.getCompound("workstationModule"));
+        syncModuleId();
         var thermal = LargeWorkstationThermal.load(data.getCompound("largeWorkstationThermal"));
         temperature = thermal.temperature();
         overheated = thermal.overheated();
@@ -2208,7 +2239,8 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         MEStorage storage = grid.getStorageService().getInventory();
         IActionSource source = IActionSource.ofMachine(this);
         long count = segmented ? Math.min(LargeWorkstationOverclock.BASE_PARALLELISM, batch.craftCount) : batch.craftCount;
-        if (getInstalledModule() == LargeWorkstationModule.LIGHTNING_TECH && batch.recipeId != null) {
+        if (batch.recipeId != null && (getInstalledModule() == LargeWorkstationModule.LIGHTNING_TECH
+            || getInstalledModuleDescription() != null)) {
             for (var entry : batch.missingExtras) {
                 var pair = WorkstationLightningInputs.forExtreme(entry.getKey());
                 if (pair == null || entry.getLongValue() <= 0) continue;
@@ -2285,7 +2317,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         KeyCounter outputPerCraft = collectPatternOutputs(pattern);
         if (outputPerCraft == null) return null;
         var match = preferInstalledModule
-            ? LargeWorkstationRecipes.findScaled(level, perCraftInputs, outputPerCraft, getInstalledModule()) : null;
+            ? LargeWorkstationRecipes.findForModule(level, perCraftInputs, outputPerCraft, this) : null;
         boolean awaitingModule = preferInstalledModule && match == null;
         if (match == null) match = LargeWorkstationRecipes.findScaled(level, perCraftInputs, outputPerCraft);
         if (match == null) return null;
@@ -2318,8 +2350,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         if (batch.returningInputs || level == null) return false;
         KeyCounter perCraftInputs = divideCounter(batch.inputTotal, batch.craftCount);
         if (perCraftInputs == null) return false;
-        var match = LargeWorkstationRecipes.findScaled(level, perCraftInputs, batch.awaitingRecipeOutputs,
-            getInstalledModule());
+        var match = LargeWorkstationRecipes.findForModule(level, perCraftInputs, batch.awaitingRecipeOutputs, this);
         if (match == null || !configureBatchRecipe(batch, perCraftInputs, match)) return false;
         batch.awaitingRecipeOutputs = null;
         setPauseReason(PauseReason.NONE);

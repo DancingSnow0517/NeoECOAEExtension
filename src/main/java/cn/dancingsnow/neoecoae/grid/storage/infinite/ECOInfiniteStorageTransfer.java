@@ -1,10 +1,10 @@
 package cn.dancingsnow.neoecoae.grid.storage.infinite;
 
+import cn.dancingsnow.neoecoae.api.capability.ECOFeature;
 import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
 import appeng.api.stacks.AEKey;
 import appeng.api.config.Actionable;
 import appeng.api.networking.security.IActionSource;
-import cn.dancingsnow.neoecoae.api.ECOTier;
 import cn.dancingsnow.neoecoae.api.storage.IECOStorageCell;
 import cn.dancingsnow.neoecoae.api.storage.IECOStorageMigrationCell;
 import cn.dancingsnow.neoecoae.config.NEConfig;
@@ -146,7 +146,7 @@ public final class ECOInfiniteStorageTransfer {
     }
 
     public static boolean isEligible(IECOStorageCell cell) {
-        return cell instanceof IECOStorageMigrationCell && cell.getTier() == ECOTier.L9
+        return cell instanceof IECOStorageMigrationCell && cell.getTier().supportsFeature(ECOFeature.INFINITE_STORAGE_CELL)
                 && cell.isInfiniteStorageEligible();
     }
 

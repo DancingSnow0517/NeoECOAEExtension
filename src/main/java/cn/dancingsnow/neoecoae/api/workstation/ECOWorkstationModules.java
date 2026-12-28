@@ -30,6 +30,17 @@ public final class ECOWorkstationModules {
 
     public static void register(int priority, Module module) {
         if (module.id().getNamespace().equals("neoecoae")) throw new IllegalArgumentException("Use an addon namespace for modules");
+        for (var type : module.sourceTypes()) {
+            if (!LargeWorkstationModule.supportsAddonSource(type)
+                || LargeWorkstationModule.fromSourceType(type) == LargeWorkstationModule.REGULAR) {
+                throw new IllegalArgumentException("Unsupported Forge module source " + type);
+            }
+        }
+        for (var builtin : LargeWorkstationModule.values()) {
+            if (builtin.upgradeCardId().equals(module.upgradeCard())) {
+                throw new IllegalArgumentException("Reserved module card " + module.upgradeCard());
+            }
+        }
         REGISTRY.register(module.id(), priority, module);
     }
     public static boolean unregister(ResourceLocation id) { return REGISTRY.unregister(id); }
@@ -69,8 +80,18 @@ public final class ECOWorkstationModules {
         return builtin(legacy == null ? LargeWorkstationModule.REGULAR : legacy);
     }
     public static Module fromSourceType(ResourceLocation type) {
-        for (var entry : REGISTRY.entries()) if (entry.extension().sourceTypes().contains(type)) return entry.extension();
-        return builtin(LargeWorkstationModule.fromSourceType(type));
+        var custom = customForSource(type);
+        return custom != null ? custom : builtin(LargeWorkstationModule.fromSourceType(type));
+    }
+
+    @Nullable
+    public static Module customForSource(ResourceLocation type) {
+        for (var entry : REGISTRY.entries()) {
+            if (entry.extension().sourceTypes().contains(type)) {
+                return entry.extension();
+            }
+        }
+        return null;
     }
     public static boolean unlocks(ResourceLocation installed, ResourceLocation sourceType) {
         Module source = fromSourceType(sourceType);

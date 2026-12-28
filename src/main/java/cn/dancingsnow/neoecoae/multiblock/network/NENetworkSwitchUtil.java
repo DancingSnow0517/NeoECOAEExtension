@@ -28,7 +28,7 @@ public final class NENetworkSwitchUtil {
         return switchPos.equals(switchPosition(controllerPos, state, false))
             || switchPos.equals(switchPosition(controllerPos, state, true));
     }
-    public static boolean canUseNetworkSwitch(IECOTier tier) { return tier.getTier() == ECOTier.L9.getTier(); }
+    public static boolean canUseNetworkSwitch(IECOTier tier) { return tier.supportsFeature(ECOFeature.NETWORK_SWITCH); }
     /** Both exchange modules replace the casing of their own subsystem only. */
     public static boolean isCompatibleSwitch(BlockState state, BlockState casing) {
         if (casing.is(NEBlocks.CRAFTING_CASING.get())) {

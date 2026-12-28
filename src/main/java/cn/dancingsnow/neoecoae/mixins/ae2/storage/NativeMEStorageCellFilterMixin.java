@@ -1,7 +1,7 @@
 package cn.dancingsnow.neoecoae.mixins.ae2.storage;
 
+import cn.dancingsnow.neoecoae.api.storage.INativeMEStorageRestrictedItem;
 import appeng.api.inventories.InternalInventory;
-import cn.dancingsnow.neoecoae.items.ECOStorageCellItem;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -17,7 +17,8 @@ public abstract class NativeMEStorageCellFilterMixin {
     @Inject(method = "allowInsert", at = @At("HEAD"), cancellable = true)
     private void neoecoae$rejectEcoStorageCells(InternalInventory inventory, int slot, ItemStack stack,
             CallbackInfoReturnable<Boolean> cir) {
-        if (!stack.isEmpty() && stack.getItem() instanceof ECOStorageCellItem) {
+        if (!stack.isEmpty() && stack.getItem() instanceof INativeMEStorageRestrictedItem restricted
+            && restricted.isNativeMEStorageRestricted(stack)) {
             cir.setReturnValue(false);
         }
     }

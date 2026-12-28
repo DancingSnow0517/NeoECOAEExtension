@@ -1,10 +1,10 @@
 package cn.dancingsnow.neoecoae.blocks.computation;
 
+import cn.dancingsnow.neoecoae.api.computation.ECOComputationCells;
 import appeng.api.orientation.IOrientationStrategy;
 import appeng.api.orientation.OrientationStrategies;
 import cn.dancingsnow.neoecoae.blocks.NEBlock;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationDriveBlockEntity;
-import cn.dancingsnow.neoecoae.items.ECOComputationCellItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
@@ -30,7 +30,7 @@ public class ECOComputationDrive extends NEBlock<ECOComputationDriveBlockEntity>
 
     @Override
     protected InteractionResult useItemOn(ItemStack heldItem, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
-        if (heldItem.getItem() instanceof ECOComputationCellItem) {
+        if (ECOComputationCells.describe(heldItem) != null) {
             if (level.getBlockEntity(pos) instanceof ECOComputationDriveBlockEntity be) {
                 if (be.getCellStack() == null) {
                     if (level.isClientSide) return InteractionResult.SUCCESS;

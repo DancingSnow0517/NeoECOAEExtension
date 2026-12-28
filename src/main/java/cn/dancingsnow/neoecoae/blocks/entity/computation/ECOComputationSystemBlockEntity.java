@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.blocks.entity.computation;
 
+import cn.dancingsnow.neoecoae.api.power.ECOPowerRole;
 import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockDefinitions;
 import cn.dancingsnow.neoecoae.api.multiblock.ECOMachineKind;
 import appeng.api.config.CpuSelectionMode;
@@ -102,6 +103,12 @@ public class ECOComputationSystemBlockEntity extends NEBlockEntity<NEComputation
     ) {
         super(type, pos, blockState, NEComputationClusterCalculator::new);
         this.tier = tier;
+    }
+
+    @Override
+    public void onReady() {
+        super.onReady();
+        applyIdlePower(ECOPowerRole.COMPUTATION_CONTROLLER, getTier().getComponentIdlePower(), 0);
     }
 
     @Override

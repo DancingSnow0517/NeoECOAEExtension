@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.items;
 
+import cn.dancingsnow.neoecoae.api.storage.INativeMEStorageRestrictedItem;
 import appeng.api.config.FuzzyMode;
 import appeng.api.config.IncludeExclude;
 import cn.dancingsnow.neoecoae.platform.nbt.NECellNbt;
@@ -48,7 +49,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-public class ECOStorageCellItem extends Item implements IBasicECOCellItem {
+public class ECOStorageCellItem extends Item implements IBasicECOCellItem, INativeMEStorageRestrictedItem {
 
     @Getter
     private final IECOTier tier;

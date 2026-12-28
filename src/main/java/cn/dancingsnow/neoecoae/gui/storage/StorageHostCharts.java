@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.gui.storage;
 
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 import cn.dancingsnow.neoecoae.platform.JdkCompat;
 
 import cn.dancingsnow.neoecoae.NeoECOAE;
@@ -357,7 +359,8 @@ final class StorageHostCharts {
             for (CapacitySegment segment : segments) {
                 int width = Math.min(segment.width(), revealedWidth - x);
                 if (width <= 0) break;
-                context.drawTexture(panelTexture(StoragePanelTextures.swatch(segment.swatch(), segment.color())),
+                context.drawTexture(segment.texture() == null ? panelTexture(StoragePanelTextures.swatch(segment.swatch(), segment.color()))
+                    : SpriteTexture.of(segment.texture()).setSprite(0, 0, 8, 8).setBorder(1, 0, 1, 0),
                     getPositionX() + x, getPositionY(), width, getSizeHeight());
                 if (mouseX >= x && mouseX < x + width && mouseY >= 0 && mouseY < getSizeHeight()) {
                     context.drawTexture(panelTexture(StoragePanelTextures.RESOURCE_HOVER),
@@ -431,7 +434,8 @@ final class StorageHostCharts {
                 if (index >= state().types().size()) continue;
                 context.drawTexture(panelTexture(StoragePanelTextures.TYPE_PANEL), getPositionX(), y, 68, 29);
                 StoragePanelState.TypeLine type = state().types().get(index);
-                context.drawTexture(panelTexture(StoragePanelTextures.resourceIcon(type.swatch(), type.color())),
+                context.drawTexture(type.icon() == null ? panelTexture(StoragePanelTextures.resourceIcon(type.swatch(), type.color()))
+                    : SpriteTexture.of(type.icon()).setSprite(0, 0, 8, 8),
                     getPositionX() + 2, y + 2, 6, 6);
                 // Mod-provided name styles can disagree with the resource icon's palette.
                 text(context, Component.literal(type.name().getString()), 10, row * 29 + 2,
@@ -525,8 +529,12 @@ final class StorageHostCharts {
         }
     }
 
-    record CapacitySegment(int swatch, int color, int width) {}
-    private record ResourceColor(int swatch, int color) {}
+    record CapacitySegment(int swatch, int color, int width,
+        @Nullable ResourceLocation channel, @Nullable ResourceLocation texture) {
+        CapacitySegment(int swatch, int color, int width) { this(swatch, color, width, null, null); }
+    }
+    private record ResourceColor(int swatch, int color,
+        @Nullable ResourceLocation channel, @Nullable ResourceLocation texture) {}
 
     /** Divide the supplied filled width by exact stored bytes, merging aliases and preserving amounts beyond long. */
     static List<CapacitySegment> capacitySegments(StoragePanelState state, int availableWidth) {
@@ -535,7 +543,7 @@ final class StorageHostCharts {
         Map<ResourceColor, PlannerAmount> amounts = new LinkedHashMap<>();
         for (StoragePanelState.TypeLine type : state.types()) {
             if (type.exactUsedBytes().signum() <= 0) continue;
-            amounts.merge(new ResourceColor(type.swatch(), type.color()), PlannerAmount.of(type.exactUsedBytes()), PlannerAmount::add);
+            amounts.merge(new ResourceColor(type.swatch(), type.color(), type.channel(), type.swatchTexture()), PlannerAmount.of(type.exactUsedBytes()), PlannerAmount::add);
         }
         PlannerAmount total = amounts.values().stream().reduce(PlannerAmount.ZERO, PlannerAmount::add);
         if (total.signum() <= 0) return List.of();
@@ -548,7 +556,10 @@ final class StorageHostCharts {
         for (var resource : resources) {
             accumulated = accumulated.add(resource.getValue());
             int end = accumulated.multiply(width).add(total.shiftRight(1)).divide(total).intValueExact();
-            if (end > previous) segments.add(new CapacitySegment(resource.getKey().swatch(), resource.getKey().color(), end - previous));
+            if (end > previous) {
+                var key = resource.getKey();
+                segments.add(new CapacitySegment(key.swatch(), key.color(), end - previous, key.channel(), key.texture()));
+            }
             previous = end;
         }
         return List.copyOf(segments);
@@ -607,7 +618,9 @@ final class StorageHostCharts {
 
     private List<Component> resourceTooltip(StoragePanelState snapshot, CapacitySegment segment) {
         var types = snapshot.types().stream().filter(type -> type.exactUsedBytes().signum() > 0
-            && type.swatch() == segment.swatch() && type.color() == segment.color()).toList();
+            && type.swatch() == segment.swatch() && type.color() == segment.color()
+            && java.util.Objects.equals(type.channel(), segment.channel())
+            && java.util.Objects.equals(type.swatchTexture(), segment.texture())).toList();
         if (types.isEmpty()) return List.of();
         PlannerAmount used = types.stream().map(type -> PlannerAmount.of(type.exactUsedBytes()))
             .reduce(PlannerAmount.ZERO, PlannerAmount::add);

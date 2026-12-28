@@ -1,5 +1,8 @@
 package cn.dancingsnow.neoecoae.recipe;
 
+import cn.dancingsnow.neoecoae.blocks.entity.ECOLargeIntegratedWorkingStationBlockEntity;
+import cn.dancingsnow.neoecoae.api.workstation.ECOWorkstationModules;
+import cn.dancingsnow.neoecoae.api.workstation.ECOWorkstationRecipeAdapters;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
@@ -62,26 +65,28 @@ public final class LargeWorkstationRecipes {
         Map<ResourceLocation, Recipe<?>> sourceMap = manager instanceof RecipeManagerAccessor accessor ? accessor.neoecoae$recipesByName() : null;
         Collection<Recipe<?>> sources = sourceMap == null ? manager.getRecipes() : sourceMap.values();
         var previous = CACHE.get(manager);
-        if (previous != null && (sourceMap != null ? previous.generation == sourceMap : sameSources(previous.sources, sources))) return previous.recipes;
+        long adapterRevision = ECOWorkstationRecipeAdapters.revision();
+        long moduleRevision = ECOWorkstationModules.revision();
+        if (previous != null && previous.adapterRevision == adapterRevision && previous.moduleRevision == moduleRevision
+            && (sourceMap != null ? previous.generation == sourceMap : sameSources(previous.sources, sources))) {
+            return previous.recipes;
+        }
         List<LargeWorkstationRecipeGroup.Variant> variants = new ArrayList<>();
         for (var source : sources) {
             try {
-                LargeWorkstationRecipe recipe;
-                if (source instanceof LargeIntegratedWorkingStationRecipe large) {
-                    recipe = new LargeWorkstationRecipe(source.getId(), large.display(), large.display().energy(), List.of());
-                } else if (source instanceof IntegratedWorkingStationRecipe nativeRecipe) {
-                    recipe = new LargeWorkstationRecipe(source.getId(), nativeRecipe, nativeRecipe.energy(), List.of());
-                } else if (source instanceof appeng.recipes.entropy.EntropyRecipe entropy && CrystalScienceWorkstationRecipes.isPresent()) {
-                    recipe = CrystalScienceWorkstationRecipes.entropy(source.getId(), entropy);
-                    if (recipe == null) continue;
-                } else {
-                    String type = typeId(source.getType());
-                    if (!COMPAT_TYPES.contains(type)) continue;
-                    recipe = LargeWorkstationRecipeAdapters.adapt(source, type);
+                var sourceType = BuiltInRegistries.RECIPE_TYPE.getKey(source.getType());
+                var recipe = ECOWorkstationRecipeAdapters.adapt(sourceType, source, registries);
+                if (recipe == null) {
+                    recipe = adaptBuiltin(source);
+                }
+                if (recipe == null) {
+                    continue;
                 }
                 variants.add(LargeWorkstationRecipeSources.direct(recipe));
                 var borrowed = LargeWorkstationRecipeSources.borrowed(manager, recipe);
-                if (borrowed != null) variants.add(borrowed);
+                if (borrowed != null) {
+                    variants.add(borrowed);
+                }
             } catch (RuntimeException | LinkageError failure) {
                 LOGGER.warn("Cannot adapt large workstation recipe {}", source.getId(), failure);
             }
@@ -92,11 +97,27 @@ public final class LargeWorkstationRecipes {
         var byGroup = new HashMap<ResourceLocation, LargeWorkstationRecipeGroup>();
         for (var variant : variants) byId.put(variant.recipe().id(), variant.recipe());
         for (var entry : groups) for (var variant : entry.variants()) byGroup.put(variant.recipe().id(), entry);
-        CACHE.put(manager, new Cache(sourceMap, List.copyOf(sources), recipes, Map.copyOf(byId),
+        CACHE.put(manager, new Cache(sourceMap, adapterRevision, moduleRevision, new HashMap<>(),
+            List.copyOf(sources), recipes, Map.copyOf(byId),
             new EnumMap<>(LargeWorkstationModule.class), groups, Map.copyOf(byGroup), List.copyOf(variants),
             variants.stream().map(LargeWorkstationRecipeGroup.Variant::recipe).toList(),
             new IdentityHashMap<>(), new IdentityHashMap<>()));
         return recipes;
+    }
+
+    @Nullable
+    private static LargeWorkstationRecipe adaptBuiltin(Recipe<?> source) {
+        if (source instanceof LargeIntegratedWorkingStationRecipe large) {
+            return new LargeWorkstationRecipe(source.getId(), large.display(), large.display().energy(), List.of());
+        }
+        if (source instanceof IntegratedWorkingStationRecipe nativeRecipe) {
+            return new LargeWorkstationRecipe(source.getId(), nativeRecipe, nativeRecipe.energy(), List.of());
+        }
+        if (source instanceof appeng.recipes.entropy.EntropyRecipe entropy && CrystalScienceWorkstationRecipes.isPresent()) {
+            return CrystalScienceWorkstationRecipes.entropy(source.getId(), entropy);
+        }
+        String type = typeId(source.getType());
+        return COMPAT_TYPES.contains(type) ? LargeWorkstationRecipeAdapters.adapt(source, type) : null;
     }
 
     public static List<LargeWorkstationRecipeGroup> getGroups(Level level) { return getGroups(level.getRecipeManager(), level.registryAccess()); }
@@ -256,9 +277,28 @@ public final class LargeWorkstationRecipes {
         return new LargeWorkstationRecipeIndex(recipes).find(inputs, outputs, true);
     }
 
+    @Nullable
+    public static synchronized PatternMatch findForModule(Level level, KeyCounter inputs, KeyCounter outputs,
+                                                          ECOLargeIntegratedWorkingStationBlockEntity host) {
+        var custom = host.getInstalledModuleDescription();
+        if (custom == null) {
+            return findScaled(level, inputs, outputs, host.getInstalledModule());
+        }
+        getAll(level);
+        var cache = CACHE.get(level.getRecipeManager());
+        var recipes = ignoreUpgradeCards.getAsBoolean() ? cache.executionRecipes
+            : cache.customRecipes.computeIfAbsent(custom.id(), id -> cache.variants.stream()
+                .filter(variant -> variant.unlocksCard(custom.upgradeCard()))
+                .map(LargeWorkstationRecipeGroup.Variant::recipe).toList());
+        return index(cache, recipes).find(inputs, outputs, true);
+    }
+
     private static synchronized LargeWorkstationRecipeIndex index(Level level, @Nullable LargeWorkstationModule module) {
         var recipes = module == null ? getSupportedRecipes(level) : getAvailable(level, module);
-        var cache = CACHE.get(level.getRecipeManager());
+        return index(CACHE.get(level.getRecipeManager()), recipes);
+    }
+
+    private static LargeWorkstationRecipeIndex index(@Nullable Cache cache, List<LargeWorkstationRecipe> recipes) {
         // Independent lists have no recipe-manager generation to own a persistent cache.
         if (cache == null) return new LargeWorkstationRecipeIndex(recipes);
         return cache.indexes.computeIfAbsent(recipes,
@@ -278,7 +318,9 @@ public final class LargeWorkstationRecipes {
     }
 
 
-    private record Cache(Object generation, Collection<Recipe<?>> sources, List<LargeWorkstationRecipe> recipes,
+    private record Cache(Object generation, long adapterRevision, long moduleRevision,
+        Map<ResourceLocation, List<LargeWorkstationRecipe>> customRecipes,
+        Collection<Recipe<?>> sources, List<LargeWorkstationRecipe> recipes,
         Map<ResourceLocation, LargeWorkstationRecipe> recipesById, Map<LargeWorkstationModule, List<LargeWorkstationRecipe>> moduleRecipes,
         List<LargeWorkstationRecipeGroup> groups, Map<ResourceLocation, LargeWorkstationRecipeGroup> groupsById,
         List<LargeWorkstationRecipeGroup.Variant> variants, List<LargeWorkstationRecipe> executionRecipes,

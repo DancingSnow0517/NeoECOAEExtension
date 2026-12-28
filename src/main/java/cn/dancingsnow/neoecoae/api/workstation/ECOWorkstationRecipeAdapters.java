@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.api.workstation;
 
+import cn.dancingsnow.neoecoae.recipe.LargeWorkstationModule;
 import cn.dancingsnow.neoecoae.api.extension.ECOExtensionRegistry;
 import cn.dancingsnow.neoecoae.recipe.LargeWorkstationRecipe;
 import java.util.Objects;
@@ -17,6 +18,9 @@ public final class ECOWorkstationRecipeAdapters {
     }
     private record Registration(ResourceLocation sourceType, Adapter adapter) {}
     public static void register(ResourceLocation id, int priority, ResourceLocation sourceType, Adapter adapter) {
+        if (!LargeWorkstationModule.supportsAddonSource(sourceType)) {
+            throw new IllegalArgumentException("Unsupported Forge workstation source " + sourceType);
+        }
         REGISTRY.register(id, priority, new Registration(Objects.requireNonNull(sourceType), Objects.requireNonNull(adapter)));
     }
     public static boolean unregister(ResourceLocation id) { return REGISTRY.unregister(id); }
