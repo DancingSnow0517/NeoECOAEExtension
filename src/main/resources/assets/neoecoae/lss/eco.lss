@@ -1,6 +1,10 @@
 // ============================================================================
 // ECO Base Theme & Common Controls
 // ============================================================================
+* {
+  font: neoecoae:anvillib;
+}
+
 .panel_bg {
   background: built-in(ui-eco:BACKGROUND);
   padding-all: 5;

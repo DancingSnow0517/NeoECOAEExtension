@@ -35,10 +35,18 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
             return true;
         }
         String modId = relative.substring(0, dot);
+        LoadingModList modList = FMLLoader.getCurrent().getLoadingModList();
+        if (mixinClassName.endsWith("LDFontManagerMixin")
+            || mixinClassName.endsWith("LDGlyphRenderStateMixin")
+            || mixinClassName.endsWith("GuiRendererMixin")) {
+            boolean hasAnvilLibFont = modList != null && modList.getModFileById("anvillib_font") != null;
+            if (!hasAnvilLibFont) {
+                return false;
+            }
+        }
         if ("minecraft".equals(modId)) {
             return true;
         }
-        LoadingModList modList = FMLLoader.getCurrent().getLoadingModList();
         return modList != null && modList.getModFileById(modId) != null;
     }
 

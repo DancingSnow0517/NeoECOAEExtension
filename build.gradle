@@ -158,8 +158,12 @@ configurations {
 
 dependencies {
     // AnvilLib Registrum (already bundles anvillib-util and anvillib-codec via nested JarJar)
-    api("dev.anvilcraft.lib:anvillib-registrum-neoforge-26.4:${registrum_version}")
-    jarJar("dev.anvilcraft.lib:anvillib-registrum-neoforge-26.4:${registrum_version}")
+    api("dev.anvilcraft.lib:anvillib-registrum-neoforge-26.4:${anvillib_version}")
+    jarJar("dev.anvilcraft.lib:anvillib-registrum-neoforge-26.4:${anvillib_version}")
+
+    // AnvilLib Font (already bundles anvillib-rendering via nested JarJar; SDF text for scaled LDLib2 UI labels)
+    implementation("dev.anvilcraft.lib:anvillib-font-neoforge-26.4:${anvillib_version}")
+    jarJar("dev.anvilcraft.lib:anvillib-font-neoforge-26.4:${anvillib_version}")
 
     // Core mod dependencies
     implementation("com.y271727uy:computatio:${computatio_version}")

@@ -15,7 +15,10 @@
   ],
   "client": [
     "ae2.client.CpuSelectionListMixin",
-    "guideme.client.DefaultExtensionsMixin"
+    "guideme.client.DefaultExtensionsMixin",
+    "ldlib2.client.LDFontManagerMixin",
+    "ldlib2.client.LDGlyphRenderStateMixin",
+    "minecraft.client.GuiRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1
