@@ -38,7 +38,7 @@ public final class ECOCraftingProviderDispatcher {
         this.owner = owner;
         this.fastPath = fastPath;
         this.linear = new ECOLinearBatchDispatch(owner, energyTransaction, accounting);
-        this.processing = new ECOProcessingPatternDispatcher(linear);
+        this.processing = new ECOProcessingPatternDispatcher();
     }
 
     void beginTick(long gameTick) {
@@ -107,7 +107,7 @@ public final class ECOCraftingProviderDispatcher {
             var nativeBatch = blocking ? null : processing.nativeBatch(provider, pattern);
             if (nativeBatch != null) {
                 long accepted = processing.dispatchNative(
-                        request, provider, nativeBatch,
+                        linear, request, provider, nativeBatch,
                         singlePower, energyService,
                         markProviderAttempt
                 );
@@ -135,7 +135,7 @@ public final class ECOCraftingProviderDispatcher {
 
             if (ae2LtSession != null || mmcrSession != null || canScalePattern) {
                 long accepted = processing.dispatchScaled(
-                        request, provider,
+                        linear, request, provider,
                         singlePower, energyService,
                         markProviderAttempt, normalPush,
                         hasTime,

@@ -10,11 +10,13 @@ import appeng.me.service.CraftingService;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.external.ECOExternalCpuFastPath;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.external.ECOExternalCpuJob;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.lifecycle.ECOCraftingJobLifecycle;
+import cn.dancingsnow.neoecoae.integration.common.ECONativeCpuStatus;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import java.util.UUID;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -25,12 +27,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(value = CraftingCpuLogic.class, remap = false)
-public abstract class Ae2CraftingCpuFastPathMixin {
+public abstract class Ae2CraftingCpuFastPathMixin implements ECONativeCpuStatus {
     @Unique private static final org.slf4j.Logger NEOECOAE_BATCH_LOG = org.slf4j.LoggerFactory.getLogger("neoecoae");
     @Shadow @Final private ListCraftingInventory inventory;
     @Shadow @Final CraftingCPUCluster cluster;
     @Shadow private ExecutingCraftingJob job;
     @Unique private ECOExternalCpuFastPath neoecoae$fastPath;
+
+    @Override
+    @Nullable
+    public ECOExternalCpuJob neoecoae$currentJob() {
+        return job instanceof ECOExternalCpuJob current ? current : null;
+    }
 
     @Unique private ECOExternalCpuFastPath neoecoae$fastPath() {
         if (neoecoae$fastPath == null) neoecoae$fastPath = new ECOExternalCpuFastPath(cluster::markDirty);
@@ -80,7 +88,12 @@ public abstract class Ae2CraftingCpuFastPathMixin {
 
     @Inject(method = "finishJob", at = @At("HEAD"))
     private void neoecoae$releaseWorkerOutput(boolean success, CallbackInfo ci) {
-        if (!(job instanceof ECOExternalCpuJob access)) return;
+        if (neoecoae$fastPath != null) {
+            neoecoae$fastPath.resetJob();
+        }
+        if (!(job instanceof ECOExternalCpuJob access)) {
+            return;
+        }
         var craftingJobId = access.neoecoae$link().getCraftingID();
         ECOCraftingJobLifecycle.finishOwner(cluster.getLevel(), craftingJobId, success,
                 () -> job instanceof ECOExternalCpuJob current && craftingJobId.equals(current.neoecoae$link().getCraftingID()));

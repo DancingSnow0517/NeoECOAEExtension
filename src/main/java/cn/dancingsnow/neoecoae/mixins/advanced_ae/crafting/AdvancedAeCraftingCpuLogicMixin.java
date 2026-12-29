@@ -9,6 +9,7 @@ import appeng.crafting.inv.ListCraftingInventory;
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingPatternBusBlockEntity;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.external.ECOExternalCpuJob;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.lifecycle.ECOCraftingJobLifecycle;
+import cn.dancingsnow.neoecoae.integration.common.ECONativeCpuStatus;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -32,13 +33,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Hooks AdvancedAE's dynamically-created quantum-computer CPUs into ECO's verified batch path. */
 @Pseudo
 @Mixin(value = AdvCraftingCPULogic.class, remap = false)
-public abstract class AdvancedAeCraftingCpuLogicMixin {
+public abstract class AdvancedAeCraftingCpuLogicMixin implements ECONativeCpuStatus {
     @Unique
     private static final Logger NEOECOAE$LOGGER = LoggerFactory.getLogger("neoecoae");
 
     @Shadow @Final AdvCraftingCPU cpu;
     @Shadow @Final private ListCraftingInventory inventory;
     @Shadow private ExecutingCraftingJob job;
+
+    @Override
+    @Nullable
+    public ECOExternalCpuJob neoecoae$currentJob() {
+        return job instanceof ECOExternalCpuJob current ? current : null;
+    }
 
     @ModifyExpressionValue(method = "trySubmitJob", at = @At(value = "INVOKE",
         target = "Ljava/util/UUID;randomUUID()Ljava/util/UUID;"), remap = false, require = 0)
@@ -49,7 +56,12 @@ public abstract class AdvancedAeCraftingCpuLogicMixin {
 
     @Inject(method = "finishJob", at = @At("HEAD"), remap = false)
     private void neoecoae$releaseCompletedWorkerOutputs(boolean success, CallbackInfo ci) {
-        if (!(job instanceof ECOExternalCpuJob access)) return;
+        if (neoecoae$batchDispatcher != null) {
+            neoecoae$batchDispatcher.resetJob();
+        }
+        if (!(job instanceof ECOExternalCpuJob access)) {
+            return;
+        }
         var craftingJobId = access.neoecoae$link().getCraftingID();
         ECOCraftingJobLifecycle.finishOwner(cpu.getLevel(), craftingJobId, success,
                 () -> job instanceof ECOExternalCpuJob current && craftingJobId.equals(current.neoecoae$link().getCraftingID()));

@@ -29,7 +29,7 @@ public record ECOCraftingDispatchResult(
         return new ECOCraftingDispatchResult(1L, stacks(outputs), stacks(remainders));
     }
 
-    static ECOCraftingDispatchResult linear(ECOCraftingDispatchRequest request, long acceptedCrafts) {
+    static ECOCraftingDispatchResult linear(ECOLinearBatchDispatch.Request request, long acceptedCrafts) {
         var outputs = ECOBatchMaterializer.scaleCounter(request.outputs(), acceptedCrafts);
         var remainders = ECOBatchMaterializer.scaleCounter(request.remainders(), acceptedCrafts);
         return batch(

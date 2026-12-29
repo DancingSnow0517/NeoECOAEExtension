@@ -1,6 +1,7 @@
 package cn.dancingsnow.neoecoae.gui.computation;
 
 import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPULogic;
+import cn.dancingsnow.neoecoae.integration.common.ECONativeCpuStatus;
 import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtCpuStatus;
 
@@ -1514,13 +1515,15 @@ final class ComputationCpuStatusPanel extends BindableValue<CompoundTag> {
             return result;
         }
 
-        /** ECO jobs carry their own id; AE2 clusters expose the link of the job they are running. */
         @Nullable
         private static UUID jobId(@Nullable ICraftingCPU cpu) {
-            if (cpu instanceof ECOCraftingCPU eco) return eco.getLogic().getProcessingJobId();
-            if (cpu instanceof CraftingCPUCluster cluster && cluster.craftingLogic.hasJob()) {
-                var link = cluster.craftingLogic.getLastLink();
-                return link == null ? null : link.getCraftingID();
+            if (cpu instanceof ECOCraftingCPU eco) {
+                return eco.getLogic().getProcessingJobId();
+            }
+            var logic = ECONativeCpuStatus.of(cpu);
+            if (logic != null) {
+                var job = logic.neoecoae$currentJob();
+                return job == null ? null : job.neoecoae$link().getCraftingID();
             }
             var summary = ECOAe2LtCpuStatus.summary(cpu);
             return summary == null ? null : summary.jobId();
@@ -1532,27 +1535,22 @@ final class ComputationCpuStatusPanel extends BindableValue<CompoundTag> {
         }
 
         private List<ComputationCpuItemEntry> selectedItems(@Nullable ICraftingCPU cpu) {
-            if (cpu instanceof ECOCraftingCPU eco) return selectedItems(eco);
-            // Native AE2 CPUs: the same per-key amounts AE2's CraftingStatus packet reports.
-            if (!(cpu instanceof CraftingCPUCluster cluster)) {
-                return ECOAe2LtCpuStatus.items(cpu).stream().map(item -> new ComputationCpuItemEntry(
-                        item.key(), item.stored(), item.active(), item.pending(), false))
-                    .filter(item -> item.stored().signum() > 0 || item.active().signum() > 0 || item.pending().signum() > 0)
-                    .sorted(order()).toList();
+            if (cpu instanceof ECOCraftingCPU eco) {
+                return selectedItems(eco);
             }
-            var logic = cluster.craftingLogic;
-            Set<AEKey> keys = new HashSet<>();
-            appeng.api.stacks.KeyCounter all = new appeng.api.stacks.KeyCounter();
-            logic.getAllItems(all);
-            all.forEach(entry -> keys.add(entry.getKey()));
-            logic.getAllWaitingFor(keys);
-            return keys.stream().map(key -> new ComputationCpuItemEntry(key,
-                    BigInteger.valueOf(Math.max(0L, logic.getStored(key))),
-                    BigInteger.valueOf(Math.max(0L, logic.getWaitingFor(key))),
-                    BigInteger.valueOf(Math.max(0L, logic.getPendingOutputs(key))), false))
-                .filter(item -> item.stored().signum() != 0 || item.active().signum() != 0 || item.pending().signum() != 0)
-                .sorted(order())
-                .toList();
+            var logic = ECONativeCpuStatus.of(cpu);
+            if (logic != null) {
+                return ComputationCpuItemEntry.nativeItems(logic).stream().sorted(order()).toList();
+            }
+            return ECOAe2LtCpuStatus.items(cpu).stream()
+                    .map(item -> new ComputationCpuItemEntry(
+                            item.key(), item.stored(), item.active(), item.pending(), false
+                    ))
+                    .filter(item -> item.stored().signum() > 0
+                            || item.active().signum() > 0
+                            || item.pending().signum() > 0)
+                    .sorted(order())
+                    .toList();
         }
 
         private List<ComputationCpuItemEntry> selectedItems(ECOCraftingCPU cpu) {

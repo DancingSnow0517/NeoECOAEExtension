@@ -11,6 +11,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecuti
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecutionSchedule;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ECOPlanningResult;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ExecutionMode;
+import cn.dancingsnow.neoecoae.integration.advanced_ae.ECOAdvancedAeCpuStatus;
 
 /** Ordinary ECO DAGs can use external CPUs; cycles and exact orders still require ECO runtime. */
 public final class ECOExternalCpuSupport {
@@ -19,10 +20,13 @@ public final class ECOExternalCpuSupport {
         return ECOExternalCrafting.accepts(cpu, plan) || isSupported(cpu) && supportsPlan(plan);
     }
     public static boolean isSupported(ICraftingCPU cpu) {
-        if (cpu instanceof CraftingCPUCluster) return true;
-        if (cpu == null) return false;
+        if (cpu instanceof CraftingCPUCluster || ECOAdvancedAeCpuStatus.isCpu(cpu)) {
+            return true;
+        }
+        if (cpu == null) {
+            return false;
+        }
         return switch (cpu.getClass().getName()) {
-            case "net.pedroksl.advanced_ae.common.cluster.AdvCraftingCPU" -> true;
             case "com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCpuPool",
                  "com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCPU" ->
                     cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtCallbacks.registered();

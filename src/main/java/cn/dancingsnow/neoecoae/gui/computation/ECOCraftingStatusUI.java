@@ -3,7 +3,6 @@ package cn.dancingsnow.neoecoae.gui.computation;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.networking.security.IActionHost;
-import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.api.storage.ISubMenuHost;
 import appeng.api.storage.ITerminalHost;
 import appeng.menu.ISubMenu;
@@ -12,6 +11,7 @@ import appeng.menu.locator.MenuHostLocator;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationSystemBlockEntity;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU;
 import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtCpuStatus;
+import cn.dancingsnow.neoecoae.integration.common.ECONativeCpuStatus;
 import cn.dancingsnow.neoecoae.gui.common.ECOModularUI;
 import cn.dancingsnow.neoecoae.integration.ae2.ECOGridMachineFinder;
 import com.lowdragmc.lowdraglib2.gui.factory.LDMenuTypes;
@@ -99,8 +99,11 @@ public final class ECOCraftingStatusUI {
     private static void toggleSuspended(ICraftingCPU cpu) {
         if (cpu instanceof ECOCraftingCPU eco) {
             eco.getLogic().setJobSuspended(!eco.getLogic().isJobSuspended());
-        } else if (cpu instanceof CraftingCPUCluster cluster) {
-            cluster.craftingLogic.setJobSuspended(!cluster.craftingLogic.isJobSuspended());
+            return;
+        }
+        var logic = ECONativeCpuStatus.of(cpu);
+        if (logic != null) {
+            logic.setJobSuspended(!logic.isJobSuspended());
         } else {
             ECOAe2LtCpuStatus.toggleSuspended(cpu);
         }
