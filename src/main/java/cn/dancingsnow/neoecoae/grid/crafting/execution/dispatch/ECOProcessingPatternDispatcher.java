@@ -24,6 +24,7 @@ import cn.dancingsnow.neoecoae.integration.ae2.ECOProcessingExecutionPattern;
 import cn.dancingsnow.neoecoae.integration.ae2.ECOProviderPatternIntrospection;
 import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtCallbacks;
 import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtDirectDispatch;
+import cn.dancingsnow.neoecoae.integration.ae2ltpp.ECOPackagedPatternBatch;
 import cn.dancingsnow.neoecoae.integration.common.ECOProcessingBatch;
 import cn.dancingsnow.neoecoae.integration.mekenergistics.ECOMekEnergisticsBatchCapability;
 import cn.dancingsnow.neoecoae.integration.mmcr.ECOMmcrPatternDispatch;
@@ -78,7 +79,12 @@ public final class ECOProcessingPatternDispatcher {
     @Nullable
     ECOProcessingBatch nativeBatch(ICraftingProvider provider, IPatternDetails pattern) {
         var batch = processingBatch(provider);
-        return batch != null && isProcessingPattern(ECOProviderPatternIntrospection.unwrap(pattern)) ? batch : null;
+        if (batch != null) {
+            return isProcessingPattern(ECOProviderPatternIntrospection.unwrap(pattern)) ? batch : null;
+        }
+
+        // Packaged providers check the original pattern and exclude overload and wrapper semantics.
+        return isProcessingPattern(pattern) ? ECOPackagedPatternBatch.open(provider, pattern) : null;
     }
 
     @Nullable
