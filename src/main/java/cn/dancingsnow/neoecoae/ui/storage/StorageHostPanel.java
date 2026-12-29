@@ -16,6 +16,7 @@ import cn.dancingsnow.neoecoae.content.storage.StorageContent;
 import cn.dancingsnow.neoecoae.content.storage.StorageStructures;
 import cn.dancingsnow.neoecoae.item.storage.EcoInfiniteKeyCellItem;
 import cn.dancingsnow.neoecoae.ui.kit.EcoBuildPanel;
+import cn.dancingsnow.neoecoae.ui.kit.EcoCardGrid;
 import cn.dancingsnow.neoecoae.ui.kit.EcoFilterSlot;
 import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
@@ -103,8 +104,12 @@ public final class StorageHostPanel {
         long totalBytes,
         boolean unboundedBytes,
         boolean unboundedTypes,
-        int infiniteSuppliedCount
+        int infiniteSuppliedCount,
+        List<StorageInfiniteResourcesWindow.ResourceEntry> singularityEntries
     ) {
+        boolean isSingularityCard() {
+            return unboundedBytes && !unboundedTypes;
+        }
     }
 
     private record LocalStats(
@@ -138,8 +143,8 @@ public final class StorageHostPanel {
         AtomicReference<HostSnapshot> snapshotRef = new AtomicReference<>(initialSnapshot);
         AtomicReference<LocalStats> statsRef = new AtomicReference<>(computeLocalStats(host, host.mountedDrives(), initialSnapshot));
         AtomicInteger drivePageOffset = new AtomicInteger(0);
-        AtomicInteger typeScrollOffset = new AtomicInteger(0);
         AtomicReference<@Nullable BlockPos> selectedPriorityDrive = new AtomicReference<>(null);
+        AtomicReference<@Nullable Identifier> openOverviewChannel = new AtomicReference<>(null);
 
         UIElement root = EcoLayout.column()
             .addClass("panel_bg")
@@ -488,59 +493,90 @@ public final class StorageHostPanel {
             .layout(l -> l.width(76).height(9));
         energyBar.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> e.hoverTooltips = energyTooltip(snapshotRef.get()));
 
-        // 3-slot channel well (70x89) + scrollbar track (6x89) with always-visible 6x15 slider thumb
-        UIElement typeWell = EcoLayout.column()
-            .addClass("eco-host-type-well")
-            .layout(l -> l.width(70).height(89));
-        List<TypeCardWidgets> typeCards = new ArrayList<>(VISIBLE_TYPE_CARDS);
+        // 3-slot channel list (70x89 framed well + 6x89 scrollbar = 76x89) powered by EcoCardGrid
+        // for frame-rate-independent pixel-smooth scrolling without flicker.
         UIElement[] builderWindowRef = new UIElement[1];
-        for (int i = 0; i < VISIBLE_TYPE_CARDS; i++) {
-            final int cardIdx = i;
-            TypeCardWidgets card = createTypeCard();
-            card.root.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> {
-                LocalStats s = statsRef.get();
-                int idx = typeScrollOffset.get() + cardIdx;
-                if (s.isInfiniteCard(idx)) {
-                    e.hoverTooltips = infiniteCardTooltip(s.infiniteKeys());
-                } else if (idx >= 0 && idx < s.channels().size()) {
-                    e.hoverTooltips = channelCardTooltip(s.channels().get(idx));
-                }
-            });
-            // Capture-phase click opens the full overview window even when clicking directly on a mini ItemSlot.
-            card.root.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-                if (e.button != 0) {
-                    return;
-                }
-                LocalStats s = statsRef.get();
-                int idx = typeScrollOffset.get() + cardIdx;
-                if (s.isInfiniteCard(idx)) {
-                    if (builderWindowRef[0] != null) {
-                        builderWindowRef[0].layout(l -> l.display(TaffyDisplay.NONE));
+        EcoCardGrid.StyleConfig channelGridStyle = new EcoCardGrid.StyleConfig(
+            0,
+            0,
+            6,
+            6,
+            6,
+            0,
+            "eco-host-type-well",
+            "eco-card-grid-viewport",
+            "eco-host-type-scrollbar",
+            "eco-scroll-thumb-active",
+            "eco-scroll-thumb-idle"
+        );
+        EcoCardGrid<TypeCardEntry, TypeCardWidgets> typeCardGrid = EcoCardGrid.create(
+            1,
+            VISIBLE_TYPE_CARDS,
+            68,
+            29,
+            () -> {
+                TypeCardWidgets card = createTypeCard();
+                card.root.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> {
+                    TypeCardEntry entry = card.boundEntry.get();
+                    if (entry instanceof TypeCardEntry.InfiniteCard(var keys)) {
+                        e.hoverTooltips = infiniteCardTooltip(keys);
+                    } else if (entry instanceof TypeCardEntry.ChannelCard(var ch)) {
+                        e.hoverTooltips = channelCardTooltip(ch);
                     }
-                    hostPriorityWindow.close();
-                    cellPriorityWindow.close();
-                    infiniteResourcesWindow.updateKeys(s.infiniteKeys());
-                    infiniteResourcesWindow.open();
-                    e.hasHandler = true;
-                    e.stopImmediatePropagation();
+                });
+                // Capture-phase click opens the full overview window even when clicking directly on a mini ItemSlot.
+                card.root.addEventListener(UIEvents.MOUSE_DOWN, e -> {
+                    if (e.button != 0) {
+                        return;
+                    }
+                    TypeCardEntry entry = card.boundEntry.get();
+                    if (entry instanceof TypeCardEntry.InfiniteCard(var keys)) {
+                        if (builderWindowRef[0] != null) {
+                            builderWindowRef[0].layout(l -> l.display(TaffyDisplay.NONE));
+                        }
+                        hostPriorityWindow.close();
+                        cellPriorityWindow.close();
+                        openOverviewChannel.set(null);
+                        infiniteResourcesWindow.updateKeys(keys);
+                        infiniteResourcesWindow.open();
+                        e.hasHandler = true;
+                        e.stopImmediatePropagation();
+                    } else if (entry instanceof TypeCardEntry.ChannelCard(var ch)
+                        && ch.isSingularityCard()
+                        && !ch.singularityEntries().isEmpty()) {
+                        if (builderWindowRef[0] != null) {
+                            builderWindowRef[0].layout(l -> l.display(TaffyDisplay.NONE));
+                        }
+                        hostPriorityWindow.close();
+                        cellPriorityWindow.close();
+                        openOverviewChannel.set(ch.channelId());
+                        infiniteResourcesWindow.updateSingularityEntries(
+                            channelDisplayName(ch.channelId()),
+                            ch.singularityEntries()
+                        );
+                        infiniteResourcesWindow.open();
+                        e.hasHandler = true;
+                        e.stopImmediatePropagation();
+                    }
+                }, true);
+                return card;
+            },
+            card -> card.root,
+            (card, entry) -> {
+                card.boundEntry.set(entry);
+                if (entry instanceof TypeCardEntry.InfiniteCard(var keys)) {
+                    applyInfiniteCard(card, keys);
+                } else if (entry instanceof TypeCardEntry.ChannelCard(var ch)) {
+                    applyTypeCard(card, ch);
+                } else {
+                    card.root.layout(l -> l.display(TaffyDisplay.NONE));
                 }
-            }, true);
-            typeCards.add(card);
-            typeWell.addChild(card.root);
-        }
+            },
+            channelGridStyle
+        );
 
-        UIElement typeScrollThumb = new UIElement()
-            .addClass("eco-scroll-thumb-idle")
-            .layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(0).top(1).width(6).height(15));
-        typeScrollThumb.setAllowHitTest(false);
-
-        UIElement typeScrollTrack = new UIElement()
-            .addClass("eco-host-type-scrollbar")
-            .layout(l -> l.width(6).height(89))
-            .addChild(typeScrollThumb);
-
-        UIElement typePanelRow = EcoLayout.row(typeWell, typeScrollTrack)
-            .layout(l -> l.width(76).height(89).marginTop(3));
+        UIElement typePanelRow = typeCardGrid.root();
+        typePanelRow.layout(l -> l.marginTop(3));
 
         // Vertical conduits dropping from type well into infinite well & component slot (76x7)
         UIElement infiniteConduits = new UIElement()
@@ -657,76 +693,15 @@ public final class StorageHostPanel {
         // ---------------------------------------------------------------------
         Runnable refreshTypeCards = () -> {
             LocalStats s = statsRef.get();
-            int totalCards = s.totalCards();
-            int maxScroll = Math.max(0, totalCards - VISIBLE_TYPE_CARDS);
-            int start = Math.clamp(typeScrollOffset.get(), 0, maxScroll);
-            typeScrollOffset.set(start);
-            int thumbTop = 1 + (maxScroll > 0 ? Math.round((87.0F - 15.0F) * start / maxScroll) : 0);
-            typeScrollThumb.removeClass(maxScroll > 0 ? "eco-scroll-thumb-idle" : "eco-scroll-thumb-active");
-            typeScrollThumb.addClass(maxScroll > 0 ? "eco-scroll-thumb-active" : "eco-scroll-thumb-idle");
-            typeScrollThumb.layout(l -> l.top(thumbTop));
-            for (int i = 0; i < VISIBLE_TYPE_CARDS; i++) {
-                TypeCardWidgets card = typeCards.get(i);
-                int idx = start + i;
-                if (s.isInfiniteCard(idx)) {
-                    applyInfiniteCard(card, s.infiniteKeys());
-                } else if (idx < s.channels().size()) {
-                    applyTypeCard(card, s.channels().get(idx));
-                } else {
-                    card.root.layout(l -> l.display(TaffyDisplay.NONE));
-                }
+            List<TypeCardEntry> entries = new ArrayList<>(s.channels().size() + (s.infiniteKeys().isEmpty() ? 0 : 1));
+            for (ChannelStats ch : s.channels()) {
+                entries.add(new TypeCardEntry.ChannelCard(ch));
             }
+            if (!s.infiniteKeys().isEmpty()) {
+                entries.add(new TypeCardEntry.InfiniteCard(s.infiniteKeys()));
+            }
+            typeCardGrid.setItems(entries);
         };
-
-        typeWell.addEventListener(UIEvents.MOUSE_WHEEL, e -> {
-            int maxScroll = Math.max(0, statsRef.get().totalCards() - VISIBLE_TYPE_CARDS);
-            if (e.deltaY == 0 || maxScroll <= 0) {
-                return;
-            }
-            int next = Math.clamp(typeScrollOffset.get() + (e.deltaY < 0 ? 1 : -1), 0, maxScroll);
-            if (next != typeScrollOffset.get()) {
-                typeScrollOffset.set(next);
-                refreshTypeCards.run();
-            }
-            e.stopImmediatePropagation();
-        });
-
-        float[] typeScrollGrabOffset = new float[1];
-        typeScrollTrack.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-            int maxScroll = Math.max(0, statsRef.get().totalCards() - VISIBLE_TYPE_CARDS);
-            if (e.button != 0 || maxScroll <= 0) {
-                return;
-            }
-            float localY = e.y - typeScrollTrack.getPositionY() - 1.0F;
-            float thumbY = typeScrollThumb.getPositionY() - typeScrollTrack.getPositionY() - 1.0F;
-            if (localY >= thumbY && localY <= thumbY + 15.0F) {
-                typeScrollGrabOffset[0] = localY - thumbY;
-            } else {
-                typeScrollGrabOffset[0] = 7.5F;
-                double ratio = Math.clamp((localY - 7.5F) / (87.0D - 15.0D), 0.0D, 1.0D);
-                typeScrollOffset.set((int) Math.round(ratio * maxScroll));
-                refreshTypeCards.run();
-            }
-            if (typeScrollTrack.getModularUI() != null) {
-                typeScrollTrack.getModularUI().getDragHandler().startDrag(typeScrollTrack, null, typeScrollTrack);
-            }
-            e.hasHandler = true;
-            e.stopImmediatePropagation();
-        });
-        typeScrollTrack.addEventListener(UIEvents.DRAG_SOURCE_UPDATE, e -> {
-            int maxScroll = Math.max(0, statsRef.get().totalCards() - VISIBLE_TYPE_CARDS);
-            if (maxScroll <= 0) {
-                return;
-            }
-            float localY = e.y - typeScrollTrack.getPositionY() - 1.0F - typeScrollGrabOffset[0];
-            double ratio = Math.clamp(localY / (87.0D - 15.0D), 0.0D, 1.0D);
-            int next = (int) Math.round(ratio * maxScroll);
-            if (next != typeScrollOffset.get()) {
-                typeScrollOffset.set(next);
-                refreshTypeCards.run();
-            }
-            e.stopImmediatePropagation();
-        });
 
         Runnable refreshDashboard = () -> {
             boolean formed = host.isMultiblockFormed();
@@ -804,9 +779,31 @@ public final class StorageHostPanel {
 
             infActiveAnim.layout(l -> l.display(stats.infiniteDomainActive() ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
             infActiveBadge.layout(l -> l.display(stats.infiniteDomainActive() ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
-            infiniteResourcesWindow.updateKeys(stats.infiniteKeys());
-            if (stats.infiniteKeys().isEmpty() && infiniteResourcesWindow.isOpen()) {
-                infiniteResourcesWindow.close();
+            Identifier overviewChId = openOverviewChannel.get();
+            if (overviewChId == null) {
+                infiniteResourcesWindow.updateKeys(stats.infiniteKeys());
+                if (stats.infiniteKeys().isEmpty() && infiniteResourcesWindow.isOpen()) {
+                    infiniteResourcesWindow.close();
+                }
+            } else {
+                ChannelStats matched = null;
+                for (ChannelStats ch : stats.channels()) {
+                    if (overviewChId.equals(ch.channelId()) && ch.isSingularityCard()) {
+                        matched = ch;
+                        break;
+                    }
+                }
+                if (matched == null || matched.singularityEntries().isEmpty()) {
+                    openOverviewChannel.set(null);
+                    if (infiniteResourcesWindow.isOpen()) {
+                        infiniteResourcesWindow.close();
+                    }
+                } else {
+                    infiniteResourcesWindow.updateSingularityEntries(
+                        channelDisplayName(matched.channelId()),
+                        matched.singularityEntries()
+                    );
+                }
             }
             refreshTypeCards.run();
         };
@@ -860,6 +857,7 @@ public final class StorageHostPanel {
         long totalBytes = 0L;
         boolean unboundedBytes = false;
         boolean unboundedTypes = false;
+        final Map<AEKey, ExactAmount> singularityStored = new LinkedHashMap<>();
     }
 
     private static LocalStats computeLocalStats(
@@ -894,9 +892,12 @@ public final class StorageHostPanel {
                 acc.unboundedBytes = true;
                 acc.unboundedTypes = true;
             }
-            for (ChannelAccumulator acc : channelAcc.values()) {
-                acc.unboundedBytes = true;
-                acc.unboundedTypes = true;
+            for (Identifier baseId : List.of(StorageContent.CELL_TYPE_ITEM.getId(), StorageContent.CELL_TYPE_FLUID.getId())) {
+                ChannelAccumulator acc = channelAcc.get(baseId);
+                if (acc != null) {
+                    acc.unboundedBytes = true;
+                    acc.unboundedTypes = true;
+                }
             }
         }
 
@@ -941,6 +942,14 @@ public final class StorageHostPanel {
                 acc.usedBytes = acc.usedBytes.add(ub);
                 if (cellUnbounded) {
                     acc.unboundedBytes = true;
+                    for (var entry : cell.exactEntries().entrySet()) {
+                        if (entry.getValue().isPositive()) {
+                            acc.singularityStored.merge(entry.getKey(), entry.getValue(), ExactAmount::add);
+                        }
+                    }
+                    for (AEKey partitioned : cell.partitionedKeys()) {
+                        acc.singularityStored.putIfAbsent(partitioned, ExactAmount.ZERO);
+                    }
                 } else {
                     acc.totalBytes = saturatingAdd(acc.totalBytes, tb);
                 }
@@ -963,6 +972,19 @@ public final class StorageHostPanel {
                 || StorageContent.CELL_TYPE_FLUID.getId().equals(entry.getKey()));
             if (showInInfinite || acc.usedTypes > 0L || acc.totalTypes > 0L || acc.usedBytes.isPositive()
                 || acc.totalBytes > 0L || acc.unboundedBytes) {
+                List<StorageInfiniteResourcesWindow.ResourceEntry> singularityList = List.of();
+                if (acc.unboundedBytes && !acc.unboundedTypes && !acc.singularityStored.isEmpty()) {
+                    List<StorageInfiniteResourcesWindow.ResourceEntry> sorted = new ArrayList<>(acc.singularityStored.size());
+                    for (var se : acc.singularityStored.entrySet()) {
+                        sorted.add(new StorageInfiniteResourcesWindow.ResourceEntry(se.getKey(), se.getValue()));
+                    }
+                    sorted.sort((a, b) -> {
+                        ExactAmount amtA = a.amount() != null ? a.amount() : ExactAmount.ZERO;
+                        ExactAmount amtB = b.amount() != null ? b.amount() : ExactAmount.ZERO;
+                        return amtB.compareTo(amtA);
+                    });
+                    singularityList = List.copyOf(sorted);
+                }
                 channels.add(new ChannelStats(
                     entry.getKey(),
                     acc.usedTypes,
@@ -971,7 +993,8 @@ public final class StorageHostPanel {
                     acc.totalBytes,
                     acc.unboundedBytes,
                     acc.unboundedTypes,
-                    infiniteByChannel.getOrDefault(entry.getKey(), 0)
+                    infiniteByChannel.getOrDefault(entry.getKey(), 0),
+                    singularityList
                 ));
             }
         }
@@ -1119,11 +1142,20 @@ public final class StorageHostPanel {
         final UIElement overflowBox;
         final TextElement moreLabel;
         @Nullable AEKey cachedKey;
+        @Nullable ExactAmount exactAmount;
 
         MiniIconSlot() {
             this.itemSlot = new ItemSlot(new LocalSlot());
             this.itemSlot.addClass("eco-host-infinite-mini-slot");
             this.itemSlot.layout(l -> l.width(14).height(14).display(TaffyDisplay.NONE));
+            this.itemSlot.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> {
+                AEKey key = this.cachedKey;
+                ExactAmount amt = this.exactAmount;
+                if (key != null && amt != null) {
+                    e.hoverTooltips = singularityEntryTooltip(key, amt);
+                    e.stopImmediatePropagation();
+                }
+            });
 
             this.moreLabel = new TextElement();
             this.moreLabel.addClass("eco-label-xxs-center");
@@ -1143,7 +1175,8 @@ public final class StorageHostPanel {
                 .layout(l -> l.width(14).height(14).display(TaffyDisplay.NONE));
         }
 
-        void showKey(AEKey key) {
+        void showKey(AEKey key, @Nullable ExactAmount amount) {
+            this.exactAmount = amount;
             this.container.layout(l -> l.display(TaffyDisplay.FLEX));
             this.overflowBox.layout(l -> l.display(TaffyDisplay.NONE));
             this.itemSlot.layout(l -> l.display(TaffyDisplay.FLEX));
@@ -1154,6 +1187,7 @@ public final class StorageHostPanel {
         }
 
         void showOverflow(int remaining) {
+            this.exactAmount = null;
             this.container.layout(l -> l.display(TaffyDisplay.FLEX));
             this.itemSlot.layout(l -> l.display(TaffyDisplay.NONE));
             if (this.cachedKey != null) {
@@ -1165,44 +1199,62 @@ public final class StorageHostPanel {
         }
 
         void hide() {
+            this.exactAmount = null;
             this.container.layout(l -> l.display(TaffyDisplay.NONE));
+        }
+    }
+
+    private sealed interface TypeCardEntry permits TypeCardEntry.ChannelCard, TypeCardEntry.InfiniteCard {
+        record ChannelCard(ChannelStats stats) implements TypeCardEntry {
+        }
+
+        record InfiniteCard(List<AEKey> keys) implements TypeCardEntry {
         }
     }
 
     private record TypeCardWidgets(
         UIElement root,
+        UIElement headerTag,
         UIElement icon,
         TextElement name,
-        TextElement countBadge,
         TextElement typesText,
         TextElement bytesText,
         EcoProgressBar.StorageBar typesBar,
         EcoProgressBar.StorageBar bytesBar,
         UIElement infiniteRow,
-        List<MiniIconSlot> miniSlots
+        List<MiniIconSlot> miniSlots,
+        AtomicReference<@Nullable TypeCardEntry> boundEntry
     ) {
     }
 
     private static TypeCardWidgets createTypeCard() {
         UIElement icon = new UIElement()
             .addClass("eco-host-icon-item")
-            .layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(2).top(2).width(6).height(6));
+            .layout(l -> l.width(6).height(6).flexShrink(0));
         icon.setAllowHitTest(false);
 
         TextElement name = new TextElement();
         name.addClass("eco-label-item-channel");
-        name.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(10).top(3).width(44).height(6));
+        name.textStyle(s -> s.adaptiveWidth(true));
+        name.layout(l -> l.height(6).maxWidth(52));
+        name.setAllowHitTest(false);
 
-        TextElement countBadge = new TextElement();
-        countBadge.addClass("eco-label-xxs-right");
-        countBadge.layout(l -> l
-            .positionType(TaffyPosition.ABSOLUTE)
-            .right(3)
-            .top(3)
-            .width(18)
-            .height(6)
-            .display(TaffyDisplay.NONE));
-        countBadge.setAllowHitTest(false);
+        // Nine-slice beveled title header auto-sizing to icon + title length up to full 68px card width
+        UIElement headerTag = EcoLayout.row(icon, name)
+            .addClass("eco-host-type-card-header")
+            .layout(l -> l
+                .positionType(TaffyPosition.ABSOLUTE)
+                .left(0)
+                .top(0)
+                .height(11)
+                .maxWidth(68)
+                .paddingLeft(2)
+                .paddingTop(2)
+                .paddingRight(6)
+                .paddingBottom(3)
+                .gapColumn(2)
+                .alignItems(AlignItems.FLEX_START));
+        headerTag.setAllowHitTest(false);
 
         TextElement typesText = new TextElement();
         typesText.addClass("eco-label-xxs");
@@ -1243,9 +1295,7 @@ public final class StorageHostPanel {
             .addClass("eco-host-type-card")
             .layout(l -> l.width(68).height(29).display(TaffyDisplay.NONE))
             .addChildren(
-                icon,
-                name,
-                countBadge,
+                headerTag,
                 typesText,
                 bytesText,
                 typesBar.element(),
@@ -1254,15 +1304,16 @@ public final class StorageHostPanel {
             );
         return new TypeCardWidgets(
             card,
+            headerTag,
             icon,
             name,
-            countBadge,
             typesText,
             bytesText,
             typesBar,
             bytesBar,
             infiniteRow,
-            miniSlots
+            miniSlots,
+            new AtomicReference<>()
         );
     }
 
@@ -1280,10 +1331,33 @@ public final class StorageHostPanel {
         card.name.removeClass("eco-label-fluid-channel");
         card.name.removeClass("eco-label-infinite-channel");
         card.name.addClass(isFluid ? "eco-label-fluid-channel" : "eco-label-item-channel");
-        card.name.layout(l -> l.width(44));
         card.name.setText(channelDisplayName(ch.channelId()));
 
-        card.countBadge.layout(l -> l.display(TaffyDisplay.NONE));
+        if (ch.isSingularityCard()) {
+            card.typesText.layout(l -> l.display(TaffyDisplay.NONE));
+            card.bytesText.layout(l -> l.display(TaffyDisplay.NONE));
+            card.typesBar.setVisible(false);
+            card.bytesBar.setVisible(false);
+            card.infiniteRow.layout(l -> l.display(TaffyDisplay.FLEX));
+
+            List<StorageInfiniteResourcesWindow.ResourceEntry> entries = ch.singularityEntries();
+            int total = entries.size();
+            boolean overflow = total > 4;
+            int directIcons = overflow ? 3 : total;
+            for (int i = 0; i < 4; i++) {
+                MiniIconSlot slot = card.miniSlots.get(i);
+                if (i < directIcons) {
+                    var entry = entries.get(i);
+                    slot.showKey(entry.key(), entry.amount());
+                } else if (overflow && i == 3) {
+                    slot.showOverflow(total - 3);
+                } else {
+                    slot.hide();
+                }
+            }
+            return;
+        }
+
         card.infiniteRow.layout(l -> l.display(TaffyDisplay.NONE));
         card.typesText.layout(l -> l.display(TaffyDisplay.FLEX));
         card.bytesText.layout(l -> l.display(TaffyDisplay.FLEX));
@@ -1308,11 +1382,7 @@ public final class StorageHostPanel {
         card.name.removeClass("eco-label-item-channel");
         card.name.removeClass("eco-label-fluid-channel");
         card.name.addClass("eco-label-infinite-channel");
-        card.name.layout(l -> l.width(34));
         card.name.setText(Component.translatable("gui.neoecoae.storage.host.infinite_card_name"));
-
-        card.countBadge.setText(Component.literal(Integer.toString(keys.size())));
-        card.countBadge.layout(l -> l.display(TaffyDisplay.FLEX));
 
         card.typesText.layout(l -> l.display(TaffyDisplay.NONE));
         card.bytesText.layout(l -> l.display(TaffyDisplay.NONE));
@@ -1326,7 +1396,7 @@ public final class StorageHostPanel {
         for (int i = 0; i < 4; i++) {
             MiniIconSlot slot = card.miniSlots.get(i);
             if (i < directIcons) {
-                slot.showKey(keys.get(i));
+                slot.showKey(keys.get(i), null);
             } else if (overflow && i == 3) {
                 slot.showOverflow(total - 3);
             } else {
@@ -1470,7 +1540,51 @@ public final class StorageHostPanel {
         return b.toHoverTooltips();
     }
 
+    static HoverTooltips singularityEntryTooltip(AEKey key, ExactAmount amount) {
+        List<Object> lines = new ArrayList<>();
+        lines.add(key.getDisplayName().copy().withStyle(ChatFormatting.WHITE));
+        lines.add(Component.translatable(
+            "gui.neoecoae.storage.host.singularity_amount",
+            EcoHostFormat.formattedAmountComponent(key, amount)
+        ).withStyle(ChatFormatting.GRAY));
+        String decimal = amount.toString();
+        if (decimal.length() >= 4 && decimal.length() <= 30) {
+            String unitSuffix = AEKeyType.fluids().equals(key.getType()) ? " mB" : "";
+            lines.add(Component.literal("(" + EcoHostFormat.fullNumber(amount) + unitSuffix + ")")
+                .withStyle(ChatFormatting.DARK_GRAY));
+        }
+        return HoverTooltips.create(lines.toArray());
+    }
+
     private static HoverTooltips channelCardTooltip(ChannelStats ch) {
+        if (ch.isSingularityCard()) {
+            EcoTooltip.Builder b = EcoTooltip.builder()
+                .header(
+                    channelDisplayName(ch.channelId()),
+                    Badge.purple(Component.literal(ch.usedTypes() + " / " + ch.totalTypes()))
+                );
+            List<StorageInfiniteResourcesWindow.ResourceEntry> entries = ch.singularityEntries();
+            if (entries.isEmpty()) {
+                b.divider().hint(Component.translatable("gui.neoecoae.storage.host.singularity_empty"));
+            } else {
+                b.divider();
+                int preview = Math.min(6, entries.size());
+                for (int i = 0; i < preview; i++) {
+                    var entry = entries.get(i);
+                    ExactAmount amt = entry.amount() != null ? entry.amount() : ExactAmount.ZERO;
+                    b.kv(
+                        entry.key().getDisplayName(),
+                        EcoHostFormat.formattedAmountComponent(entry.key(), amt),
+                        EcoTooltip.COLOR_VALUE
+                    );
+                }
+                if (entries.size() > preview) {
+                    b.hint(Component.translatable("gui.neoecoae.storage.host.infinite_card_more", entries.size() - preview));
+                }
+                b.hint(Component.translatable("gui.neoecoae.storage.host.singularity_card_hint"));
+            }
+            return b.toHoverTooltips();
+        }
         double bytesRatio = ch.unboundedBytes()
             ? 1.0D
             : EcoHostFormat.usageRatio(ch.usedBytes().toLongClamped(), ch.totalBytes());

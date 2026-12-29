@@ -961,6 +961,10 @@ item-slot.eco-host-infinite-mini-slot {
   background: built-in(ui-eco:HOST_TYPE_CARD);
 }
 
+.eco-host-type-card-header {
+  background: built-in(ui-eco:HOST_TYPE_CARD_HEADER);
+}
+
 .eco-host-type-bar-track { background: built-in(ui-eco:HOST_TYPE_BAR_TRACK); }
 .eco-host-type-bar-blue { background: built-in(ui-eco:HOST_TYPE_BAR_BLUE); }
 .eco-host-type-bar-pink { background: built-in(ui-eco:HOST_TYPE_BAR_PINK); }
@@ -1064,12 +1068,6 @@ item-slot.eco-host-infinite-slot {
   padding-bottom: 10;
   gap-all: 0;
   z-index: 40;
-}
-
-item-slot.eco-infinite-overview-slot {
-  background: built-in(ui-eco:ITEM_SLOT);
-  hover-overlay: built-in(ui-eco:AE2_SLOT_HIGHLIGHT);
-  padding-all: 1;
 }
 
 

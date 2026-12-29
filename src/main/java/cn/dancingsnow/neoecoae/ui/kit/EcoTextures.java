@@ -268,6 +268,10 @@ public final class EcoTextures {
     public static final IGuiTexture HOST_HEADER_DIVIDER = sprite("textures/gui/storage/host/header_divider.png");
     public static final IGuiTexture HOST_CONDUITS = sprite("textures/gui/storage/host/host_conduits.png");
     public static final IGuiTexture HOST_TYPE_CARD = sprite("textures/gui/storage/host/type_card.png");
+    public static final IGuiTexture HOST_TYPE_CARD_HEADER =
+        SpriteTexture.of(NeoECOAE.id("textures/gui/storage/host/type_card_header.png"))
+            .setSpriteSize(Size.of(16, 11))
+            .setBorder(2, 1, 5, 5);
     public static final IGuiTexture HOST_TYPE_WELL_BG = sprite("textures/gui/storage/host/type_well_bg.png");
     public static final IGuiTexture HOST_TYPE_SCROLLBAR_BG = sprite("textures/gui/storage/host/type_scrollbar_bg.png");
     public static final IGuiTexture HOST_TYPE_BAR_TRACK =
@@ -626,6 +630,7 @@ public final class EcoTextures {
         provider.addResource("HOST_HEADER_DIVIDER", HOST_HEADER_DIVIDER);
         provider.addResource("HOST_CONDUITS", HOST_CONDUITS);
         provider.addResource("HOST_TYPE_CARD", HOST_TYPE_CARD);
+        provider.addResource("HOST_TYPE_CARD_HEADER", HOST_TYPE_CARD_HEADER);
         provider.addResource("HOST_TYPE_WELL_BG", HOST_TYPE_WELL_BG);
         provider.addResource("HOST_TYPE_SCROLLBAR_BG", HOST_TYPE_SCROLLBAR_BG);
         provider.addResource("HOST_TYPE_BAR_TRACK", HOST_TYPE_BAR_TRACK);

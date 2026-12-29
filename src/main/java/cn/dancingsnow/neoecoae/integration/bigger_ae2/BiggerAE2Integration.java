@@ -6,6 +6,7 @@ import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.api.integration.EcoIntegration;
 import cn.dancingsnow.neoecoae.api.integration.EcoIntegrationContext;
 import cn.dancingsnow.neoecoae.api.integration.IEcoIntegration;
+import cn.dancingsnow.neoecoae.api.storage.EcoCellType;
 import cn.dancingsnow.neoecoae.client.color.EcoCellStateTintSource;
 import cn.dancingsnow.neoecoae.content.storage.StorageContent;
 import cn.dancingsnow.neoecoae.integration.common.IntegrationCellHelpers;
@@ -49,11 +50,26 @@ public final class BiggerAE2Integration implements IEcoIntegration {
             if (!channel.isAvailable(context::isModLoaded)) {
                 continue;
             }
-            String typeId = channel.cellTypeId();
-            EcoCellTypeEntry cellType = REGISTRUM
-                .ecoCellType(typeId, channel.keyTypeSupplier())
-                .displayName(Component.translatable("cell_type.neoecoae." + typeId).withColor(channel.accentColor()))
-                .lang("Bigger AE2 " + channel.englishName())
+            Supplier<EcoCellType> quantumCellType = switch (channel) {
+                case ITEM -> StorageContent.CELL_TYPE_ITEM;
+                case FLUID -> StorageContent.CELL_TYPE_FLUID;
+                default -> {
+                    String qTypeId = channel.quantumFallbackCellTypeId();
+                    yield REGISTRUM
+                        .ecoCellType(qTypeId, channel.keyTypeSupplier())
+                        .displayName(Component.translatable("cell_type.neoecoae." + qTypeId).withColor(channel.accentColor()))
+                        .lang(channel.englishQuantumFallbackTypeName())
+                        .maxTypes(channel.typeLimit())
+                        .accentColor(channel.accentColor())
+                        .register();
+                }
+            };
+
+            String sTypeId = channel.singularityCellTypeId();
+            EcoCellTypeEntry singularityCellType = REGISTRUM
+                .ecoCellType(sTypeId, channel.keyTypeSupplier())
+                .displayName(Component.translatable("cell_type.neoecoae." + sTypeId).withColor(channel.accentColor()))
+                .lang(channel.englishSingularityTypeName())
                 .maxTypes(channel.typeLimit())
                 .accentColor(channel.accentColor())
                 .register();
@@ -63,14 +79,14 @@ public final class BiggerAE2Integration implements IEcoIntegration {
                 : () -> StorageContent.ECO_FLUID_CELL_256M;
 
             ItemEntry<BiggerAE2StorageCellItem> quantum = REGISTRUM
-                .ecoItem(channel.cellId(false), p -> new BiggerAE2StorageCellItem(p, channel, false, cellType))
+                .ecoItem(channel.cellId(false), p -> new BiggerAE2StorageCellItem(p, channel, false, quantumCellType))
                 .lang(channel.englishCellName(false))
                 .model(() -> quantumCellModel(channel.id()))
                 .addAfter(anchor)
                 .register();
 
             ItemEntry<BiggerAE2StorageCellItem> singularity = REGISTRUM
-                .ecoItem(channel.cellId(true), p -> new BiggerAE2StorageCellItem(p, channel, true, cellType))
+                .ecoItem(channel.cellId(true), p -> new BiggerAE2StorageCellItem(p, channel, true, singularityCellType))
                 .lang(channel.englishCellName(true))
                 .model(() -> singularityCellModel(channel.id()))
                 .addAfter(anchor)

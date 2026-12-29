@@ -161,8 +161,8 @@ final class StorageHostLayoutTest {
             "Negative stepper row must leave 7px vertical gap below priority text field");
         assertTrue(infWindow.getSizeWidth() <= root.getSizeWidth(),
             "Infinite resources overview window must fit cleanly within Storage Controller width");
-        assertEquals(191.0f, infWindow.getSizeWidth(), 0.5f, "Infinite resources window must be 191px wide");
-        assertEquals(121.0f, infWindow.getSizeHeight(), 0.5f, "Infinite resources window must be 121px tall");
+        assertEquals(189.0f, infWindow.getSizeWidth(), 0.5f, "Infinite resources window must be 189px wide");
+        assertEquals(117.0f, infWindow.getSizeHeight(), 0.5f, "Infinite resources window must be 117px tall");
         assertEquals(infWindow.getPositionY() - 7.0f, infClose.getPositionY(), 0.5f,
             "Infinite resources close button must straddle the top border at top=-7");
     }

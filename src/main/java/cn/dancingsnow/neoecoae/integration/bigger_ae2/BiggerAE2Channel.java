@@ -81,8 +81,20 @@ enum BiggerAE2Channel {
         return requiredMod == null || modLoadedCheck.test(requiredMod);
     }
 
-    String cellTypeId() {
+    String singularityCellTypeId() {
+        return id + "_singularity";
+    }
+
+    String englishSingularityTypeName() {
+        return englishName + " Singularity";
+    }
+
+    String quantumFallbackCellTypeId() {
         return "bigger_ae2_" + id;
+    }
+
+    String englishQuantumFallbackTypeName() {
+        return "Bigger AE2 " + englishName;
     }
 
     String cellId(boolean singularity) {

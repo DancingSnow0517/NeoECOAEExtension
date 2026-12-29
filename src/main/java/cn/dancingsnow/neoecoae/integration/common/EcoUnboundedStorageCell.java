@@ -18,6 +18,7 @@ import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import cn.dancingsnow.neoecoae.content.NEDataComponents;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,6 +40,7 @@ public final class EcoUnboundedStorageCell implements EcoStorageCell {
     private final @Nullable Runnable onChanged;
     private final Map<AEKey, ExactAmount> stored = new LinkedHashMap<>();
     private final Set<AEKey> partitionKeys;
+    private final List<AEKey> orderedPartitionKeys;
     private final boolean hasPartition;
     private final boolean inverted;
     private final boolean hasVoid;
@@ -63,14 +65,22 @@ public final class EcoUnboundedStorageCell implements EcoStorageCell {
         this.fuzzyMode = cellItem.getFuzzyMode(stack);
 
         ConfigInventory config = cellItem.getConfigInventory(stack);
-        this.partitionKeys = Set.copyOf(config.keySet());
+        LinkedHashSet<AEKey> ordered = new LinkedHashSet<>();
+        AEKeyType expectedType = cellItem.cellType().keyType();
+        for (int i = 0; i < config.size(); i++) {
+            AEKey key = config.getKey(i);
+            if (key != null && key.getType() == expectedType) {
+                ordered.add(key);
+            }
+        }
+        this.orderedPartitionKeys = List.copyOf(ordered);
+        this.partitionKeys = Set.copyOf(ordered);
         this.hasPartition = !this.partitionKeys.isEmpty();
 
         EcoUnboundedCellContents saved = stack.get(NEDataComponents.UNBOUNDED_CELL_CONTENTS.get());
         if (saved != null) {
-            AEKeyType expected = cellItem.cellType().keyType();
             for (EcoUnboundedCellContents.Entry entry : saved.entries()) {
-                if (entry.key().getType() == expected && entry.amount().isPositive()) {
+                if (entry.key().getType() == expectedType && entry.amount().isPositive()) {
                     stored.merge(entry.key(), entry.amount(), ExactAmount::add);
                 }
             }
@@ -270,8 +280,14 @@ public final class EcoUnboundedStorageCell implements EcoStorageCell {
         return stored.getOrDefault(key, ExactAmount.ZERO);
     }
 
+    @Override
     public Map<AEKey, ExactAmount> exactEntries() {
         return Map.copyOf(stored);
+    }
+
+    @Override
+    public List<AEKey> partitionedKeys() {
+        return inverted ? List.of() : orderedPartitionKeys;
     }
 
     private boolean matchesPartition(AEKey what) {

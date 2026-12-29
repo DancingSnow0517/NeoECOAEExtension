@@ -188,6 +188,10 @@ final class GuiLangs {
         provider.add("gui.neoecoae.storage.host.infinite_window.footer", "%s infinite resources");
         provider.add("gui.neoecoae.storage.host.infinite_window.footer_range", "Showing %s-%s of %s");
         provider.add("gui.neoecoae.storage.host.infinite_supply_line", "∞ Infinite Supply (%s)");
+        provider.add("gui.neoecoae.storage.host.singularity_amount", "Stored: %s");
+        provider.add("gui.neoecoae.storage.host.singularity_empty", "No items stored");
+        provider.add("gui.neoecoae.storage.host.singularity_card_hint", "Click to view all singularity entries");
+        provider.add("gui.neoecoae.storage.host.singularity_window.footer", "%s singularity entries");
         provider.add("gui.neoecoae.storage_priority.close", "Close Priority");
         provider.add("gui.neoecoae.storage.cell.priority.title", "Matrix Priority");
         provider.add("gui.neoecoae.storage_interface.title", "Storage Subsystem I/O Port");

@@ -1,9 +1,10 @@
 package cn.dancingsnow.neoecoae.ui.storage;
 
 import appeng.api.stacks.AEKey;
+import cn.dancingsnow.neoecoae.api.math.ExactAmount;
 import cn.dancingsnow.neoecoae.ui.kit.EcoFilterSlot;
 import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
-import cn.dancingsnow.neoecoae.ui.kit.EcoScrollContainer;
+import cn.dancingsnow.neoecoae.ui.kit.EcoScrollBar;
 import cn.dancingsnow.neoecoae.ui.kit.EcoSideBar;
 import com.lowdragmc.lowdraglib2.gui.slot.LocalSlot;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -24,34 +25,49 @@ import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Scrollable read-only floating overview window listing every deduplicated infinite resource supplied
- * by {@code EcoInfiniteKeyCellItem} matrices mounted in a Storage Subsystem Host.
- *
- * <p>Each cell is a real read-only LDLib2 {@link ItemSlot} ({@link LocalSlot}) populated via
- * {@link EcoFilterSlot#toDisplayStack(AEKey)} so hovering displays the resource's full native
- * Minecraft/AE2/Mod tooltip and supports JEI lookups without container interaction.
+ * Scrollable read-only floating overview window listing either:
+ * <ul>
+ *   <li>Deduplicated infinite resources supplied by {@code EcoInfiniteKeyCellItem} matrices, or</li>
+ *   <li>Stored items/fluids inside unbounded-capacity Singularity matrices, showing unit-formatted
+ *       arbitrary-precision quantities on hover.</li>
+ * </ul>
  */
 public final class StorageInfiniteResourcesWindow {
     public static final int GRID_COLS = 9;
     public static final int GRID_ROWS = 4;
+    public static final int SLOT_SIZE = 18;
     public static final int PAGE_SLOTS = GRID_COLS * GRID_ROWS;
-    public static final int VIEWPORT_WIDTH = GRID_COLS * 18 + 2; // 164
-    public static final int VIEWPORT_HEIGHT = GRID_ROWS * 18 + 2; // 74
-    public static final int INNER_WIDTH = VIEWPORT_WIDTH + 11; // 175
-    public static final int WIDTH = INNER_WIDTH + 16; // 191
-    public static final int HEIGHT = 121;
+    public static final int VIEWPORT_WIDTH = GRID_COLS * SLOT_SIZE; // 162, matches player inventory 9x18
+    public static final int VIEWPORT_HEIGHT = GRID_ROWS * SLOT_SIZE; // 72, 4x18
+    public static final int SCROLLBAR_GAP = 3;
+    public static final int INNER_WIDTH = VIEWPORT_WIDTH + SCROLLBAR_GAP + EcoScrollBar.DEFAULT_WIDTH; // 173
+    public static final int WIDTH = INNER_WIDTH + 16; // 189
+    public static final int HEIGHT = 45 + VIEWPORT_HEIGHT; // 117
+
+    public record ResourceEntry(AEKey key, @Nullable ExactAmount amount) {
+    }
 
     private static final class OverviewSlot {
         final ItemSlot slot;
         @Nullable AEKey renderedKey;
+        @Nullable ExactAmount amount;
 
         OverviewSlot() {
             this.slot = new ItemSlot(new LocalSlot());
-            this.slot.addClass("eco-infinite-overview-slot");
-            this.slot.layout(l -> l.width(18).height(18));
+            this.slot.layout(l -> l.width(SLOT_SIZE).height(SLOT_SIZE));
+            this.slot.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> {
+                AEKey key = this.renderedKey;
+                ExactAmount amt = this.amount;
+                if (key != null && amt != null) {
+                    e.hoverTooltips = StorageHostPanel.singularityEntryTooltip(key, amt);
+                    e.stopImmediatePropagation();
+                }
+            });
         }
 
-        void bind(@Nullable AEKey key) {
+        void bind(@Nullable ResourceEntry entry) {
+            AEKey key = entry == null ? null : entry.key();
+            this.amount = entry == null ? null : entry.amount();
             if (Objects.equals(this.renderedKey, key)) {
                 return;
             }
@@ -61,20 +77,24 @@ public final class StorageInfiniteResourcesWindow {
     }
 
     private final UIElement window;
-    private final EcoScrollContainer scrollContainer;
+    private final TextElement titleLabel;
+    private final EcoScrollBar scrollBar;
     private final List<OverviewSlot> slots;
     private final TextElement footerLabel;
-    private List<AEKey> currentKeys = List.of();
+    private List<ResourceEntry> currentEntries = List.of();
+    private boolean singularityMode = false;
     private boolean open = false;
 
     private StorageInfiniteResourcesWindow(
         UIElement window,
-        EcoScrollContainer scrollContainer,
+        TextElement titleLabel,
+        EcoScrollBar scrollBar,
         List<OverviewSlot> slots,
         TextElement footerLabel
     ) {
         this.window = window;
-        this.scrollContainer = scrollContainer;
+        this.titleLabel = titleLabel;
+        this.scrollBar = scrollBar;
         this.slots = slots;
         this.footerLabel = footerLabel;
     }
@@ -85,8 +105,8 @@ public final class StorageInfiniteResourcesWindow {
             .addClass("eco-infinite-window")
             .layout(l -> l
                 .positionType(TaffyPosition.ABSOLUTE)
-                .left(31)
-                .top(42)
+                .left(32)
+                .top(44)
                 .width(WIDTH)
                 .height(HEIGHT)
                 .display(TaffyDisplay.NONE));
@@ -115,19 +135,33 @@ public final class StorageInfiniteResourcesWindow {
         ));
         window.addChild(closeBtn);
 
-        EcoScrollContainer scrollContainer = EcoScrollContainer.framed(VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
-        scrollContainer.root().layout(l -> l.marginTop(6));
+        // Exact same slot grid construction as InventorySlots / __inventory_main__:
+        // .panel_border (1px white INVENTORY_BORDER, zero padding, transparent interior) sits flush
+        // inside the outer 1px transparent perimeter of the 18x18 slot.png tiles.
+        UIElement slotGrid = EcoLayout.column()
+            .addClass("panel_border")
+            .layout(l -> l.width(VIEWPORT_WIDTH).height(VIEWPORT_HEIGHT));
         List<OverviewSlot> slots = new ArrayList<>(PAGE_SLOTS);
         for (int r = 0; r < GRID_ROWS; r++) {
-            UIElement rowEl = EcoLayout.row().layout(l -> l.width(GRID_COLS * 18).height(18));
+            UIElement rowEl = EcoLayout.row().layout(l -> l.width(VIEWPORT_WIDTH).height(SLOT_SIZE));
             for (int c = 0; c < GRID_COLS; c++) {
                 OverviewSlot cell = new OverviewSlot();
                 slots.add(cell);
                 rowEl.addChild(cell.slot);
             }
-            scrollContainer.viewport().addChild(rowEl);
+            slotGrid.addChild(rowEl);
         }
-        window.addChild(scrollContainer.root());
+
+        EcoScrollBar scrollBar = EcoScrollBar.vertical(VIEWPORT_HEIGHT);
+        UIElement bodyRow = EcoLayout.row(slotGrid, scrollBar.element())
+            .layout(l -> l
+                .width(INNER_WIDTH)
+                .height(VIEWPORT_HEIGHT)
+                .gapColumn(SCROLLBAR_GAP)
+                .alignItems(AlignItems.CENTER)
+                .marginTop(6));
+        scrollBar.bindWheelTarget(bodyRow);
+        window.addChild(bodyRow);
 
         TextElement footerLabel = new TextElement();
         footerLabel.addClass("eco-label-xxs-muted");
@@ -136,7 +170,8 @@ public final class StorageInfiniteResourcesWindow {
 
         StorageInfiniteResourcesWindow handle = new StorageInfiniteResourcesWindow(
             window,
-            scrollContainer,
+            titleLabel,
+            scrollBar,
             slots,
             footerLabel
         );
@@ -146,7 +181,7 @@ public final class StorageInfiniteResourcesWindow {
                 handle.close();
             }
         });
-        scrollContainer.scrollBar().onScroll(ignored -> handle.renderPage());
+        scrollBar.onScroll(ignored -> handle.renderPage());
 
         // Block clicks from passing through the floating window to slots underneath.
         window.addEventListener(UIEvents.MOUSE_DOWN, e -> {
@@ -158,27 +193,45 @@ public final class StorageInfiniteResourcesWindow {
     }
 
     public void updateKeys(List<AEKey> keys) {
-        if (keys.equals(this.currentKeys)) {
+        this.titleLabel.setText(Component.translatable("gui.neoecoae.storage.host.infinite_window.title"));
+        List<ResourceEntry> entries = new ArrayList<>(keys.size());
+        for (AEKey key : keys) {
+            entries.add(new ResourceEntry(key, null));
+        }
+        updateEntriesInternal(entries, false);
+    }
+
+    public void updateSingularityEntries(Component title, List<ResourceEntry> entries) {
+        this.titleLabel.setText(title);
+        updateEntriesInternal(entries, true);
+    }
+
+    private void updateEntriesInternal(List<ResourceEntry> entries, boolean nextSingularityMode) {
+        if (this.singularityMode == nextSingularityMode && entries.equals(this.currentEntries)) {
             return;
         }
-        this.currentKeys = List.copyOf(keys);
-        int totalRows = (this.currentKeys.size() + GRID_COLS - 1) / GRID_COLS;
-        this.scrollContainer.scrollBar().setRange(totalRows, GRID_ROWS);
+        this.singularityMode = nextSingularityMode;
+        this.currentEntries = List.copyOf(entries);
+        int totalRows = (this.currentEntries.size() + GRID_COLS - 1) / GRID_COLS;
+        this.scrollBar.setRange(totalRows, GRID_ROWS);
         renderPage();
     }
 
     private void renderPage() {
-        int startRow = scrollContainer.scrollBar().offset();
+        int startRow = scrollBar.offset();
         int startIdx = startRow * GRID_COLS;
-        int total = currentKeys.size();
+        int total = currentEntries.size();
         for (int i = 0; i < PAGE_SLOTS; i++) {
-            int keyIdx = startIdx + i;
-            slots.get(i).bind(keyIdx < total ? currentKeys.get(keyIdx) : null);
+            int idx = startIdx + i;
+            slots.get(i).bind(idx < total ? currentEntries.get(idx) : null);
         }
+        String footerKey = singularityMode
+            ? "gui.neoecoae.storage.host.singularity_window.footer"
+            : "gui.neoecoae.storage.host.infinite_window.footer";
         if (total == 0) {
-            footerLabel.setText(Component.translatable("gui.neoecoae.storage.host.infinite_window.footer", 0));
+            footerLabel.setText(Component.translatable(footerKey, 0));
         } else if (total <= PAGE_SLOTS) {
-            footerLabel.setText(Component.translatable("gui.neoecoae.storage.host.infinite_window.footer", total));
+            footerLabel.setText(Component.translatable(footerKey, total));
         } else {
             int firstShown = Math.min(total, startIdx + 1);
             int lastShown = Math.min(total, startIdx + PAGE_SLOTS);

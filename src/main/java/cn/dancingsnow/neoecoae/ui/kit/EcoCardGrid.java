@@ -30,6 +30,39 @@ public final class EcoCardGrid<T, C> {
     private static final float SMOOTH_SPEED = 18.0F;
     private static final float SNAP_EPSILON = 0.2F;
 
+    /**
+     * Visual and spacing configuration for {@link EcoCardGrid}. {@link #DEFAULT} renders overlapping
+     * 1px-bordered cards with a 12px-thumb / 6px-rail AE2 scrollbar separated by a 3px gap.
+     */
+    public record StyleConfig(
+        int overlapX,
+        int overlapY,
+        int scrollbarWidth,
+        int trackWidth,
+        int thumbWidth,
+        int scrollbarGap,
+        String frameClass,
+        String viewportClass,
+        String railClass,
+        String thumbActiveClass,
+        String thumbIdleClass
+    ) {
+        public static final StyleConfig DEFAULT = new StyleConfig(
+            1,
+            1,
+            AE2_SCROLLBAR_WIDTH,
+            AE2_TRACK_WIDTH,
+            AE2_THUMB_WIDTH,
+            SCROLLBAR_GAP,
+            "eco-card-grid-frame",
+            "eco-card-grid-viewport",
+            "eco-ae2-scrollbar-track",
+            "eco-ae2-scroll-thumb-active",
+            "eco-ae2-scroll-thumb-idle"
+        );
+    }
+
+    private final StyleConfig style;
     private final int columns;
     private final int visibleRows;
     private final int poolRows;
@@ -68,20 +101,22 @@ public final class EcoCardGrid<T, C> {
         int cardHeight,
         Supplier<C> cardFactory,
         Function<C, UIElement> elementExtractor,
-        BiConsumer<C, @Nullable T> binder
+        BiConsumer<C, @Nullable T> binder,
+        StyleConfig style
     ) {
+        this.style = style;
         this.columns = Math.max(1, columns);
         this.visibleRows = Math.max(1, visibleRows);
         this.poolRows = this.visibleRows + 2;
         this.cardWidth = Math.max(4, cardWidth);
         this.cardHeight = Math.max(4, cardHeight);
-        this.stepX = this.cardWidth - 1;
-        this.stepY = this.cardHeight - 1;
-        this.viewportWidth = this.columns * this.stepX + 1;
-        this.viewportHeight = this.visibleRows * this.stepY + 1;
+        this.stepX = Math.max(1, this.cardWidth - style.overlapX());
+        this.stepY = Math.max(1, this.cardHeight - style.overlapY());
+        this.viewportWidth = this.columns * this.stepX + style.overlapX();
+        this.viewportHeight = this.visibleRows * this.stepY + style.overlapY();
         this.frameWidth = this.viewportWidth + 2;
         this.frameHeight = this.viewportHeight + 2;
-        this.totalWidth = this.frameWidth + SCROLLBAR_GAP + AE2_SCROLLBAR_WIDTH;
+        this.totalWidth = this.frameWidth + style.scrollbarGap() + style.scrollbarWidth();
         this.scrollTrackInnerHeight = Math.max(AE2_THUMB_HEIGHT, this.frameHeight - 2);
         this.binder = binder;
 
@@ -91,7 +126,7 @@ public final class EcoCardGrid<T, C> {
                 .left(0)
                 .top(0)
                 .width(this.viewportWidth)
-                .height(this.poolRows * this.stepY + 1));
+                .height(this.poolRows * this.stepY + style.overlapY()));
 
         this.cardPool = new ArrayList<>(this.poolRows * this.columns);
         for (int r = 0; r < this.poolRows; r++) {
@@ -112,37 +147,37 @@ public final class EcoCardGrid<T, C> {
         }
 
         this.viewport = new UIElement()
-            .addClass("eco-card-grid-viewport")
+            .addClass(style.viewportClass())
             .layout(l -> l.width(this.viewportWidth).height(this.viewportHeight))
             .addChild(this.contentLayer);
         this.viewport.setOverflowVisible(false);
 
         this.frame = EcoLayout.row(this.viewport)
-            .addClass("eco-card-grid-frame")
+            .addClass(style.frameClass())
             .layout(l -> l.width(this.frameWidth).height(this.frameHeight));
 
         UIElement scrollRail = new UIElement()
-            .addClass("eco-ae2-scrollbar-track")
+            .addClass(style.railClass())
             .layout(l -> l
                 .positionType(TaffyPosition.ABSOLUTE)
-                .left((AE2_SCROLLBAR_WIDTH - AE2_TRACK_WIDTH) / 2)
+                .left((style.scrollbarWidth() - style.trackWidth()) / 2)
                 .top(0)
-                .width(AE2_TRACK_WIDTH)
+                .width(style.trackWidth())
                 .height(this.frameHeight));
         scrollRail.setAllowHitTest(false);
 
         this.scrollThumb = new UIElement()
-            .addClass("eco-ae2-scroll-thumb-idle")
+            .addClass(style.thumbIdleClass())
             .layout(l -> l
                 .positionType(TaffyPosition.ABSOLUTE)
-                .left(0)
+                .left((style.scrollbarWidth() - style.thumbWidth()) / 2)
                 .top(1)
-                .width(AE2_THUMB_WIDTH)
+                .width(style.thumbWidth())
                 .height(AE2_THUMB_HEIGHT));
         this.scrollThumb.setAllowHitTest(false);
 
         this.scrollTrack = new UIElement()
-            .layout(l -> l.width(AE2_SCROLLBAR_WIDTH).height(this.frameHeight))
+            .layout(l -> l.width(style.scrollbarWidth()).height(this.frameHeight))
             .addChildren(scrollRail, this.scrollThumb);
 
         // Stepper appended LAST in draw order (after frame/cards and scrollbar have finished
@@ -159,7 +194,7 @@ public final class EcoCardGrid<T, C> {
         postRenderStepper.setAllowHitTest(false);
 
         this.root = EcoLayout.row(this.frame, this.scrollTrack, postRenderStepper)
-            .layout(l -> l.width(this.totalWidth).height(this.frameHeight).gapColumn(SCROLLBAR_GAP));
+            .layout(l -> l.width(this.totalWidth).height(this.frameHeight).gapColumn(style.scrollbarGap()));
 
         wireInteractions();
         rebindPool(0, true);
@@ -175,7 +210,20 @@ public final class EcoCardGrid<T, C> {
         Function<C, UIElement> elementExtractor,
         BiConsumer<C, @Nullable T> binder
     ) {
-        return new EcoCardGrid<>(columns, visibleRows, cardWidth, cardHeight, cardFactory, elementExtractor, binder);
+        return create(columns, visibleRows, cardWidth, cardHeight, cardFactory, elementExtractor, binder, StyleConfig.DEFAULT);
+    }
+
+    public static <T, C> EcoCardGrid<T, C> create(
+        int columns,
+        int visibleRows,
+        int cardWidth,
+        int cardHeight,
+        Supplier<C> cardFactory,
+        Function<C, UIElement> elementExtractor,
+        BiConsumer<C, @Nullable T> binder,
+        StyleConfig style
+    ) {
+        return new EcoCardGrid<>(columns, visibleRows, cardWidth, cardHeight, cardFactory, elementExtractor, binder, style);
     }
 
     public UIElement root() {
@@ -304,8 +352,8 @@ public final class EcoCardGrid<T, C> {
 
     private void refreshScrollbarVisuals() {
         boolean scrollable = maxScrollPx > 0.0F;
-        scrollThumb.removeClass(scrollable ? "eco-ae2-scroll-thumb-idle" : "eco-ae2-scroll-thumb-active");
-        scrollThumb.addClass(scrollable ? "eco-ae2-scroll-thumb-active" : "eco-ae2-scroll-thumb-idle");
+        scrollThumb.removeClass(scrollable ? style.thumbIdleClass() : style.thumbActiveClass());
+        scrollThumb.addClass(scrollable ? style.thumbActiveClass() : style.thumbIdleClass());
         int top = 1 + thumbTopPixels();
         scrollThumb.layout(l -> l.top(top));
     }
