@@ -295,7 +295,7 @@ final class EcoCraftConfirmTest {
         assertEquals(116, EcoCraftConfirmPanel.TABLE_VIEWPORT_HEIGHT);
         assertEquals(207, EcoCraftConfirmPanel.TABLE_BOX_WIDTH);
         assertEquals(118, EcoCraftConfirmPanel.TABLE_BOX_HEIGHT);
-        assertEquals(240, EcoCraftConfirmPanel.PANEL_WIDTH);
+        assertEquals(238, EcoCraftConfirmPanel.PANEL_WIDTH);
         assertEquals(208, EcoCraftConfirmPanel.PANEL_HEIGHT);
 
         // Verify reusable EcoCardGrid virtualized scrolling math & pool sizing
@@ -315,7 +315,7 @@ final class EcoCraftConfirmTest {
         assertEquals(116, grid.viewportHeight());
         assertEquals(207, grid.frameWidth());
         assertEquals(118, grid.frameHeight());
-        assertEquals(224, grid.totalWidth());
+        assertEquals(222, grid.totalWidth());
 
         List<String> many = new java.util.ArrayList<>();
         for (int i = 0; i < 30; i++) {

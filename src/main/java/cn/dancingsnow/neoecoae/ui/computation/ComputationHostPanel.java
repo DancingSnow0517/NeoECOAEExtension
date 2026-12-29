@@ -13,7 +13,9 @@ import cn.dancingsnow.neoecoae.block.entity.computation.EcoComputationSystemBloc
 import cn.dancingsnow.neoecoae.content.computation.ComputationContent;
 import cn.dancingsnow.neoecoae.content.computation.ComputationStructures;
 import cn.dancingsnow.neoecoae.crafting.EcoCraftingFrequency;
+import cn.dancingsnow.neoecoae.integration.xei.EcoXeiSupport;
 import cn.dancingsnow.neoecoae.ui.kit.EcoBuildPanel;
+import cn.dancingsnow.neoecoae.ui.kit.EcoCardGrid;
 import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
 import cn.dancingsnow.neoecoae.ui.kit.EcoPlayerInventory;
@@ -71,9 +73,11 @@ public final class ComputationHostPanel {
     public static final int STAT_CARD_WIDTH = 54;
     public static final int MIDDLE_HEIGHT = 43;
     public static final int BAR_INNER_WIDTH = 44;
-    public static final int DRAWER_WIDTH = 90;
-    public static final int DRAWER_HEIGHT = 166;
+    public static final int DRAWER_CARD_WIDTH = 69;
+    public static final int DRAWER_CARD_HEIGHT = 24;
     private static final int VISIBLE_JOB_ROWS = 6;
+    public static final int DRAWER_WIDTH = 98;
+    public static final int DRAWER_HEIGHT = 168;
 
     private static final int COLOR_TEXT = 0x3F3D52;
     private static final int COLOR_BLUE = 0x2D69E1;
@@ -620,39 +624,33 @@ public final class ComputationHostPanel {
         root.addChild(bottomRow);
 
         // ---------------------------------------------------------------------
-        // Right-Docked Processor / Active CPU Jobs Side Drawer (90 x 166 at left 251)
+        // Right-Docked Processor / Active CPU Jobs Side Drawer (98 x 168 at left 251)
+        // Reuses EcoCardGrid (#9a9fb4 fill, 1px #696d88 overlapping borders, white outer frame,
+        // native frame-rate smooth scrolling, authentic AE2 6px-rail scrollbar).
         // ---------------------------------------------------------------------
-        int[] jobScroll = {0};
+        EcoCardGrid<ActiveJobInfo, DrawerJobSlot> jobGrid = EcoCardGrid.create(
+            1,
+            VISIBLE_JOB_ROWS,
+            DRAWER_CARD_WIDTH,
+            DRAWER_CARD_HEIGHT,
+            () -> new DrawerJobSlot(onToggleJobSuspend, onCancelJob),
+            slot -> slot.row,
+            (slot, info) -> {
+                if (info != null) {
+                    slot.show(info);
+                } else {
+                    slot.clear();
+                }
+            }
+        );
+        jobGrid.root().layout(l -> l.marginTop(3));
+
         TextElement drawerHeader = new TextElement();
         drawerHeader.setText(Component.translatable("gui.neoecoae.computation.ui.processors_header", 0));
         drawerHeader.addClass("eco-title");
-        drawerHeader.layout(l -> l.width(78).height(10));
+        drawerHeader.layout(l -> l.width(jobGrid.totalWidth()).height(10));
 
-        List<DrawerJobSlot> jobSlots = new ArrayList<>(VISIBLE_JOB_ROWS);
-        UIElement drawerListCol = EcoLayout.column()
-            .addClass("eco-task-viewport")
-            .layout(l -> l.width(69).height(139));
-        for (int r = 0; r < VISIBLE_JOB_ROWS; r++) {
-            if (r > 0) {
-                drawerListCol.addChild(new UIElement().addClass("eco-task-row-divider").layout(l -> l.width(67).height(1)));
-            }
-            DrawerJobSlot slotView = new DrawerJobSlot(onToggleJobSuspend, onCancelJob);
-            jobSlots.add(slotView);
-            drawerListCol.addChild(slotView.row);
-        }
-
-        UIElement drawerThumb = new UIElement()
-            .addClass("eco-scrollbar-thumb")
-            .layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(0).top(0).width(6).height(139));
-        UIElement drawerScrollTrack = new UIElement()
-            .addClass("eco-scrollbar-track")
-            .layout(l -> l.width(6).height(139).marginLeft(3))
-            .addChild(drawerThumb);
-
-        UIElement drawerBody = EcoLayout.row(drawerListCol, drawerScrollTrack)
-            .layout(l -> l.width(78).height(139).marginTop(3));
-
-        UIElement cpuDrawer = EcoLayout.column(drawerHeader, drawerBody)
+        UIElement cpuDrawer = EcoLayout.column(drawerHeader, jobGrid.root())
             .addClass("eco-computation-cpu-drawer")
             .layout(l -> l.positionType(TaffyPosition.ABSOLUTE)
                 .left(PANEL_WIDTH - 2).top(0).width(DRAWER_WIDTH).height(DRAWER_HEIGHT).display(TaffyDisplay.NONE));
@@ -660,34 +658,8 @@ public final class ComputationHostPanel {
         Runnable refreshDrawer = () -> {
             List<ActiveJobInfo> jobs = snapshotRef.get().jobs();
             drawerHeader.setText(Component.translatable("gui.neoecoae.computation.ui.processors_header", jobs.size()));
-            int maxScroll = Math.max(0, jobs.size() - VISIBLE_JOB_ROWS);
-            jobScroll[0] = Math.clamp(jobScroll[0], 0, maxScroll);
-            for (int i = 0; i < VISIBLE_JOB_ROWS; i++) {
-                int idx = jobScroll[0] + i;
-                if (idx < jobs.size()) {
-                    jobSlots.get(i).show(jobs.get(idx));
-                } else {
-                    jobSlots.get(i).clear();
-                }
-            }
-            int trackH = 139;
-            if (maxScroll == 0) {
-                drawerThumb.layout(l -> l.top(0).height(trackH));
-            } else {
-                int thumbH = Math.max(16, Math.round(trackH * ((float) VISIBLE_JOB_ROWS / (float) jobs.size())));
-                int thumbTop = Math.round((trackH - thumbH) * ((float) jobScroll[0] / (float) maxScroll));
-                drawerThumb.layout(l -> l.top(thumbTop).height(thumbH));
-            }
+            jobGrid.setItems(jobs);
         };
-
-        cpuDrawer.addEventListener(UIEvents.MOUSE_WHEEL, event -> {
-            int maxScroll = Math.max(0, snapshotRef.get().jobs().size() - VISIBLE_JOB_ROWS);
-            if (maxScroll > 0 && event.deltaY != 0) {
-                jobScroll[0] = Math.clamp(jobScroll[0] + (event.deltaY > 0 ? -1 : 1), 0, maxScroll);
-                refreshDrawer.run();
-                event.stopPropagation();
-            }
-        });
 
         // ---------------------------------------------------------------------
         // Floating Multiblock Builder + Left Side Toolbar + Right Status Info Tab
@@ -1300,17 +1272,17 @@ public final class ComputationHostPanel {
 
         private DrawerJobSlot(Consumer<Integer> onToggleSuspend, Consumer<Integer> onCancel) {
             this.iconEl = new UIElement()
-                .layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(52).top(6).width(12).height(12).display(TaffyDisplay.NONE));
+                .layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(53).top(7).width(12).height(12).display(TaffyDisplay.NONE));
             this.iconEl.setAllowHitTest(false);
 
             this.titleLabel = new TextElement();
             this.titleLabel.addClass("eco-label-xs-2xs");
-            this.titleLabel.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).top(2).width(61).height(6));
+            this.titleLabel.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(4).top(3).width(61).height(6));
             this.titleLabel.setOverflowVisible(false);
 
             this.subLabel = new TextElement();
             this.subLabel.addClass("eco-label-xs-2xs");
-            this.subLabel.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).top(11).width(47).height(6));
+            this.subLabel.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(4).top(12).width(47).height(6));
             this.subLabel.setOverflowVisible(false);
 
             this.progressFill = new UIElement()
@@ -1320,8 +1292,12 @@ public final class ComputationHostPanel {
 
             this.row = new UIElement()
                 .addClass("eco-cpu-drawer-row-empty")
-                .layout(l -> l.width(67).height(22))
                 .addChildren(titleLabel, subLabel, iconEl, progressFill);
+
+            EcoXeiSupport.bindClickableItem(this.row, () -> {
+                ActiveJobInfo info = currentInfo;
+                return info != null ? info.outputItem() : ItemStack.EMPTY;
+            });
 
             this.row.addEventListener(UIEvents.MOUSE_DOWN, e -> {
                 ActiveJobInfo info = currentInfo;
@@ -1392,7 +1368,7 @@ public final class ComputationHostPanel {
             int pct = info.startItems() <= 0L ? 0 : (int) Math.clamp(done * 100L / info.startItems(), 0L, 100L);
             subLabel.setText(Component.literal("×" + EcoHostFormat.compactAmount(info.outputAmount()) + " " + pct + "%")
                 .withColor(COLOR_BLUE));
-            int fillW = Math.round(65.0F * pct / 100.0F);
+            int fillW = Math.round(67.0F * pct / 100.0F);
             progressFill.layout(l -> l.width(fillW));
         }
 

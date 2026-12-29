@@ -111,7 +111,7 @@ public final class EcoCraftConfirmPanel {
         TextElement titleLabel = new TextElement();
         titleLabel.addClass("eco-title");
         titleLabel.setText(Component.translatable("gui.neoecoae.craft_confirm.calculating"));
-        titleLabel.layout(l -> l.width(136).height(10));
+        titleLabel.layout(l -> l.width(134).height(10));
         titleLabel.setOverflowVisible(false);
 
         TextElement metaLabel = new TextElement();
@@ -346,23 +346,19 @@ public final class EcoCraftConfirmPanel {
 
         private PlanCellView() {
             this.lines = new TextElement[3];
-            UIElement textCol = EcoLayout.column()
-                .layout(l -> l
-                    .positionType(TaffyPosition.ABSOLUTE)
-                    .left(3)
-                    .top(2)
-                    .width(46)
-                    .height(20)
-                    .justifyContent(AlignContent.CENTER));
-            textCol.setAllowHitTest(false);
-
             for (int i = 0; i < 3; i++) {
                 TextElement line = new TextElement();
                 line.addClass("eco-plan-cell-line");
-                line.layout(l -> l.width(46).height(6).display(TaffyDisplay.NONE));
+                line.layout(l -> l
+                    .positionType(TaffyPosition.ABSOLUTE)
+                    .left(3)
+                    .top(9)
+                    .width(46)
+                    .height(6)
+                    .display(TaffyDisplay.NONE));
                 line.setOverflowVisible(false);
+                line.setAllowHitTest(false);
                 lines[i] = line;
-                textCol.addChild(line);
             }
 
             this.iconEl = new UIElement()
@@ -377,7 +373,7 @@ public final class EcoCraftConfirmPanel {
 
             this.root = new UIElement()
                 .addClass("eco-plan-cell-normal")
-                .addChildren(textCol, iconEl);
+                .addChildren(lines[0], lines[1], lines[2], iconEl);
 
             EcoXeiSupport.bindClickableKey(this.root, () -> {
                 PlanEntry entry = current;
@@ -426,10 +422,14 @@ public final class EcoCraftConfirmPanel {
             iconEl.layout(l -> l.display(TaffyDisplay.FLEX));
 
             List<Component> textLines = buildCompactLines(entry, textColor);
+            int count = textLines.size();
+            int startTop = count == 1 ? 9 : (count == 2 ? 5 : 2);
+            int stepTop = count == 2 ? 8 : 7;
             for (int i = 0; i < lines.length; i++) {
-                if (i < textLines.size()) {
+                if (i < count) {
+                    int y = startTop + i * stepTop;
                     lines[i].setText(textLines.get(i));
-                    lines[i].layout(l -> l.display(TaffyDisplay.FLEX));
+                    lines[i].layout(l -> l.top(y).display(TaffyDisplay.FLEX));
                 } else {
                     lines[i].setText(Component.empty());
                     lines[i].layout(l -> l.display(TaffyDisplay.NONE));

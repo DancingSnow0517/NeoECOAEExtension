@@ -156,6 +156,10 @@ public final class EcoTextures {
         new ColorRectTexture(0xFFBCA886),
         new ColorBorderTexture(-1, 0xFF696D88)
     );
+    public static final IGuiTexture CPU_DRAWER_CARD_ACTIVE = IGuiTexture.group(
+        new ColorRectTexture(0xFFB5BACD),
+        new ColorBorderTexture(-1, 0xFF696D88)
+    );
     public static final IGuiTexture AE2_SCROLLBAR_TRACK = IGuiTexture.group(
         new ColorRectTexture(0xFF9A9FB4),
         INVENTORY_BORDER
@@ -694,6 +698,7 @@ public final class EcoTextures {
         provider.addResource("PLAN_CELL_MISSING", PLAN_CELL_MISSING);
         provider.addResource("PLAN_CELL_CYCLE", PLAN_CELL_CYCLE);
         provider.addResource("PLAN_CELL_BORROWED", PLAN_CELL_BORROWED);
+        provider.addResource("CPU_DRAWER_CARD_ACTIVE", CPU_DRAWER_CARD_ACTIVE);
         provider.addResource("AE2_SCROLLBAR_TRACK", AE2_SCROLLBAR_TRACK);
         provider.addResource("AE2_BIG_SCROLLER", AE2_BIG_SCROLLER);
         provider.addResource("AE2_BIG_SCROLLER_DISABLED", AE2_BIG_SCROLLER_DISABLED);

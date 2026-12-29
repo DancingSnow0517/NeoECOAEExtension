@@ -3,7 +3,6 @@ package cn.dancingsnow.neoecoae.ui.kit;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.IGUIContext;
-import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,7 +21,8 @@ import org.jspecify.annotations.Nullable;
  * confirmation screen, future custom crafting status screen, and CPU/item tables.</p>
  */
 public final class EcoCardGrid<T, C> {
-    public static final int AE2_SCROLLBAR_WIDTH = 14;
+    public static final int AE2_SCROLLBAR_WIDTH = 12;
+    public static final int AE2_TRACK_WIDTH = 6;
     public static final int AE2_THUMB_WIDTH = 12;
     public static final int AE2_THUMB_HEIGHT = 15;
     public static final int SCROLLBAR_GAP = 3;
@@ -111,16 +111,7 @@ public final class EcoCardGrid<T, C> {
             }
         }
 
-        // Subclass viewport solely to step smooth-scroll damping at native client frame rate
-        // using LDLib2's common IGUIContext hook (zero client-only imports).
-        this.viewport = new UIElement() {
-            @Override
-            protected void drawBackgroundAdditional(IGUIContext guiContext) {
-                super.drawBackgroundAdditional(guiContext);
-                stepSmoothScroll();
-            }
-        };
-        this.viewport
+        this.viewport = new UIElement()
             .addClass("eco-card-grid-viewport")
             .layout(l -> l.width(this.viewportWidth).height(this.viewportHeight))
             .addChild(this.contentLayer);
@@ -130,19 +121,44 @@ public final class EcoCardGrid<T, C> {
             .addClass("eco-card-grid-frame")
             .layout(l -> l.width(this.frameWidth).height(this.frameHeight));
 
-        this.scrollThumb = new UIElement()
-            .addClass("eco-ae2-scroll-thumb-idle")
-            .layout(l -> l.width(AE2_THUMB_WIDTH).height(AE2_THUMB_HEIGHT).marginTop(0));
-        this.scrollThumb.setAllowHitTest(false);
-
-        this.scrollTrack = EcoLayout.column(this.scrollThumb)
+        UIElement scrollRail = new UIElement()
             .addClass("eco-ae2-scrollbar-track")
             .layout(l -> l
-                .width(AE2_SCROLLBAR_WIDTH)
-                .height(this.frameHeight)
-                .alignItems(AlignItems.CENTER));
+                .positionType(TaffyPosition.ABSOLUTE)
+                .left((AE2_SCROLLBAR_WIDTH - AE2_TRACK_WIDTH) / 2)
+                .top(0)
+                .width(AE2_TRACK_WIDTH)
+                .height(this.frameHeight));
+        scrollRail.setAllowHitTest(false);
 
-        this.root = EcoLayout.row(this.frame, this.scrollTrack)
+        this.scrollThumb = new UIElement()
+            .addClass("eco-ae2-scroll-thumb-idle")
+            .layout(l -> l
+                .positionType(TaffyPosition.ABSOLUTE)
+                .left(0)
+                .top(1)
+                .width(AE2_THUMB_WIDTH)
+                .height(AE2_THUMB_HEIGHT));
+        this.scrollThumb.setAllowHitTest(false);
+
+        this.scrollTrack = new UIElement()
+            .layout(l -> l.width(AE2_SCROLLBAR_WIDTH).height(this.frameHeight))
+            .addChildren(scrollRail, this.scrollThumb);
+
+        // Stepper appended LAST in draw order (after frame/cards and scrollbar have finished
+        // rendering for the current frame). Advancing smooth scroll here guarantees both
+        // rebindPool() and contentLayer.top(...) are resolved together by ModularUI's
+        // calculateStyleAndLayout() at the start of the next frame, eliminating 1-frame flicker.
+        UIElement postRenderStepper = new UIElement() {
+            @Override
+            protected void drawBackgroundAdditional(IGUIContext guiContext) {
+                stepSmoothScroll();
+            }
+        };
+        postRenderStepper.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(0).top(0).width(0).height(0));
+        postRenderStepper.setAllowHitTest(false);
+
+        this.root = EcoLayout.row(this.frame, this.scrollTrack, postRenderStepper)
             .layout(l -> l.width(this.totalWidth).height(this.frameHeight).gapColumn(SCROLLBAR_GAP));
 
         wireInteractions();
@@ -290,8 +306,8 @@ public final class EcoCardGrid<T, C> {
         boolean scrollable = maxScrollPx > 0.0F;
         scrollThumb.removeClass(scrollable ? "eco-ae2-scroll-thumb-idle" : "eco-ae2-scroll-thumb-active");
         scrollThumb.addClass(scrollable ? "eco-ae2-scroll-thumb-active" : "eco-ae2-scroll-thumb-idle");
-        int top = thumbTopPixels();
-        scrollThumb.layout(l -> l.marginTop(top));
+        int top = 1 + thumbTopPixels();
+        scrollThumb.layout(l -> l.top(top));
     }
 
     private void wireInteractions() {

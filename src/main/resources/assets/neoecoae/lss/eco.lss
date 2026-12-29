@@ -1263,11 +1263,11 @@ item-slot.eco-computation-drive-slot {
 }
 
 .eco-cpu-drawer-row {
-  background: built-in(ui-eco:BUILDER_CARD_BG);
+  background: built-in(ui-eco:CPU_DRAWER_CARD_ACTIVE);
 }
 
 .eco-cpu-drawer-row-empty {
-  background: empty;
+  background: built-in(ui-eco:PLAN_CELL_NORMAL);
 }
 
 /* ============================================================================
@@ -1402,7 +1402,6 @@ button.eco-preview-mini-btn-active:host {
 
 .eco-ae2-scrollbar-track {
   background: built-in(ui-eco:AE2_SCROLLBAR_TRACK);
-  padding-all: 1;
 }
 
 .eco-ae2-scroll-thumb-active {
