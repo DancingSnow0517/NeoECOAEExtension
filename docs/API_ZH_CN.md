@@ -281,6 +281,16 @@ FastPath true 表示整批接收；false 或普通异常保证未接收，可由
 
 本分支没有 `INativeMEStorageRestrictedItem` 通用插入限制接口；具体盘的原版 ME 驱动器兼容以其实际实现为准。无限盘仍须具备完整迁移实现与明确资格。
 
+### 单盘优先级
+
+每台主机持有一个 [ECOStorageCellPriorities](../src/main/java/cn/dancingsnow/neoecoae/api/storage/ECOStorageCellPriorities.java) 实例。调用方应在所属服务端线程上处理请求，先校验玩家的菜单或等效请求上下文。只提供当前属于该主机的驱动器，排除仅供展示的条目。两端读取时都可能多次调用 `canConfigure`，请保持该判断无副作用。客户端只检查本地可判断的条件。服务端应检查结构是否成型、玩家所在世界、交互距离，并执行宿主定义的额外玩家或网络权限规则。
+
+`resolve()` 检查宿主交互权限、驱动器归属与位置、本次安装的 UUID 和盘的可配置状态。[IECOConfigurableCellDrive.canExtractCell()](../src/main/java/cn/dancingsnow/neoecoae/api/storage/IECOConfigurableCellDrive.java) 判断盘能否取出，玩家权限由宿主提供的判断条件校验。直接调用 `setConfiguredCellPriority()` 时，调用方必须先确认有权修改。
+
+- `getSelectedTarget()` 直接返回保存的目标，不做校验。该目标可能已经失效，不能作为授权凭证。`getPriority()` 和 `getSelectedPriority()` 都会重新解析目标，失败时返回零。零也是合法的优先级。
+- 在服务端，`select()` 解析失败会清除该玩家的选择。`setPriority()` 和 `changePriority()` 各自重新解析传入的目标，无需预先选中。解析失败时保留原选择，成功时先选中目标再写入。按增量调整时，结果限制在 `int` 范围内。
+- 客户端忽略上述三项操作。主机不再需要某位玩家的选择时，调用 `clear(player)` 清除该玩家的记录。
+
 ### 已安装存储盘的工作台
 
 在放置于世界中的控制器方块实体上实现 [IECOConfigurableCellHost](../src/main/java/cn/dancingsnow/neoecoae/api/storage/IECOConfigurableCellHost.java)，将 `StorageHostUI.CellActions.openConfiguration` 接到 `openCellConfiguration`。四参数构造器和 `CellActions.NONE` 均不提供此操作。在所属服务端线程上，调用方应先校验当前菜单或等效的请求上下文。默认方法要求玩家与控制器处于同一世界且光标为空。若主机使用 LDLib 方块界面以外的菜单，请覆盖 `returnToCellWorkbenchHost`。

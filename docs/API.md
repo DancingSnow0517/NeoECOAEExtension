@@ -281,6 +281,16 @@ Addon drives should mount cells with [`StoragePriority.mountPriority(hostPriorit
 
 This branch has no general `INativeMEStorageRestrictedItem` restriction interface. Native ME drive compatibility depends on the actual cell implementation. Infinite cells still need complete migration support and explicit eligibility.
 
+### Per-cell priority
+
+Keep one [ECOStorageCellPriorities](../src/main/java/cn/dancingsnow/neoecoae/api/storage/ECOStorageCellPriorities.java) instance per host. Handle requests on the owning server thread and validate the player's menu or equivalent request context first. Supply only current member drives, excluding display-only entries. Reads on either side may call `canConfigure` repeatedly. Keep it free of side effects. Check locally available conditions on the client. On the server, enforce formation, level, distance and any additional player or network rules your host defines.
+
+`resolve()` checks host access, membership, drive position, installation UUID and cell eligibility. [IECOConfigurableCellDrive.canExtractCell()](../src/main/java/cn/dancingsnow/neoecoae/api/storage/IECOConfigurableCellDrive.java) checks whether the cell can be removed. Player access requires the host predicate. If you call `setConfiguredCellPriority()` directly, authorize the change first.
+
+- `getSelectedTarget()` returns the stored target without validation. It may be stale and grants no permission. `getPriority()` and `getSelectedPriority()` resolve the target again and return zero on failure. Zero is also a valid priority.
+- On the server, `select()` clears the player's selection if resolution fails. `setPriority()` and `changePriority()` resolve the supplied target independently. They leave the selection unchanged on failure and select the target before writing on success. Neither requires a prior selection. Changes by delta clamp to the `int` range.
+- The client ignores these three operations. Call `clear(player)` when the host no longer needs that player's selection.
+
 ### Installed-cell workbench
 
 Implement [IECOConfigurableCellHost](../src/main/java/cn/dancingsnow/neoecoae/api/storage/IECOConfigurableCellHost.java) on the placed controller. Connect `StorageHostUI.CellActions.openConfiguration` to `openCellConfiguration`. The four-argument constructor and `CellActions.NONE` leave this action unavailable. On the owning server thread, validate the current menu or equivalent request context before calling the default method. It requires a player in the controller's level with an empty cursor. Override `returnToCellWorkbenchHost` if the host uses a different menu from LDLib's block UI.
