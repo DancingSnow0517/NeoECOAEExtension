@@ -5,7 +5,6 @@ import com.google.common.collect.ArrayListMultimap;
 import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
-import appeng.api.networking.IGridServiceProvider;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.networking.crafting.ICraftingLink;
 import appeng.api.networking.crafting.ICraftingPlan;
@@ -69,7 +68,7 @@ import cn.dancingsnow.neoecoae.integration.thunderbolt.ThunderboltApi;
 
 @Mixin(value=CraftingService.class, remap = false)
 public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings, ECOCraftingOutputRouter,
-        IGridServiceProvider, ECOCraftingProviderRevision, ECOCraftingServiceDiagnostics, ECOProviderStateSnapshot.PrioritySource,
+        ECOCraftingProviderRevision, ECOCraftingServiceDiagnostics, ECOProviderStateSnapshot.PrioritySource,
         cn.dancingsnow.neoecoae.platform.mixin.CraftingServiceEarlyBridge {
     @Unique
     private static final Logger NEOECOAE_SUBMISSION_LOGGER = LoggerFactory.getLogger("neoecoae.submit");
@@ -169,9 +168,6 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
         }
     }
 
-    @Unique
-    private static final String NEOECOAE_LITE_CRAFTING_MODE_KEY =
-            "neoecoaeLiteCraftingMode";
     @Unique
     private static final Comparator<NEComputationCluster> NE_FAST_FIRST_COMPARATOR = Comparator.comparingInt(
                     NEComputationCluster::getPooledParallelism)
@@ -358,6 +354,7 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
             this.updateList = true;
         }
 
+        // Only hosts persist planner settings. A node loaded first may carry an older snapshot.
         if (owner instanceof ECOCraftingSystemBlockEntity craftingHost) {
             neoecoae$initializeOrSyncPlanningMode(
                     craftingHost.isLocallyIgnoringPatternSubstitutions(),
@@ -366,9 +363,6 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
             neoecoae$initializeOrSyncPlanningMode(
                     computationHost.isLocallyIgnoringPatternSubstitutions(),
                     computationHost::applyNetworkIgnoringPatternSubstitutions);
-            // Planner flags live on the computation host's persisted block-entity fields. Do not
-            // restore them from arbitrary grid-node data: an unrelated node may load first with an
-            // older per-node snapshot and overwrite the host's current settings.
             neoecoae$initializeOrSyncFastPlanner(
                     computationHost.isLocallyFastCraftingPlannerEnabled(),
                     computationHost::applyNetworkFastCraftingPlannerEnabled);
@@ -382,13 +376,6 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
                 computationHost.applyNetworkSmartDoublingEnabled(neoecoae$smartDoublingEnabled);
             }
         }
-    }
-
-    @Override
-    public void saveNodeData(IGridNode gridNode, CompoundTag savedData) {
-        savedData.putBoolean(
-                NEOECOAE_LITE_CRAFTING_MODE_KEY,
-                neoecoae$liteCraftingMode);
     }
 
     @Unique
