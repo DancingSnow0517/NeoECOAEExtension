@@ -2,10 +2,12 @@ package cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch;
 
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
+import appeng.crafting.inv.ListCraftingInventory;
 import appeng.hooks.ticking.TickHandler;
 import cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOIndeterminateBatchException;
@@ -25,6 +27,8 @@ import cn.dancingsnow.neoecoae.integration.thunderbolt.ECOOverloadCpuAccountingB
 import com.y271727uy.computatio.api.amount.PlannerAmount;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.util.Map;
+import java.util.UUID;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,6 +39,31 @@ final class ECOLinearBatchDispatch {
 
     enum Path {
         ORDINARY, PARALLEL, PROCESSING, SCALED
+    }
+
+    /** Per-copy amounts and live limits shared by ECO and native CPU inventories. */
+    interface Request {
+        UUID jobId();
+
+        boolean suspended();
+
+        /** Exact orders track arbitrary-precision amounts and have no long counter to bound. */
+        @Nullable
+        KeyCounter boundedWaitingFor();
+
+        IPatternDetails pattern();
+
+        KeyCounter[] inputs();
+
+        KeyCounter outputs();
+
+        KeyCounter remainders();
+
+        long allowedCrafts();
+
+        ListCraftingInventory inventory();
+
+        Level level();
     }
 
     private final ECOCraftingCPULogic owner;
@@ -71,10 +100,11 @@ final class ECOLinearBatchDispatch {
         return new Prepared(request, provider, singlePower, service);
     }
 
-    /** Reuses recipe structure within one visit; all mutable resource limits are read for every offer. */
-    final class Prepared {
-        private final ECOCraftingDispatchRequest request;
-        private final ICraftingProvider provider;
+    /** Resource planning and ownership transfer are independent of the CPU that records the receipt. */
+    static class Offer<R extends Request> {
+        final R request;
+        final ICraftingProvider provider;
+        private final ECOCraftingEnergyTransaction energy;
         private final double singlePower;
         private final IEnergyService service;
         private final ECOPatternIdentity identity;
@@ -82,14 +112,16 @@ final class ECOLinearBatchDispatch {
         private final Object2LongOpenHashMap<AEKey> waitingPerCraft = new Object2LongOpenHashMap<>();
         private final long arithmetic;
 
-        private Prepared(
-                ECOCraftingDispatchRequest request,
+        Offer(
+                R request,
                 ICraftingProvider provider,
                 double singlePower,
-                IEnergyService service
+                IEnergyService service,
+                ECOCraftingEnergyTransaction energy
         ) {
             this.request = request;
             this.provider = provider;
+            this.energy = energy;
             this.singlePower = singlePower;
             this.service = service;
             this.identity = ECOPatternIdentity.of(request.pattern(), provider);
@@ -145,15 +177,7 @@ final class ECOLinearBatchDispatch {
         private ECOBatchPlan plan(long capacity, long quota, ECOBatchMode mode) {
             long upper = Math.min(request.allowedCrafts(), arithmetic);
             upper = Math.min(upper, Math.max(0L, Math.min(capacity, quota)));
-            var runtime = request.job().executionRuntime;
-            if (runtime != null && request.candidate() != null) {
-                upper = runtime.limitCycleBatch(
-                        request.candidate(),
-                        request.inputs(),
-                        request.inventory(),
-                        upper
-                );
-            }
+            upper = limitCycleBatch(upper);
             if (upper <= 0) {
                 return null;
             }
@@ -183,11 +207,16 @@ final class ECOLinearBatchDispatch {
             return PLANNER.plan(identity, limits, mode);
         }
 
+        long limitCycleBatch(long upper) {
+            return upper;
+        }
+
+        Map<AEKey, PlannerAmount> protectedSeeds() {
+            return Map.of();
+        }
+
         private long materialLimit(long upper) {
-            var runtime = request.job().executionRuntime;
-            var protectedSeeds = runtime == null
-                    ? Map.<AEKey, PlannerAmount>of()
-                    : runtime.protectedStartupSeed(request.candidate());
+            var protectedSeeds = protectedSeeds();
 
             for (var it = inputs.object2LongEntrySet().fastIterator(); it.hasNext();) {
                 var input = it.next();
@@ -205,13 +234,14 @@ final class ECOLinearBatchDispatch {
 
         private long waitingLimit(long upper) {
             long waiting = Math.min(upper, ECOCraftingEnergyTransaction.maxSafeCrafts(singlePower));
-            if (request.job().exactOrder) {
+            var waitingFor = request.boundedWaitingFor();
+            if (waitingFor == null) {
                 return waiting;
             }
 
             for (var it = waitingPerCraft.object2LongEntrySet().fastIterator(); it.hasNext();) {
                 var output = it.next();
-                long stored = request.job().waitingFor.list.get(output.getKey());
+                long stored = waitingFor.get(output.getKey());
                 if (stored < 0) {
                     return 0L;
                 }
@@ -219,6 +249,42 @@ final class ECOLinearBatchDispatch {
                 waiting = Math.min(waiting, (Long.MAX_VALUE - stored) / output.getLongValue());
             }
             return waiting;
+        }
+
+        ECOBatchAdmission transfer(ECOBatchPlan plan, ECOBatchProvider submit) {
+            return ECOBatchExecutor.execute(
+                    plan,
+                    request.inputs(), request.outputs(), request.remainders(),
+                    request.inventory(), request.level(), request.jobId(),
+                    () -> energy.reserve(service, singlePower, plan.craftCount()),
+                    submit
+            );
+        }
+    }
+
+    final class Prepared extends Offer<ECOCraftingDispatchRequest> {
+        private Prepared(
+                ECOCraftingDispatchRequest request,
+                ICraftingProvider provider,
+                double singlePower,
+                IEnergyService service
+        ) {
+            super(request, provider, singlePower, service, ECOLinearBatchDispatch.this.energy);
+        }
+
+        @Override
+        long limitCycleBatch(long upper) {
+            var runtime = request.job().executionRuntime;
+            if (runtime == null || request.candidate() == null) {
+                return upper;
+            }
+            return runtime.limitCycleBatch(request.candidate(), request.inputs(), request.inventory(), upper);
+        }
+
+        @Override
+        Map<AEKey, PlannerAmount> protectedSeeds() {
+            var runtime = request.job().executionRuntime;
+            return runtime == null ? Map.of() : runtime.protectedStartupSeed(request.candidate());
         }
 
         long executeOrdinary(
@@ -264,17 +330,7 @@ final class ECOLinearBatchDispatch {
         ) {
             ECOBatchAdmission admission;
             try {
-                admission = ECOBatchExecutor.execute(
-                        plan,
-                        request.inputs(),
-                        request.outputs(),
-                        request.remainders(),
-                        request.inventory(),
-                        request.level(),
-                        request.job().link.getCraftingID(),
-                        () -> energy.reserve(service, singlePower, plan.craftCount()),
-                        submit
-                );
+                admission = transfer(plan, submit);
             } catch (ECOIndeterminateBatchException failure) {
                 request.job().failPermanently("AMBIGUOUS_" + path + "_PROVIDER_OWNERSHIP");
                 if (NEConfig.ecoDispatchWatchdogDebug) {

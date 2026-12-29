@@ -4,14 +4,20 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.KeyCounter;
+import appeng.crafting.inv.ListCraftingInventory;
 import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.helpers.patternprovider.PatternProviderLogic;
+import cn.dancingsnow.neoecoae.api.me.provider.ECOJobAwareCraftingProvider;
+import cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProviders;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.materialize.ECOBatchMaterializer;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.plan.ECOBatchPlan;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.provider.ECOBatchAdmission;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.provider.ECOBatchAdmission.StopReason;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.provider.ECOBatchDispatchRequest;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.provider.ECOBatchProvider;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOCraftingProviderDispatcher.ECOCraftingNormalPush;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.dispatch.ECOLinearBatchDispatch.Path;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.external.ECOExternalCpuJob;
 import cn.dancingsnow.neoecoae.integration.advanced_ae.ECOAdvancedAEPatternScaling;
 import cn.dancingsnow.neoecoae.integration.ae2.ECOExternalProviderBlocking;
 import cn.dancingsnow.neoecoae.integration.ae2.ECOProcessingExecutionPattern;
@@ -27,26 +33,25 @@ import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Processing batches use the current simulation, explicit capacity or a counted receipt.
  */
-final class ECOProcessingPatternDispatcher {
-    private final ECOLinearBatchDispatch linear;
+public final class ECOProcessingPatternDispatcher {
     private final Map<ICraftingProvider, Set<IPatternDetails>> paused = new Reference2ObjectOpenHashMap<>();
     // Hints survive provider rotation, but must not keep detached machines alive for a long-running job.
     private final Map<ICraftingProvider, Map<IPatternDetails, RetryOffer>> retryOffers =
             new MapMaker().weakKeys().makeMap();
     private long tick = Long.MIN_VALUE;
 
-    ECOProcessingPatternDispatcher(ECOLinearBatchDispatch linear) {
-        this.linear = linear;
-    }
-
-    void beginTick(long gameTick) {
+    public void beginTick(long gameTick) {
         if (tick == gameTick) {
             return;
         }
@@ -55,7 +60,7 @@ final class ECOProcessingPatternDispatcher {
         tick = gameTick;
     }
 
-    void reset() {
+    public void reset() {
         paused.clear();
         retryOffers.clear();
         tick = Long.MIN_VALUE;
@@ -65,7 +70,7 @@ final class ECOProcessingPatternDispatcher {
         paused.computeIfAbsent(provider, ignored -> new ReferenceOpenHashSet<>()).add(pattern);
     }
 
-    boolean isPaused(ICraftingProvider provider, IPatternDetails pattern) {
+    public boolean isPaused(ICraftingProvider provider, IPatternDetails pattern) {
         var deferred = paused.get(provider);
         return deferred != null && deferred.contains(pattern);
     }
@@ -84,6 +89,14 @@ final class ECOProcessingPatternDispatcher {
                 : null;
     }
 
+    public boolean canScaleExternal(ICraftingProvider provider, IPatternDetails pattern) {
+        return canScale(provider, pattern)
+                && !(provider instanceof ECOJobAwareCraftingProvider)
+                && !ECOParallelCraftingProviders.ownsJobPush(provider)
+                && !ECOAe2LtDirectDispatch.supports(provider)
+                && nativeBatch(provider, pattern) == null;
+    }
+
     boolean canScale(ICraftingProvider provider, IPatternDetails pattern) {
         return usesNativePush(provider)
                 && hasExternalInputs(pattern)
@@ -98,6 +111,7 @@ final class ECOProcessingPatternDispatcher {
     }
 
     long dispatchNative(
+            ECOLinearBatchDispatch linear,
             ECOCraftingDispatchRequest request,
             ICraftingProvider provider,
             ECOProcessingBatch batchProvider,
@@ -153,6 +167,7 @@ final class ECOProcessingPatternDispatcher {
     }
 
     long dispatchScaled(
+            ECOLinearBatchDispatch linear,
             ECOCraftingDispatchRequest request,
             ICraftingProvider provider,
             double onePower,
@@ -163,13 +178,79 @@ final class ECOProcessingPatternDispatcher {
             @Nullable ECOAe2LtDirectDispatch.Session direct,
             @Nullable ECOMmcrPatternDispatch.Session mmcr
     ) {
-        long transportLimit = direct == null ? Long.MAX_VALUE : direct.capacity();
         var overload = linear.prepareOverload(request);
         if (!overload.canDispatch()) {
             return 0L;
         }
 
         var prepared = linear.prepare(request, provider, onePower, service);
+        return dispatchScaled(
+                prepared,
+                (plan, submit) -> prepared.executeProcessing(plan, Path.SCALED, overload, submit),
+                (pattern, batch) -> normalPush.push(request.forPush(pattern, batch), provider),
+                mark, hasTime, direct, mmcr
+        );
+    }
+
+    /** Native CPUs own their task map, waiting inventory and push budget. Only return a settled batch. */
+    @Nullable
+    public ECOCraftingDispatchResult dispatchExternal(
+            ExternalRequest request,
+            ICraftingProvider provider,
+            double singlePower,
+            IEnergyService service,
+            ECOCraftingEnergyTransaction energy,
+            Consumer<ICraftingProvider> mark,
+            BooleanSupplier hasTime
+    ) {
+        var prepared = new ECOLinearBatchDispatch.Offer<>(request, provider, singlePower, service, energy);
+        long accepted = dispatchScaled(
+                prepared,
+                prepared::transfer,
+                (pattern, batch) -> provider.pushPattern(pattern, batch.inputCounters()),
+                mark, hasTime, null, null
+        );
+        return accepted > 0 ? ECOCraftingDispatchResult.linear(request, accepted) : null;
+    }
+
+    public record ExternalRequest(
+            ECOExternalCpuJob job,
+            IPatternDetails pattern,
+            KeyCounter[] inputs,
+            KeyCounter outputs,
+            KeyCounter remainders,
+            long allowedCrafts,
+            ListCraftingInventory inventory,
+            Level level
+    ) implements ECOLinearBatchDispatch.Request {
+        @Override
+        public UUID jobId() {
+            return job.neoecoae$link().getCraftingID();
+        }
+
+        @Override
+        public KeyCounter boundedWaitingFor() {
+            return job.neoecoae$waitingFor().list;
+        }
+
+        @Override
+        public boolean suspended() {
+            return job.neoecoae$suspended();
+        }
+    }
+
+    private long dispatchScaled(
+            ECOLinearBatchDispatch.Offer<?> prepared,
+            BiFunction<ECOBatchPlan, ECOBatchProvider, ECOBatchAdmission> execute,
+            BiPredicate<IPatternDetails, ECOBatchDispatchRequest> push,
+            Consumer<ICraftingProvider> mark,
+            BooleanSupplier hasTime,
+            @Nullable ECOAe2LtDirectDispatch.Session direct,
+            @Nullable ECOMmcrPatternDispatch.Session mmcr
+    ) {
+        var request = prepared.request;
+        var provider = prepared.provider;
+        long transportLimit = direct == null ? Long.MAX_VALUE : direct.capacity();
         long limit = request.allowedCrafts();
         boolean nativePush = direct == null && mmcr == null;
         var retries = nativePush ? retryOffers.get(provider) : null;
@@ -182,7 +263,7 @@ final class ECOProcessingPatternDispatcher {
         boolean allowOfferAfterDeadline = true;
 
         // Retry capacity refusals here. A successful push yields to the next candidate.
-        while (!request.job().suspended
+        while (!request.suspended()
                 && (allowOfferAfterDeadline || hasTime.getAsBoolean())
                 && !provider.isBusy()
                 && (direct != null || !ECOExternalProviderBlocking.isEnabled(provider))) {
@@ -196,7 +277,8 @@ final class ECOProcessingPatternDispatcher {
             long offer = mmcr == null
                     ? fundedPlan.craftCount()
                     : mmcr.suggestCopies(request.inputs(), fundedPlan.craftCount());
-            if (offer <= 0L) {
+            // A one-copy native push must still pass through the owning CPU's original hooks.
+            if (offer <= 0L || (offer == 1L && request instanceof ExternalRequest)) {
                 break;
             }
 
@@ -210,10 +292,8 @@ final class ECOProcessingPatternDispatcher {
                     ? new ECOProcessingExecutionPattern(request.pattern(), offer)
                     : request.pattern();
 
-            var admission = prepared.executeProcessing(
+            var admission = execute.apply(
                     plan,
-                    Path.SCALED,
-                    overload,
                     batch -> {
                         mark.accept(provider);
                         if (direct != null) {
@@ -226,8 +306,7 @@ final class ECOProcessingPatternDispatcher {
 
                         // Only this external API boundary needs an AE2 pattern-shaped execution view.
                         // The task, plan and accounting retain the original pattern identity.
-                        var scaledRequest = request.forPush(executionPattern, batch);
-                        boolean accepted = normalPush.push(scaledRequest, provider);
+                        boolean accepted = push.test(executionPattern, batch);
                         return scaledAdmission(accepted, batch.craftCount(), provider.isBusy());
                     }
             );

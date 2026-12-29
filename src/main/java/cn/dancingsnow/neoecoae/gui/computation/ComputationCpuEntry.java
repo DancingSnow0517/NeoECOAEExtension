@@ -6,7 +6,7 @@ import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtCpuStatus;
 import appeng.api.config.CpuSelectionMode;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.AEKey;
-import appeng.me.cluster.implementations.CraftingCPUCluster;
+import cn.dancingsnow.neoecoae.integration.common.ECONativeCpuStatus;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU;
 import cn.dancingsnow.neoecoae.grid.crafting.display.format.BigNumberFormatter;
 import cn.dancingsnow.neoecoae.grid.crafting.display.format.DisplayNumbers;
@@ -48,10 +48,10 @@ record ComputationCpuEntry(int serial, String name, @Nullable AEKey output,
         BigInteger remaining = new BigDecimal(requested).multiply(BigDecimal.valueOf(1 - progress))
             .setScale(0, RoundingMode.CEILING).toBigInteger().min(requested);
         String status;
-        if (cpu instanceof CraftingCPUCluster cluster && cluster.craftingLogic.hasJob()) {
-            var logic = cluster.craftingLogic;
-            status = logic.isJobSuspended() ? "suspended" : logic.isCantStoreItems() ? "returning" : "running";
-        } else if (cpu instanceof CraftingCPUCluster cluster && cluster.craftingLogic.isCantStoreItems()) {
+        var logic = ECONativeCpuStatus.of(cpu);
+        if (logic != null && logic.isJobSuspended()) {
+            status = "suspended";
+        } else if (logic != null && logic.isCantStoreItems()) {
             status = "returning";
         } else {
             status = cpu.isBusy() || job != null ? "running" : "idle";

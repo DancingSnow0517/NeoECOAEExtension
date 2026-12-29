@@ -37,7 +37,7 @@ public final class ECOProviderCursor {
         revision = currentRevision;
     }
 
-    Iterator<ICraftingProvider> availableProviders(
+    public Iterator<ICraftingProvider> availableProviders(
             IPatternDetails pattern,
             Supplier<Iterable<ICraftingProvider>> providers,
             BooleanSupplier hasTime,

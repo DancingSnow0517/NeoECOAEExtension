@@ -7,7 +7,6 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AEProcessingPattern;
 import cn.dancingsnow.neoecoae.api.me.pattern.ECOPatternWrappers;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.ECOBatchCraftingHelper;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
@@ -156,10 +155,18 @@ public final class ECOProcessingExecutionPattern implements IPatternDetails, ECO
         for (int i = 0; i < source.length; i++) result[i] = new Input(source[i], copies);
         return result;
     }
-    @Override public List<GenericStack> getOutputs() {
-        if (outputs == null) outputs = List.copyOf(ECOBatchCraftingHelper.multiply(original.getOutputs(), copies));
+
+    @Override
+    public List<GenericStack> getOutputs() {
+        if (outputs == null) {
+            // AE2 uses the first output to unlock the provider. Ledger sorting can put a byproduct first.
+            outputs = original.getOutputs().stream()
+                    .map(stack -> new GenericStack(stack.what(), Math.multiplyExact(stack.amount(), copies)))
+                    .toList();
+        }
         return outputs;
     }
+
     @Override public boolean supportsPushInputsToExternalInventory() { return true; }
     @Override public void pushInputsToExternalInventory(KeyCounter[] totals, PatternInputSink sink) {
         // Reconstruct a disposable one-copy input table and let the original pattern emit
