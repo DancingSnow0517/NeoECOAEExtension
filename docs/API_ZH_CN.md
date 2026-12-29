@@ -147,6 +147,16 @@ public final class EcoApiExample {
 
 `ECOPlannerOptions.from(settings)` 捕获当前选项；`from(null)` 开启轻量合成、关闭循环规划，模糊集合为空。共享网络设置的修改仍须鉴权。使用带动作来源的 `neoecoae$hasComputationHost(source)` 检查玩家/自动任务资格。
 
+合成主机和计算主机共用 `ECOCraftingNetworkSettings` 的以下静态方法。每次调用都传入当前网格。网格为空或合成服务未实现 ECO 设置接口时，按下表回退。
+
+| 方法 | 行为 |
+| --- | --- |
+| `liteCraftingMode(grid, localValue)` | 读取网络共享的轻量合成模式，无法取得网络设置时使用主机保存的值。返回 `false` 表示界面上的深度规划开关已开启。 |
+| `substitutionPatternCount(grid)` | 返回支持替代的样板数量，同一样板只计一次。无法取得网络设置时返回零。 |
+| `tryToggleLiteCraftingMode(grid)` | 调用前须检查交互权限。返回 `true` 表示网络已处理切换，与切换后的模式无关。仅在返回 `false` 时由调用方翻转主机本地值。 |
+
+两类主机各自持久化 `liteCraftingMode`。网络模式尚未初始化时，首台接入的主机提供已保存的值。后续接入的主机采用网络当前值。切换网络模式会同步到同一网格内所有逻辑频道的两类主机。
+
 `REPORT_MISSING_ITEMS` 保留原请求及完整缺料报告；`CRAFT_LESS` 可能返回较小数量，读取 `plan.finalOutput().amount()`。非空计划可能只是模拟报告，不能直接提交。通过 [ECOCraftingPlanDiagnostics](../src/main/java/cn/dancingsnow/neoecoae/api/me/diagnostics/ECOCraftingPlanDiagnostics.java) 或 [ECOPlanningResultRegistry.find](../src/main/java/cn/dancingsnow/neoecoae/api/me/planning/ECOPlanningResultRegistry.java) 读取状态、`exactMissingItems()`、`theoreticalBytes()` 与 `trace().diagnostics()`；提交前检查 `resolveContract(...).executable()`。不假定每份计划都有阶段 `executionPlan()`。
 
 `withSubmissionAlias` 只在同步提交回调期间绑定元数据；保持同一计划的执行身份，不复制或缩放任务向量来复用元数据。该注册表有容量与有效期限制，不用于持久化。

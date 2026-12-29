@@ -147,6 +147,16 @@ Consume a completed Future from a server tick, call `submit` once, then check `I
 
 `ECOPlannerOptions.from(settings)` captures current options. `from(null)` enables lite crafting, disables cycle planning, and uses an empty fuzzy set. Mutating shared grid settings requires authorization. Check source-specific eligibility with `neoecoae$hasComputationHost(source)`.
 
+Crafting and computation hosts use these static methods on `ECOCraftingNetworkSettings`. Pass the current grid on each call. A null grid or a crafting service without ECO settings triggers the fallback.
+
+| Method | Behavior |
+| --- | --- |
+| `liteCraftingMode(grid, localValue)` | Reads the shared mode, falling back to the host's saved value. The Deep Planning switch is on when this returns `false`. |
+| `substitutionPatternCount(grid)` | Returns the number of distinct patterns with substitutions, or zero if settings are unavailable. |
+| `tryToggleLiteCraftingMode(grid)` | Check interaction permissions first. Returns `true` when the grid handled the toggle, regardless of the resulting mode. Only toggle the host's local value if this returns `false`. |
+
+Both host types persist `liteCraftingMode`. The first host to join an uninitialized grid supplies its saved value. Later hosts adopt the grid's current mode. A grid toggle updates both host types across all logical channels.
+
 `REPORT_MISSING_ITEMS` retains the original request and shortage report. `CRAFT_LESS` may return a smaller amount; read `plan.finalOutput().amount()`. A non-null plan can be a simulation report. Read status, `exactMissingItems()`, `theoreticalBytes()` and `trace().diagnostics()` through [ECOCraftingPlanDiagnostics](../src/main/java/cn/dancingsnow/neoecoae/api/me/diagnostics/ECOCraftingPlanDiagnostics.java) or [ECOPlanningResultRegistry.find](../src/main/java/cn/dancingsnow/neoecoae/api/me/planning/ECOPlanningResultRegistry.java); verify `resolveContract(...).executable()` before submission. Do not assume every plan provides stage `executionPlan()` metadata.
 
 `withSubmissionAlias` binds metadata only during a synchronous submission callback. Keep execution identity intact; do not copy or scale task vectors to reuse another plan's metadata. The registry is bounded and expiring, not persistent storage.

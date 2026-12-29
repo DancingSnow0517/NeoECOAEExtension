@@ -1041,24 +1041,19 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
     }
 
     private boolean isIgnoringPatternSubstitutions() {
-        ECOCraftingNetworkSettings settings = ECOCraftingNetworkSettings.of(getMainNode().getGrid());
-        return settings != null
-            ? settings.neoecoae$isIgnoringPatternSubstitutions()
-            : liteCraftingMode;
+        return ECOCraftingNetworkSettings.liteCraftingMode(getMainNode().getGrid(), liteCraftingMode);
     }
 
     private int getSubstitutionPatternCount() {
-        ECOCraftingNetworkSettings settings = ECOCraftingNetworkSettings.of(getMainNode().getGrid());
-        return settings == null ? 0 : settings.neoecoae$getSubstitutionPatternCount();
+        return ECOCraftingNetworkSettings.substitutionPatternCount(getMainNode().getGrid());
     }
 
     private void toggleIgnoringPatternSubstitutions(Player player) {
-        if (!canPlayerInteract(player)) return;
-        ECOCraftingNetworkSettings settings = ECOCraftingNetworkSettings.of(getMainNode().getGrid());
-        if (settings != null) {
-            settings.neoecoae$setIgnoringPatternSubstitutions(
-                !settings.neoecoae$isIgnoringPatternSubstitutions());
-        } else {
+        if (!canPlayerInteract(player)) {
+            return;
+        }
+
+        if (!ECOCraftingNetworkSettings.tryToggleLiteCraftingMode(getMainNode().getGrid())) {
             applyNetworkIgnoringPatternSubstitutions(!liteCraftingMode);
         }
     }

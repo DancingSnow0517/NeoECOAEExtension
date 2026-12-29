@@ -100,4 +100,31 @@ public interface ECOCraftingNetworkSettings {
         var settings = of(grid);
         return settings == null ? 0L : settings.neoecoae$getNetworkId();
     }
+
+    /** Returns the grid's lite crafting mode or the host's saved value when grid settings are unavailable. */
+    static boolean liteCraftingMode(@Nullable IGrid grid, boolean localValue) {
+        var settings = of(grid);
+        return settings == null ? localValue : settings.neoecoae$isIgnoringPatternSubstitutions();
+    }
+
+    /** Counts distinct patterns with substitutions, returning zero when grid settings are unavailable. */
+    static int substitutionPatternCount(@Nullable IGrid grid) {
+        var settings = of(grid);
+        return settings == null ? 0 : settings.neoecoae$getSubstitutionPatternCount();
+    }
+
+    /**
+     * Toggles the grid's lite crafting mode after the caller has checked interaction permissions.
+     *
+     * @return true if the grid handled the toggle, false if the caller should toggle its local value
+     */
+    static boolean tryToggleLiteCraftingMode(@Nullable IGrid grid) {
+        var settings = of(grid);
+        if (settings == null) {
+            return false;
+        }
+
+        settings.neoecoae$setIgnoringPatternSubstitutions(!settings.neoecoae$isIgnoringPatternSubstitutions());
+        return true;
+    }
 }
