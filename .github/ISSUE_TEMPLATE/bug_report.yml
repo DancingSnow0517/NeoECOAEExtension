@@ -2,21 +2,23 @@ name: Bug Report / 错误报告
 description: Report a reproducible problem. / 反馈一个可复现的问题。
 labels: ["bug"]
 body:
-  - type: markdown
-    attributes:
-      value: |
-        Thanks for reporting an issue. Please select the affected version from the list before submitting.
-
-        感谢反馈问题。提交前请先从列表中选择受影响版本。
-
   - type: dropdown
     id: affected_version
     attributes:
-      label: Affected Version / 受影响版本
-      description: Please select the version where this issue occurs. / 请选择出现该问题的版本。
+      label: Minecraft Version / Minecraft 版本
       options:
+        - "26.4.1"
+        - "26.1.2"
         - "1.21.1"
         - "1.20.1"
+    validations:
+      required: true
+
+  - type: input
+    id: eco_version
+    attributes:
+      label: ECO Version / ECO 版本
+      description: Enter the exact version from the mod list or the ECO jar filename. / 请填写模组列表或 ECO 文件名中的完整版本号。
     validations:
       required: true
 
@@ -34,6 +36,14 @@ body:
       required: true
 
   - type: textarea
+    id: actual_behavior
+    attributes:
+      label: What Happened? / 问题描述
+      description: Describe what happened and how to reproduce it, if known. / 请描述实际发生的情况。如能复现，请附上操作步骤。
+    validations:
+      required: true
+
+  - type: textarea
     id: expected_behavior
     attributes:
       label: Expected Behavior / 预期行为
@@ -46,7 +56,6 @@ body:
     attributes:
       label: Crash Report or latest.log / 崩溃报告或 latest.log
       description: Drag and drop log files here, or paste the relevant part. / 请把日志文件拖到这里，或粘贴相关片段。
-      render: text
     validations:
       required: false
 
