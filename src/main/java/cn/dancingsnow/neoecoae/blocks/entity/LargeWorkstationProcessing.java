@@ -47,8 +47,13 @@ final class LargeWorkstationProcessing {
     }
 
     static long portionAmount(long amount, long count, long totalCount) {
-        // Avoid multiplying a possibly long-sized ingredient total by the portion size.
-        return amount / totalCount * count + amount % totalCount * count / totalCount;
+        // Scaled batches can exceed Integer.MAX_VALUE even when each dispatch fits an int.
+        long remainder = amount % totalCount;
+        if (remainder != 0 && count > Long.MAX_VALUE / remainder) {
+            return BigInteger.valueOf(amount).multiply(BigInteger.valueOf(count))
+                    .divide(BigInteger.valueOf(totalCount)).longValueExact();
+        }
+        return amount / totalCount * count + remainder * count / totalCount;
     }
 
     static KeyCounter counterPortion(KeyCounter total, long count, long totalCount) {

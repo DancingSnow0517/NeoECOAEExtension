@@ -868,10 +868,10 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 }
             }
         }
-        long parallel = matches ? batch.activeCrafts() : 0;
+        long parallel = matches ? activeCrafts(batch) : 0;
         int duration = matches ? batch.processingTicks : 0;
         int progress = matches ? batch.progress : 0;
-        if (matches && batch.segmented && parallel > 0) {
+        if (matches && batch.segmented && duration > 1 && parallel > 0) {
             // Fallback batches retain fractional work across 256-craft portions.
             progress = (int) Math.min(duration, batch.completedWork() / parallel);
         }
@@ -1093,7 +1093,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             }
         }
         PendingBatch head = pendingBatches.peekFirst();
-        snapshot.putLong("parallelUsed", head == null ? 0 : head.activeCrafts());
+        snapshot.putLong("parallelUsed", head == null ? 0 : activeCrafts(head));
         snapshot.putLong("parallelCapacity", getMaxBatchParallelism());
         writeRecipeModule(snapshot, head, "recipeModule", "recipeModuleId");
         snapshot.putString("module", getInstalledModule().getSerializedName());
@@ -1724,17 +1724,35 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
         boolean restoreBatch = batch.segmented && batch.profile.isOverclocked()
                 && batch.canRunWith(getCurrentBatchProfile());
-        if (!acquireExtraInputs(batch, batch.segmented && !restoreBatch)) {
+        long work = activeCrafts(batch, batch.segmented && !restoreBatch);
+        if (!acquireExtraInputs(batch, batch.inputsForStep(work))) {
             setPauseReason(PauseReason.LIGHTNING_MISSING);
             return false;
         }
 
         if (restoreBatch) {
-            // Restore only after owning the full batch's extras, keeping interrupted saves valid.
+            // The restored portion must own its extras before it can run.
             batch.segmented = false;
             setChanged();
         }
         return true;
+    }
+
+    private long activeCrafts(PendingBatch batch) {
+        return activeCrafts(batch, batch.segmented);
+    }
+
+    private long activeCrafts(PendingBatch batch, boolean segmented) {
+        if (batch.awaitingRecipeOutputs != null) {
+            return 0;
+        }
+        if (batch.processingTicks != 1) {
+            return segmented
+                    ? Math.min(LargeWorkstationOverclock.BASE_PARALLELISM, batch.craftCount)
+                    : batch.craftCount;
+        }
+        var profile = segmented ? LargeWorkstationOverclock.NORMAL : batch.profile;
+        return Math.min(penalizedParallelism(profile), batch.craftCount - batch.progressRemainder);
     }
 
     private TickRateModulation processBatchStep(PendingBatch batch, boolean thermal) {
@@ -1767,31 +1785,33 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         }
 
         long completedWork = batch.completedWork();
-        long portionCount = Math.min(LargeWorkstationOverclock.BASE_PARALLELISM, batch.craftCount);
-        long portionWork = portionCount * batch.processingTicks;
-        long work = batch.segmented
-                ? Math.min(
-                        Math.max(0L, portionWork - completedWork),
-                        (batch.legacyTiming ? (long) getParallelism() : 1L) * portionCount
-                )
-                : (long) advance * batch.craftCount - batch.progressRemainder;
+        long portionCount = activeCrafts(batch);
+        long work;
+        if (batch.processingTicks == 1) {
+            work = portionCount;
+        } else if (batch.segmented) {
+            long remaining = Math.max(0L, portionCount * batch.processingTicks - completedWork);
+            work = Math.min(remaining, (batch.legacyTiming ? (long) getParallelism() : 1L) * portionCount);
+        } else {
+            work = (long) advance * batch.craftCount - batch.progressRemainder;
+        }
 
         double energyPerCraft = batch.energyPerCraft * penaltyEnergyMultiplier();
         double operatingPower = legacyCoolingOperatingPower();
         double recipePower = energyPerCraft * work / batch.processingTicks;
         double required = recipePower + operatingPower;
 
-        // Only portions and multi-step legacy jobs can make progress on a partial AE budget.
-        // A one-tick batch can simulate its complete AE + FE price in a single request.
+        // A scaled pattern may be much larger than the machine's energy buffer.
+        boolean partial = batch.segmented || batch.patternMultiplier > 1;
         ProcessingEnergySource estimate = null;
-        if (energyPerCraft > 0 && required > 0 && (batch.segmented || advance > 1)) {
+        if (energyPerCraft > 0 && required > 0 && (partial || advance > 1)) {
             estimate = processingEnergySource(required);
             double available = estimate.simulate();
             if (!LargeWorkstationTickPayment.covers(available, required)) {
                 estimate = null;
                 double availableWork = Math.max(0, available - operatingPower)
                         * batch.processingTicks / energyPerCraft;
-                if (batch.segmented) {
+                if (partial) {
                     work = Math.min(work, Math.max(0L, (long) Math.floor(availableWork)));
                 } else {
                     double affordableSteps = (availableWork + batch.progressRemainder) / batch.craftCount;
@@ -1825,7 +1845,11 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                     : pendingProcessingCrafts + work;
         }
 
-        if (batch.segmented) {
+        if (batch.processingTicks == 1) {
+            long paid = completedWork + work;
+            long finished = paid - paid % batch.settlementSize;
+            advanceBatchPortion(batch, finished, paid);
+        } else if (batch.segmented) {
             advanceBatchPortion(batch, portionCount, completedWork + work);
         } else {
             batch.progress += advance;
@@ -1898,7 +1922,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 flux.amount(), billedFlux,
                 paymentSource.requiredAE,
                 paymentSource.networkPaid + paymentSource.localPaid, paymentSource.fluxPaid,
-                batch.craftCount,
+                batch.processingTicks == 1 ? work : activeCrafts(batch),
                 penalizedParallelism(profile), profile.maxParallelism(), parallelPenaltyStep,
                 isTemperatureEnabled() && overclocked ? work : 0
         );
@@ -2087,7 +2111,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
 
     /** Fill from ready, equivalent owned work within the same job without replaying paid progress. */
     private void refillPendingBatch(PendingBatch batch) {
-        if (batch.segmented || pendingBatches.size() < 2) {
+        if (batch.segmented || batch.settlementSize > 1 || pendingBatches.size() < 2) {
             return;
         }
 
@@ -2166,15 +2190,18 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 break;
             }
 
-            // Compatibility inputs must be fully owned before any of this task joins progressed work.
+            // Only withdraw the extras needed by the portion joining the head.
             // A partial withdrawal stays on its original queued task and is saved/refunded there.
-            if (!acquireExtraInputs(next)) {
+            if (!acquireExtraInputs(next, taken)) {
                 break;
             }
 
             // Matrix substitution can change the physical input contract while acquiring extras.
             // Keep that task separate instead of merging the previously calculated EHV portion.
-            if (!sameCounter(inputsPerCraft, divideCounter(next.inputTotal, next.craftCount))) {
+            var afterAcquisition = isCounterEmpty(next.missingExtras)
+                    ? next.inputTotal
+                    : addCountersExact(next.inputTotal, next.missingExtras);
+            if (!sameCounter(inputsPerCraft, divideCounter(afterAcquisition, next.craftCount))) {
                 break;
             }
 
@@ -2232,7 +2259,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     /** Finish just one portion; remaining inputs, outputs and paid craft steps stay on the same task. */
     private void advanceBatchPortion(PendingBatch batch, long count, long completedWork) {
         long portionWork = count * batch.processingTicks;
-        if (completedWork < portionWork) {
+        if (count == 0 || completedWork < portionWork) {
             batch.progress = (int) (completedWork / batch.craftCount);
             batch.progressRemainder = completedWork % batch.craftCount;
             return;
@@ -2659,11 +2686,7 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     }
 
     /** Partial extractions remain owned and persisted, so retries and cancellation cannot double-charge. */
-    private boolean acquireExtraInputs(PendingBatch batch) {
-        return acquireExtraInputs(batch, batch.segmented);
-    }
-
-    private boolean acquireExtraInputs(PendingBatch batch, boolean segmented) {
+    private boolean acquireExtraInputs(PendingBatch batch, long portionCount) {
         if (isCounterEmpty(batch.missingExtras)) {
             return true;
         }
@@ -2673,10 +2696,10 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         }
         MEStorage storage = grid.getStorageService().getInventory();
         IActionSource source = IActionSource.ofMachine(this);
-        long portionCount = segmented
-                ? Math.min(LargeWorkstationOverclock.BASE_PARALLELISM, batch.craftCount)
-                : batch.craftCount;
-        if (getInstalledModule() == LargeWorkstationModule.LIGHTNING_TECH) {
+        // A partially withdrawn voltage cost must stay divisible when the next portion is exchanged.
+        // Finish that withdrawal in its original key before considering a new substitution.
+        if (getInstalledModule() == LargeWorkstationModule.LIGHTNING_TECH
+                && (batch.patternMultiplier == 1 || divideCounter(batch.missingExtras, batch.craftCount) != null)) {
             LargeWorkstationExtraInputs.prepareLightningSubstitution(
                     batch.missingExtras, batch.inputTotal,
                     storage, source,
@@ -2751,15 +2774,28 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             batch.missingExtras.addAll(missing);
         }
 
-        // findScaled has already checked both products. Lock the chosen price across priority changes.
+        // The provider transfers whole encoded patterns. From here on the queue counts base recipes,
+        // so a scaled order uses the same parallel slots, energy and heat as separate executions.
+        int multiplier = Math.toIntExact(match.multiplier());
+        if (multiplier > 1) {
+            long recipes = Math.multiplyExact(batch.craftCount, multiplier);
+            // Mixed tag alternatives and container returns may only be divisible per pattern.
+            // Bank paid work until a complete material exchange is possible in that case.
+            if (divideCounter(perCraftInputs, multiplier) == null
+                    || divideCounter(batch.outputTotal, recipes) == null) {
+                batch.settlementSize = divideCounter(batch.outputTotal, batch.craftCount) == null
+                        ? recipes
+                        : multiplier;
+            }
+            batch.patternMultiplier = multiplier;
+            batch.craftCount = recipes;
+        }
+
+        // Lock the chosen price across priority changes.
         batch.recipeId = adapted.id();
         batch.recipe = adapted.display();
-        batch.energyPerCraft = adapted.feAlternative() && fePreferred
-                ? 0
-                : Math.multiplyExact(adapted.energy(), match.multiplier());
-        batch.fePerCraft = adapted.feAlternative() && !fePreferred
-                ? 0
-                : Math.multiplyExact(adapted.feEnergy(), match.multiplier());
+        batch.energyPerCraft = adapted.feAlternative() && fePreferred ? 0 : adapted.energy();
+        batch.fePerCraft = adapted.feAlternative() && !fePreferred ? 0 : adapted.feEnergy();
         return true;
     }
 
@@ -2988,7 +3024,11 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
     private static final class PendingBatch {
         /** Menu actions identify an owned batch, never its changing viewport index. */
         private final UUID interactionId = UUID.randomUUID();
+        /** Encoded executions while waiting for a module, remaining base recipes once configured. */
         private long craftCount;
+        private int patternMultiplier = 1;
+        /** Number of base recipes exchanged together to keep every resource amount integral. */
+        private long settlementSize = 1;
         private long energyPerCraft;
         private LargeWorkstationOverclock profile;
         private final KeyCounter inputTotal = new KeyCounter();
@@ -3047,19 +3087,21 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             return progress * craftCount + progressRemainder;
         }
 
-        private long activeCrafts() {
-            if (awaitingRecipeOutputs != null) {
-                return 0;
+        private long inputsForStep(long work) {
+            if (settlementSize == 1) {
+                return work;
             }
-            return segmented ? Math.min(LargeWorkstationOverclock.BASE_PARALLELISM, craftCount) : craftCount;
+            return Math.ceilDiv(progressRemainder + work, settlementSize) * settlementSize;
         }
 
         private boolean canRunWith(LargeWorkstationOverclock available) {
-            return available.coolingTier() >= profile.coolingTier() && available.acceptsCraftCount(craftCount);
+            long needed = Math.min(craftCount, profile.maxParallelism());
+            return available.coolingTier() >= profile.coolingTier() && available.acceptsCraftCount(needed);
         }
 
         private boolean canMerge(PendingBatch next, LargeWorkstationOverclock available) {
             return next.profile.coolingTier() <= available.coolingTier()
+                    && next.settlementSize == 1
                     && next.energyPerCraft == energyPerCraft
                     && next.profile.energyMultiplier() == profile.energyMultiplier()
                     && next.thermalWorkMultiplier == thermalWorkMultiplier
@@ -3073,6 +3115,10 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         private CompoundTag save(HolderLookup.Provider registries) {
             CompoundTag tag = new CompoundTag();
             tag.putLong("craftCount", craftCount);
+            if (patternMultiplier > 1) {
+                tag.putInt("patternMultiplier", patternMultiplier);
+                tag.putLong("settlementSize", settlementSize);
+            }
             tag.putLong("energyPerCraft", energyPerCraft);
             tag.putInt("processingTicks", processingTicks);
             tag.putLong("fePerCraft", fePerCraft);
@@ -3139,6 +3185,8 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 return null;
             }
             long craftCount = tag.getLong("craftCount");
+            int patternMultiplier = tag.contains("patternMultiplier") ? tag.getInt("patternMultiplier") : 1;
+            long settlementSize = tag.contains("settlementSize") ? tag.getLong("settlementSize") : 1;
             long energyPerCraft = tag.getLong("energyPerCraft");
             int processingTicks = tag.contains("processingTicks")
                     ? tag.getInt("processingTicks")
@@ -3161,10 +3209,13 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 profile = profile.withParallelism(parallelism);
             }
             // Grandfather already-owned normal batches accepted under the old 1,024 limit.
-            long savedLimit = coolingTier == 0 ? 1_024 : profile.maxParallelism();
+            long savedLimit = coolingTier == 0 && patternMultiplier == 1 ? 1_024 : profile.maxParallelism();
             if (processingTicks <= 0 || fePerCraft < 0 || feRemainder < 0 || feRemainder >= processingTicks
                 || fePerCraft == 0 && feRemainder != 0 || progress == processingTicks && feRemainder != 0
-                || craftCount <= 0 || craftCount > savedLimit || energyPerCraft < 0
+                || patternMultiplier <= 0 || patternMultiplier > 1 && (processingTicks != 1 || legacyTiming)
+                || craftCount <= 0 || craftCount > savedLimit * patternMultiplier || energyPerCraft < 0
+                || settlementSize <= 0 || craftCount % settlementSize != 0
+                || patternMultiplier > 1 && progressRemainder >= settlementSize
                 || progress < 0 || progress > processingTicks
                 || progressRemainder < 0 || progressRemainder >= craftCount
                 || progress == processingTicks && progressRemainder != 0) {
@@ -3178,10 +3229,12 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             KeyCounter awaitingRecipeOutputs = awaitingModule
                 ? readCounter(registries, tag, "awaitingRecipeOutputs", true) : null;
             if (inputTotal == null || outputTotal == null || pendingOutput == null || missingExtras == null
-                || awaitingModule && (awaitingRecipeOutputs == null || progress != 0 || progressRemainder != 0
+                || awaitingModule && (awaitingRecipeOutputs == null || patternMultiplier != 1
+                    || progress != 0 || progressRemainder != 0
                     || energyPerCraft != 0 || fePerCraft != 0 || segmented
                     || !pendingOutput.isEmpty() || !missingExtras.isEmpty())
-                || !segmented && (progress > 0 || progressRemainder > 0) && !missingExtras.isEmpty()
+                || !segmented && patternMultiplier == 1 && (progress > 0 || progressRemainder > 0)
+                    && !missingExtras.isEmpty()
                 || progress < processingTicks && inputTotal.isEmpty()
                 || progress >= processingTicks && pendingOutput.isEmpty()) {
                 return null;
@@ -3199,6 +3252,8 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                     craftingJobId, recipeId, null, unlockStack, createdTick
             );
             batch.pendingOutput.addAll(pendingOutput);
+            batch.patternMultiplier = patternMultiplier;
+            batch.settlementSize = settlementSize;
             batch.missingExtras.addAll(missingExtras);
             batch.awaitingRecipeOutputs = awaitingRecipeOutputs;
             batch.returningInputs = tag.getBoolean("returningInputs");
