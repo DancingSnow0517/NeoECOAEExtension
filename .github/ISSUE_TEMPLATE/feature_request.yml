@@ -2,19 +2,15 @@ name: Feature Request / 功能建议
 description: Suggest an improvement or new behavior. / 提出改进或新功能建议。
 labels: ["enhancement"]
 body:
-  - type: markdown
-    attributes:
-      value: |
-        Thanks for your suggestion. Please select the target version from the list before submitting.
-
-        感谢你的建议。提交前请先从列表中选择目标版本。
-
   - type: dropdown
     id: target_version
     attributes:
-      label: Target Version / 目标版本
-      description: Please select the version this request is for. / 请选择这个建议面向的版本。
+      label: Target Minecraft Versions / 目标 Minecraft 版本
+      description: Select all versions this suggestion applies to. / 请选择建议适用的版本（可多选）。
+      multiple: true
       options:
+        - "26.4.1"
+        - "26.1.2"
         - "1.21.1"
         - "1.20.1"
     validations:
