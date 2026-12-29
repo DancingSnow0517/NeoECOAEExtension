@@ -57,6 +57,7 @@ public final class StorageInterfaceUI {
         private final ECOMachineInterfaceBlockEntity<NEStorageCluster> host;
         private final Player player;
         private final LongSupplier transferred;
+        private final UIElement root = new UIElement();
         private final BindableValue<Integer> mode = new BindableValue<>(0);
         private float fontSize = 6;
 
@@ -70,7 +71,6 @@ public final class StorageInterfaceUI {
         public UIElement createCustom(JsonObject definition) {
             return switch (definition.get("custom").getAsString()) {
                 case "interface_root" -> {
-                    UIElement root = new UIElement();
                     if (definition.has("font_size")) fontSize = definition.get("font_size").getAsFloat();
                     mode.setValue(host.getStorageInterfaceMode().ordinal());
                     mode.bind(DataBindingBuilder.intValS2C(() -> host.getStorageInterfaceMode().ordinal())
@@ -80,8 +80,15 @@ public final class StorageInterfaceUI {
                     yield root;
                 }
                 case "toolbar" -> HostSideButtonBar.left(
-                    CreativeStorageInputButton.create(host::isIgnoringCreativeStorageInput, host::toggleIgnoreCreativeStorageInput),
-                    StorageBusExclusionButton.create(host::isExcludingStorageBusContainers, host::toggleExcludeStorageBusContainers));
+                        CreativeStorageInputButton.create(
+                                host::isIgnoringCreativeStorageInput,
+                                checkedToggle(host::toggleIgnoreCreativeStorageInput)
+                        ),
+                        StorageBusExclusionButton.create(
+                                host::isExcludingStorageBusContainers,
+                                checkedToggle(host::toggleExcludeStorageBusContainers)
+                        )
+                );
                 case "title" -> label(() -> GuiTitleProvider.title(host.getBlockState(),
                     Component.translatable("gui.neoecoae.storage_interface.title")), fontSize);
                 case "mode_caption" -> modeCaption();
@@ -101,6 +108,14 @@ public final class StorageInterfaceUI {
                 case "resource_filters" -> new StorageResourceFilterGrid(host, player);
                 case "player_inventory" -> StorageHostUI.playerInventory();
                 default -> throw new IllegalArgumentException("Unknown storage interface node: " + definition);
+            };
+        }
+
+        private Runnable checkedToggle(Runnable toggle) {
+            return () -> {
+                if (canEdit(root, host, player)) {
+                    toggle.run();
+                }
             };
         }
 
