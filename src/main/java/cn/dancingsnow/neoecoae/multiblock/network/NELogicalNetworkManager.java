@@ -318,17 +318,7 @@ public final class NELogicalNetworkManager {
         if (network == null) {
             return;
         }
-        IntArrayList assignedFrequencies = new IntArrayList();
-        for (NECraftingCluster other : clusters) {
-            if (other == cluster || networkObject(other) != network) {
-                continue;
-            }
-            var otherController = other.getController();
-            if (otherController != null && otherController.hasNetworkFrequency()) {
-                assignedFrequencies.add(otherController.getNetworkFrequency());
-            }
-        }
-        controller.assignNetworkFrequency(NEFrequencyAllocator.allocate(assignedFrequencies));
+        controller.assignNetworkFrequency(allocateFrequency(cluster, clusters, network));
     }
 
     private static void assignComputationFrequencyIfNeeded(
@@ -343,17 +333,33 @@ public final class NELogicalNetworkManager {
         if (network == null) {
             return;
         }
-        IntArrayList assignedFrequencies = new IntArrayList();
-        for (NEComputationCluster other : clusters) {
+        controller.assignNetworkFrequency(allocateFrequency(cluster, clusters, network));
+    }
+
+    private static int allocateFrequency(
+            NECluster<?> cluster,
+            Set<? extends NECluster<?>> clusters,
+            Object network
+    ) {
+        var assignedFrequencies = new IntArrayList();
+        for (var other : clusters) {
             if (other == cluster || networkObject(other) != network) {
                 continue;
             }
-            var otherController = other.getController();
-            if (otherController != null && otherController.hasNetworkFrequency()) {
-                assignedFrequencies.add(otherController.getNetworkFrequency());
+
+            if (other instanceof NECraftingCluster craftingCluster) {
+                var controller = craftingCluster.getController();
+                if (controller != null && controller.hasNetworkFrequency()) {
+                    assignedFrequencies.add(controller.getNetworkFrequency());
+                }
+            } else if (other instanceof NEComputationCluster computationCluster) {
+                var controller = computationCluster.getController();
+                if (controller != null && controller.hasNetworkFrequency()) {
+                    assignedFrequencies.add(controller.getNetworkFrequency());
+                }
             }
         }
-        controller.assignNetworkFrequency(NEFrequencyAllocator.allocate(assignedFrequencies));
+        return NEFrequencyAllocator.allocate(assignedFrequencies);
     }
 
     private static NetworkGroupKey craftingNetworkKey(NECraftingCluster cluster) {
