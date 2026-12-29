@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae;
 
+import cn.dancingsnow.neoecoae.api.integration.EcoIntegrationManager;
 import cn.dancingsnow.neoecoae.config.NEClientConfig;
 import cn.dancingsnow.neoecoae.config.NEServerConfig;
 import cn.dancingsnow.neoecoae.content.NEContent;
@@ -25,6 +26,7 @@ public final class NeoECOAE {
         LOGGER.info("Initializing {} ({})", MOD_ID, modContainer.getModInfo().getVersion());
 
         NEContent.register(modBus);
+        EcoIntegrationManager.INSTANCE.loadCommon(modBus, modContainer);
         modBus.addListener(ECONetwork::register);
         NeoForge.EVENT_BUS.addListener(LevelMultiblockRegistry::onLevelUnload);
 

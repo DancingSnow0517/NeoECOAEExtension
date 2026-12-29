@@ -90,7 +90,7 @@ public final class EcoStandardCellInventory implements EcoStorageCell {
         if (amount <= 0L || what.getType() != cellItem.cellType().keyType()) {
             return 0L;
         }
-        if (!matchesPartition(what)) {
+        if (!cellItem.isKeyAllowed(stack, what) || !matchesPartition(what)) {
             return 0L;
         }
 

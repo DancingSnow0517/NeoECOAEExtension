@@ -101,7 +101,8 @@ public final class StorageHostPanel {
         long totalTypes,
         ExactAmount usedBytes,
         long totalBytes,
-        boolean unbounded,
+        boolean unboundedBytes,
+        boolean unboundedTypes,
         int infiniteSuppliedCount
     ) {
     }
@@ -110,10 +111,11 @@ public final class StorageHostPanel {
         ExactAmount totalUsedBytes,
         long totalMaxBytes,
         boolean unbounded,
+        boolean infiniteDomainActive,
         List<ChannelStats> channels,
         List<AEKey> infiniteKeys
     ) {
-        static final LocalStats EMPTY = new LocalStats(ExactAmount.ZERO, 0L, false, List.of(), List.of());
+        static final LocalStats EMPTY = new LocalStats(ExactAmount.ZERO, 0L, false, false, List.of(), List.of());
 
         int totalCards() {
             return channels.size() + (infiniteKeys.isEmpty() ? 0 : 1);
@@ -800,8 +802,8 @@ public final class StorageHostPanel {
             }
             applyStackedSegments(BAR_INNER_WIDTH, resSegments, stats);
 
-            infActiveAnim.layout(l -> l.display(stats.unbounded() ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
-            infActiveBadge.layout(l -> l.display(stats.unbounded() ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
+            infActiveAnim.layout(l -> l.display(stats.infiniteDomainActive() ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
+            infActiveBadge.layout(l -> l.display(stats.infiniteDomainActive() ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
             infiniteResourcesWindow.updateKeys(stats.infiniteKeys());
             if (stats.infiniteKeys().isEmpty() && infiniteResourcesWindow.isOpen()) {
                 infiniteResourcesWindow.close();
@@ -856,7 +858,8 @@ public final class StorageHostPanel {
         long totalTypes = 0L;
         ExactAmount usedBytes = ExactAmount.ZERO;
         long totalBytes = 0L;
-        boolean unbounded = false;
+        boolean unboundedBytes = false;
+        boolean unboundedTypes = false;
     }
 
     private static LocalStats computeLocalStats(
@@ -868,6 +871,7 @@ public final class StorageHostPanel {
             return LocalStats.EMPTY;
         }
         boolean infiniteActive = snapshot.infiniteActive() || host.isInfiniteModeActive();
+        boolean anyUnboundedBytes = infiniteActive;
         Map<Identifier, ChannelAccumulator> channelAcc = new LinkedHashMap<>();
         Map<AEKeyType, Identifier> keyTypeToChannel = new LinkedHashMap<>();
         for (EcoCellType registered : NERegistries.ECO_CELL_TYPE) {
@@ -887,10 +891,12 @@ public final class StorageHostPanel {
                 ChannelAccumulator acc = channelAcc.computeIfAbsent(infCh.channelId(), k -> new ChannelAccumulator());
                 acc.usedTypes = saturatingAdd(acc.usedTypes, Math.max(0L, infCh.storedTypes()));
                 acc.usedBytes = acc.usedBytes.add(infCh.usedBytes());
-                acc.unbounded = true;
+                acc.unboundedBytes = true;
+                acc.unboundedTypes = true;
             }
             for (ChannelAccumulator acc : channelAcc.values()) {
-                acc.unbounded = true;
+                acc.unboundedBytes = true;
+                acc.unboundedTypes = true;
             }
         }
 
@@ -914,13 +920,18 @@ public final class StorageHostPanel {
             if (cell == null || cell.isInfinite()) {
                 continue;
             }
-            long ub = Math.max(0L, cell.usedBytes());
-            long tb = Math.max(0L, cell.totalBytes());
+            ExactAmount ub = cell.exactUsedBytes();
+            boolean cellUnbounded = cell.isUnboundedCapacity();
+            long tb = cellUnbounded ? 0L : Math.max(0L, cell.totalBytes());
             long ut = Math.max(0L, cell.usedTypes());
             long tt = Math.max(0L, cell.totalTypes());
 
             totalUsedBytes = totalUsedBytes.add(ub);
-            totalMaxBytes = saturatingAdd(totalMaxBytes, tb);
+            if (cellUnbounded) {
+                anyUnboundedBytes = true;
+            } else {
+                totalMaxBytes = saturatingAdd(totalMaxBytes, tb);
+            }
 
             Identifier channelId = NERegistries.ECO_CELL_TYPE.getKey(cell.cellType());
             if (channelId != null) {
@@ -928,7 +939,11 @@ public final class StorageHostPanel {
                 acc.usedTypes = saturatingAdd(acc.usedTypes, ut);
                 acc.totalTypes = saturatingAdd(acc.totalTypes, tt);
                 acc.usedBytes = acc.usedBytes.add(ub);
-                acc.totalBytes = saturatingAdd(acc.totalBytes, tb);
+                if (cellUnbounded) {
+                    acc.unboundedBytes = true;
+                } else {
+                    acc.totalBytes = saturatingAdd(acc.totalBytes, tb);
+                }
             }
         }
 
@@ -946,19 +961,21 @@ public final class StorageHostPanel {
             boolean showInInfinite = infiniteActive && (acc.usedTypes > 0L || acc.usedBytes.isPositive()
                 || StorageContent.CELL_TYPE_ITEM.getId().equals(entry.getKey())
                 || StorageContent.CELL_TYPE_FLUID.getId().equals(entry.getKey()));
-            if (showInInfinite || acc.usedTypes > 0L || acc.totalTypes > 0L || acc.usedBytes.isPositive() || acc.totalBytes > 0L) {
+            if (showInInfinite || acc.usedTypes > 0L || acc.totalTypes > 0L || acc.usedBytes.isPositive()
+                || acc.totalBytes > 0L || acc.unboundedBytes) {
                 channels.add(new ChannelStats(
                     entry.getKey(),
                     acc.usedTypes,
                     acc.totalTypes,
                     acc.usedBytes,
                     acc.totalBytes,
-                    acc.unbounded,
+                    acc.unboundedBytes,
+                    acc.unboundedTypes,
                     infiniteByChannel.getOrDefault(entry.getKey(), 0)
                 ));
             }
         }
-        return new LocalStats(totalUsedBytes, totalMaxBytes, infiniteActive, channels, List.copyOf(infiniteKeySet));
+        return new LocalStats(totalUsedBytes, totalMaxBytes, anyUnboundedBytes, infiniteActive, channels, List.copyOf(infiniteKeySet));
     }
 
     private static long saturatingAdd(long a, long b) {
@@ -1251,7 +1268,9 @@ public final class StorageHostPanel {
 
     private static void applyTypeCard(TypeCardWidgets card, ChannelStats ch) {
         card.root.layout(l -> l.display(TaffyDisplay.FLEX));
-        boolean isFluid = StorageContent.CELL_TYPE_FLUID.getId().equals(ch.channelId());
+        EcoCellType cellType = NERegistries.ECO_CELL_TYPE.getValue(ch.channelId());
+        boolean isFluid = StorageContent.CELL_TYPE_FLUID.getId().equals(ch.channelId())
+            || (cellType != null && AEKeyType.fluids().equals(cellType.keyType()));
         card.icon.removeClass("eco-host-icon-item");
         card.icon.removeClass("eco-host-icon-fluid");
         card.icon.removeClass("eco-host-icon-infinite");
@@ -1271,13 +1290,13 @@ public final class StorageHostPanel {
         card.typesBar.setVisible(true);
         card.bytesBar.setVisible(true);
 
-        card.typesText.setText(coloredRatio(ch.usedTypes(), ch.totalTypes(), ch.unbounded()));
-        card.bytesText.setText(coloredBytesRatio(ch.usedBytes(), ch.totalBytes(), ch.unbounded()));
+        card.typesText.setText(coloredRatio(ch.usedTypes(), ch.totalTypes(), ch.unboundedTypes()));
+        card.bytesText.setText(coloredBytesRatio(ch.usedBytes(), ch.totalBytes(), ch.unboundedBytes()));
 
-        float typesRatio = ch.unbounded() ? 1.0F : EcoHostFormat.usageRatio(ch.usedTypes(), ch.totalTypes());
-        float bytesRatio = ch.unbounded() ? 1.0F : EcoHostFormat.usageRatio(ch.usedBytes().toLongClamped(), ch.totalBytes());
-        card.typesBar.setRatio(typesRatio, ch.unbounded() || ch.usedTypes() > 0L);
-        card.bytesBar.setRatio(bytesRatio, ch.unbounded() || ch.usedBytes().isPositive());
+        float typesRatio = ch.unboundedTypes() ? 1.0F : EcoHostFormat.usageRatio(ch.usedTypes(), ch.totalTypes());
+        float bytesRatio = ch.unboundedBytes() ? 1.0F : EcoHostFormat.usageRatio(ch.usedBytes().toLongClamped(), ch.totalBytes());
+        card.typesBar.setRatio(typesRatio, ch.unboundedTypes() || ch.usedTypes() > 0L);
+        card.bytesBar.setRatio(bytesRatio, ch.unboundedBytes() || ch.usedBytes().isPositive());
     }
 
     private static void applyInfiniteCard(TypeCardWidgets card, List<AEKey> keys) {
@@ -1452,23 +1471,23 @@ public final class StorageHostPanel {
     }
 
     private static HoverTooltips channelCardTooltip(ChannelStats ch) {
-        double bytesRatio = ch.unbounded()
+        double bytesRatio = ch.unboundedBytes()
             ? 1.0D
             : EcoHostFormat.usageRatio(ch.usedBytes().toLongClamped(), ch.totalBytes());
         int accent = channelAccentColor(ch.channelId()) | 0xFF000000;
-        Badge badge = ch.unbounded() ? Badge.purple(Component.literal("∞")) : ratioBadge(bytesRatio);
+        Badge badge = ch.unboundedBytes() ? Badge.purple(Component.literal("∞")) : ratioBadge(bytesRatio);
         EcoTooltip.Builder b = EcoTooltip.builder()
             .header(channelDisplayName(ch.channelId()), badge)
             .progressBar(bytesRatio, accent, accent)
             .divider()
             .kv(
                 Component.translatable("gui.neoecoae.tooltip.types"),
-                EcoHostFormat.compactAmount(ch.usedTypes()) + " / " + (ch.unbounded() ? "∞" : EcoHostFormat.compactAmount(ch.totalTypes())),
+                EcoHostFormat.compactAmount(ch.usedTypes()) + " / " + (ch.unboundedTypes() ? "∞" : EcoHostFormat.compactAmount(ch.totalTypes())),
                 EcoTooltip.COLOR_BLUE
             )
             .kv(
                 Component.translatable("gui.neoecoae.tooltip.bytes"),
-                EcoHostFormat.fullNumber(ch.usedBytes()) + " / " + (ch.unbounded() ? "∞" : EcoHostFormat.fullNumber(ch.totalBytes())),
+                EcoHostFormat.fullNumber(ch.usedBytes()) + " / " + (ch.unboundedBytes() ? "∞" : EcoHostFormat.fullNumber(ch.totalBytes())),
                 EcoTooltip.COLOR_PINK
             );
         if (ch.infiniteSuppliedCount() > 0) {
@@ -1564,15 +1583,15 @@ public final class StorageHostPanel {
         boolean formed = host.isMultiblockFormed();
         List<Component> lines = new ArrayList<>();
         lines.add(Component.translatable(
-            s.unbounded()
+            s.infiniteDomainActive()
                 ? "gui.neoecoae.storage.host.domain_infinite"
                 : (formed ? "gui.neoecoae.storage.host.domain_normal" : "gui.neoecoae.storage.status_unformed")
-        ).withStyle(s.unbounded() ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.WHITE));
+        ).withStyle(s.infiniteDomainActive() ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.WHITE));
         java.util.UUID domainId = host.infiniteDomainId();
         if (domainId != null) {
             lines.add(Component.literal("UUID: " + domainId).withStyle(ChatFormatting.AQUA));
         }
-        if (formed && host.supportsInfiniteStorage() && !s.unbounded()) {
+        if (formed && host.supportsInfiniteStorage() && !s.infiniteDomainActive()) {
             long installed = host.infiniteComponentSlot().getAmountAsLong(0);
             long missingComps = Math.max(0L, EcoStorageSystemBlockEntity.INFINITE_COMPONENT_REQUIRED - installed);
             if (missingComps > 0L) {

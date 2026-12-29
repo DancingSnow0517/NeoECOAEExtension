@@ -11,12 +11,9 @@ import net.minecraft.world.item.CreativeModeTab;
  */
 public final class NECreativeTabs {
     public static final RegistryEntry<CreativeModeTab, CreativeModeTab> MAIN = REGISTRUM
-        .defaultCreativeTab("main", builder -> builder.icon(CoreItems.ENERGIZED_CRYSTAL::asStack))
+        .defaultCreativeTab("main", () -> CoreItems.ENERGIZED_CRYSTAL)
+        .lang("Neo ECO AE Extension")
         .register();
-
-    static {
-        REGISTRUM.defaultCreativeTab(MAIN);
-    }
 
     private NECreativeTabs() {
     }

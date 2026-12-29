@@ -6,8 +6,10 @@ import cn.dancingsnow.neoecoae.api.storage.EcoCellType;
 import dev.anvilcraft.lib.v2.registrum.AbstractRegistrum;
 import dev.anvilcraft.lib.v2.registrum.builders.AbstractBuilder;
 import dev.anvilcraft.lib.v2.registrum.builders.BuilderCallback;
+import dev.anvilcraft.lib.v2.registrum.providers.ProviderType;
 import dev.anvilcraft.lib.v2.registrum.util.entry.RegistryEntry;
 import java.util.Objects;
+import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.registries.DeferredHolder;
 
@@ -16,7 +18,7 @@ import net.neoforged.neoforge.registries.DeferredHolder;
  */
 public final class EcoCellTypeBuilder<P>
     extends AbstractBuilder<EcoCellType, EcoCellType, P, EcoCellTypeBuilder<P>> {
-    private final AEKeyType keyType;
+    private final Supplier<AEKeyType> keyTypeSupplier;
     private Component displayName;
     private int maxTypes = 63;
     private int accentColor = 0xFF3CABFF;
@@ -27,10 +29,10 @@ public final class EcoCellTypeBuilder<P>
         P parent,
         String name,
         BuilderCallback callback,
-        AEKeyType keyType
+        Supplier<AEKeyType> keyTypeSupplier
     ) {
         super(owner, parent, name, callback, NERegistries.Keys.ECO_CELL_TYPE);
-        this.keyType = Objects.requireNonNull(keyType, "keyType");
+        this.keyTypeSupplier = Objects.requireNonNull(keyTypeSupplier, "keyTypeSupplier");
         this.displayName = Component.translatable("cell_type." + owner.getModid() + "." + name);
     }
 
@@ -54,9 +56,14 @@ public final class EcoCellTypeBuilder<P>
         return this;
     }
 
+    public EcoCellTypeBuilder<P> lang(String name) {
+        String key = "cell_type." + getOwner().getModid() + "." + getName();
+        return setData(ProviderType.LANG, (ctx, prov) -> prov.add(key, name));
+    }
+
     @Override
     protected EcoCellType createEntry() {
-        return new EcoCellType(keyType, displayName, maxTypes, accentColor, visible);
+        return new EcoCellType(keyTypeSupplier.get(), displayName, maxTypes, accentColor, visible);
     }
 
     @Override

@@ -48,8 +48,10 @@ public final class EcoDriveProvider {
                     ? drive.mountedCell(host)
                     : cellItem.openCell(stack, null);
                 if (cell != null) {
-                    data.putLong("usedBytes", cell.usedBytes());
-                    data.putLong("totalBytes", cell.totalBytes());
+                    if (!cell.isUnboundedCapacity()) {
+                        data.putLong("usedBytes", cell.usedBytes());
+                        data.putLong("totalBytes", cell.totalBytes());
+                    }
                     data.putLong("storedItemTypes", cell.usedTypes());
                     data.putLong("totalItemTypes", cell.totalTypes());
                     data.putBoolean("infiniteTypeCapacity", cell.totalTypes() <= 0L);

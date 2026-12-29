@@ -5,6 +5,7 @@ import appeng.core.localization.ButtonToolTips;
 import appeng.core.localization.Tooltips;
 import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.api.client.EcoCellModels;
+import cn.dancingsnow.neoecoae.api.integration.EcoIntegrationManager;
 import cn.dancingsnow.neoecoae.api.workstation.WorkstationModule;
 import cn.dancingsnow.neoecoae.block.workstation.IntegratedWorkingStationBlock;
 import cn.dancingsnow.neoecoae.block.entity.workstation.LargeIntegratedWorkingStationBlockEntity;
@@ -44,6 +45,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.ClientHooks;
@@ -69,8 +71,9 @@ public final class NeoECOAEClient {
         MENU_SCREENS.registerScreen(NEMenus.CRAFT_CONFIRM, ModularUIContainerScreen::new);
     }
 
-    public NeoECOAEClient(IEventBus modBus) {
+    public NeoECOAEClient(IEventBus modBus, ModContainer modContainer) {
         MENU_SCREENS.register(modBus);
+        EcoIntegrationManager.INSTANCE.loadClient(modBus, modContainer);
         modBus.addListener(EcoTextures::onLoadBuiltinResource);
         modBus.addListener(NeoECOAEClient::onClientSetup);
         modBus.addListener(NeoECOAEClient::onRegisterBlockTintSources);

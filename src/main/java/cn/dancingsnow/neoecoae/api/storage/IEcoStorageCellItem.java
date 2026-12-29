@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.api.storage;
 
+import appeng.api.stacks.AEKey;
 import appeng.api.storage.cells.CellState;
 import appeng.api.storage.cells.ICellWorkbenchItem;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
@@ -24,7 +25,18 @@ public interface IEcoStorageCellItem extends ICellWorkbenchItem {
 
     boolean isInfinite();
 
+    default boolean isUnboundedCapacity() {
+        return false;
+    }
+
     boolean isInfiniteStorageEligible();
+
+    /**
+     * Optional key validation hook (e.g. rejecting radioactive chemicals). Defaults to allowing all keys.
+     */
+    default boolean isKeyAllowed(ItemStack stack, AEKey what) {
+        return true;
+    }
 
     EcoStorageCell openCell(ItemStack stack, @Nullable Runnable onChanged);
 

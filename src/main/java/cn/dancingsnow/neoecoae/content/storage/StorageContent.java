@@ -78,6 +78,7 @@ public final class StorageContent {
     public static final EcoCellTypeEntry CELL_TYPE_ITEM = REGISTRUM
         .ecoCellType("item", AEKeyType.items())
         .displayName(Component.translatable("cell_type.neoecoae.item"))
+        .lang("Item")
         .maxTypes(315)
         .accentColor(0xFFFFAC38)
         .register();
@@ -85,6 +86,7 @@ public final class StorageContent {
     public static final EcoCellTypeEntry CELL_TYPE_FLUID = REGISTRUM
         .ecoCellType("fluid", AEKeyType.fluids())
         .displayName(Component.translatable("cell_type.neoecoae.fluid"))
+        .lang("Fluid")
         .maxTypes(25)
         .accentColor(0xFF4EC2FF)
         .register();
@@ -451,84 +453,6 @@ public final class StorageContent {
         .validBlock(ENERGY_CELL_L9)
         .onRegister(type -> AEBaseBlockEntity.registerBlockEntityItem(type, ENERGY_CELL_L9.get().asItem()))
         .register();
-
-    static {
-        REGISTRUM.addRawLang("cell_type.neoecoae.item", "Item");
-        REGISTRUM.addRawLang("cell_type.neoecoae.fluid", "Fluid");
-        REGISTRUM.addRawLang("tooltip.neoecoae.cell.priority", "Priority: %s");
-        REGISTRUM.addRawLang("tooltip.neoecoae.infinite_component.header", "L9 Infinite Storage Activation Core");
-        REGISTRUM.addRawLang("tooltip.neoecoae.infinite_component.components", "Insert 64 into an L9 Storage Subsystem Host");
-        REGISTRUM.addRawLang("tooltip.neoecoae.infinite_component.matrices", "Requires at least 12 empty standard L9 Storage Matrices");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.status_formed", "Formed: %s Drives, %s Energy Cells");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.status_unformed", "Unformed (use Auto-Builder to assemble)");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.title", "Storage Controller");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.drive_page", "%s Drives (%s/%s)");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.drive_empty", "Empty Drive Bay");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.drive_empty_hint", "Click with an ECO Storage Matrix to install");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.cell_bytes", "Bytes: %s / %s");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.cell_types", "Types: %s / %s");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.cell_priority_tooltip", "Priority: %s (Effective: %s)");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.cell_middle_click_hint", "Middle-click to edit priority");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.energy_short", "Energy stored: %s / %s AE");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.drain_short", "Total energy: %s AE/t");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.energy_tooltip", "Energy stored: %s / %s AE");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.drain_tooltip", "Total energy: %s AE/t");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.bytes_short", "Total bytes: %s / %s");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.bytes_tooltip", "Total bytes: %s / %s");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.usage_tooltip", "Usage: %s");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.resource_distribution", "Resource distribution");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.resource_share", "%s: %s B (%s)");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.domain_normal", "Storage Domain: Normal");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.domain_infinite", "Storage Domain: Infinite");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.missing_components", "Need %s more Infinite Storage Components");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.missing_disks", "Need %s more empty L9 Storage Matrices");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.infinite_member_hint", "Active member of L9 Infinite Storage Domain");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.priority_line", "Host Priority: %s");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.mode_line", "Mode: %s");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.builder_hint", "Preview, mirror and build the Storage Subsystem");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.infinite_slot_title", "Infinite Storage Component Slot");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.infinite_card_name", "Infinite");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.infinite_card_title", "Infinite Resources (%s)");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.infinite_card_more", "... and %s more");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.infinite_card_hint", "Click to view all");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.channel_infinite_supplied", "Infinite supplied: %s");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.infinite_window.title", "Infinite Resources");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.infinite_window.close", "Close");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.infinite_window.footer", "%s infinite resources");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.infinite_window.footer_range", "Showing %s-%s of %s");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.host.infinite_supply_line", "∞ Infinite Supply (%s)");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_priority.close", "Close Priority");
-        REGISTRUM.addRawLang("gui.neoecoae.storage.cell.priority.title", "Matrix Priority");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.title", "Storage Subsystem I/O Port");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.mode.storage", "Storage");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.mode.input", "Input");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.mode.output", "Output");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.structure", "Infinite");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.infinite_ready", "Ready");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.infinite_unavailable", "Not ready");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.network", "Network");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.connected", "Online");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.disconnected", "Offline");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.transfer", "Transfer: %s/tick");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.filter.title", "Resource Filters");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.filter.hint", "Left-click: Set | Right-click: Clear");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.filter.edit",
-            "Left-click with a sample to set; right-click to clear. Fluid containers select the fluid; Shift selects the item.");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.filter.rule",
-            "Input/output: an empty list allows all resources; otherwise only exact matches pass. Storage mode does not use this filter.");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.filter.unavailable",
-            "This saved resource is unavailable. Clear or replace the filter to change it.");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.ignore_creative.on", "Ignore creative cell input: On");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.ignore_creative.off", "Ignore creative cell input: Off");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.ignore_creative.description",
-            "Input mode only: skip resources whose stored amount does not change after extraction");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.exclude_storage_bus.on",
-            "Exclude storage bus containers: On");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.exclude_storage_bus.off",
-            "Exclude storage bus containers: Off");
-        REGISTRUM.addRawLang("gui.neoecoae.storage_interface.exclude_storage_bus.description",
-            "Input and output modes: skip storage exposed through ME storage buses");
-    }
 
     private StorageContent() {
     }

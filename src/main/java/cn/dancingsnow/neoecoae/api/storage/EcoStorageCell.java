@@ -27,7 +27,22 @@ public interface EcoStorageCell extends StorageCell {
     boolean isInfinite();
 
     /**
-     * Exact stored amount for {@code key}, returning {@link ExactAmount#INFINITE} for unbounded sources.
+     * Exact byte consumption (arbitrary precision for unbounded-capacity cells such as Digital Singularity).
+     */
+    default ExactAmount exactUsedBytes() {
+        return ExactAmount.of(Math.max(0L, usedBytes()));
+    }
+
+    /**
+     * Whether this real stored-inventory cell has unbounded byte capacity (distinct from
+     * {@link #isInfinite()}, which denotes an infinite resource source).
+     */
+    default boolean isUnboundedCapacity() {
+        return false;
+    }
+
+    /**
+     * Exact stored amount for {@code key}, returning {@link ExactAmount#ZERO} when absent.
      */
     default ExactAmount exactAmount(AEKey key) {
         KeyCounter stacks = new KeyCounter();
@@ -40,6 +55,6 @@ public interface EcoStorageCell extends StorageCell {
      * Unbounded/creative cells always return {@code false}.
      */
     default boolean isInfiniteStorageEligible() {
-        return !isInfinite() && usedBytes() == 0L && usedTypes() == 0L;
+        return !isInfinite() && !isUnboundedCapacity() && usedBytes() == 0L && usedTypes() == 0L;
     }
 }

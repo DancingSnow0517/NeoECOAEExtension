@@ -9,6 +9,7 @@ import cn.dancingsnow.neoecoae.content.core.CoreTools;
 import cn.dancingsnow.neoecoae.content.crafting.CraftingContent;
 import cn.dancingsnow.neoecoae.content.storage.StorageContent;
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
+import cn.dancingsnow.neoecoae.data.lang.NELangData;
 import cn.dancingsnow.neoecoae.data.recipe.NERecipeData;
 import cn.dancingsnow.neoecoae.data.worldgen.NEWorldgen;
 import net.neoforged.bus.api.IEventBus;
@@ -41,6 +42,7 @@ public final class NEContent {
         CraftingContent.init();
         ComputationContent.init();
         NEWorldgen.init();
+        NELangData.init();
         NERecipeData.init();
     }
 }
