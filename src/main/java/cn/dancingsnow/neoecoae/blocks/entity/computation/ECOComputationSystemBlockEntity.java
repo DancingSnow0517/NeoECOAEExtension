@@ -563,22 +563,14 @@ public class ECOComputationSystemBlockEntity extends NEBlockEntity<NEComputation
 
         int maxInsertions = Math.min(8, stack.getCount());
         int inserted = 0;
-        for (var drive : cluster.getUpperDrives()) {
-            if (inserted >= maxInsertions) {
-                break;
-            }
-            if (drive.getCellStack() == null && drive.isItemValid(stack)) {
-                drive.setCellStack(stack.copyWithCount(1));
-                inserted++;
-            }
-        }
-        for (var drive : cluster.getLowerDrives()) {
-            if (inserted >= maxInsertions) {
-                break;
-            }
-            if (drive.getCellStack() == null && drive.isItemValid(stack)) {
-                drive.setCellStack(stack.copyWithCount(1));
-                inserted++;
+        for (var row : List.of(cluster.getUpperDrives(), cluster.getLowerDrives())) {
+            for (var drive : row) {
+                if (inserted >= maxInsertions) {
+                    return inserted;
+                }
+                if (drive.getCellStack() == null && drive.isItemValid(stack) && drive.tryInsertCell(stack)) {
+                    inserted++;
+                }
             }
         }
         return inserted;

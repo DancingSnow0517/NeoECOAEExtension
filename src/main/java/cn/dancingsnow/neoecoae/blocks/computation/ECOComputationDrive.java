@@ -29,37 +29,64 @@ public class ECOComputationDrive extends NEBlock<ECOComputationDriveBlockEntity>
     }
 
     @Override
-    protected InteractionResult useItemOn(ItemStack heldItem, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
-        if (ECOComputationCells.describe(heldItem) != null) {
-            if (level.getBlockEntity(pos) instanceof ECOComputationDriveBlockEntity be) {
-                if (be.getCellStack() == null) {
-                    if (level.isClientSide) return InteractionResult.SUCCESS;
-                    be.setCellStack(heldItem.copyWithCount(1));
-                    if (!player.isCreative()) {
-                        heldItem.shrink(1);
-                        if (heldItem.isEmpty()) {
-                            player.setItemInHand(hand, ItemStack.EMPTY);
-                        }
-                    }
-                    return InteractionResult.sidedSuccess(level.isClientSide());
-                }
+    protected InteractionResult useItemOn(
+            ItemStack heldItem,
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Player player,
+            InteractionHand hand,
+            BlockHitResult hit
+    ) {
+        if (ECOComputationCells.describe(heldItem) == null
+                || !(level.getBlockEntity(pos) instanceof ECOComputationDriveBlockEntity drive)
+                || drive.getCellStack() != null) {
+            return InteractionResult.PASS;
+        }
+        if (level.isClientSide) {
+            return InteractionResult.SUCCESS;
+        }
+        if (!drive.tryInsertCell(heldItem)) {
+            return InteractionResult.FAIL;
+        }
+
+        if (!player.isCreative()) {
+            heldItem.shrink(1);
+            if (heldItem.isEmpty()) {
+                player.setItemInHand(hand, ItemStack.EMPTY);
             }
         }
-        return InteractionResult.PASS;
+        return InteractionResult.CONSUME;
     }
 
     @Override
-    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
-        if (level.getBlockEntity(pos) instanceof ECOComputationDriveBlockEntity be) {
-            if (be.getCellStack() != null && player.isShiftKeyDown()) {
-                if (level.isClientSide) return InteractionResult.SUCCESS;
-                ItemStack cellStack = be.getCellStack();
-                be.setCellStack(null);
-                player.setItemInHand(InteractionHand.MAIN_HAND, cellStack);
-                return InteractionResult.sidedSuccess(level.isClientSide());
-            }
+    protected InteractionResult useWithoutItem(
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Player player,
+            BlockHitResult hitResult
+    ) {
+        if (!(level.getBlockEntity(pos) instanceof ECOComputationDriveBlockEntity drive)) {
+            return InteractionResult.PASS;
         }
-        return InteractionResult.PASS;
+        var cell = drive.getCellStack();
+        if (cell == null || !player.isShiftKeyDown()) {
+            return InteractionResult.PASS;
+        }
+        if (level.isClientSide) {
+            return InteractionResult.SUCCESS;
+        }
+        if (!drive.canExtractCell()) {
+            return InteractionResult.FAIL;
+        }
+
+        drive.setCellStack(null);
+        if (drive.getCellStack() != null) {
+            return InteractionResult.FAIL;
+        }
+        player.setItemInHand(InteractionHand.MAIN_HAND, cell);
+        return InteractionResult.CONSUME;
     }
 
     @Override

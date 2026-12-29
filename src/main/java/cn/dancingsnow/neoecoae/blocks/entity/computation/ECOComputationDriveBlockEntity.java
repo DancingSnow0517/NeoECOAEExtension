@@ -70,6 +70,18 @@ public class ECOComputationDriveBlockEntity
         super(type, pos, blockState, cn.dancingsnow.neoecoae.multiblock.calculator.NEComputationClusterCalculator::new);
     }
 
+    /** Installs one cell from a validated stack. The caller consumes it only on success. */
+    public boolean tryInsertCell(ItemStack source) {
+        if (source.isEmpty() || getCellStack() != null) {
+            return false;
+        }
+
+        var cell = source.copyWithCount(1);
+        setCellStack(cell);
+        var installed = getCellStack();
+        return installed != null && installed.getCount() == 1 && ItemStack.matches(cell, installed);
+    }
+
     @Override
     public void setCellStack(@Nullable ItemStack cellStack) {
         if (cellStack != null && !isItemValid(cellStack)) return;
