@@ -2,7 +2,6 @@ package cn.dancingsnow.neoecoae.gui.crafting;
 
 import cn.dancingsnow.neoecoae.multiblock.network.NEFrequencyAllocator;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.utils.ModularUITooltipComponent;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -24,11 +23,11 @@ final class VirtualModeStatusCard {
     }
 
     static ModularUITooltipComponent create(Component status) {
-        Map<String, Object[]> reasons = reasons(status);
+        var reasons = HostStatusReasons.parse(status, REASON_PREFIX);
         int hostLimit = NEFrequencyAllocator.HOST_LIMIT;
         Object[] hostArgs = reasons.get("host_count");
-        int hosts = hostArgs == null ? hostLimit : intArg(hostArgs, 0, 0);
-        int limit = hostArgs == null ? hostLimit : Math.max(1, intArg(hostArgs, 1, hostLimit));
+        int hosts = hostArgs == null ? hostLimit : HostStatusReasons.intArg(hostArgs, 0, 0);
+        int limit = hostArgs == null ? hostLimit : Math.max(1, HostStatusReasons.intArg(hostArgs, 1, hostLimit));
         boolean hostsOk = hostArgs == null;
         int unmet = reasons.size();
 
@@ -71,29 +70,6 @@ final class VirtualModeStatusCard {
         boolean ok = !reasons.containsKey(key);
         card.checkRow(ok, Component.translatable(CARD + key));
         if (!ok) card.note(Component.translatable(CARD + key + ".missing"), CraftingListCard.DANGER);
-    }
-
-    private static Map<String, Object[]> reasons(Component status) {
-        Map<String, Object[]> reasons = new LinkedHashMap<>();
-        for (Component sibling : status.getSiblings()) {
-            if (sibling.getContents() instanceof TranslatableContents contents
-                && contents.getKey().startsWith(REASON_PREFIX)) {
-                reasons.put(contents.getKey().substring(REASON_PREFIX.length()), contents.getArgs());
-            }
-        }
-        return reasons;
-    }
-
-    private static int intArg(Object[] args, int index, int fallback) {
-        if (index >= args.length) return fallback;
-        Object arg = args[index];
-        if (arg instanceof Number number) return number.intValue();
-        String text = arg instanceof Component component ? component.getString() : String.valueOf(arg);
-        try {
-            return Integer.parseInt(text.trim());
-        } catch (NumberFormatException ignored) {
-            return fallback;
-        }
     }
 
     private static Component componentArg(Object[] args, int index) {
