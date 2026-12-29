@@ -297,17 +297,21 @@ public final class ECODurabilityBatchModel implements ECOReusableStateModel {
 
     @Override
     public List<GenericStack> batchRemainders(List<GenericStack> ordinaryRemainders, long crafts) {
-        KeyCounter counter = new KeyCounter();
-        for (GenericStack stack : ordinaryRemainders) {
-            if (!matchesObservedResult(stack.what())) {
-                counter.add(stack.what(), Math.multiplyExact(stack.amount(), crafts));
-            }
+        var returnedTools = transitions.stream()
+                .map(Transition::observedResult)
+                .filter(stack -> !stack.isEmpty())
+                .map(ECOKeyFactory::fromItemStack)
+                .toList();
+        var counter = new KeyCounter();
+        for (var stack : ECOBatchCraftingHelper.subtract(ordinaryRemainders, returnedTools)) {
+            counter.set(stack.what(), Math.multiplyExact(stack.amount(), crafts));
         }
+
         for (Transition transition : transitions) {
             ItemStack finalStack = transition.apply(crafts);
             if (!finalStack.isEmpty()) {
                 GenericStack result = ECOKeyFactory.fromItemStack(finalStack);
-                counter.add(result.what(), result.amount());
+                counter.set(result.what(), Math.addExact(counter.get(result.what()), result.amount()));
             }
         }
         return ECOFastPathStacks.copyCounter(counter);
@@ -450,11 +454,6 @@ public final class ECODurabilityBatchModel implements ECOReusableStateModel {
     private boolean matchesInitial(AEKey key) {
         return transitions.stream().anyMatch(transition ->
             ECOKeyFactory.fromItemStack(transition.initialStack()).what().equals(key));
-    }
-
-    private boolean matchesObservedResult(AEKey key) {
-        return transitions.stream().anyMatch(transition -> !transition.observedResult().isEmpty()
-            && ECOKeyFactory.fromItemStack(transition.observedResult()).what().equals(key));
     }
 
     public List<Transition> transitions() {

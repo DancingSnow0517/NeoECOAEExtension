@@ -20,6 +20,7 @@ import net.minecraft.nbt.NumericTag;
 import net.minecraft.nbt.ShortTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.ECOBatchCraftingHelper;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.verify.ECOFastPathStacks;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.state.reusable.ECOReusableStateModel;
 
@@ -87,19 +88,21 @@ public final class ECOStateTransitionBatchModel implements ECOReusableStateModel
 
     @Override
     public List<GenericStack> batchRemainders(List<GenericStack> ordinaryRemainders, long crafts) {
-        KeyCounter counter = new KeyCounter();
-        for (GenericStack stack : ordinaryRemainders) {
-            if (!matchesObservedResult(stack.what())) {
-                counter.add(stack.what(), Math.multiplyExact(stack.amount(), crafts));
-            }
+        var returnedStates = transitions.stream()
+                .map(transition -> ECOKeyFactory.fromItemStack(transition.observedResult()))
+                .toList();
+        var counter = new KeyCounter();
+        for (var stack : ECOBatchCraftingHelper.subtract(ordinaryRemainders, returnedStates)) {
+            counter.set(stack.what(), Math.multiplyExact(stack.amount(), crafts));
         }
+
         for (Transition transition : transitions) {
             long finalCount = Math.addExact(transition.initial.getCount(),
                 Math.multiplyExact(transition.countDelta, crafts));
             if (finalCount > 0L) {
                 ItemStack finalStack = transition.apply(crafts);
                 GenericStack result = ECOKeyFactory.fromItemStack(finalStack.copyWithCount(1));
-                counter.add(result.what(), finalCount);
+                counter.set(result.what(), Math.addExact(counter.get(result.what()), finalCount));
             }
         }
         return ECOFastPathStacks.copyCounter(counter);
@@ -148,11 +151,6 @@ public final class ECOStateTransitionBatchModel implements ECOReusableStateModel
     private boolean matchesInitial(AEKey key) {
         return transitions.stream().anyMatch(transition ->
             ECOKeyFactory.fromItemStack(transition.initial.copyWithCount(1)).what().equals(key));
-    }
-
-    private boolean matchesObservedResult(AEKey key) {
-        return transitions.stream().anyMatch(transition ->
-            ECOKeyFactory.fromItemStack(transition.observedResult.copyWithCount(1)).what().equals(key));
     }
 
     ItemStack applyTransition(int index, long crafts) {
