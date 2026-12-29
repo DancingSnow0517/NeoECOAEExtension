@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.materialize.ECOBatchMaterializer;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.ECOBatchCraftingHelper;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.verify.ECOFastPathStacks;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.state.reusable.ECOReusableStateModel;
@@ -159,7 +160,7 @@ public final class ECODurabilityBatchModel implements ECOReusableStateModel {
             AEItemKey observed = ECOKeyFactory.item(transition.observedResult());
             if (observed == null || !removeOne(totalRemainders, observed)) return null;
         }
-        totalRemainders = multiplyCounter(totalRemainders, crafts);
+        totalRemainders = ECOBatchMaterializer.scaleCounter(totalRemainders, crafts);
 
         long unallocatedUses = crafts;
         for (ToolStock tool : tools) {
@@ -267,14 +268,6 @@ public final class ECODurabilityBatchModel implements ECOReusableStateModel {
             .comparingInt((ToolStock stock) -> stock.stack().getDamageValue()).reversed()
             .thenComparing(stock -> ECOFastPathStacks.keySortId(stock.key())));
         return result.size() <= entryLimit ? result : result.subList(0, entryLimit);
-    }
-
-    private static KeyCounter multiplyCounter(KeyCounter source, long multiplier) {
-        KeyCounter result = new KeyCounter();
-        for (var entry : source) {
-            result.add(entry.getKey(), Math.multiplyExact(entry.getLongValue(), multiplier));
-        }
-        return result;
     }
 
     public record ToolPoolBatch(long craftCount, List<GenericStack> inputs, List<GenericStack> remainders) {

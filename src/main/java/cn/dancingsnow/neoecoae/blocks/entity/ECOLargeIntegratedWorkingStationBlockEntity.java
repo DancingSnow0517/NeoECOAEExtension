@@ -42,6 +42,7 @@ import cn.dancingsnow.neoecoae.all.NERecipeTypes;
 import cn.dancingsnow.neoecoae.achievement.ECOAdvancementService;
 import cn.dancingsnow.neoecoae.config.NEConfig;
 import cn.dancingsnow.neoecoae.api.me.output.ECOCraftingOutputRouter;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.materialize.ECOBatchMaterializer;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.ECOBatchCraftingHelper;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.verify.ECOFastPathStacks;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.lifecycle.ECOCraftingJobLifecycle;
@@ -1744,8 +1745,8 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                     }
                     continue;
                 }
-                inputPortion = scaleCounter(inputsPerCraft, taken);
-                outputPortion = scaleCounter(outputsPerCraft, taken);
+                inputPortion = ECOBatchMaterializer.scaleCounter(inputsPerCraft, taken);
+                outputPortion = ECOBatchMaterializer.scaleCounter(outputsPerCraft, taken);
                 ownedInputs = addCountersExact(batch.inputTotal, inputPortion);
                 ownedOutputs = addCountersExact(batch.outputTotal, outputPortion);
             } catch (ArithmeticException overflow) {
@@ -2326,7 +2327,10 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         if (remainderTotal == null) return null;
         KeyCounter outputTotal;
         try {
-            outputTotal = addCountersExact(scaleCounter(outputPerCraft, craftCount), remainderTotal);
+            outputTotal = addCountersExact(
+                    ECOBatchMaterializer.scaleCounter(outputPerCraft, craftCount),
+                    remainderTotal
+            );
         } catch (ArithmeticException overflow) {
             return null;
         }
@@ -2507,14 +2511,6 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             }
         }
         return exact;
-    }
-
-    private static KeyCounter scaleCounter(KeyCounter source, long multiplier) {
-        KeyCounter result = new KeyCounter();
-        for (var entry : source) {
-            result.add(entry.getKey(), Math.multiplyExact(entry.getLongValue(), multiplier));
-        }
-        return result;
     }
 
     private static boolean isCounterEmpty(KeyCounter counter) {
