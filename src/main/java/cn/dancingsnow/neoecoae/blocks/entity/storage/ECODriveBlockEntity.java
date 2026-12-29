@@ -11,6 +11,7 @@ import cn.dancingsnow.neoecoae.all.NEItems;
 import cn.dancingsnow.neoecoae.api.IECOTier;
 import cn.dancingsnow.neoecoae.api.storage.ECOStorageCells;
 import cn.dancingsnow.neoecoae.api.storage.IECOStorageCell;
+import cn.dancingsnow.neoecoae.api.storage.StoragePriority;
 import cn.dancingsnow.neoecoae.blocks.storage.ECODriveBlock;
 import cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageMember;
 import cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageTransfer;
@@ -507,8 +508,10 @@ public class ECODriveBlockEntity extends cn.dancingsnow.neoecoae.blocks.entity.N
                 && !infiniteOccupied
                 && !cluster.getController().queuesInfiniteMigration(cellInventory)
                 && !ECOInfiniteStorageMember.isSealed(cellStack)) {
-                int priority = cn.dancingsnow.neoecoae.gui.storage.StoragePriority.mountPriority(
-                    cluster.getController().getStoragePriority(), getConfiguredCellPriority());
+                int priority = StoragePriority.mountPriority(
+                        cluster.getController().getStoragePriority(),
+                        getConfiguredCellPriority()
+                );
                 storageMounts.mount(cellInventory, priority);
                 mounted = true;
                 updateCellState();

@@ -259,6 +259,8 @@ Register handlers with `ECOStorageCells.register(IECOCellHandler)`. `getCellInve
 
 For `ICellHost`, install exactly one valid cell; null requests removal, while `ItemStack.EMPTY` does not. Check `isItemValid/canExtractCell`, call void `setCellStack`, then re-read the slot before transferring source/old-cell ownership. Do not mutate its returned live stack. [IECOStoragePriorityHost.setStoragePriority](../src/main/java/cn/dancingsnow/neoecoae/api/storage/IECOStoragePriorityHost.java) saves and refreshes mounts on the server.
 
+Addon drives should mount cells with [`StoragePriority.mountPriority(hostPriority, cellPriority)`](../src/main/java/cn/dancingsnow/neoecoae/api/storage/StoragePriority.java). It adds the signed cell offset to the host priority and clamps the sum to the `int` range. When the host priority is `Integer.MAX_VALUE`, an offset of `0` preserves that value. The infinite storage view passes `false` to the boolean overload and receives `Integer.MAX_VALUE - 1` in this case. The deprecated `gui.storage.StoragePriority` forwards to the API for binary compatibility.
+
 `ECOBigIntegerStorage.insert(storage, key, amount, mode, source)` returns the **inserted amount**, not the remainder. Within long it uses normal AE2 insertion. Beyond long it prefers exact storage; otherwise it attempts one `Long.MAX_VALUE` segment without looping. Exact implementations must return an amount between zero and the offered total. `extract(...)` returns the amount actually extracted and prefers `extractBigInteger`; its default implementation extracts at most `Long.MAX_VALUE` through the ordinary API, without draining the full request automatically.
 
 | Optional capability | Requirement |

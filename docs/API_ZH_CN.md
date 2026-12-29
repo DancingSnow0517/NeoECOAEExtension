@@ -259,6 +259,8 @@ FastPath true 表示整批接收；false 或普通异常保证未接收，可由
 
 `ICellHost` 的安装参数为恰好一张有效盘，移除参数为 null；`ItemStack.EMPTY` 不是移除请求。先查询 `isItemValid/canExtractCell`，调用 void 的 `setCellStack` 后重读槽位确认，再转移源/旧盘。不要直接修改 `getCellStack()` 返回的活栈。[IECOStoragePriorityHost.setStoragePriority](../src/main/java/cn/dancingsnow/neoecoae/api/storage/IECOStoragePriorityHost.java) 在服务端保存并刷新挂载。
 
+附属驱动器挂载存储盘时，请使用 [`StoragePriority.mountPriority(hostPriority, cellPriority)`](../src/main/java/cn/dancingsnow/neoecoae/api/storage/StoragePriority.java)。该方法将主机优先级与单盘的有符号偏移量相加，超出 `int` 范围时取对应的上下限。主机优先级为 `Integer.MAX_VALUE` 时，偏移量 `0` 保持该值。无限存储视图调用布尔重载并传入 `false`，此时得到 `Integer.MAX_VALUE - 1`。已弃用的 `gui.storage.StoragePriority` 保留为二进制兼容入口，转调上述 API。
+
 `ECOBigIntegerStorage.insert(storage, key, amount, mode, source)` 返回**已插入数量**，剩余量为提供量减去返回值。long 范围使用普通 AE2 插入；超 long 时优先精确库存，否则仅尝试一段 `Long.MAX_VALUE`，不会自动循环搬完。精确实现返回值必须在 0 与提供量之间。`extract(...)` 返回实际提取量，优先调用 `extractBigInteger`；默认实现只执行至多 `Long.MAX_VALUE` 的普通提取，不保证一次取完。
 
 | 可选能力 | 条件 |

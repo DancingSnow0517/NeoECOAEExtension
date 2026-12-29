@@ -4,7 +4,11 @@ package cn.dancingsnow.neoecoae.api.storage;
 public final class StoragePriority {
     private StoragePriority() {}
 
-    /** Reserve the upper slot for marked bulk cells, including at the integer ceiling. */
+    /**
+     * Applies the legacy bulk cell rule. A marked cell gains one level, up to {@link Integer#MAX_VALUE}.
+     * The infinite storage view uses {@code false}, which caps the priority at {@code Integer.MAX_VALUE - 1}.
+     * Use {@link #mountPriority(int, int)} for cells with a configured offset.
+     */
     public static int mountPriority(int hostPriority, boolean markedBulk) {
         return markedBulk ? adjust(hostPriority, 1) : Math.min(hostPriority, Integer.MAX_VALUE - 1);
     }
