@@ -5,11 +5,13 @@ import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 
 import cn.dancingsnow.neoecoae.platform.JdkCompat;
 
+import appeng.api.config.Actionable;
 import appeng.api.orientation.BlockOrientation;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.inventories.InternalInventory;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNodeListener;
+import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEItemKey;
 import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 import appeng.core.definitions.AEItems;
@@ -74,13 +76,17 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.items.IItemHandlerModifiable;
 import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -91,10 +97,12 @@ import java.util.function.BooleanSupplier;
 
 public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBlockEntity<C, ECOMachineInterfaceBlockEntity<C>>
     implements NEManagedBlockEntity, InternalInventoryHost, BlockUIMenuType.MenuData {
+    private static final Logger LOGGER = LoggerFactory.getLogger(ECOMachineInterfaceBlockEntity.class);
     private static final int PATTERN_TRANSFER_SAFETY_LIMIT_PER_TICK = 256;
     private static final int PATTERN_ORGANIZE_SAFETY_LIMIT_PER_TICK = 256;
     // Interfaces sharing a live domain must not refund a copy that an add-on refused to remove.
     private static final Map<Object, UnsettledMove> UNSETTLED_MOVES = new WeakHashMap<>();
+    private static final Map<Object, Map<Integer, AuxiliaryRefund>> AUXILIARY_REFUNDS = new WeakHashMap<>();
     public static final int FUZZY_PLANNING_SLOT_COUNT = 63;
     public static final int PATTERN_INTERFACE_VISIBLE_SLOTS = 54;
     private static final String PATTERN_BUS_POSITIONS_SYNC_KEY = "patternBusPositions";
@@ -1235,7 +1243,9 @@ public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBl
                 continue;
             }
 
-            PatternOrganizeDisposition disposition = task.classify(record);
+            // A disk may already advertise this recipe while its source still awaits a network refund.
+            var refund = pendingAuxiliaryRefund(sourceRef, record.stack());
+            var disposition = refund == null ? task.classify(record) : PatternOrganizeDisposition.VALID;
             if (disposition != PatternOrganizeDisposition.VALID) {
                 if (task.recoveryBlocked() || !returnBlankPattern(serverLevel, task.playerId(), stack)) {
                     task.blockRecovery();
@@ -1256,11 +1266,14 @@ public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBl
                 continue;
             }
 
-            // Disks come first: they hold recipes rather than items, so a bus whose slots are all occupied can
-            // still take this pattern, which is the whole point of having them. A refusal - full, locked to
-            // another type, same primary output - leaves the record to the compaction below. It is not a failure
-            // of the pass, so it must not trip the recovery switch, which would abandon every remaining record.
-            if (organizeIntoAuxiliary(sourceRef, stack)) {
+            if (refund == null) {
+                refund = offerToAuxiliary(sourceRef, stack, record.stack());
+            }
+            if (refund != null) {
+                if (!settleAuxiliaryRefund(sourceRef, stack, refund)) {
+                    task.blockRecovery();
+                    patternOrganizeRecoveryBlocked++;
+                }
                 continue;
             }
 
@@ -1462,74 +1475,150 @@ public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBl
         return new PatternTransferTask(grid, storageService, catalog, patternDomain());
     }
 
-    /**
-     * <p>Hands back a pattern whose item is about to be destroyed.
-     *
-     * <p>The migration path clears a source slot either way, but what that slot held differs: a bus slot
-     * stores the pattern item, so the network already holds it and nothing is owed, while an absorbed recipe -
-     * and equally a recipe the storage already reaches - leaves nothing in its place. Clearing without this is
-     * what turns "the network has that recipe" into a vanished item.</p>
-     *
-     * @return whether the replacement reached the network <em>in full</em>, and therefore whether the
-     *         source may be cleared. A partial insert is not enough: the remainder would be lost.
-     */
-    /**
-     * Hands one organizing record to the buses' disks, clearing its slot only once the blank the disk owes landed.
-     *
-     * <p>A disk holds the recipe rather than the item, so the pattern's item is gone either way and a blank is
-     * owed for it - the same debt the transfer pass pays. Paying it into the network keeps the two buttons
-     * reporting one outcome for the same event; if the network cannot take it, the source stays where it is and
-     * the next pass tries again, which loses nothing.</p>
-     *
-     * @return whether the record was dealt with, so the slot compaction should leave it alone
-     */
-    private boolean organizeIntoAuxiliary(PatternSlotRef sourceRef, ItemStack stack) {
-        IGrid grid = getMainNode().getGrid();
-        if (grid == null) {
+    // Keep receipts on the physical source while it is loaded, including across interface changes.
+    private static final class AuxiliaryRefund {
+        private final WeakReference<IGrid> grid;
+        private final WeakReference<ItemStack> original;
+        private final ItemStack expected;
+        private final AEItemKey blank;
+        private final int amount;
+        private final boolean liveSource;
+        private long paid;
+        private boolean uncertain;
+
+        private AuxiliaryRefund(
+                IGrid grid, ItemStack original, ItemStack expected, boolean liveSource,
+                AEItemKey blank, int amount
+        ) {
+            this.grid = new WeakReference<>(grid);
+            this.original = new WeakReference<>(original);
+            this.expected = expected;
+            this.liveSource = liveSource;
+            this.blank = blank;
+            this.amount = amount;
+        }
+    }
+
+    private static Object refundOwner(PatternSlotRef source) {
+        var inventory = source.bus().getPatternSlotInventory();
+        // Some add-ons construct a fresh slice on every access.
+        return inventory == source.bus().getPatternSlotInventory() ? inventory : source.bus();
+    }
+
+    @Nullable
+    private static AuxiliaryRefund pendingAuxiliaryRefund(PatternSlotRef source, ItemStack expected) {
+        if (AUXILIARY_REFUNDS.isEmpty()) {
+            return null;
+        }
+        var refunds = AUXILIARY_REFUNDS.get(refundOwner(source));
+        if (refunds == null) {
+            return null;
+        }
+        var refund = refunds.get(source.slot());
+        if (refund != null && !ItemStack.matches(refund.expected, expected)) {
+            refunds.remove(source.slot());
+            return null;
+        }
+        return refund;
+    }
+
+    /** Only a declined offer may fall through to physical compaction. */
+    @Nullable
+    private AuxiliaryRefund offerToAuxiliary(PatternSlotRef source, ItemStack stack, ItemStack expected) {
+        var grid = getMainNode().getGrid();
+        if (grid == null || !(grid.getService(IECOPatternStorageService.class) instanceof PatternCatalog catalog)) {
+            return null;
+        }
+        var replacement = catalog.blankPatternReplacementFor(stack);
+        var blank = ECOKeyFactory.item(replacement);
+        int amount = replacement.getCount();
+        if (blank == null || amount <= 0 || !canRefundAuxiliary(grid, blank, amount)) {
+            return null;
+        }
+
+        var owner = refundOwner(source);
+        var refund = new AuxiliaryRefund(grid, stack, expected, getPatternStack(source) == stack, blank, amount);
+        try {
+            if (catalog.insertPatternIntoAuxiliaryOnly(patternDomain(), stack, null) == null) {
+                return null;
+            }
+        } catch (RuntimeException failure) {
+            refund.uncertain = true;
+            LOGGER.warn(
+                    "Unconfirmed auxiliary insertion at {} slot {}",
+                    source.bus().getBlockPos(), source.slot(), failure
+            );
+        }
+        AUXILIARY_REFUNDS.computeIfAbsent(owner, ignored -> new HashMap<>()).put(source.slot(), refund);
+        return refund;
+    }
+
+    private boolean canRefundAuxiliary(IGrid grid, AEItemKey blank, long amount) {
+        var storage = grid.getStorageService();
+        return storage != null && storage.getInventory().insert(
+                blank, amount, Actionable.SIMULATE, IActionSource.ofMachine(this)
+        ) == amount;
+    }
+
+    private boolean settleAuxiliaryRefund(PatternSlotRef source, ItemStack stack, AuxiliaryRefund refund) {
+        var grid = refund.grid.get();
+        var owner = refundOwner(source);
+        var refunds = AUXILIARY_REFUNDS.get(owner);
+        if (refund.uncertain || grid == null || refunds == null || refunds.get(source.slot()) != refund
+                || refund.original.get() != stack || !canSettleAuxiliary(source, refund, owner, grid)) {
             return false;
         }
-        IECOPatternStorageService service = grid.getService(IECOPatternStorageService.class);
-        if (!(service instanceof PatternCatalog catalog)) {
+        long remaining = refund.amount - refund.paid;
+        if (remaining > 0) {
+            long accepted;
+            try {
+                if (!canRefundAuxiliary(grid, refund.blank, remaining)
+                        || !canSettleAuxiliary(source, refund, owner, grid)) {
+                    return false;
+                }
+                accepted = grid.getStorageService().getInventory().insert(
+                        refund.blank, remaining, Actionable.MODULATE, IActionSource.ofMachine(this)
+                );
+            } catch (RuntimeException failure) {
+                refund.uncertain = true;
+                LOGGER.warn(
+                        "Unconfirmed blank pattern refund at {} slot {}",
+                        source.bus().getBlockPos(), source.slot(), failure
+                );
+                return false;
+            }
+            if (accepted < 0 || accepted > remaining) {
+                refund.uncertain = true;
+                return false;
+            }
+            refund.paid += accepted;
+            if (refund.paid != refund.amount) {
+                return false;
+            }
+        }
+
+        if (!canSettleAuxiliary(source, refund, owner, grid)) {
             return false;
         }
-        ItemStack replacement = catalog.blankPatternReplacementFor(stack);
-        // Do not let the disk consume the pattern until its blank can be paid back. Otherwise a full network
-        // leaves one recipe on the disk and one encoded item in this slot; the disk then rejects the retry as
-        // a same-result duplicate, so the mismatch never repairs itself.
-        if (!canRefundConsumedPattern(replacement)) {
+        setPatternStack(source, ItemStack.EMPTY);
+        var current = source.readPhysical(null);
+        if (refundOwner(source) != owner || current == null || !current.isEmpty()) {
             return false;
         }
-        ECOPatternInsertionResult outcome = catalog.insertPatternIntoAuxiliaryOnly(patternDomain(), stack, null);
-        if (outcome == null) {
-            return false;
+        refunds.remove(source.slot());
+        if (refunds.isEmpty()) {
+            AUXILIARY_REFUNDS.remove(owner);
         }
-        if (!refundConsumedPattern(replacement)) {
-            return false;
-        }
-        setPatternStack(sourceRef, ItemStack.EMPTY);
         patternOrganizeAuxiliaryMoved++;
         return true;
     }
 
-    private boolean canRefundConsumedPattern(ItemStack replacement) {
-        if (replacement.isEmpty()) {
+    private boolean canSettleAuxiliary(PatternSlotRef source, AuxiliaryRefund refund, Object owner, IGrid grid) {
+        if (getMainNode().getGrid() != grid || source.bus().getGrid() != grid || refundOwner(source) != owner) {
             return false;
         }
-        IGrid grid = getMainNode().getGrid();
-        if (grid == null) {
-            return false;
-        }
-        var storage = grid.getStorageService();
-        if (storage == null) {
-            return false;
-        }
-        AEItemKey key = ECOKeyFactory.item(replacement);
-        if (key == null) {
-            return false;
-        }
-        long accepted = storage.getInventory().insert(key, replacement.getCount(),
-                appeng.api.config.Actionable.SIMULATE, appeng.api.networking.security.IActionSource.ofMachine(this));
-        return cn.dancingsnow.neoecoae.grid.pattern.PatternRefund.covers(replacement, accepted);
+        var current = getPatternStack(source);
+        return (!refund.liveSource || refund.original.get() == current) && ItemStack.matches(current, refund.expected);
     }
 
     private boolean refundConsumedPattern(ItemStack replacement) {
