@@ -36,7 +36,8 @@ final class StoragePanelTextures {
     // Marks an unset resource filter; the glyph sits inside the 16px item area.
     static final SpriteTexture EMPTY_FILTER = sprite(240, 0, 16, 16);
     static final SpriteTexture CELL_COLUMN = sprite(0, 52, 16, 52);
-    private static final int DATA_SWATCH = 14;
+    // Panel snapshots serialize swatch indices. Keep slot 14 for older snapshots.
+    private static final int LEGACY_SWATCH = 14;
     private static final int RADIOACTIVE_SWATCH = 15;
     private static final int STRESS_SWATCH = 16;
     private static final int MATTER_SWATCH = 17;
@@ -105,7 +106,7 @@ final class StoragePanelTextures {
     static SpriteTexture swatch(int index, int color) {
         if (index < 0 || index >= FALLBACK_SWATCH) return sprite(16, 78, 8, 8).setBorder(1, 0, 1, 0)
             .setColor(0xFF000000 | color & 0xFFFFFF);
-        if (index == DATA_SWATCH) return sprite(48, 70, 8, 8).setBorder(1, 0, 1, 0);
+        if (index == LEGACY_SWATCH) return sprite(48, 70, 8, 8).setBorder(1, 0, 1, 0);
         if (index == RADIOACTIVE_SWATCH) return sprite(96, 62, 8, 8).setBorder(1, 0, 1, 0);
         if (index == STRESS_SWATCH) return sprite(104, 62, 8, 8).setBorder(1, 0, 1, 0);
         if (index == MATTER_SWATCH) return sprite(56, 70, 8, 8).setBorder(1, 0, 1, 0);
@@ -121,7 +122,7 @@ final class StoragePanelTextures {
     /** Resource pictograms follow the same channel order as the color swatches. */
     static SpriteTexture resourceIcon(int index, int color) {
         if (index < 0 || index >= FALLBACK_SWATCH) return swatch(index, color);
-        if (index == DATA_SWATCH) return sprite(48, 94, 8, 8);
+        if (index == LEGACY_SWATCH) return sprite(48, 94, 8, 8);
         if (index == RADIOACTIVE_SWATCH) return sprite(96, 86, 8, 8);
         if (index == STRESS_SWATCH) return sprite(104, 86, 8, 8);
         if (index == MATTER_SWATCH) return sprite(56, 94, 8, 8);
@@ -152,8 +153,6 @@ final class StoragePanelTextures {
             case "neoecoae:complex_omni", "ae2omnicells:complex_omni", "ae2omnicells:complex_omni_cell" -> 11;
             case "neoecoae:quantum_omni", "ae2omnicells:quantum_omni", "ae2omnicells:quantum_omni_cell" -> 12;
             case "neoecoae:spent_nuclear_waste", "ae2omnicells:spent_nuclear_waste", "ae2omnicells:spent_nuclear_waste_cell", "mekanism:spent_nuclear_waste" -> 13;
-            case "neoecoae:data", "neoecoae:mega_data", "data_energistics:data", "data_energistics:data_flow",
-                "data_energistics:digitalization", "data_energistics:manifest_binary" -> DATA_SWATCH;
             case "neoecoae:radioactive_chemical" -> RADIOACTIVE_SWATCH;
             case "neoecoae:stress", "neoecoae:mega_stress", "appliedcreate:stress" -> STRESS_SWATCH;
             case "neoecoae:matter", "neoecoae:mega_matter", "apprep:m" -> MATTER_SWATCH;

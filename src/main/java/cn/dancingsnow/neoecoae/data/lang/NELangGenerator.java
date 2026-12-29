@@ -279,7 +279,6 @@ public class NELangGenerator {
         provider.add("item.neoecoae.eco_mega_matter_cell_4g", "ECO - LE9 Storage Matrix (Mega Matter)");
         provider.add("cell_type.neoecoae.complex_omni", "Complex Omni");
         provider.add("cell_type.neoecoae.lightning", "Lightning");
-        provider.add("cell_type.neoecoae.data", "Data");
         provider.add("cell_type.neoecoae.mega_chemical", "MEGA Chemical");
         provider.add("cell_type.neoecoae.mega_energy", "MEGA Energy");
         provider.add("cell_type.neoecoae.mega_fluid", "MEGA Fluid");
@@ -292,10 +291,6 @@ public class NELangGenerator {
         provider.add("item.neoecoae.eco_mana_storage_cell_16m", "ECO - LE4 Mana Storage Matrix");
         provider.add("item.neoecoae.eco_mana_storage_cell_64m", "ECO - LE6 Mana Storage Matrix");
         provider.add("item.neoecoae.eco_mana_storage_cell_256m", "ECO - LE9 Mana Storage Matrix");
-        provider.add("item.neoecoae.eco_data_cell_housing", "ECO Storage Matrix Housing (Data)");
-        provider.add("item.neoecoae.eco_data_storage_cell_16m", "ECO - LE4 Storage Matrix (Data)");
-        provider.add("item.neoecoae.eco_data_storage_cell_64m", "ECO - LE6 Storage Matrix (Data)");
-        provider.add("item.neoecoae.eco_data_storage_cell_256m", "ECO - LE9 Storage Matrix (Data)");
         provider.add("cell_type.neoecoae.mega_mana", "MEGA Mana");
         provider.add("item.neoecoae.mega_mana_cell_housing", "ECO MEGA Storage Matrix Housing (Mana)");
         provider.add("item.neoecoae.eco_mega_mana_cell_4g", "ECO - LE9 Storage Matrix (Mega Mana)");
@@ -511,17 +506,14 @@ public class NELangGenerator {
         provider.add("item.neoecoae.eco_digital_singularity_experience_storage_cell", "ECO - L9 Digital Singularity Storage Matrix (Experience)");
         provider.add("item.neoecoae.eco_digital_singularity_source_storage_cell", "ECO - L9 Digital Singularity Storage Matrix (Source)");
         provider.add("cell_type.neoecoae.mega_air", "MEGA Air");
-        provider.add("cell_type.neoecoae.mega_data", "MEGA Data");
         provider.add("cell_type.neoecoae.mega_experience", "MEGA Experience");
         provider.add("cell_type.neoecoae.mega_soul", "MEGA Soul");
         provider.add("cell_type.neoecoae.mega_stress", "MEGA Stress");
         provider.add("item.neoecoae.mega_air_cell_housing", "ECO MEGA Storage Matrix Housing (Air)");
-        provider.add("item.neoecoae.mega_data_cell_housing", "ECO MEGA Storage Matrix Housing (Data)");
         provider.add("item.neoecoae.mega_experience_cell_housing", "ECO MEGA Storage Matrix Housing (Experience)");
         provider.add("item.neoecoae.mega_soul_cell_housing", "ECO MEGA Storage Matrix Housing (Soul)");
         provider.add("item.neoecoae.mega_stress_cell_housing", "ECO MEGA Storage Matrix Housing (Stress)");
         provider.add("item.neoecoae.eco_mega_air_cell_4g", "ECO - LE9 Storage Matrix (Mega Air)");
-        provider.add("item.neoecoae.eco_mega_data_cell_4g", "ECO - LE9 Storage Matrix (Mega Data)");
         provider.add("item.neoecoae.eco_mega_experience_cell_4g", "ECO - LE9 Storage Matrix (Mega Experience)");
         provider.add("item.neoecoae.eco_mega_soul_cell_4g", "ECO - LE9 Storage Matrix (Mega Soul)");
         provider.add("item.neoecoae.eco_mega_stress_cell_4g", "ECO - LE9 Storage Matrix (Mega Stress)");

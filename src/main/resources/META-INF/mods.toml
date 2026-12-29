@@ -153,13 +153,6 @@ ordering="AFTER"
 side="BOTH"
 
 [[dependencies.neoecoae]]
-modId="data_energistics"
-mandatory=false
-versionRange="*"
-ordering="AFTER"
-side="BOTH"
-
-[[dependencies.neoecoae]]
 modId="ae2lt"
 mandatory=false
 versionRange="[2.2.0-alpha,)"

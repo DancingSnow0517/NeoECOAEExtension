@@ -40,10 +40,6 @@ final class NEMegaExternalCellTypes {
         return Stress.TYPE;
     }
 
-    static Supplier<ECOCellType> data() {
-        return Data.TYPE;
-    }
-
     private static NECellTypeEntry register(String id, int color) {
         return REGISTRATE.cellType(id)
             .desc(Component.translatable("cell_type.neoecoae." + id).withStyle(style -> style.withColor(color)))
@@ -84,13 +80,5 @@ final class NEMegaExternalCellTypes {
 
     private static final class Stress {
         private static final NECellTypeEntry TYPE = register("mega_stress", 0xEFC700);
-    }
-
-    private static final class Data {
-
-        private static final NECellTypeEntry TYPE = REGISTRATE.cellType("mega_data")
-            .desc(Component.translatable("cell_type.neoecoae.mega_data").withStyle(style -> style.withColor(0x15BFAE)))
-            .typeCount(4)
-            .register();
     }
 }

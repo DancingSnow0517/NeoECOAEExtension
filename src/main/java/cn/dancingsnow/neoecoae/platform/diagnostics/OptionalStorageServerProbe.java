@@ -66,7 +66,6 @@ public final class OptionalStorageServerProbe {
             tiered("soul", "eco_soul_cell_", "eco_soul_cell_housing", "appliedsoul"),
             tiered("matter", "eco_matter_cell_", "eco_matter_cell_housing", "apprep"),
             tiered("stress", "eco_stress_cell_", "eco_stress_cell_housing", "appliedcreate"),
-            tiered("data", "eco_data_storage_cell_", "eco_data_cell_housing", "data_energistics"),
             tiered("lightning", "eco_lightning_cell_", "eco_lightning_cell_housing", "ae2lt"),
             tiered("item", "eco_omni_cell_", "eco_omni_cell_housing", "ae2omnicells"),
             tiered("item", "eco_complex_omni_cell_", "eco_complex_omni_cell_housing", "ae2omnicells"),
@@ -80,7 +79,7 @@ public final class OptionalStorageServerProbe {
             tiered("radioactive_chemical", "eco_radioactive_chemical_cell_", "eco_radioactive_chemical_cell_housing", "megacells", "appmek")
         ));
         String[][] external = {{"mana", "appbot"}, {"source", "arseng"}, {"air", "appliedpneumatics"},
-            {"experience", "appex"}, {"soul", "appliedsoul"}, {"matter", "apprep"}, {"stress", "appliedcreate"}, {"data", "data_energistics"}};
+            {"experience", "appex"}, {"soul", "appliedsoul"}, {"matter", "apprep"}, {"stress", "appliedcreate"}};
         for (String[] entry : external) families.add(single(entry[0], "eco_mega_" + entry[0] + "_cell_4g",
             "mega_" + entry[0] + "_cell_housing", "megacells", entry[1]));
         for (String channel : List.of("item", "fluid", "chemical", "fe", "experience", "source")) {

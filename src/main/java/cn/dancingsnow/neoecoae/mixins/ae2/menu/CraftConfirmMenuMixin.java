@@ -612,9 +612,15 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
         resetPlannerDiagnostics();
     }
 
-    @Inject(method = {"data_energistics$planJob",
-        "appliedenhancements$planLong", "appliedenhancements$planRequested", "appliedenhancements$planExact"},
-        at = @At("HEAD"), require = 0)
+    @Inject(
+            method = {
+                    "appliedenhancements$planLong",
+                    "appliedenhancements$planRequested",
+                    "appliedenhancements$planExact"
+            },
+            at = @At("HEAD"),
+            require = 0
+    )
     private void neoecoae$resetExtendedPlannerDiagnostics(CallbackInfoReturnable<Boolean> cir) {
         resetPlannerDiagnostics();
     }
