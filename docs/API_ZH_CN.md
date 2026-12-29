@@ -259,7 +259,9 @@ FastPath true 表示整批接收；false 或普通异常保证未接收，可由
 
 ECO 目录宿主无需实现 AE2 的 `PatternContainer` 即可参与索引。在 [PatternCatalog.PatternLocation](../src/main/java/cn/dancingsnow/neoecoae/grid/pattern/PatternCatalog.java) 中，`bus()` 返回 ECO 宿主，`physicalSlot()` 标识对应的物理槽位。对于未实现 ECO 宿主接口的外部 AE2 容器，`bus()` 返回 null，`eco()` 为 false。使用终端功能前请检查 `container()`，仅参与目录索引的宿主会返回 null。若同一对象实现两个接口，两个访问器均返回该对象。原有的 `PatternLocation(PatternContainer, int)` 构造器仍可使用。
 
-附属样板总线若使用自有库存，应在服务端线程更新库存后、通知预览界面前调用 `IECOPatternStorageService.onPatternSlotsChanged`。传入批次开始前的修订号和所有变动的物理槽位；槽位布局变化时传 `{-1}`。样板目录也会核对非内置宿主的修订号作为兜底。
+样板目录和符合迁移来源条件的宿主均从 `getPatternSlotInventory()` 的第 0 槽开始，按 `getPatternSlotCount()` 确定有效范围。有效槽数最少为 0，最多为实际库存大小。缩小范围会保留隐藏槽中的物品。即使有效槽数为 0，宿主仍可独立提供辅助容器的内容、修订号和可用空间。
+
+附属样板总线若使用自有库存，应在服务端线程更新库存后、通知预览界面前调用 `IECOPatternStorageService.onPatternSlotsChanged`。传入批次开始前的修订号和所有变动的物理槽位，布局或有效槽数变化时传 `{-1}`。样板目录也会核对非内置宿主的修订号和有效槽数作为兜底。
 
 外部候选通过 owner UUID 认领；所有退出路径释放认领，源槽清空后删除候选。扫描未 ready 不阻止处理已发现候选；拓扑变化后丢弃旧槽位引用。
 

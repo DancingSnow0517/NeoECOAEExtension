@@ -21,6 +21,7 @@ import cn.dancingsnow.neoecoae.api.IECOPatternStorageService;
 import cn.dancingsnow.neoecoae.api.PatternStorageHost;
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingPatternBusBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.ECOLargeIntegratedWorkingStationInterfaceBlockEntity;
+import cn.dancingsnow.neoecoae.platform.JdkCompat;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
@@ -569,8 +570,13 @@ public class PatternCatalog implements IECOPatternStorageService, IGridServicePr
                 continue;
             }
             bus.refreshPatternDetailsForCatalog();
+            var inventory = bus.getPatternSlotInventory();
+            int slotCount = effectiveSlotCount(bus, inventory.size());
             for (int slot : entry.getValue().keySet()) {
-                ItemStack stack = bus.getPatternSlotInventory().getStackInSlot(slot);
+                if (slot >= slotCount) {
+                    continue;
+                }
+                var stack = inventory.getStackInSlot(slot);
                 if (!stack.isEmpty()) {
                     result.add(createRecord(bus, slot, stack));
                 }
@@ -589,7 +595,11 @@ public class PatternCatalog implements IECOPatternStorageService, IGridServicePr
         if (records == null || !records.containsKey(physicalSlot)) {
             return null;
         }
-        ItemStack stack = bus.getPatternSlotInventory().getStackInSlot(physicalSlot);
+        var inventory = bus.getPatternSlotInventory();
+        if (physicalSlot >= effectiveSlotCount(bus, inventory.size())) {
+            return null;
+        }
+        var stack = inventory.getStackInSlot(physicalSlot);
         return stack.isEmpty() ? null : createRecord(bus, physicalSlot, stack);
     }
 
@@ -770,10 +780,23 @@ public class PatternCatalog implements IECOPatternStorageService, IGridServicePr
                 ignored -> new HashSet<>());
         externalPatternClaimTicks.put(owner, externalPatternTick);
         List<ECOPatternSourceSlot> claimed = new ArrayList<>(Math.min(maxCandidates, 64));
-        while (claimed.size() < maxCandidates && !externalAvailable.isEmpty()) {
-            ECOPatternSourceSlot candidate = externalAvailable.removeFirst();
-            BitSet slots = externalPatternSlots.get(candidate.source());
-            if (slots == null || !slots.get(candidate.slot()) || externalPatternClaims.containsKey(candidate)) continue;
+        PatternContainer currentSource = null;
+        int slotLimit = 0;
+        // Visit each queued slot at most once. A temporarily hidden slot may reopen before the next scan.
+        for (int remaining = externalAvailable.size(); remaining > 0 && claimed.size() < maxCandidates; remaining--) {
+            var candidate = externalAvailable.removeFirst();
+            var slots = externalPatternSlots.get(candidate.source());
+            if (slots == null || !slots.get(candidate.slot()) || externalPatternClaims.containsKey(candidate)) {
+                continue;
+            }
+            if (currentSource != candidate.source()) {
+                currentSource = candidate.source();
+                slotLimit = candidateSlotLimit(currentSource);
+            }
+            if (candidate.slot() >= slotLimit) {
+                externalAvailable.addLast(candidate);
+                continue;
+            }
             externalPatternClaims.put(candidate, owner);
             owned.add(candidate);
             claimed.add(candidate);
@@ -953,6 +976,16 @@ public class PatternCatalog implements IECOPatternStorageService, IGridServicePr
         externalScanningPreferred = externalPreferredPass;
     }
 
+    private static int effectiveSlotCount(PatternStorageHost host, int inventorySize) {
+        return JdkCompat.clamp(host.getPatternSlotCount(), 0, inventorySize);
+    }
+
+    private static int candidateSlotLimit(PatternContainer source) {
+        return source instanceof PatternStorageHost host
+                ? effectiveSlotCount(host, host.getPatternSlotInventory().size())
+                : Integer.MAX_VALUE;
+    }
+
     /**
      * The slots to index for {@code source}.
      *
@@ -962,28 +995,37 @@ public class PatternCatalog implements IECOPatternStorageService, IGridServicePr
      * has the one view, and that is what its slot indices refer to.</p>
      */
     public static InternalInventory sourceSlots(PatternContainer source) {
-        return source instanceof PatternStorageHost host
-                ? host.getPatternSlotInventory()
-                : source.getTerminalPatternInventory();
+        if (!(source instanceof PatternStorageHost host)) {
+            return source.getTerminalPatternInventory();
+        }
+        var inventory = host.getPatternSlotInventory();
+        int size = inventory.size();
+        int slotCount = effectiveSlotCount(host, size);
+        return slotCount == size ? inventory : inventory.getSubInventory(0, slotCount);
     }
 
     private void scanExternalPatternIndex() {
         long started = System.nanoTime();
         int budget = EXTERNAL_PATTERN_INDEX_SAFETY_LIMIT;
         boolean hitTimeBudget = false;
+        InternalInventory inventory = null;
         while (budget > 0 && externalPatternSourceIndex < externalPatternSources.size()) {
             if (System.nanoTime() - started >= EXTERNAL_PATTERN_INDEX_NANOS_PER_TICK) {
                 hitTimeBudget = true;
                 break;
             }
             PatternContainer source = externalPatternSources.get(externalPatternSourceIndex);
-            var inventory = sourceSlots(source);
+            // Reuse a host's physical slice only for this source and this tick.
+            if (inventory == null || !(source instanceof PatternStorageHost)) {
+                inventory = sourceSlots(source);
+            }
             int preferred = externalScanningPreferred ? externalPreferredSlots.nextSetBit(externalPreferredSlot) : -1;
             if (preferred < 0 || preferred >= inventory.size()) externalScanningPreferred = false;
             if (source.getGrid() != externalPatternIndexGrid
                     || (externalPreferredPass && !externalScanningPreferred)
                     || (!externalScanningPreferred && externalPatternSlotIndex >= inventory.size())) {
                 externalPatternSourceIndex++;
+                inventory = null;
                 externalPatternSlotIndex = 0;
                 if (externalPreferredPass && externalPatternSourceIndex >= externalPatternSources.size()) {
                     externalPreferredPass = false;
@@ -1045,14 +1087,16 @@ public class PatternCatalog implements IECOPatternStorageService, IGridServicePr
         List<ECOPatternSourceSlot> candidates = new ArrayList<>();
         for (PatternContainer source : externalPatternSources) {
             BitSet slots = externalPatternSlots.get(source);
-            if (slots == null) continue;
-            slots.stream()
-                .forEach(slot -> {
-                    ECOPatternSourceSlot candidate = new ECOPatternSourceSlot(source, slot);
-                    if (!externalPatternClaims.containsKey(candidate)) {
-                        candidates.add(candidate);
-                    }
-                });
+            if (slots == null) {
+                continue;
+            }
+            int limit = candidateSlotLimit(source);
+            for (int slot = slots.nextSetBit(0); slot >= 0 && slot < limit; slot = slots.nextSetBit(slot + 1)) {
+                var candidate = new ECOPatternSourceSlot(source, slot);
+                if (!externalPatternClaims.containsKey(candidate)) {
+                    candidates.add(candidate);
+                }
+            }
         }
         return new ExternalPatternIndexState(true, externalPatternScannedSlots, externalPatternTotalSlots, candidates,
                 externalPatternLastScanNanos, EXTERNAL_PATTERN_INDEX_NANOS_PER_TICK,
@@ -1079,7 +1123,8 @@ public class PatternCatalog implements IECOPatternStorageService, IGridServicePr
 
     private void refreshPatternIndexes() {
         for (PatternStorageHost host : untrackedHosts) {
-            if (busPatternRevisions.getInt(host) != host.getPatternContentRevision()) {
+            if (busPatternRevisions.getInt(host) != host.getPatternContentRevision()
+                    || indexedSlotCounts.get(host) != effectiveSlotCount(host, host.getPatternSlotInventory().size())) {
                 rebuildBusPatternIndex(host);
                 host.refreshAdvertisedPatterns();
                 updateWritableHost(host);
@@ -1112,7 +1157,7 @@ public class PatternCatalog implements IECOPatternStorageService, IGridServicePr
     public void onHostPatternSlotsChanged(PatternStorageHost host, int previousRevision, int[] changedSlots) {
         if (!busPatternRevisions.containsKey(host)) return;
         var inventory = host.getPatternSlotInventory();
-        int slotCount = inventory.size();
+        int slotCount = effectiveSlotCount(host, inventory.size());
         if (busPatternRevisions.getInt(host) != previousRevision || indexedSlotCounts.get(host) != slotCount
                 || Arrays.stream(changedSlots).anyMatch(slot -> slot < 0 || slot >= slotCount)) {
             rebuildBusPatternIndex(host);
@@ -1172,7 +1217,7 @@ public class PatternCatalog implements IECOPatternStorageService, IGridServicePr
         BitSet auxiliarySlots = new BitSet();
         BitSet occupied = new BitSet();
         var inventory = bus.getPatternSlotInventory();
-        int slotCount = inventory.size();
+        int slotCount = effectiveSlotCount(bus, inventory.size());
         for (int slot = 0; slot < slotCount; slot++) {
             ItemStack stack = inventory.getStackInSlot(slot);
             if (stack.isEmpty()) {
