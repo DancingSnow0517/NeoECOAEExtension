@@ -281,6 +281,14 @@ Addon drives should mount cells with [`StoragePriority.mountPriority(hostPriorit
 
 This branch has no general `INativeMEStorageRestrictedItem` restriction interface. Native ME drive compatibility depends on the actual cell implementation. Infinite cells still need complete migration support and explicit eligibility.
 
+### Installed-cell workbench
+
+Implement [IECOConfigurableCellHost](../src/main/java/cn/dancingsnow/neoecoae/api/storage/IECOConfigurableCellHost.java) on the placed controller. Connect `StorageHostUI.CellActions.openConfiguration` to `openCellConfiguration`. The four-argument constructor and `CellActions.NONE` leave this action unavailable. On the owning server thread, validate the current menu or equivalent request context before calling the default method. It requires a player in the controller's level with an empty cursor. Override `returnToCellWorkbenchHost` if the host uses a different menu from LDLib's block UI.
+
+The workbench may call `canPlayerInteract(player)` repeatedly on both sides. Keep it free of side effects. The built-in host checks the level, the controller block type and a distance of at most 8 blocks from the controller's center. Check locally available conditions on the client. The server makes the final decision and must enforce any additional player or network rules your addon defines.
+
+Return only current member drives from `getStorageDrivesForIntegration()`. Exclude display-only entries. The server checks formation, host access, drive membership and the cell's installation UUID and eligibility when opening. The workbench also checks the viewer and, on the server, the same live stack. [IECOCellWorkbenchDrive.canExtractCell()](../src/main/java/cn/dancingsnow/neoecoae/api/storage/IECOCellWorkbenchDrive.java) determines whether the cell can be removed. Player access is a separate check. An authorized viewer can configure and remove the cell under the workbench rules. There is no read-only mode.
+
 ## Workstation recipes and modules
 
 [LargeWorkstationRecipes](../src/main/java/cn/dancingsnow/neoecoae/recipe/LargeWorkstationRecipes.java) `getAll(level)` returns display representatives, `getGroups(level)/getGroup(level, id)` exposes groups, and `getAvailable(level, LargeWorkstationModule)` returns executable variants for the installed module. Group `availableVariants(module)` preserves original batch sizes and costs. Persist the actual variant ID returned by `findScaled`. A display representative grants no execution permissions or arbitrary smaller batches.

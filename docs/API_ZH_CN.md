@@ -281,6 +281,14 @@ FastPath true 表示整批接收；false 或普通异常保证未接收，可由
 
 本分支没有 `INativeMEStorageRestrictedItem` 通用插入限制接口；具体盘的原版 ME 驱动器兼容以其实际实现为准。无限盘仍须具备完整迁移实现与明确资格。
 
+### 已安装存储盘的工作台
+
+在放置于世界中的控制器方块实体上实现 [IECOConfigurableCellHost](../src/main/java/cn/dancingsnow/neoecoae/api/storage/IECOConfigurableCellHost.java)，将 `StorageHostUI.CellActions.openConfiguration` 接到 `openCellConfiguration`。四参数构造器和 `CellActions.NONE` 均不提供此操作。在所属服务端线程上，调用方应先校验当前菜单或等效的请求上下文。默认方法要求玩家与控制器处于同一世界且光标为空。若主机使用 LDLib 方块界面以外的菜单，请覆盖 `returnToCellWorkbenchHost`。
+
+工作台可能在两端多次调用 `canPlayerInteract(player)`，请保持该判断无副作用。内置主机检查玩家所在世界、控制器方块类型，以及玩家到控制器中心的距离是否在 8 格以内。客户端只检查本地可判断的条件。最终决定由服务端作出，附属定义的额外玩家或网络权限规则也必须在服务端执行。
+
+`getStorageDrivesForIntegration()` 只返回当前属于该主机的驱动器，排除仅供展示的条目。打开时，服务端检查结构是否成型、宿主是否允许交互、驱动器归属、本次安装的 UUID 和盘的可配置状态。工作台还会核对查看者，并在服务端确认仍为原物品栈。[IECOCellWorkbenchDrive.canExtractCell()](../src/main/java/cn/dancingsnow/neoecoae/api/storage/IECOCellWorkbenchDrive.java) 判断盘能否取出，玩家权限需单独校验。获准进入工作台的玩家可以按工作台规则配置和取盘，当前没有只读模式。
+
 ## 工作站配方与模块
 
 [LargeWorkstationRecipes](../src/main/java/cn/dancingsnow/neoecoae/recipe/LargeWorkstationRecipes.java) 的 `getAll(level)` 返回展示代表，`getGroups(level)/getGroup(level, id)` 提供配方组，`getAvailable(level, LargeWorkstationModule)` 返回当前模块可执行的变体。组的 `availableVariants(module)` 保留各来源的原始批量与费用；`findScaled` 返回的实际变体 ID 用于保存任务。展示代表不代替执行权限，也不能将大批量配方缩为任意小批量。
