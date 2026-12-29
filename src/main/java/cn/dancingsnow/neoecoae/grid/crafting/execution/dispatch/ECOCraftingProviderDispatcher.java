@@ -16,7 +16,6 @@ import cn.dancingsnow.neoecoae.integration.ae2lt.ECOAe2LtDirectDispatch;
 import cn.dancingsnow.neoecoae.integration.mmcr.ECOMmcrPatternDispatch;
 import com.y271727uy.computatio.api.amount.PlannerAmount;
 import java.util.Iterator;
-import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
@@ -72,7 +71,6 @@ public final class ECOCraftingProviderDispatcher {
     PlannerAmount dispatchCandidate(
             ECOCraftingDispatchRequest request,
             Iterator<ICraftingProvider> providers,
-            BooleanSupplier hasTime,
             IEnergyService energyService,
             ECODispatchStallDiagnostics diagnostics,
             Consumer<ICraftingProvider> markProviderAttempt,
@@ -138,7 +136,6 @@ public final class ECOCraftingProviderDispatcher {
                         linear, request, provider,
                         singlePower, energyService,
                         markProviderAttempt, normalPush,
-                        hasTime,
                         ae2LtSession, mmcrSession
                 );
                 if (accepted > 0 || request.job().suspended) {

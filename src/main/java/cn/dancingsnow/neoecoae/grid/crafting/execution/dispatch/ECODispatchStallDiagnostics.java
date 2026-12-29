@@ -34,7 +34,6 @@ final class ECODispatchStallDiagnostics {
     enum Cause {
         NO_CANDIDATES,
         PHASE_BARRIER,
-        BUDGET,
         PROVIDER_PAUSED,
         PROVIDER_BUSY,
         NO_READY_PROVIDER,
@@ -153,11 +152,6 @@ final class ECODispatchStallDiagnostics {
     void phaseBarrier() {
         if (jobId == null) return;
         cause(Cause.PHASE_BARRIER);
-    }
-
-    void budget() {
-        if (jobId == null) return;
-        cause(Cause.BUDGET);
     }
 
     void providerConsidered(boolean eligible) {

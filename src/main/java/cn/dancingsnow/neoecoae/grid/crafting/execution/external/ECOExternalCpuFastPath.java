@@ -25,8 +25,6 @@ import cn.dancingsnow.neoecoae.grid.crafting.execution.input.ECOCraftingInputRes
 import cn.dancingsnow.neoecoae.grid.crafting.execution.input.ECOCraftingRemainderCache;
 import cn.dancingsnow.neoecoae.integration.ae2.ECOExternalProviderBlocking;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
-import java.util.function.BooleanSupplier;
-import net.minecraft.Util;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
@@ -139,9 +137,6 @@ public final class ECOExternalCpuFastPath {
         cursor.beginPass(crafting, tick);
         boolean smartDoubling = crafting instanceof ECOCraftingNetworkSettings settings
                 && settings.neoecoae$isSmartDoublingEnabled();
-        var server = level.getServer();
-        long deadline = server == null ? Long.MAX_VALUE : server.getNextTickTime();
-        BooleanSupplier hasTime = () -> deadline == Long.MAX_VALUE || Util.getNanos() - deadline < 0;
 
         int dispatched = 0;
         var iterator = access.neoecoae$tasks().entrySet().iterator();
@@ -157,7 +152,6 @@ public final class ECOExternalCpuFastPath {
             var providers = cursor.availableProviders(
                     pattern,
                     () -> crafting.getProviders(pattern),
-                    hasTime,
                     provider -> !processing.isPaused(provider, pattern),
                     (provider, busy) -> {},
                     (provider, busy) -> !busy
@@ -194,8 +188,7 @@ public final class ECOExternalCpuFastPath {
                         ? dispatchVerified(request, provider, parallel, singlePower, power)
                         : processing.dispatchExternal(
                                 request, provider, singlePower, power, energy,
-                                attempted -> cursor.advanceAfter(pattern, attempted),
-                                hasTime
+                                attempted -> cursor.advanceAfter(pattern, attempted)
                         );
                 if (result == null) {
                     continue;
