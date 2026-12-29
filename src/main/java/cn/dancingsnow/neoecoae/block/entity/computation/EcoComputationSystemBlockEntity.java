@@ -1,9 +1,7 @@
 package cn.dancingsnow.neoecoae.block.entity.computation;
 
 import appeng.api.config.CpuSelectionMode;
-import appeng.api.networking.GridHelper;
 import appeng.api.networking.IGrid;
-import appeng.api.networking.IGridConnection;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.IGridNodeListener;
 import appeng.api.networking.crafting.ICraftingLink;
@@ -18,7 +16,6 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.util.AECableType;
 import appeng.crafting.CraftingLink;
 import appeng.crafting.execution.CraftingSubmitResult;
-import appeng.me.helpers.IGridConnectedBlockEntity;
 import appeng.me.service.CraftingService;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import cn.dancingsnow.neoecoae.block.computation.EcoComputationCasingBlock;
@@ -43,6 +40,7 @@ import cn.dancingsnow.neoecoae.multiblock.SlotRole;
 import cn.dancingsnow.neoecoae.multiblock.StructureOrientation;
 import cn.dancingsnow.neoecoae.multiblock.world.LevelMultiblockRegistry;
 import cn.dancingsnow.neoecoae.multiblock.world.LevelWorldView;
+import cn.dancingsnow.neoecoae.multiblock.world.MultiblockGridLinks;
 import cn.dancingsnow.neoecoae.ui.computation.ComputationHostPanel;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.DescSynced;
@@ -192,7 +190,6 @@ public final class EcoComputationSystemBlockEntity extends EcoNetworkedBlockEnti
     private final Supplier<EcoTierSpec> tierSupplier;
     private final MultiblockInstance<BlockState> multiblock;
     private final IActionSource actionSource = IActionSource.ofMachine(this);
-    private final List<IGridConnection> internalConnections = new ArrayList<>();
     private final Map<ICraftingPlan, EcoCraftingCpu> activeCpusByPlan = new IdentityHashMap<>();
     private final EcoCraftingCpu placeholderCpu;
 
@@ -1058,37 +1055,37 @@ public final class EcoComputationSystemBlockEntity extends EcoNetworkedBlockEnti
 
     public void syncInternalGridLinks() {
         if (!(level instanceof ServerLevel serverLevel) || !multiblock.isFormed()) {
+            destroyInternalGridLinks();
             return;
         }
-        IGridNode hostNode = getMainNode().getNode();
-        if (hostNode == null) {
+        boolean changed = MultiblockGridLinks.syncInternalLinks(
+            serverLevel,
+            worldPosition,
+            getMainNode().getNode(),
+            multiblock.members().keySet()
+        );
+        if (changed) {
+            registerActiveCpuLinksOnGrid();
+            EcoComputationLogicalNetwork.refresh(this);
+            notifyGridCpuChange();
+        }
+    }
+
+    private void registerActiveCpuLinksOnGrid() {
+        IGrid grid = getMainNode().getGrid();
+        if (grid == null || !(grid.getCraftingService() instanceof CraftingService craftingService)) {
             return;
         }
-        destroyInternalGridLinks();
-        for (BlockPos pos : multiblock.members().keySet()) {
-            if (pos.equals(worldPosition) || !serverLevel.isLoaded(pos)) {
-                continue;
-            }
-            if (serverLevel.getBlockEntity(pos) instanceof IGridConnectedBlockEntity connected) {
-                IGridNode memberNode = connected.getMainNode().getNode();
-                if (memberNode != null && memberNode != hostNode) {
-                    try {
-                        internalConnections.add(GridHelper.createConnection(hostNode, memberNode));
-                    } catch (IllegalStateException ignored) {
-                        // Already connected via another path.
-                    }
-                }
+        for (EcoCraftingCpu cpu : localActiveCpus()) {
+            ICraftingLink link = cpu.logic().lastLink();
+            if (link instanceof CraftingLink craftingLink) {
+                craftingService.addLink(craftingLink);
             }
         }
-        EcoComputationLogicalNetwork.refresh(this);
-        notifyGridCpuChange();
     }
 
     private void destroyInternalGridLinks() {
-        for (IGridConnection conn : internalConnections) {
-            conn.destroy();
-        }
-        internalConnections.clear();
+        MultiblockGridLinks.clearInternalLinks(getMainNode().getNode());
     }
 
     @Override
@@ -1105,6 +1102,7 @@ public final class EcoComputationSystemBlockEntity extends EcoNetworkedBlockEnti
     public void onMainNodeStateChanged(IGridNodeListener.State reason) {
         super.onMainNodeStateChanged(reason);
         if (level instanceof ServerLevel) {
+            registerActiveCpuLinksOnGrid();
             EcoComputationLogicalNetwork.refresh(this);
             notifyGridCpuChange();
         }
@@ -1116,6 +1114,12 @@ public final class EcoComputationSystemBlockEntity extends EcoNetworkedBlockEnti
         onGridConnectableSidesChanged();
         if (level instanceof ServerLevel serverLevel) {
             recheckStructure(serverLevel);
+            syncInternalGridLinks();
+            if (multiblock.isFormed()) {
+                registerActiveCpuLinksOnGrid();
+                EcoComputationLogicalNetwork.refresh(this);
+                notifyGridCpuChange();
+            }
         }
     }
 

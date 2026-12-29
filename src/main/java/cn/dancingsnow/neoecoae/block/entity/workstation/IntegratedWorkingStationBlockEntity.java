@@ -229,6 +229,11 @@ public final class IntegratedWorkingStationBlockEntity extends EcoNetworkedPower
         super.onReady();
         this.setPowerSides(getGridConnectableSides(getOrientation()));
         this.onGridConnectableSidesChanged();
+        if (level instanceof ServerLevel serverLevel
+            && getBlockState().hasProperty(IntegratedWorkingStationBlock.FORMED)
+            && !getBlockState().getValue(IntegratedWorkingStationBlock.FORMED)) {
+            IntegratedWorkingStationBlock.tryFormAtController(serverLevel, worldPosition);
+        }
     }
 
     @Override

@@ -14,15 +14,14 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
@@ -77,24 +76,10 @@ public final class EcoCraftingSystemBlock extends EcoEntityBlock implements Bloc
     @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
         super.onPlace(state, level, pos, oldState, movedByPiston);
-        if (level instanceof ServerLevel serverLevel && !oldState.is(state.getBlock())) {
-            if (serverLevel.getBlockEntity(pos) instanceof EcoCraftingSystemBlockEntity host) {
-                host.recheckStructure(serverLevel);
-            }
-        }
-    }
-
-    @Override
-    public void setPlacedBy(
-        Level level,
-        BlockPos pos,
-        BlockState state,
-        @Nullable LivingEntity placer,
-        ItemStack stack
-    ) {
-        super.setPlacedBy(level, pos, state, placer, stack);
         if (level instanceof ServerLevel serverLevel
-            && serverLevel.getBlockEntity(pos) instanceof EcoCraftingSystemBlockEntity host) {
+            && !oldState.is(state.getBlock())
+            && serverLevel.getChunkAt(pos).getBlockEntity(pos, LevelChunk.EntityCreationType.CHECK)
+                instanceof EcoCraftingSystemBlockEntity host) {
             host.recheckStructure(serverLevel);
         }
     }

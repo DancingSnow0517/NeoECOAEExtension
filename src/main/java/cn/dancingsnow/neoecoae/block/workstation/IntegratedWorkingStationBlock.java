@@ -31,6 +31,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
@@ -128,7 +129,10 @@ public final class IntegratedWorkingStationBlock extends EcoEntityBlock
     @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
         super.onPlace(state, level, pos, oldState, movedByPiston);
-        if (level instanceof ServerLevel serverLevel && !oldState.is(state.getBlock()) && !state.getValue(FORMED)) {
+        if (level instanceof ServerLevel serverLevel
+            && !oldState.is(state.getBlock())
+            && !state.getValue(FORMED)
+            && serverLevel.getChunkAt(pos).getBlockEntity(pos, LevelChunk.EntityCreationType.CHECK) != null) {
             tryFormAtController(serverLevel, pos);
         }
     }

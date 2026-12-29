@@ -5,11 +5,10 @@ import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
 import appeng.api.config.PowerUnit;
 import appeng.api.crafting.IPatternDetails;
-import appeng.api.networking.GridHelper;
 import appeng.api.networking.IGrid;
-import appeng.api.networking.IGridConnection;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.IGridNodeListener;
+import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.networking.ticking.IGridTickable;
@@ -36,6 +35,7 @@ import cn.dancingsnow.neoecoae.multiblock.SlotRole;
 import cn.dancingsnow.neoecoae.multiblock.StructureOrientation;
 import cn.dancingsnow.neoecoae.multiblock.world.LevelMultiblockRegistry;
 import cn.dancingsnow.neoecoae.multiblock.world.LevelWorldView;
+import cn.dancingsnow.neoecoae.multiblock.world.MultiblockGridLinks;
 import cn.dancingsnow.neoecoae.recipe.CoolingRecipe;
 import cn.dancingsnow.neoecoae.recipe.IntegratedWorkingStationRecipe;
 import cn.dancingsnow.neoecoae.recipe.LargeIntegratedWorkingStationRecipe;
@@ -957,7 +957,9 @@ public final class LargeIntegratedWorkingStationBlockEntity extends EcoNetworked
             case DISBANDED -> disbandAndMorphToStandalone(serverLevel, transition.removedMembers());
             case HIBERNATED -> clearInternalGridLinks();
             case UNCHANGED -> {
-                // Keep existing internal links and formed state intact.
+                if (multiblock.isFormed()) {
+                    syncInternalGridLinks();
+                }
             }
         }
     }
@@ -995,60 +997,27 @@ public final class LargeIntegratedWorkingStationBlockEntity extends EcoNetworked
      * network exclusively through the Pattern Bus Interface.
      */
     public void syncInternalGridLinks() {
-        if (!multiblock.isFormed() || level == null) {
+        if (!multiblock.isFormed() || !(level instanceof ServerLevel serverLevel)) {
             clearInternalGridLinks();
             return;
         }
-        IGridNode controllerNode = getMainNode().getNode();
-        if (controllerNode == null) {
-            return;
-        }
-
-        List<IGridNode> desiredPeers = new ArrayList<>(multiblock.members().size());
-        for (BlockPos memberPos : multiblock.members().keySet()) {
-            if (memberPos.equals(worldPosition) || !level.isLoaded(memberPos)) {
-                continue;
+        boolean changed = MultiblockGridLinks.syncInternalLinks(
+            serverLevel,
+            worldPosition,
+            getMainNode().getNode(),
+            multiblock.members().keySet()
+        );
+        if (changed) {
+            LargeWorkstationInterfaceBlockEntity iface = findInterface();
+            if (iface != null) {
+                ICraftingProvider.requestUpdate(iface.getMainNode());
             }
-            if (level.getBlockEntity(memberPos) instanceof AENetworkedBlockEntity networked) {
-                IGridNode peerNode = networked.getMainNode().getNode();
-                if (peerNode != null && peerNode != controllerNode) {
-                    desiredPeers.add(peerNode);
-                }
-            }
-        }
-
-        // Destroy stale internal connections using AE2's own connection set as single source of truth.
-        for (IGridConnection conn : List.copyOf(controllerNode.getConnections())) {
-            if (!conn.isInWorld() && !desiredPeers.contains(conn.getOtherSide(controllerNode))) {
-                conn.destroy();
-            }
-        }
-
-        // Add any missing internal connections idempotently.
-        for (IGridNode peer : desiredPeers) {
-            boolean alreadyConnected = false;
-            for (IGridConnection existing : controllerNode.getConnections()) {
-                if (existing.getOtherSide(controllerNode) == peer) {
-                    alreadyConnected = true;
-                    break;
-                }
-            }
-            if (!alreadyConnected) {
-                GridHelper.createConnection(controllerNode, peer);
-            }
+            wakeGrid();
         }
     }
 
     private void clearInternalGridLinks() {
-        IGridNode controllerNode = getMainNode().getNode();
-        if (controllerNode == null) {
-            return;
-        }
-        for (IGridConnection conn : List.copyOf(controllerNode.getConnections())) {
-            if (!conn.isInWorld()) {
-                conn.destroy();
-            }
-        }
+        MultiblockGridLinks.clearInternalLinks(getMainNode().getNode());
     }
 
     private void disbandAndMorphToStandalone(ServerLevel serverLevel, java.util.Set<BlockPos> releasedMembers) {

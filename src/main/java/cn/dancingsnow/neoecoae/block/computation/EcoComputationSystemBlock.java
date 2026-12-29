@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
@@ -94,7 +95,8 @@ public final class EcoComputationSystemBlock extends EcoEntityBlock implements B
         super.onPlace(state, level, pos, oldState, movedByPiston);
         if (level instanceof ServerLevel serverLevel
             && !oldState.is(state.getBlock())
-            && serverLevel.getBlockEntity(pos) instanceof EcoComputationSystemBlockEntity host) {
+            && serverLevel.getChunkAt(pos).getBlockEntity(pos, LevelChunk.EntityCreationType.CHECK)
+                instanceof EcoComputationSystemBlockEntity host) {
             host.recheckStructure(serverLevel);
         }
     }

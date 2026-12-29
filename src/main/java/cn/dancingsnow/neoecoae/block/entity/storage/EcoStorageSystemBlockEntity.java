@@ -2,9 +2,8 @@ package cn.dancingsnow.neoecoae.block.entity.storage;
 
 import cn.dancingsnow.neoecoae.block.entity.EcoNetworkedBlockEntity;
 import appeng.api.config.Actionable;
-import appeng.api.networking.GridHelper;
-import appeng.api.networking.IGridConnection;
 import appeng.api.networking.IGridNode;
+import appeng.api.networking.IGridNodeListener;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.orientation.BlockOrientation;
 import appeng.api.stacks.AEKey;
@@ -37,6 +36,7 @@ import cn.dancingsnow.neoecoae.multiblock.SlotRole;
 import cn.dancingsnow.neoecoae.multiblock.StructureOrientation;
 import cn.dancingsnow.neoecoae.multiblock.world.LevelMultiblockRegistry;
 import cn.dancingsnow.neoecoae.multiblock.world.LevelWorldView;
+import cn.dancingsnow.neoecoae.multiblock.world.MultiblockGridLinks;
 import cn.dancingsnow.neoecoae.storage.infinite.EcoInfiniteStorageData;
 import cn.dancingsnow.neoecoae.storage.infinite.EcoInfiniteStorageDomains;
 import cn.dancingsnow.neoecoae.storage.infinite.EcoInfiniteStorageView;
@@ -83,7 +83,6 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
 
     private final Supplier<EcoTierSpec> tierSupplier;
     private final MultiblockInstance<BlockState> multiblock;
-    private final List<IGridConnection> internalConnections = new ArrayList<>();
     private final MEStorage hostStorageView = new CombinedHostStorage();
 
     @Persisted(key = "priority")
@@ -673,9 +672,17 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
     }
 
     @Override
-    public void onMainNodeStateChanged(appeng.api.networking.IGridNodeListener.State reason) {
+    public void onMainNodeStateChanged(IGridNodeListener.State reason) {
         super.onMainNodeStateChanged(reason);
+        if (multiblock.isFormed()) {
+            IStorageProvider.requestUpdate(getMainNode());
+        }
         refreshDriveLedStates();
+        EcoStorageInterfaceBlockEntity iface = findInterface();
+        if (iface != null) {
+            iface.refreshOnlineState();
+            iface.wakeTransferTick();
+        }
     }
 
     public void recheckStructure(ServerLevel serverLevel) {
@@ -732,35 +739,28 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
 
     public void syncInternalGridLinks() {
         if (!(level instanceof ServerLevel serverLevel) || !multiblock.isFormed()) {
+            clearInternalGridLinks();
             return;
         }
-        IGridNode hostNode = getMainNode().getNode();
-        if (hostNode == null) {
-            return;
-        }
-        for (BlockPos memberPos : multiblock.members().keySet()) {
-            if (memberPos.equals(worldPosition) || !serverLevel.isLoaded(memberPos)) {
-                continue;
-            }
-            if (!(serverLevel.getBlockEntity(memberPos) instanceof AENetworkedBlockEntity memberBe)) {
-                continue;
-            }
-            IGridNode memberNode = memberBe.getMainNode().getNode();
-            if (memberNode == null || hasConnectionBetween(hostNode, memberNode)) {
-                continue;
-            }
-            try {
-                internalConnections.add(GridHelper.createConnection(hostNode, memberNode));
-            } catch (IllegalStateException ignored) {
-                // Already linked by another path.
+        boolean changed = MultiblockGridLinks.syncInternalLinks(
+            serverLevel,
+            worldPosition,
+            getMainNode().getNode(),
+            multiblock.members().keySet()
+        );
+        if (changed) {
+            updateIdlePowerUsage();
+            IStorageProvider.requestUpdate(getMainNode());
+            refreshDriveLedStates();
+            EcoStorageInterfaceBlockEntity iface = findInterface();
+            if (iface != null) {
+                iface.refreshOnlineState();
+                iface.wakeTransferTick();
             }
         }
     }
 
     private void handleTransition(ServerLevel serverLevel, Transition transition) {
-        if (transition.kind() == TransitionKind.UNCHANGED) {
-            return;
-        }
         switch (transition.kind()) {
             case FORMED, RESUMED, RECONFIGURED -> {
                 syncedRepeats = multiblock.positionsWithRole(SlotRole.DRIVE).size() / 3;
@@ -800,6 +800,9 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
                 markForUpdate();
             }
             case UNCHANGED -> {
+                if (multiblock.isFormed()) {
+                    syncInternalGridLinks();
+                }
             }
         }
     }
@@ -893,19 +896,7 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
     }
 
     private void clearInternalGridLinks() {
-        for (IGridConnection conn : internalConnections) {
-            conn.destroy();
-        }
-        internalConnections.clear();
-    }
-
-    private static boolean hasConnectionBetween(IGridNode a, IGridNode b) {
-        for (IGridConnection conn : a.getConnections()) {
-            if (conn.getOtherSide(a) == b) {
-                return true;
-            }
-        }
-        return false;
+        MultiblockGridLinks.clearInternalLinks(getMainNode().getNode());
     }
 
     private void deactivateInfiniteRuntime() {
@@ -922,7 +913,18 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
         onGridConnectableSidesChanged();
         if (level instanceof ServerLevel serverLevel) {
             recheckStructure(serverLevel);
+            syncInternalGridLinks();
             refreshInfiniteStorageMode();
+            if (multiblock.isFormed()) {
+                updateIdlePowerUsage();
+                IStorageProvider.requestUpdate(getMainNode());
+                refreshDriveLedStates();
+                EcoStorageInterfaceBlockEntity iface = findInterface();
+                if (iface != null) {
+                    iface.refreshOnlineState();
+                    iface.wakeTransferTick();
+                }
+            }
         }
     }
 

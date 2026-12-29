@@ -2,11 +2,10 @@ package cn.dancingsnow.neoecoae.block.entity.crafting;
 
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
-import appeng.api.networking.GridHelper;
 import appeng.api.networking.IGrid;
-import appeng.api.networking.IGridConnection;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.IGridNodeListener;
+import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.networking.ticking.IGridTickable;
 import appeng.api.networking.ticking.TickRateModulation;
@@ -40,6 +39,7 @@ import cn.dancingsnow.neoecoae.multiblock.SlotRole;
 import cn.dancingsnow.neoecoae.multiblock.StructureOrientation;
 import cn.dancingsnow.neoecoae.multiblock.world.LevelMultiblockRegistry;
 import cn.dancingsnow.neoecoae.multiblock.world.LevelWorldView;
+import cn.dancingsnow.neoecoae.multiblock.world.MultiblockGridLinks;
 import cn.dancingsnow.neoecoae.recipe.CoolingRecipe;
 import cn.dancingsnow.neoecoae.ui.crafting.CraftingHostPanel;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
@@ -76,7 +76,6 @@ import org.jspecify.annotations.Nullable;
 public final class EcoCraftingSystemBlockEntity extends EcoNetworkedBlockEntity implements IGridTickable {
     private final Supplier<EcoTierSpec> tierSupplier;
     private final MultiblockInstance<BlockState> multiblock;
-    private final List<IGridConnection> internalConnections = new ArrayList<>();
     private final EcoCraftingCoolingController coolingController;
 
     @DescSynced
@@ -963,36 +962,32 @@ public final class EcoCraftingSystemBlockEntity extends EcoNetworkedBlockEntity 
 
     public void syncInternalGridLinks() {
         if (!(level instanceof ServerLevel serverLevel) || !multiblock.isFormed()) {
+            destroyInternalGridLinks();
             return;
         }
-        IGridNode hostNode = getMainNode().getNode();
-        if (hostNode == null) {
-            return;
-        }
-        destroyInternalGridLinks();
-        for (BlockPos pos : multiblock.members().keySet()) {
-            if (pos.equals(worldPosition) || !serverLevel.isLoaded(pos)) {
-                continue;
+        boolean changed = MultiblockGridLinks.syncInternalLinks(
+            serverLevel,
+            worldPosition,
+            getMainNode().getNode(),
+            multiblock.members().keySet()
+        );
+        if (changed) {
+            EcoCraftingLogicalNetwork.refresh(this);
+            invalidateCapability();
+            for (EcoCraftingPatternBusBlockEntity bus : localPatternBuses()) {
+                ICraftingProvider.requestUpdate(bus.getMainNode());
             }
-            BlockEntity be = serverLevel.getBlockEntity(pos);
-            if (be instanceof AENetworkedBlockEntity networked) {
-                IGridNode memberNode = networked.getMainNode().getNode();
-                if (memberNode != null && memberNode != hostNode) {
-                    try {
-                        internalConnections.add(GridHelper.createConnection(hostNode, memberNode));
-                    } catch (IllegalStateException ignored) {
-                        // Already connected by an existing path
-                    }
+            for (EcoCraftingWorkerBlockEntity worker : localWorkers()) {
+                if (worker.isWorking()) {
+                    worker.wakeGrid();
                 }
             }
+            wakeGrid();
         }
     }
 
     private void destroyInternalGridLinks() {
-        for (IGridConnection connection : internalConnections) {
-            connection.destroy();
-        }
-        internalConnections.clear();
+        MultiblockGridLinks.clearInternalLinks(getMainNode().getNode());
     }
 
     private @Nullable EcoCraftingLogicalNetwork activePooledNetwork() {
@@ -1037,6 +1032,12 @@ public final class EcoCraftingSystemBlockEntity extends EcoNetworkedBlockEntity 
         onGridConnectableSidesChanged();
         if (level instanceof ServerLevel serverLevel) {
             recheckStructure(serverLevel);
+            syncInternalGridLinks();
+            if (multiblock.isFormed()) {
+                EcoCraftingLogicalNetwork.refresh(this);
+                invalidateCapability();
+                wakeGrid();
+            }
         }
     }
 

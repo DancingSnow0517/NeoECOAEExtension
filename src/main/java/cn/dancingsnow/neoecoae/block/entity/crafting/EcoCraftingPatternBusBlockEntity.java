@@ -380,6 +380,14 @@ public final class EcoCraftingPatternBusBlockEntity extends CraftingMemberBlockE
     }
 
     @Override
+    protected void onControllerChanged(@Nullable BlockPos previous, @Nullable BlockPos current) {
+        super.onControllerChanged(previous, current);
+        if (level != null && !level.isClientSide()) {
+            ICraftingProvider.requestUpdate(getMainNode());
+        }
+    }
+
+    @Override
     public void onReady() {
         super.onReady();
         patternsDirty = true;
