@@ -1248,14 +1248,12 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
 
     @Override
     public int getMinBuildLength() {
-        MultiBlockDefinition definition = getBuildDefinition();
-        return definition == null ? 1 : definition.getExpandMin();
+        return MultiBlockBuildController.Host.super.getMinBuildLength();
     }
 
     @Override
     public int getMaxBuildLength() {
-        MultiBlockDefinition definition = getBuildDefinition();
-        return definition == null ? 1 : definition.getExpandMax();
+        return MultiBlockBuildController.Host.super.getMaxBuildLength();
     }
 
     @Override

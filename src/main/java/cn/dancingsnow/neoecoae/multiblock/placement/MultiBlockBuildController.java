@@ -2,6 +2,7 @@ package cn.dancingsnow.neoecoae.multiblock.placement;
 
 import cn.dancingsnow.neoecoae.all.NEMultiBlocks;
 import cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity;
+import cn.dancingsnow.neoecoae.multiblock.INEMultiblockBuildHost;
 import cn.dancingsnow.neoecoae.multiblock.network.NENetworkSwitchUtil;
 import cn.dancingsnow.neoecoae.api.multiblock.ECOMultiblockReplacement;
 import cn.dancingsnow.neoecoae.platform.JdkCompat;
@@ -320,7 +321,7 @@ public final class MultiBlockBuildController {
         host.buildStateChanged();
     }
 
-    public interface Host extends cn.dancingsnow.neoecoae.multiblock.INEMultiblockBuildHost {
+    public interface Host extends INEMultiblockBuildHost {
         MultiBlockBuildController getBuildController();
         @Override default BlockPos getHostPos(){return getBuildPosition();}
         @Override default BlockState getHostBlockState(){return getBuildState();}
@@ -338,9 +339,16 @@ public final class MultiBlockBuildController {
 
         @Nullable MultiBlockDefinition getBuildDefinition();
 
-        int getMinBuildLength();
+        // Keep these declarations on Host and the concrete controllers for add-ons targeting them directly.
+        @Override
+        default int getMinBuildLength() {
+            return INEMultiblockBuildHost.super.getMinBuildLength();
+        }
 
-        int getMaxBuildLength();
+        @Override
+        default int getMaxBuildLength() {
+            return INEMultiblockBuildHost.super.getMaxBuildLength();
+        }
 
         int getSelectedBuildLength();
 
