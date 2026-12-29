@@ -274,6 +274,11 @@ public final class ECOCraftingPlannerService {
                                                 candidate, amount, simulation, startedNanos, candidateCancellation
                                         );
                                         candidateCancellation.checkpoint();
+                                        // A successful preview ends the search without publishing a submittable job.
+                                        if (simulation && ready.status() == PlanningStatus.SUCCESS) {
+                                            accepted[0] = ready;
+                                            return true;
+                                        }
                                         if (!ready.executable()) {
                                             if (onReady != null && accepted[0] == null && !reportedMissing[0]
                                                      && candidate.hasMaterialReport()) {

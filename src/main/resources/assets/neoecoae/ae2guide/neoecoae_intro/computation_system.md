@@ -181,6 +181,8 @@ When all of the following conditions are met, the whole computation cluster gain
 
 For seed self-multiplication recipes, **Cycle Planning** solves the loop and retains the startup seeds needed for the next craft.
 
+When stored ingredients cover the entire order, ECO can use them directly and skip the loop that would replenish them. A crafting request still produces new items even if the requested product has unlimited stock.
+
 ## Fast Dispatch
 
 Unlike base AE2's smoothed dispatch, as long as the current recipe has enough materials and a provider can accept it, the ECO CPU keeps dispatching that recipe first, reducing idle time for the high-speed workers of the [ECO Crafting System](crafting_system.md).

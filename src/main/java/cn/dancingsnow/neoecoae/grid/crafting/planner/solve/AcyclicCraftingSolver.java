@@ -341,8 +341,10 @@ public final class AcyclicCraftingSolver {
             List<AEKey> currentRoute = attempt == 0 && prepared != null ? prepared.keys() : selectedRoute(
                 network, choices, deferredPatterns, Set.of(), goals.keySet(), cancellation);
             state = currentRoute == null
-                ? solveStockBackedRoute(network, workspace, goals, additionalGoal, deferredPatterns,
-                    ignorePatternSubstitutions, cancellation, metrics)
+                ? solveStockBackedRoute(
+                        network, workspace, goals, additionalGoal, deferredPatterns,
+                        inventory.copyStoredKeys(), ignorePatternSubstitutions, cancellation, metrics
+                )
                 : runOnce(network, new AcyclicRoutePlan(currentRoute),
                     workspace, goals, additionalGoal,
                     deferredPatterns, Set.of(), ignorePatternSubstitutions, cancellation, metrics);
@@ -384,17 +386,10 @@ public final class AcyclicCraftingSolver {
                 }
             }
             if (state.missing.isEmpty() && state.unsupported.isEmpty()) {
-                // Joint credit proves quantities, not startup. An actual supplier-to-consumer
-                // cycle must be reclassified for seed solving before publishing DAG success.
-                if (state.executionProvenance().hasPatternCycle(state.patternTimes.keySet(), cancellation)) {
-                    return cyclicRouteOutcome(network, inventory, choices, trace, missingRoute);
-                }
-                addTrace(network, state, amount, trace);
-                if (addExecutionRepresentabilityDiagnostics(state, trace)) {
-                    return new Outcome(PlanningStatus.PLANNED_BUT_AMOUNT_UNREPRESENTABLE, state, trace);
-                }
-                trace.addDiagnostic(new PlannerDiagnostic(PlannerDiagnostic.Code.FAST_DAG, "Acyclic aggregated solve"));
-                return new Outcome(PlanningStatus.SUCCESS, state, trace);
+                var completed = completeIfAcyclic(network, state, amount, trace, cancellation);
+                return completed != null
+                        ? completed
+                        : cyclicRouteOutcome(network, inventory, choices, trace, missingRoute);
             }
             // The material trial must rebuild its reachable components and seed reservations on a
             // producer change. Return the failed ledger to ComponentPlanner for that retry.
@@ -499,26 +494,89 @@ public final class AcyclicCraftingSolver {
         return new Outcome(PlanningStatus.PARTIAL_UNSUPPORTED, state, trace, choices, missingRoutePreview);
     }
 
+    /** Try the selected producers without changing priorities or publishing a speculative shortage. */
+    @Nullable Outcome tryStockBacked(
+            CompiledNetwork network,
+            PlannerInventorySnapshot inventory,
+            long amount,
+            ActiveRouteSelector.Selection selection,
+            boolean ignorePatternSubstitutions,
+            ECOCancellation cancellation
+    ) throws InterruptedException {
+        // Only cut inside cyclic components. Ordinary partial stock is consumed in the same pass
+        // as its producer, so a long chain of partially stocked inputs does not force repeated walks.
+        var leaves = new LinkedHashSet<AEKey>();
+        for (var cycle : selection.cyclicComponents()) {
+            for (var key : cycle.members()) {
+                cancellation.checkpoint();
+                if (inventory.storedAmount(key).signum() > 0) {
+                    leaves.add(key);
+                }
+            }
+        }
+        var target = PlannerAmount.of(amount);
+        var state = solveStockBackedRoute(
+                network, new SolveWorkspace(inventory, selection.choices()),
+                Map.of(network.goal(), target), true, Set.of(), leaves,
+                ignorePatternSubstitutions, cancellation, null
+        );
+        if (state == null || !state.unsupported.isEmpty() || !state.missing.isEmpty()) {
+            return null;
+        }
+        return completeIfAcyclic(network, state, target, new ECOPlanTrace(), cancellation);
+    }
+
+    private static @Nullable Outcome completeIfAcyclic(
+            CompiledNetwork network,
+            SolveState state,
+            PlannerAmount amount,
+            ECOPlanTrace trace,
+            ECOCancellation cancellation
+    ) throws InterruptedException {
+        // Joint credit proves quantities, not startup. Check actual supplier-to-consumer allocations.
+        if (state.executionProvenance().hasPatternCycle(state.patternTimes.keySet(), cancellation)) {
+            return null;
+        }
+        addTrace(network, state, amount, trace);
+        if (addExecutionRepresentabilityDiagnostics(state, trace)) {
+            return new Outcome(PlanningStatus.PLANNED_BUT_AMOUNT_UNREPRESENTABLE, state, trace);
+        }
+        trace.addDiagnostic(new PlannerDiagnostic(PlannerDiagnostic.Code.FAST_DAG, "Acyclic aggregated solve"));
+        return new Outcome(PlanningStatus.SUCCESS, state, trace);
+    }
+
     /**
      * A reversible recipe need not execute its reverse when stock already covers that input.
      * Try stocked keys as leaves, then reopen any leaf whose aggregated demand exceeds supply.
      * Each retry uses fresh inventory and removes at least one leaf; a remaining cycle still falls back.
      */
-    private static SolveState solveStockBackedRoute(CompiledNetwork network, SolveWorkspace workspace,
-            Map<AEKey, PlannerAmount> goals, boolean additionalGoal,
+    private static @Nullable SolveState solveStockBackedRoute(
+            CompiledNetwork network,
+            SolveWorkspace workspace,
+            Map<AEKey, PlannerAmount> goals,
+            boolean additionalGoal,
             Set<IPatternDetails> deferredPatterns,
-            boolean ignorePatternSubstitutions, ECOCancellation cancellation, AcyclicSolveMetrics metrics) throws InterruptedException {
-        Set<AEKey> stockLeaves = workspace.inventory().copyStoredKeys();
-        if (additionalGoal) stockLeaves.remove(network.goal());
+            Set<AEKey> stockLeaves,
+            boolean ignorePatternSubstitutions,
+            ECOCancellation cancellation,
+            @Nullable AcyclicSolveMetrics metrics
+    ) throws InterruptedException {
+        if (additionalGoal) {
+            stockLeaves.remove(network.goal());
+        }
         while (!stockLeaves.isEmpty()) {
             cancellation.checkpoint();
             List<AEKey> route = selectedRoute(network, workspace.candidateChoice(), deferredPatterns,
                 stockLeaves, goals.keySet(), cancellation);
-            if (route == null) return null;
+            if (route == null) {
+                return null;
+            }
             SolveState state = runOnce(network, new AcyclicRoutePlan(route),
                 workspace, goals, additionalGoal, deferredPatterns, stockLeaves,
                 ignorePatternSubstitutions, cancellation, metrics);
-            if (!stockLeaves.removeAll(state.unsupported)) return state;
+            if (!stockLeaves.removeAll(state.unsupported)) {
+                return state;
+            }
             workspace.enableExpansionCache();
         }
         return null;
