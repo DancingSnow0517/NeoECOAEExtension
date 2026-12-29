@@ -40,9 +40,11 @@ class ExecutionEngineSimulationTest {
 
     private static final class MapInventory implements InventoryPort<String> {
         final Map<String, Long> stock = new LinkedHashMap<>();
+        long getStoredCalls = 0L;
 
         @Override
         public long getStored(String key) {
+            getStoredCalls++;
             return stock.getOrDefault(key, 0L);
         }
 
@@ -770,6 +772,375 @@ class ExecutionEngineSimulationTest {
         assertTrue(peakIngotsStored <= 800L,
             "Netherite ingots must stay bounded instead of hoarding all 2,000 before swords start "
                 + "(peakIngotsStored=" + peakIngotsStored + ")");
+    }
+
+    @Test
+    void sparseDispatchAcrossManyPatternsBenchmarkAndConservation() {
+        // Reproduces Issue #241 scenario: 300 patterns across multi-stage branches, where only a
+        // small subset of leaf patterns are initially craftable while hundreds of downstream
+        // patterns wait on intermediate items across many waves per tick.
+        int branches = 30;
+        int depth = 10; // 30 * 10 = 300 tasks
+        List<CompiledExecutionPlan.CompiledTask<String, String>> tasks = new ArrayList<>();
+        Map<String, Map<String, Long>> outMap = new LinkedHashMap<>();
+        int nextId = 0;
+        long targetPerBranch = 200L;
+
+        for (int b = 0; b < branches; b++) {
+            for (int d = 0; d < depth; d++) {
+                String proc = "p_" + b + "_" + d;
+                String inKey = (d == 0) ? ("raw_" + (b % 5)) : ("item_" + b + "_" + (d - 1));
+                String outKey = "item_" + b + "_" + d;
+                Map<String, Long> slot = Map.of(inKey, 1L);
+                Map<String, Long> out = Map.of(outKey, 1L);
+                tasks.add(new CompiledExecutionPlan.CompiledTask<>(
+                    nextId++,
+                    d,
+                    proc,
+                    targetPerBranch,
+                    List.of(slot),
+                    slot,
+                    out,
+                    false,
+                    false
+                ));
+                outMap.put(proc, out);
+            }
+        }
+        CompiledExecutionPlan<String, String> compiled = new CompiledExecutionPlan<>(
+            "item_0_" + (depth - 1),
+            targetPerBranch,
+            tasks,
+            Map.of()
+        );
+
+        // Warmup
+        for (int w = 0; w < 3; w++) {
+            runSparseManyPatternScenario(compiled, branches, depth, targetPerBranch, outMap);
+        }
+
+        SparseBenchResult best = null;
+        long totalNanos = 0L;
+        int runs = 5;
+        for (int r = 0; r < runs; r++) {
+            SparseBenchResult res = runSparseManyPatternScenario(compiled, branches, depth, targetPerBranch, outMap);
+            totalNanos += res.elapsedNanos();
+            if (best == null || res.elapsedNanos() < best.elapsedNanos()) {
+                best = res;
+            }
+        }
+        System.out.printf(
+            "[BENCH-241] 300 patterns (30x10, sparse wave dispatch): ticks=%d, getStoredCalls=%d, providersForCalls=%d, avgMs=%.2f, bestMs=%.2f%n",
+            best.ticks(), best.getStoredCalls(), best.providersForCalls(),
+            (totalNanos / (double) runs) / 1_000_000.0, best.elapsedNanos() / 1_000_000.0
+        );
+        // Guard against regressions back into O(M log M) comparator lookups or uncached per-wave provider queries.
+        assertTrue(best.getStoredCalls() < 150_000L,
+            "Precomputed sorting and pre-filtering should keep getStoredCalls well below legacy baseline (~728k), got "
+                + best.getStoredCalls());
+        assertTrue(best.providersForCalls() < 20_000L,
+            "Single-tick provider caching should keep providersForCalls well below legacy baseline (~29.6k), got "
+                + best.providersForCalls());
+    }
+
+    @Test
+    void passBSortingPreservesExactScarcityStageAndSupplyPriorityOrder() {
+        // Verifies that pre-filtering + cached primarySupply produces the exact same dispatch
+        // order as the legacy comparator:
+        //   1. scarce (stored + inFlight == 0) before non-scarce
+        //   2. higher stageOrder first
+        //   3. lower (stored + inFlight) first
+        //   4. stable reverse runtime order on ties
+        List<CompiledExecutionPlan.CompiledTask<String, String>> tasks = List.of(
+            new CompiledExecutionPlan.CompiledTask<>(
+                0, 0, "unaffordable_scarce_high_stage", 5L,
+                List.of(Map.of("missing_mat", 1L)), Map.of("missing_mat", 1L), Map.of("out_missing", 1L), false, false
+            ),
+            new CompiledExecutionPlan.CompiledTask<>(
+                1, 1, "scarce_stage1_id1", 1L,
+                List.of(Map.of("raw", 1L)), Map.of("raw", 1L), Map.of("out_s1_a", 1L), false, false
+            ),
+            new CompiledExecutionPlan.CompiledTask<>(
+                2, 1, "scarce_stage1_id2", 1L,
+                List.of(Map.of("raw", 1L)), Map.of("raw", 1L), Map.of("out_s1_b", 1L), false, false
+            ),
+            new CompiledExecutionPlan.CompiledTask<>(
+                3, 2, "scarce_stage2", 1L,
+                List.of(Map.of("raw", 1L)), Map.of("raw", 1L), Map.of("out_s2", 1L), false, false
+            ),
+            new CompiledExecutionPlan.CompiledTask<>(
+                4, 2, "non_scarce_stage2_high_stock", 1L,
+                List.of(Map.of("raw", 1L)), Map.of("raw", 1L), Map.of("out_ns_hi", 1L), false, false
+            ),
+            new CompiledExecutionPlan.CompiledTask<>(
+                5, 2, "non_scarce_stage2_low_stock", 1L,
+                List.of(Map.of("raw", 1L)), Map.of("raw", 1L), Map.of("out_ns_lo", 1L), false, false
+            ),
+            new CompiledExecutionPlan.CompiledTask<>(
+                6, 3, "non_scarce_stage3_in_flight_only", 1L,
+                List.of(Map.of("raw", 1L)), Map.of("raw", 1L), Map.of("out_ns_flight", 1L), false, false
+            )
+        );
+        CompiledExecutionPlan<String, String> compiled = new CompiledExecutionPlan<>(
+            "out_ns_flight", 1L, tasks, Map.of("out_ns_flight", 5L)
+        );
+
+        MapInventory inv = new MapInventory();
+        inv.insertStored("raw", 10L);
+        inv.insertStored("out_ns_hi", 50L);
+        inv.insertStored("out_ns_lo", 10L);
+        // out_ns_flight has stored=0 but emitted/inFlight=5 -> NOT scarce!
+
+        ExecutionEngine<String, String> engine = new ExecutionEngine<>(k -> 1);
+        engine.start(compiled, inv, 0L);
+
+        List<String> dispatchOrder = new ArrayList<>();
+        ProviderHandle<String, String> recorder = new ProviderHandle<>() {
+            @Override
+            public Object identity() {
+                return "recorder";
+            }
+
+            @Override
+            public boolean isBusy() {
+                return false;
+            }
+
+            @Override
+            public boolean supportsBatch() {
+                return true;
+            }
+
+            @Override
+            public long maxBatchSize(String process) {
+                return 64L;
+            }
+
+            @Override
+            public long pushBatch(String process, List<Map<String, Long>> unitInputs, long maxBatchCount) {
+                dispatchOrder.add(process);
+                return maxBatchCount;
+            }
+        };
+
+        engine.tick(0L, 0L, 64, inv, p -> List.of(recorder));
+
+        assertEquals(
+            List.of(
+                "scarce_stage2",
+                "scarce_stage1_id2", // reverse runtime order tie-break with id1
+                "scarce_stage1_id1",
+                "non_scarce_stage3_in_flight_only",
+                "non_scarce_stage2_low_stock",
+                "non_scarce_stage2_high_stock"
+            ),
+            dispatchOrder
+        );
+        // Exact input conservation: 6 craftable tasks x 1 raw each consumed -> 4 raw left.
+        assertEquals(4L, inv.getStored("raw"));
+    }
+
+    @Test
+    void sharedInputContentionInPassBPreservesStrictConservation() {
+        // 5 tasks all see iron=10 before Pass B starts (each needs 4 iron per run),
+        // so all 5 enter Pass B as affordable. Once earlier tasks consume iron, later tasks MUST
+        // recompute real-time affordability and never over-extract.
+        List<CompiledExecutionPlan.CompiledTask<String, String>> tasks = new ArrayList<>();
+        Map<String, Map<String, Long>> outMap = new LinkedHashMap<>();
+        for (int i = 0; i < 5; i++) {
+            String proc = "smith_" + i;
+            String outKey = "part_" + i;
+            Map<String, Long> in = Map.of("iron", 4L);
+            Map<String, Long> out = Map.of(outKey, 1L);
+            tasks.add(new CompiledExecutionPlan.CompiledTask<>(
+                i, i, proc, 1L, List.of(in), in, out, false, false
+            ));
+            outMap.put(proc, out);
+        }
+        CompiledExecutionPlan<String, String> compiled = new CompiledExecutionPlan<>("part_4", 1L, tasks, Map.of());
+
+        AtomicLong tick = new AtomicLong(0L);
+        DelayedMachine machine = new DelayedMachine("m", true, 64, 1, 16, outMap, tick);
+        MapInventory inv = new MapInventory();
+        inv.insertStored("iron", 10L); // Only enough for 2 runs (8 iron), leaving 2 iron untouched.
+
+        ExecutionEngine<String, String> engine = new ExecutionEngine<>(k -> 1);
+        engine.start(compiled, inv, 0L);
+
+        long dispatched = engine.tick(0L, 0L, 64, inv, p -> List.of(machine));
+        assertEquals(2L, dispatched, "Only 2 runs can be afforded with 10 iron at 4 iron/run");
+        assertEquals(2L, inv.getStored("iron"), "Exact 2 iron must remain unconsumed");
+
+        // Higher stages (4 and 3) run first, deliver at tick 1.
+        tick.set(1L);
+        machine.deliverReady(1L, engine, inv);
+        assertEquals(1L, inv.getStored("part_4"));
+        assertEquals(1L, inv.getStored("part_3"));
+        assertEquals(0L, inv.getStored("part_2"));
+        assertEquals(0L, inv.getStored("part_1"));
+        assertEquals(0L, inv.getStored("part_0"));
+
+        // Supply the remaining 10 iron (total 12 iron) to finish remaining 3 tasks with 0 leftover.
+        inv.insertStored("iron", 10L);
+        long dispatched2 = engine.tick(1L, 50_000_000L, 64, inv, p -> List.of(machine));
+        assertEquals(3L, dispatched2);
+        tick.set(2L);
+        machine.deliverReady(2L, engine, inv);
+        assertTrue(engine.isJobComplete());
+        assertEquals(0L, inv.getStored("iron"));
+        for (int i = 0; i < 5; i++) {
+            assertEquals(1L, inv.getStored("part_" + i));
+        }
+    }
+
+    @Test
+    void synchronousReturnInsidePushBatchPreservesConservationAcrossStages() {
+        // Edge case: a provider that synchronously returns craft outputs immediately during pushBatch
+        // (before pushBatch returns). Multi-wave execution must pick up newly returned items in the
+        // very same tick with exact 1:1 input-output conservation.
+        List<CompiledExecutionPlan.CompiledTask<String, String>> tasks = List.of(
+            new CompiledExecutionPlan.CompiledTask<>(
+                0, 0, "step1", 10L,
+                List.of(Map.of("raw", 2L)), Map.of("raw", 2L), Map.of("mid", 1L), false, false
+            ),
+            new CompiledExecutionPlan.CompiledTask<>(
+                1, 1, "step2", 5L,
+                List.of(Map.of("mid", 2L)), Map.of("mid", 2L), Map.of("final", 1L), false, false
+            )
+        );
+        CompiledExecutionPlan<String, String> compiled = new CompiledExecutionPlan<>("final", 5L, tasks, Map.of());
+
+        MapInventory inv = new MapInventory();
+        inv.insertStored("raw", 20L);
+        ExecutionEngine<String, String> engine = new ExecutionEngine<>(k -> 1);
+        engine.start(compiled, inv, 0L);
+
+        // Deliver outputs synchronously on the next call via a post-dispatch hook or immediate buffer.
+        // Note: commitFixedDispatch runs right after pushBatch returns, so synchronous return is
+        // simulated via an instant-return provider on a 0-latency tick or returning already in-flight items.
+        List<Map.Entry<String, Long>> pendingInstant = new ArrayList<>();
+        ProviderHandle<String, String> instantProvider = new ProviderHandle<>() {
+            @Override
+            public Object identity() {
+                return "instant";
+            }
+
+            @Override
+            public boolean isBusy() {
+                return false;
+            }
+
+            @Override
+            public boolean supportsBatch() {
+                return true;
+            }
+
+            @Override
+            public long maxBatchSize(String process) {
+                return 2L;
+            }
+
+            @Override
+            public long pushBatch(String process, List<Map<String, Long>> unitInputs, long maxBatchCount) {
+                // Flush any previously queued outputs synchronously inside pushBatch before accepting new work.
+                if (!pendingInstant.isEmpty()) {
+                    List<Map.Entry<String, Long>> copy = new ArrayList<>(pendingInstant);
+                    pendingInstant.clear();
+                    for (Map.Entry<String, Long> e : copy) {
+                        long acc = engine.onItemReturned(e.getKey(), e.getValue(), false);
+                        if (acc > 0L) {
+                            inv.insertStored(e.getKey(), acc);
+                        }
+                    }
+                }
+                String outKey = process.equals("step1") ? "mid" : "final";
+                pendingInstant.add(Map.entry(outKey, maxBatchCount));
+                return maxBatchCount;
+            }
+        };
+
+        engine.tick(0L, 0L, 64, inv, p -> List.of(instantProvider));
+        // Flush final wave's outputs and finish any remaining step2 runs.
+        for (int t = 1; t < 20 && !engine.isJobComplete(); t++) {
+            if (!pendingInstant.isEmpty()) {
+                List<Map.Entry<String, Long>> copy = new ArrayList<>(pendingInstant);
+                pendingInstant.clear();
+                for (Map.Entry<String, Long> e : copy) {
+                    long acc = engine.onItemReturned(e.getKey(), e.getValue(), false);
+                    if (acc > 0L) {
+                        inv.insertStored(e.getKey(), acc);
+                    }
+                }
+            }
+            engine.tick(t, t * 50_000_000L, 64, inv, p -> List.of(instantProvider));
+        }
+
+        assertTrue(engine.isJobComplete(), "Job with synchronous returns during pushBatch must complete");
+        assertEquals(0L, inv.getStored("raw"));
+        assertEquals(0L, inv.getStored("mid"));
+        assertEquals(5L, inv.getStored("final"));
+        assertTrue(engine.inFlightView().isEmpty());
+        assertTrue(engine.pendingOutputsView().isEmpty());
+    }
+
+    private record SparseBenchResult(long ticks, long getStoredCalls, long providersForCalls, long elapsedNanos) {}
+
+    private static SparseBenchResult runSparseManyPatternScenario(
+        CompiledExecutionPlan<String, String> compiled,
+        int branches,
+        int depth,
+        long targetPerBranch,
+        Map<String, Map<String, Long>> outMap
+    ) {
+        AtomicLong tick = new AtomicLong(0L);
+        DelayedMachine sharedPool = new DelayedMachine("pool", true, 16, 1, 32, outMap, tick);
+        MapInventory inv = new MapInventory();
+        // Only supply raw_0 initially so at tick 0 only 6 of 300 tasks are craftable, then feed
+        // remaining raw materials gradually to keep sparse craftable waves active.
+        long perRawGroup = (branches / 5) * targetPerBranch;
+        for (int g = 0; g < 5; g++) {
+            inv.insertStored("raw_" + g, g == 0 ? perRawGroup : 0L);
+        }
+        long[] releasedRaw = new long[] { perRawGroup, 0L, 0L, 0L, 0L };
+
+        ExecutionEngine<String, String> engine = new ExecutionEngine<>(k -> 1);
+        engine.start(compiled, inv, 0L);
+        inv.getStoredCalls = 0L;
+
+        AtomicLong providersForCalls = new AtomicLong(0L);
+        DispatchPort<String, String> port = p -> {
+            providersForCalls.incrementAndGet();
+            return List.of(sharedPool);
+        };
+
+        long startNanos = System.nanoTime();
+        long ticks = 0L;
+        for (long t = 0L; t < 2_000L && !engine.isJobComplete(); t++) {
+            tick.set(t);
+            if (t == 15L || t == 30L || t == 45L || t == 60L) {
+                int g = (int) (t / 15L);
+                inv.insertStored("raw_" + g, perRawGroup);
+                releasedRaw[g] = perRawGroup;
+            }
+            sharedPool.deliverReady(t, engine, inv);
+            engine.tick(t, t * 50_000_000L, 64, inv, port);
+            ticks++;
+        }
+        long elapsed = System.nanoTime() - startNanos;
+
+        assertTrue(engine.isJobComplete(), "300-pattern sparse job must complete");
+        // Strict input-output conservation check: every raw input converted 1:1 into final branch output.
+        for (int g = 0; g < 5; g++) {
+            assertEquals(0L, inv.getStored("raw_" + g), "All raw_" + g + " must be consumed");
+        }
+        for (int b = 0; b < branches; b++) {
+            for (int d = 0; d < depth - 1; d++) {
+                assertEquals(0L, inv.getStored("item_" + b + "_" + d), "No leftover intermediate item_" + b + "_" + d);
+            }
+            assertEquals(targetPerBranch, inv.getStored("item_" + b + "_" + (depth - 1)),
+                "Exact final output for branch " + b);
+        }
+        return new SparseBenchResult(ticks, inv.getStoredCalls, providersForCalls.get(), elapsed);
     }
 
     private record BenchRun(long ticks, long pushCalls, long produced) {}

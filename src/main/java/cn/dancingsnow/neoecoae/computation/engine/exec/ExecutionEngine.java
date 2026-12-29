@@ -2,6 +2,7 @@ package cn.dancingsnow.neoecoae.computation.engine.exec;
 
 import cn.dancingsnow.neoecoae.computation.engine.exec.CompiledExecutionPlan.CompiledTask;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -11,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.ToIntFunction;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Pure-Java event-driven, credit-gated, batch-capable crafting execution engine.
@@ -91,15 +93,23 @@ public final class ExecutionEngine<N, P> {
     public static final class TaskRuntime<N, P> {
         private final CompiledTask<N, P> task;
         private final boolean dynamicLegacy;
+        private final @Nullable N primaryOutput;
         private long remainingRuns;
         private long dispatchedRuns;
         private int roundRobinCursor;
+        // Per-wave scratch fields used strictly within ExecutionEngine#tick for zero-allocation sorting.
+        private long sortPrimarySupply;
+        private long cachedAffordableRuns;
+        private long cachedProviderCap;
 
         public TaskRuntime(CompiledTask<N, P> task, long remainingRuns, long dispatchedRuns, boolean dynamicLegacy) {
             this.task = task;
             this.remainingRuns = Math.max(0L, remainingRuns);
             this.dispatchedRuns = Math.max(0L, dispatchedRuns);
             this.dynamicLegacy = dynamicLegacy;
+            this.primaryOutput = task.unitOutputs().isEmpty()
+                ? null
+                : task.unitOutputs().keySet().iterator().next();
         }
 
         public CompiledTask<N, P> task() {
@@ -133,6 +143,7 @@ public final class ExecutionEngine<N, P> {
 
     private boolean active;
     private boolean suspended;
+    private long inventoryEpoch;
 
     public ExecutionEngine(ToIntFunction<N> amountPerUnit) {
         this.amountPerUnit = Objects.requireNonNull(amountPerUnit, "amountPerUnit");
@@ -402,6 +413,7 @@ public final class ExecutionEngine<N, P> {
         backoffDuration.clear();
         active = false;
         suspended = false;
+        inventoryEpoch = 0L;
     }
 
     /**
@@ -430,6 +442,25 @@ public final class ExecutionEngine<N, P> {
 
         int remainingActions = actionBudget;
         long totalDispatchedCrafts = 0L;
+        int runtimeCount = runtimes.size();
+
+        boolean anyCycleTasks = false;
+        for (int i = 0; i < runtimeCount; i++) {
+            TaskRuntime<N, P> rt = runtimes.get(i);
+            if (rt.remainingRuns > 0L && rt.task.inCycle()) {
+                anyCycleTasks = true;
+                break;
+            }
+        }
+
+        // Single-tick local scratch buffers and provider lookup cache to avoid repeated per-wave
+        // allocations and redundant provider queries within the same server tick.
+        Map<P, List<ProviderHandle<N, P>>> providerCache = new HashMap<>();
+        List<TaskRuntime<N, P>> passB = new ArrayList<>();
+        boolean[] ranInPassA = anyCycleTasks ? new boolean[runtimeCount] : null;
+        Map<N, Long> cycleSeedReserve = anyCycleTasks ? new HashMap<>() : Map.of();
+        Map<N, Long> targetSeedReserve = anyCycleTasks ? new HashMap<>() : Map.of();
+        List<ProviderHandle<N, P>> readyScratch = new ArrayList<>();
 
         // Multi-round same-tick fair-share loop: each batch push allocates 1 worker lane per task
         // per round, so parallel branches (e.g., oak planks / sticks / diamond swords / netherite
@@ -441,85 +472,105 @@ public final class ExecutionEngine<N, P> {
 
             // Pass A: Cyclic / seed-amplifying tasks whose seed pool has NOT yet exceeded their
             // providers' total parallel capacity get priority over downstream consumers.
-            Map<N, Long> cycleSeedReserve = new HashMap<>();
-            boolean[] ranInPassA = new boolean[runtimes.size()];
-            boolean hasCycleTasks = false;
-            for (int i = 0; i < runtimes.size(); i++) {
-                TaskRuntime<N, P> rt = runtimes.get(i);
-                if (rt.remainingRuns <= 0L || !rt.task().inCycle()) {
-                    continue;
-                }
-                hasCycleTasks = true;
-                if (remainingActions > 0 && needsSeedRampUp(rt, inventory, dispatchPort)) {
-                    ranInPassA[i] = true;
-                    DispatchOutcome outcome = dispatchTask(
-                        rt, gameTick, remainingActions, Map.of(), inventory, dispatchPort, true
-                    );
-                    remainingActions -= outcome.actionsUsed();
-                    waveDispatched += outcome.craftsDispatched();
-                }
-            }
-
-            if (hasCycleTasks) {
-                Map<N, Long> targetSeedReserve = new HashMap<>();
-                for (TaskRuntime<N, P> rt : runtimes) {
-                    if (rt.remainingRuns <= 0L || !rt.task().inCycle() || rt.task().cycleSeedKeys().isEmpty()) {
+            if (anyCycleTasks) {
+                Arrays.fill(ranInPassA, false);
+                cycleSeedReserve.clear();
+                targetSeedReserve.clear();
+                boolean hasActiveCycleTasks = false;
+                for (int i = 0; i < runtimeCount; i++) {
+                    TaskRuntime<N, P> rt = runtimes.get(i);
+                    if (rt.remainingRuns <= 0L || !rt.task.inCycle()) {
                         continue;
                     }
-                    long providerCap = totalProviderParallelCapacity(rt.task().process(), dispatchPort);
-                    long capRuns = Math.min(rt.remainingRuns, Math.max(1L, providerCap));
-                    for (N seedKey : rt.task().cycleSeedKeys()) {
-                        long unitNeed = rt.task().unitInputAmount(seedKey);
-                        if (unitNeed > 0L) {
-                            long want = CompiledExecutionPlan.saturatingMul(capRuns, unitNeed);
-                            targetSeedReserve.merge(seedKey, want, CompiledExecutionPlan::saturatingAdd);
+                    hasActiveCycleTasks = true;
+                    rt.cachedProviderCap = -1L;
+                    if (remainingActions > 0 && needsSeedRampUp(rt, inventory, dispatchPort, providerCache)) {
+                        ranInPassA[i] = true;
+                        DispatchOutcome outcome = dispatchTask(
+                            rt, gameTick, remainingActions, -1L, Map.of(), inventory, dispatchPort,
+                            providerCache, readyScratch, true
+                        );
+                        remainingActions -= outcome.actionsUsed();
+                        waveDispatched += outcome.craftsDispatched();
+                    }
+                }
+
+                if (hasActiveCycleTasks) {
+                    for (int i = 0; i < runtimeCount; i++) {
+                        TaskRuntime<N, P> rt = runtimes.get(i);
+                        if (rt.remainingRuns <= 0L || !rt.task.inCycle() || rt.task.cycleSeedKeys().isEmpty()) {
+                            continue;
+                        }
+                        long providerCap = rt.cachedProviderCap >= 0L
+                            ? rt.cachedProviderCap
+                            : totalProviderParallelCapacity(rt.task.process(), dispatchPort, providerCache);
+                        long capRuns = Math.min(rt.remainingRuns, Math.max(1L, providerCap));
+                        for (N seedKey : rt.task.cycleSeedKeys()) {
+                            long unitNeed = rt.task.unitInputAmount(seedKey);
+                            if (unitNeed > 0L) {
+                                long want = CompiledExecutionPlan.saturatingMul(capRuns, unitNeed);
+                                targetSeedReserve.merge(seedKey, want, CompiledExecutionPlan::saturatingAdd);
+                            }
                         }
                     }
-                }
-                for (Map.Entry<N, Long> entry : targetSeedReserve.entrySet()) {
-                    long guaranteedReturning = inFlight.getOrDefault(entry.getKey(), 0L);
-                    long effective = Math.max(0L, entry.getValue() - guaranteedReturning);
-                    if (effective > 0L) {
-                        cycleSeedReserve.put(entry.getKey(), effective);
+                    for (Map.Entry<N, Long> entry : targetSeedReserve.entrySet()) {
+                        long guaranteedReturning = inFlight.getOrDefault(entry.getKey(), 0L);
+                        long effective = Math.max(0L, entry.getValue() - guaranteedReturning);
+                        if (effective > 0L) {
+                            cycleSeedReserve.put(entry.getKey(), effective);
+                        }
                     }
+                } else {
+                    anyCycleTasks = false;
                 }
             }
 
-            // Pass B: Scarcity-aware Product-First order across all remaining tasks:
-            //   1. Scarce outputs (stored(primaryOut) == 0) run before already-stockpiled sibling
-            //      branches so a branch with millions already buffered never starves a 0-stock branch.
-            //   2. Within each tier, higher stageOrder (closer to final product) runs first.
+            // Pass B: Scarcity-aware Product-First order across all remaining craftable tasks:
+            //   1. Pre-filter tasks lacking inputs before sorting (they cannot become affordable
+            //      without a dispatch), shrinking sort work from O(M log M) to O(K log K).
+            //   2. Precompute primary output supply (stored + inFlight) once per candidate and
+            //      sort strictly on cached primitive keys (scarce first, then higher stageOrder,
+            //      then lower primarySupply).
             //   3. Each task claims at most 1 batch lane per wave so all ready branches interleave.
-            List<TaskRuntime<N, P>> passB = new ArrayList<>(runtimes.size());
-            for (int i = runtimes.size() - 1; i >= 0; i--) {
+            passB.clear();
+            long epochBeforePassB = inventoryEpoch;
+            for (int i = runtimeCount - 1; i >= 0; i--) {
                 TaskRuntime<N, P> rt = runtimes.get(i);
-                if (rt.remainingRuns > 0L && !ranInPassA[i]) {
-                    passB.add(rt);
+                if (rt.remainingRuns <= 0L || (ranInPassA != null && ranInPassA[i])) {
+                    continue;
                 }
+                Map<N, Long> reserve = rt.task.inCycle() ? Map.of() : cycleSeedReserve;
+                long affordable = rt.dynamicLegacy
+                    ? rt.remainingRuns
+                    : computeMaxAffordableRuns(rt.task, rt.remainingRuns, reserve, inventory);
+                if (affordable <= 0L) {
+                    continue;
+                }
+                rt.cachedAffordableRuns = affordable;
+                rt.sortPrimarySupply = primaryOutputSupply(rt, inventory);
+                passB.add(rt);
             }
             if (passB.size() > 1) {
-                passB.sort((a, b) -> {
-                    boolean aScarce = isOutputScarce(a.task(), inventory);
-                    boolean bScarce = isOutputScarce(b.task(), inventory);
-                    if (aScarce != bScarce) {
-                        return Boolean.compare(bScarce, aScarce);
-                    }
-                    int stageCmp = Integer.compare(b.task().stageOrder(), a.task().stageOrder());
-                    if (stageCmp != 0) {
-                        return stageCmp;
-                    }
-                    return Long.compare(primaryOutputStored(a.task(), inventory), primaryOutputStored(b.task(), inventory));
-                });
+                passB.sort(ExecutionEngine::comparePassB);
             }
 
-            for (TaskRuntime<N, P> rt : passB) {
+            boolean inventoryMayHaveChanged = false;
+            for (int i = 0; i < passB.size(); i++) {
+                TaskRuntime<N, P> rt = passB.get(i);
                 if (remainingActions <= 0 || rt.remainingRuns <= 0L) {
                     continue;
                 }
-                Map<N, Long> reserve = rt.task().inCycle() ? Map.of() : cycleSeedReserve;
+                Map<N, Long> reserve = rt.task.inCycle() ? Map.of() : cycleSeedReserve;
+                long precomputedAffordable = (!inventoryMayHaveChanged && inventoryEpoch == epochBeforePassB)
+                    ? rt.cachedAffordableRuns
+                    : -1L;
                 DispatchOutcome outcome = dispatchTask(
-                    rt, gameTick, remainingActions, reserve, inventory, dispatchPort, true
+                    rt, gameTick, remainingActions, precomputedAffordable, reserve, inventory,
+                    dispatchPort, providerCache, readyScratch, true
                 );
+                if (outcome.actionsUsed() > 0 || outcome.craftsDispatched() > 0L) {
+                    inventoryMayHaveChanged = true;
+                }
                 remainingActions -= outcome.actionsUsed();
                 waveDispatched += outcome.craftsDispatched();
             }
@@ -535,36 +586,45 @@ public final class ExecutionEngine<N, P> {
         return totalDispatchedCrafts;
     }
 
-    private boolean isOutputScarce(CompiledTask<N, P> task, InventoryPort<N> inventory) {
-        if (task.unitOutputs().isEmpty()) {
-            return true;
-        }
-        N primary = task.unitOutputs().keySet().iterator().next();
-        long stored = inventory.getStored(primary);
-        long returning = inFlight.getOrDefault(primary, 0L);
-        return stored == 0L && returning == 0L;
-    }
-
-    private long primaryOutputStored(CompiledTask<N, P> task, InventoryPort<N> inventory) {
-        if (task.unitOutputs().isEmpty()) {
+    private long primaryOutputSupply(TaskRuntime<N, P> rt, InventoryPort<N> inventory) {
+        N primary = rt.primaryOutput;
+        if (primary == null) {
             return 0L;
         }
-        N primary = task.unitOutputs().keySet().iterator().next();
-        return CompiledExecutionPlan.saturatingAdd(inventory.getStored(primary), inFlight.getOrDefault(primary, 0L));
+        long stored = Math.max(0L, inventory.getStored(primary));
+        long returning = inFlight.getOrDefault(primary, 0L);
+        return CompiledExecutionPlan.saturatingAdd(stored, returning);
+    }
+
+    private static <N, P> int comparePassB(TaskRuntime<N, P> a, TaskRuntime<N, P> b) {
+        long aSupply = a.sortPrimarySupply;
+        long bSupply = b.sortPrimarySupply;
+        boolean aScarce = aSupply == 0L;
+        boolean bScarce = bSupply == 0L;
+        if (aScarce != bScarce) {
+            return Boolean.compare(bScarce, aScarce);
+        }
+        int stageCmp = Integer.compare(b.task.stageOrder(), a.task.stageOrder());
+        if (stageCmp != 0) {
+            return stageCmp;
+        }
+        return aScarce ? 0 : Long.compare(aSupply, bSupply);
     }
 
     private boolean needsSeedRampUp(
         TaskRuntime<N, P> rt,
         InventoryPort<N> inventory,
-        DispatchPort<N, P> dispatchPort
+        DispatchPort<N, P> dispatchPort,
+        Map<P, List<ProviderHandle<N, P>>> providerCache
     ) {
-        if (rt.task().cycleSeedKeys().isEmpty()) {
+        if (rt.task.cycleSeedKeys().isEmpty()) {
             return true;
         }
-        long providerCap = totalProviderParallelCapacity(rt.task().process(), dispatchPort);
+        long providerCap = totalProviderParallelCapacity(rt.task.process(), dispatchPort, providerCache);
+        rt.cachedProviderCap = providerCap;
         long targetRuns = Math.min(rt.remainingRuns, Math.max(1L, providerCap));
-        for (N seedKey : rt.task().cycleSeedKeys()) {
-            long unitNeed = rt.task().unitInputAmount(seedKey);
+        for (N seedKey : rt.task.cycleSeedKeys()) {
+            long unitNeed = rt.task.unitInputAmount(seedKey);
             if (unitNeed <= 0L) {
                 continue;
             }
@@ -580,9 +640,21 @@ public final class ExecutionEngine<N, P> {
         return false;
     }
 
-    private long totalProviderParallelCapacity(P process, DispatchPort<N, P> dispatchPort) {
+    private List<ProviderHandle<N, P>> cachedProvidersFor(
+        P process,
+        DispatchPort<N, P> dispatchPort,
+        Map<P, List<ProviderHandle<N, P>>> providerCache
+    ) {
+        return providerCache.computeIfAbsent(process, dispatchPort::providersFor);
+    }
+
+    private long totalProviderParallelCapacity(
+        P process,
+        DispatchPort<N, P> dispatchPort,
+        Map<P, List<ProviderHandle<N, P>>> providerCache
+    ) {
         long total = 0L;
-        for (ProviderHandle<N, P> provider : dispatchPort.providersFor(process)) {
+        for (ProviderHandle<N, P> provider : cachedProvidersFor(process, dispatchPort, providerCache)) {
             long cap = Math.max(0L, provider.totalParallelCapacity(process));
             total = CompiledExecutionPlan.saturatingAdd(total, cap);
         }
@@ -608,6 +680,7 @@ public final class ExecutionEngine<N, P> {
         }
 
         removePositive(inFlight, key, accept);
+        inventoryEpoch++;
         progressTracker.recordCompletedWork(accept, amountPerUnit.applyAsInt(key));
 
         // Instant event-driven wakeup for any task consuming this returned key.
@@ -635,6 +708,7 @@ public final class ExecutionEngine<N, P> {
             return accept;
         }
         removePositive(waitingSeeds, key, accept);
+        inventoryEpoch++;
         wakeTasksConsuming(key);
         return accept;
     }
@@ -744,33 +818,45 @@ public final class ExecutionEngine<N, P> {
         TaskRuntime<N, P> rt,
         long gameTick,
         int actionBudget,
+        long precomputedAffordableRuns,
         Map<N, Long> earlierReserved,
         InventoryPort<N> inventory,
         DispatchPort<N, P> dispatchPort,
+        Map<P, List<ProviderHandle<N, P>>> providerCache,
+        List<ProviderHandle<N, P>> ready,
         boolean oneBatchWave
     ) {
-        CompiledTask<N, P> task = rt.task();
-        long maxAffordableRuns = rt.isDynamicLegacy()
-            ? rt.remainingRuns
-            : computeMaxAffordableRuns(task, rt.remainingRuns, earlierReserved, inventory);
+        CompiledTask<N, P> task = rt.task;
+        long maxAffordableRuns;
+        if (precomputedAffordableRuns >= 0L) {
+            maxAffordableRuns = precomputedAffordableRuns;
+        } else {
+            maxAffordableRuns = rt.dynamicLegacy
+                ? rt.remainingRuns
+                : computeMaxAffordableRuns(task, rt.remainingRuns, earlierReserved, inventory);
+        }
         if (maxAffordableRuns <= 0L) {
             return DispatchOutcome.ZERO;
         }
 
-        List<ProviderHandle<N, P>> allProviders = dispatchPort.providersFor(task.process());
+        List<ProviderHandle<N, P>> allProviders = cachedProvidersFor(task.process(), dispatchPort, providerCache);
         if (allProviders.isEmpty()) {
             return DispatchOutcome.ZERO;
         }
 
-        List<ProviderHandle<N, P>> ready = new ArrayList<>(allProviders.size());
-        for (ProviderHandle<N, P> p : allProviders) {
+        ready.clear();
+        boolean hasBackoffs = !backoffUntilTick.isEmpty();
+        int taskId = task.id();
+        for (int i = 0; i < allProviders.size(); i++) {
+            ProviderHandle<N, P> p = allProviders.get(i);
             if (p.isBusy()) {
                 continue;
             }
-            BackoffKey bk = new BackoffKey(task.id(), p.identity());
-            long until = backoffUntilTick.getOrDefault(bk, 0L);
-            if (gameTick < until) {
-                continue;
+            if (hasBackoffs) {
+                BackoffKey bk = new BackoffKey(taskId, p.identity());
+                if (gameTick < backoffUntilTick.getOrDefault(bk, 0L)) {
+                    continue;
+                }
             }
             ready.add(p);
         }
@@ -796,22 +882,24 @@ public final class ExecutionEngine<N, P> {
                 if (provider.isBusy()) {
                     continue;
                 }
-                BackoffKey bk = new BackoffKey(task.id(), provider.identity());
-                if (gameTick < backoffUntilTick.getOrDefault(bk, 0L)) {
-                    continue;
+                if (!backoffUntilTick.isEmpty()) {
+                    BackoffKey bk = new BackoffKey(taskId, provider.identity());
+                    if (gameTick < backoffUntilTick.getOrDefault(bk, 0L)) {
+                        continue;
+                    }
                 }
 
                 long targetRuns = Math.min(maxAffordableRuns, fairCap);
                 int actionsLeft = actionBudget - actionsUsed;
 
-                if (rt.isDynamicLegacy()) {
+                if (rt.dynamicLegacy) {
                     long accepted = 0L;
                     long limit = Math.min(targetRuns, actionsLeft);
                     for (long k = 0L; k < limit && !provider.isBusy(); k++) {
                         Map<N, Long> expectedOut = new LinkedHashMap<>();
                         if (!dispatchPort.dispatchDynamicSingle(task.process(), provider, expectedOut)) {
                             if (accepted == 0L) {
-                                applyBackoff(bk, gameTick);
+                                applyBackoff(taskId, provider.identity(), gameTick);
                             }
                             break;
                         }
@@ -820,7 +908,7 @@ public final class ExecutionEngine<N, P> {
                         actionsUsed++;
                     }
                     if (accepted > 0L) {
-                        clearBackoff(bk);
+                        clearBackoff(taskId, provider.identity());
                         rt.remainingRuns -= accepted;
                         rt.dispatchedRuns += accepted;
                         maxAffordableRuns -= accepted;
@@ -832,16 +920,16 @@ public final class ExecutionEngine<N, P> {
                     long cap = provider.maxBatchSize(task.process());
                     long request = Math.min(targetRuns, cap);
                     if (request <= 0L) {
-                        applyBackoff(bk, gameTick);
+                        applyBackoff(taskId, provider.identity(), gameTick);
                         continue;
                     }
                     long accepted = Math.min(request, Math.max(0L,
                         provider.pushBatch(task.process(), task.unitInputs(), request)));
                     if (accepted <= 0L) {
-                        applyBackoff(bk, gameTick);
+                        applyBackoff(taskId, provider.identity(), gameTick);
                         continue;
                     }
-                    clearBackoff(bk);
+                    clearBackoff(taskId, provider.identity());
                     commitFixedDispatch(rt, accepted, inventory);
                     actionsUsed++;
                     maxAffordableRuns -= accepted;
@@ -859,7 +947,7 @@ public final class ExecutionEngine<N, P> {
                         long one = provider.pushBatch(task.process(), task.unitInputs(), 1L);
                         if (one <= 0L) {
                             if (accepted == 0L) {
-                                applyBackoff(bk, gameTick);
+                                applyBackoff(taskId, provider.identity(), gameTick);
                             }
                             break;
                         }
@@ -868,7 +956,7 @@ public final class ExecutionEngine<N, P> {
                         actionsUsed++;
                     }
                     if (accepted > 0L) {
-                        clearBackoff(bk);
+                        clearBackoff(taskId, provider.identity());
                         maxAffordableRuns -= accepted;
                         craftsDispatched += accepted;
                         rt.roundRobinCursor = (idx + 1) % readyCount;
@@ -891,18 +979,19 @@ public final class ExecutionEngine<N, P> {
         InventoryPort<N> inventory
     ) {
         long affordable = remainingRuns;
+        boolean hasReserved = !earlierReserved.isEmpty();
         for (Map.Entry<N, Long> in : task.totalUnitInputs().entrySet()) {
             long unitNeed = in.getValue();
             if (unitNeed <= 0L) {
                 continue;
             }
             long stored = inventory.getStored(in.getKey());
-            long reserved = earlierReserved.getOrDefault(in.getKey(), 0L);
-            long usable = Math.max(0L, stored - reserved);
-            long byKey = usable / unitNeed;
-            if (byKey <= 0L) {
+            long reserved = hasReserved ? earlierReserved.getOrDefault(in.getKey(), 0L) : 0L;
+            long usable = stored - reserved;
+            if (usable < unitNeed) {
                 return 0L;
             }
+            long byKey = usable / unitNeed;
             if (byKey < affordable) {
                 affordable = byKey;
             }
@@ -911,7 +1000,8 @@ public final class ExecutionEngine<N, P> {
     }
 
     private void commitFixedDispatch(TaskRuntime<N, P> rt, long accepted, InventoryPort<N> inventory) {
-        CompiledTask<N, P> task = rt.task();
+        CompiledTask<N, P> task = rt.task;
+        inventoryEpoch++;
         for (Map.Entry<N, Long> in : task.totalUnitInputs().entrySet()) {
             long totalIn = CompiledExecutionPlan.saturatingMul(in.getValue(), accepted);
             if (totalIn > 0L) {
@@ -943,6 +1033,7 @@ public final class ExecutionEngine<N, P> {
         Map<N, Long> actualExpected,
         InventoryPort<N> inventory
     ) {
+        inventoryEpoch++;
         for (Map.Entry<N, Long> out : actualExpected.entrySet()) {
             long amt = out.getValue();
             if (amt > 0L) {
@@ -955,14 +1046,19 @@ public final class ExecutionEngine<N, P> {
         }
     }
 
-    private void applyBackoff(BackoffKey key, long gameTick) {
+    private void applyBackoff(int taskId, Object providerId, long gameTick) {
+        BackoffKey key = new BackoffKey(taskId, providerId);
         int prev = backoffDuration.getOrDefault(key, 0);
         int next = prev <= 0 ? 1 : Math.min(MAX_BACKOFF_TICKS, prev * 2);
         backoffDuration.put(key, next);
         backoffUntilTick.put(key, gameTick + next);
     }
 
-    private void clearBackoff(BackoffKey key) {
+    private void clearBackoff(int taskId, Object providerId) {
+        if (backoffDuration.isEmpty() && backoffUntilTick.isEmpty()) {
+            return;
+        }
+        BackoffKey key = new BackoffKey(taskId, providerId);
         backoffDuration.remove(key);
         backoffUntilTick.remove(key);
     }
