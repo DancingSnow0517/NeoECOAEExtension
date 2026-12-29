@@ -5,6 +5,7 @@ import static cn.dancingsnow.neoecoae.gui.json.NeoUiJsonContext.primitiveString;
 import appeng.api.inventories.InternalInventory;
 import appeng.items.contents.NetworkToolMenuHost;
 import cn.dancingsnow.neoecoae.gui.json.NeoUiJsonContext;
+import cn.dancingsnow.neoecoae.gui.json.NeoUiJsonLoader;
 import cn.dancingsnow.neoecoae.gui.theme.AETextures;
 import cn.dancingsnow.neoecoae.gui.theme.ECOIcon;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.slot.ItemHandlerSlot;
@@ -29,8 +30,10 @@ import org.jetbrains.annotations.Nullable;
 final class WorkstationInventoryUI {
     private WorkstationInventoryUI() {}
     static UIElement createNetworkToolbox(NetworkToolMenuHost networkTool) {
-        return WorkstationUiJson.load(new ResourceLocation("neoecoae", "screens/workstation/network_toolbox"),
-            new JsonContext(networkTool));
+        return NeoUiJsonLoader.load(
+                new ResourceLocation("neoecoae", "screens/workstation/network_toolbox"),
+                new JsonContext(networkTool)
+        );
     }
 
     private static UIElement createLegacyNetworkToolbox(NetworkToolMenuHost networkTool) {

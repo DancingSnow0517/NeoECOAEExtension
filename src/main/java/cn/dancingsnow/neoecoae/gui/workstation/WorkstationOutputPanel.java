@@ -3,6 +3,7 @@ package cn.dancingsnow.neoecoae.gui.workstation;
 import appeng.api.orientation.RelativeSide;
 import cn.dancingsnow.neoecoae.gui.common.HostSideButtonBar;
 import cn.dancingsnow.neoecoae.gui.json.NeoUiJsonContext;
+import cn.dancingsnow.neoecoae.gui.json.NeoUiJsonLoader;
 import cn.dancingsnow.neoecoae.gui.theme.AETextures;
 import cn.dancingsnow.neoecoae.gui.theme.ECOIcon;
 import cn.dancingsnow.neoecoae.gui.theme.NETextures;
@@ -52,7 +53,7 @@ final class WorkstationOutputPanel {
 
     static UIElement create(Config config) {
         JsonContext context = new JsonContext(config);
-        UIElement window = WorkstationUiJson.load(JSON_LAYOUT, context);
+        UIElement window = NeoUiJsonLoader.load(JSON_LAYOUT, context);
         context.attach(window);
         return window;
     }

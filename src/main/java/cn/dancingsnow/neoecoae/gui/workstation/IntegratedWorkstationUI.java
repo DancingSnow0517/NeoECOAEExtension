@@ -13,6 +13,7 @@ import cn.dancingsnow.neoecoae.gui.common.GuideButton;
 import cn.dancingsnow.neoecoae.gui.common.HostSideButtonBar;
 import cn.dancingsnow.neoecoae.gui.common.RealSlotQuickMove;
 import cn.dancingsnow.neoecoae.gui.json.NeoUiJsonContext;
+import cn.dancingsnow.neoecoae.gui.json.NeoUiJsonLoader;
 import cn.dancingsnow.neoecoae.gui.theme.AETextures;
 import cn.dancingsnow.neoecoae.gui.theme.ECOIcon;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.slot.ItemHandlerSlot;
@@ -71,7 +72,7 @@ public final class IntegratedWorkstationUI {
     }
 
     public ModularUI create(Player player) {
-        UIElement root = WorkstationUiJson.load(JSON_LAYOUT, new JsonContext(config, player));
+        UIElement root = NeoUiJsonLoader.load(JSON_LAYOUT, new JsonContext(config, player));
         return RealSlotQuickMove.install(ECOModularUI.create(root, player));
     }
 

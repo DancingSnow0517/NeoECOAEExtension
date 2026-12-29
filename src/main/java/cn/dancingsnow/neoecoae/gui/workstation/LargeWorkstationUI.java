@@ -9,6 +9,7 @@ import cn.dancingsnow.neoecoae.gui.common.RealSlotQuickMove;
 import cn.dancingsnow.neoecoae.gui.crafting.CraftingListCard;
 import cn.dancingsnow.neoecoae.gui.crafting.CraftingTooltipCard;
 import cn.dancingsnow.neoecoae.gui.json.NeoUiJsonContext;
+import cn.dancingsnow.neoecoae.gui.json.NeoUiJsonLoader;
 import cn.dancingsnow.neoecoae.gui.theme.AETextures;
 import cn.dancingsnow.neoecoae.gui.theme.ECOIcon;
 import com.google.gson.JsonObject;
@@ -60,7 +61,7 @@ public final class LargeWorkstationUI {
     }
 
     public static ModularUI create(Config config, Player player, BooleanSupplier fePreferred, Runnable togglePriority) {
-        UIElement root = WorkstationUiJson.load(JSON_LAYOUT, new JsonContext(config, player));
+        UIElement root = NeoUiJsonLoader.load(JSON_LAYOUT, new JsonContext(config, player));
         root.setOverflowVisible(true);
         var guide = GuideButton.create(player, "neoecoae:neoecoae_intro/large_integrated_working_station.md");
         var panel = (LargeWorkstationPanel) root.selectId("large_workstation_content").findFirst().orElseThrow();
