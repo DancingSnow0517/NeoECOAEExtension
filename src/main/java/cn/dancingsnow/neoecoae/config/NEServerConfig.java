@@ -1,6 +1,9 @@
 package cn.dancingsnow.neoecoae.config;
 
+import java.util.Locale;
+import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.common.ModConfigSpec;
+import net.neoforged.neoforge.common.TranslatableEnum;
 
 /**
  * Server-authoritative gameplay configuration, synchronized to joining clients via
@@ -12,10 +15,15 @@ public final class NEServerConfig {
     public static final int PATTERN_BUS_MAX_PAGES = 8;
     public static final int CRAFTING_WORKER_BASE_CRAFTS = 32;
 
-    public enum ThermalDifficulty {
+    public enum ThermalDifficulty implements TranslatableEnum {
         NONE,
         EASY,
-        MEDIUM
+        MEDIUM;
+
+        @Override
+        public Component getTranslatedName() {
+            return Component.translatable("neoecoae.configuration.thermal_difficulty." + name().toLowerCase(Locale.ROOT));
+        }
     }
 
     private static final ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
@@ -97,9 +105,18 @@ public final class NEServerConfig {
         BUILDER.pop();
 
         BUILDER.push("debug");
-        DEBUG_PLANNING = BUILDER.comment("Enable crafting planner diagnostic logging.").define("planning", false);
-        DEBUG_DISPATCH = BUILDER.comment("Enable crafting dispatch watchdog logging.").define("dispatch", false);
-        DEBUG_STORAGE = BUILDER.comment("Enable storage persistence and transfer logging.").define("storage", false);
+        DEBUG_PLANNING = BUILDER
+            .comment("Enable crafting planner diagnostic logging.")
+            .translation("neoecoae.configuration.debug.planning")
+            .define("planning", false);
+        DEBUG_DISPATCH = BUILDER
+            .comment("Enable crafting dispatch watchdog logging.")
+            .translation("neoecoae.configuration.debug.dispatch")
+            .define("dispatch", false);
+        DEBUG_STORAGE = BUILDER
+            .comment("Enable storage persistence and transfer logging.")
+            .translation("neoecoae.configuration.debug.storage")
+            .define("storage", false);
         BUILDER.pop();
     }
 

@@ -21,5 +21,6 @@ public final class NELangData {
     private static void generate(RegistrumLangProvider provider) {
         CoreLangs.accept(provider);
         GuiLangs.accept(provider);
+        ConfigLangs.accept(provider);
     }
 }

@@ -1,6 +1,8 @@
 package cn.dancingsnow.neoecoae.client.font;
 
 import com.lowdragmc.lowdraglib2.client.font.LDFontManager;
+import java.util.List;
+import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GlyphSource;
@@ -87,8 +89,22 @@ public final class EcoTooltipFont {
         return font;
     }
 
+    /**
+     * Creates a live-updating SDF {@link Font} driven by an arbitrary draft font-family list supplier
+     * (used by the client config font-family picker for real-time preview).
+     */
+    public static Font createPreviewFont(int lineHeight, Supplier<List<String>> familiesSupplier) {
+        if (!ANVILLIB_FONT_LOADED) {
+            return Minecraft.getInstance().font;
+        }
+        return createSdfFont(new EcoAnvilLibGlyphSource(lineHeight, familiesSupplier));
+    }
+
     private static Font createSdfFont(int lineHeight) {
-        EcoAnvilLibGlyphSource sdfSource = new EcoAnvilLibGlyphSource(lineHeight);
+        return createSdfFont(new EcoAnvilLibGlyphSource(lineHeight));
+    }
+
+    private static Font createSdfFont(EcoAnvilLibGlyphSource sdfSource) {
         return new Font(new Font.Provider() {
             @Override
             public GlyphSource glyphs(FontDescription description) {

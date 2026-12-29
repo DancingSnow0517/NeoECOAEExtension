@@ -10,6 +10,7 @@ import cn.dancingsnow.neoecoae.api.workstation.WorkstationModule;
 import cn.dancingsnow.neoecoae.block.workstation.IntegratedWorkingStationBlock;
 import cn.dancingsnow.neoecoae.block.entity.workstation.LargeIntegratedWorkingStationBlockEntity;
 import cn.dancingsnow.neoecoae.client.color.EcoCellStateTintSource;
+import cn.dancingsnow.neoecoae.client.config.EcoClientConfigSectionScreen;
 import cn.dancingsnow.neoecoae.client.font.EcoTooltipFont;
 import cn.dancingsnow.neoecoae.client.gui.ClientEcoTooltip;
 import cn.dancingsnow.neoecoae.client.model.EcoComputationDriveModel;
@@ -47,12 +48,15 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.ClientHooks;
 import net.neoforged.neoforge.client.event.InitializeClientRegistriesEvent;
 import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.client.gui.ConfigurationScreen;
+import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.client.registries.DependentDeferredRegister;
 import net.neoforged.neoforge.client.registries.NeoForgeClientRegistries;
 import net.neoforged.neoforge.common.NeoForge;
@@ -86,6 +90,17 @@ public final class NeoECOAEClient {
         NeoForge.EVENT_BUS.addListener(ClientConflictHighlighter::onLoggingOut);
         NeoForge.EVENT_BUS.addListener(EcoClientRecipes::onRecipesReceived);
         NeoForge.EVENT_BUS.addListener(EcoClientRecipes::onLoggingOut);
+
+        modContainer.registerExtensionPoint(
+            IConfigScreenFactory.class,
+            (mc, parent) -> new ConfigurationScreen(
+                modContainer,
+                parent,
+                (configScreen, type, config, title) -> type == ModConfig.Type.CLIENT
+                    ? new EcoClientConfigSectionScreen(configScreen, type, config, title)
+                    : new ConfigurationScreen.ConfigurationSectionScreen(configScreen, type, config, title)
+            )
+        );
     }
 
     private static void onClientSetup(FMLClientSetupEvent event) {
