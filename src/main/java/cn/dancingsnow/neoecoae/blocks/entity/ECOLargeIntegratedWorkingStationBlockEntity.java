@@ -35,6 +35,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
+import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.me.cluster.IAEMultiBlock;
 import appeng.util.inv.AppEngInternalInventory;
 import cn.dancingsnow.neoecoae.all.NEMultiBlocks;
@@ -2307,6 +2308,13 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         if (!formed || level == null || pattern == null) return null;
         LargeWorkstationOverclock profile = getCurrentBatchProfile();
         if (!profile.acceptsCraftCount(craftCount) || craftCount > penalizedParallelism(profile)) return null;
+        // AE2 may already have wrapped a duplicate key's total when condensing the sparse slots.
+        if (pattern instanceof AEProcessingPattern processing
+                && (!canSumSparseSlots(processing.getSparseInputs())
+                        || !canSumSparseSlots(processing.getSparseOutputs()))) {
+            return null;
+        }
+
         // Inputs delivered by AE2 are retained in the workstation's unbounded ledger while
         // the batch runs. Recipe lookup is performed against one encoded pattern's actual input set,
         // while the owned ledger keeps the complete scaled amount for cancellation/refund.
@@ -2427,12 +2435,41 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         return new IntegratedWorkingStationRecipe.Input(items, fluid);
     }
 
+    private static boolean canSumSparseSlots(GenericStack[] slots) {
+        var totals = new KeyCounter();
+        for (var stack : slots) {
+            if (stack != null && !tryAddAmount(totals, stack.what(), stack.amount())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean tryAddAmount(KeyCounter totals, AEKey key, long amount) {
+        long current = totals.get(key);
+        long sum;
+        try {
+            sum = Math.addExact(current, amount);
+        } catch (ArithmeticException overflow) {
+            return false;
+        }
+        totals.set(key, sum);
+        return true;
+    }
+
     @Nullable
     private static KeyCounter collectInputTotals(IPatternDetails pattern, @Nullable KeyCounter[] holders) {
-        KeyCounter result = new KeyCounter();
+        var result = new KeyCounter();
         if (holders != null) {
-            for (KeyCounter holder : holders) {
-                if (holder != null) result.addAll(holder);
+            for (var holder : holders) {
+                if (holder == null) {
+                    continue;
+                }
+                for (var entry : holder) {
+                    if (!tryAddAmount(result, entry.getKey(), entry.getLongValue())) {
+                        return null;
+                    }
+                }
             }
             return result;
         }
@@ -2443,7 +2480,10 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
             GenericStack[] possible = input.getPossibleInputs();
             if (possible == null || possible.length == 0 || possible[0] == null
                 || possible[0].what() == null || possible[0].amount() <= 0L) return null;
-            result.add(possible[0].what(), Math.multiplyExact(possible[0].amount(), input.getMultiplier()));
+            long amount = Math.multiplyExact(possible[0].amount(), input.getMultiplier());
+            if (!tryAddAmount(result, possible[0].what(), amount)) {
+                return null;
+            }
         }
         return result;
     }
@@ -2466,7 +2506,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
         if (outputs == null || outputs.isEmpty()) return null;
         for (GenericStack output : outputs) {
             if (output == null || output.what() == null || output.amount() <= 0L) return null;
-            result.add(output.what(), output.amount());
+            if (!tryAddAmount(result, output.what(), output.amount())) {
+                return null;
+            }
         }
         return result;
     }
@@ -2486,7 +2528,9 @@ public class ECOLargeIntegratedWorkingStationBlockEntity
                 if (remainder == null) continue;
                 long templateAmount = templateAmount(input, entry.getKey());
                 if (templateAmount <= 0L || entry.getLongValue() % templateAmount != 0L) return null;
-                result.add(remainder, entry.getLongValue() / templateAmount);
+                if (!tryAddAmount(result, remainder, entry.getLongValue() / templateAmount)) {
+                    return null;
+                }
             }
         }
         return result;
