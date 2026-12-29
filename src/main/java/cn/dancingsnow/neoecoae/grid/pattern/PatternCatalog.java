@@ -664,21 +664,21 @@ public class PatternCatalog implements IECOPatternStorageService, IGridServicePr
         return keys;
     }
 
-    private static PatternRecord createRecord(PatternStorageHost bus,                                               int slot,
-                                               ItemStack stack) {
+    private static PatternRecord createRecord(PatternStorageHost bus, int slot, ItemStack stack) {
         AEItemKey key = ECOKeyFactory.item(stack);
         IPatternDetails details = bus.getDecodedPatternDetails(slot);
         PatternType type = details instanceof IMolecularAssemblerSupportedPattern
                 ? PatternType.CRAFTING
                 : details == null ? PatternType.INVALID : PatternType.UNSUPPORTED;
         return new PatternRecord(
-                new PatternLocation((PatternContainer) bus, slot),
+                new PatternLocation(null, slot, bus),
                 key,
                 stack.copy(),
                 details,
                 type,
                 details instanceof IMolecularAssemblerSupportedPattern,
-                bus.getPatternSearchKeywords(slot));
+                bus.getPatternSearchKeywords(slot)
+        );
     }
 
     public enum PatternType {
@@ -688,14 +688,29 @@ public class PatternCatalog implements IECOPatternStorageService, IGridServicePr
         EXTERNAL_ENCODED
     }
 
-    public record PatternLocation(PatternContainer container, int physicalSlot) {
-        public boolean eco() {
-            return container instanceof PatternStorageHost;
+    /** A physical slot can belong to an ECO catalog host, an AE2 terminal container, or both. */
+    public record PatternLocation(
+            @Nullable PatternContainer container,
+            int physicalSlot,
+            @Nullable PatternStorageHost bus
+    ) {
+        public PatternLocation(PatternContainer container, int physicalSlot) {
+            this(container, physicalSlot, null);
         }
 
-        @Nullable
-        public PatternStorageHost bus() {
-            return container instanceof PatternStorageHost bus ? bus : null;
+        public PatternLocation {
+            if (container != null && bus != null && container != bus) {
+                throw new IllegalArgumentException("A pattern location must refer to the same host");
+            }
+            if (container instanceof PatternStorageHost host) {
+                bus = host;
+            } else if (bus instanceof PatternContainer terminal) {
+                container = terminal;
+            }
+        }
+
+        public boolean eco() {
+            return bus != null;
         }
     }
 
