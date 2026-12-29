@@ -175,72 +175,83 @@ public final class ECOBulkMarkingService {
     /** Read-only preview: probes the same sources and filters without moving any resources. */
     public static List<ItemStack> previewMarkedCell(ECOStorageSystemBlockEntity host, BlockPos position) {
         if (!(host.getLevel() instanceof ServerLevel serverLevel)
-            || !serverLevel.getServer().isSameThread() || host.isInfiniteMode()) return List.of();
+                || !serverLevel.getServer().isSameThread() || host.isInfiniteMode()) {
+            return List.of();
+        }
         var drives = host.getStorageDrivesForIntegration();
-        TargetCell selected = findTargetCell(host, position, drives);
-        if (selected == null) return List.of();
-        var grid = host.getMainNode().getGrid();
-        Set<AEKey> unboundedKeys = collectUnboundedKeys(grid, drives);
-        Set<AEItemKey> items = new HashSet<>();
-        IActionSource source = IActionSource.ofMachine(host);
-        for (var drive : drives) {
-            ItemStack stack = drive.getCellStack();
-            IECOStorageCell inventory = drive.getCellInventory();
-            if (stack == null || stack.isEmpty() || stack.getItem() instanceof ECOBulkStorageCellItem
-                || host.isInfiniteMemberCell(stack) || inventory == null
-                || host.getTier().compareTo(inventory.getTier()) < 0) continue;
-            collectPreviewItems(inventory, selected.storage(), source, unboundedKeys, items);
+        var selected = findTargetCell(host, position, drives);
+        if (selected == null) {
+            return List.of();
         }
-        if (grid != null) {
-            try (var ignored = StorageExtractionExclusions.openBulkMigration()) {
-                collectPreviewItems(grid.getStorageService().getInventory(), selected.storage(), source,
-                    unboundedKeys, items);
-            }
-        }
-        return items.stream().sorted(Comparator.comparing(key -> key.getId().toString()))
-            .map(AEItemKey::toStack).toList();
+
+        var items = collectMarkedPreviewKeys(host, drives, selected.storage());
+        return sortedPreviewStacks(items);
     }
 
     /** Read-only preview for the selected-cell mark-and-migrate operation. */
     public static List<ItemStack> previewMarkAndMigrateCell(
-        ECOStorageSystemBlockEntity host, BlockPos position, long threshold
+            ECOStorageSystemBlockEntity host, BlockPos position, long threshold
     ) {
         if (threshold < 0L || !(host.getLevel() instanceof ServerLevel serverLevel)
-            || !serverLevel.getServer().isSameThread() || host.isInfiniteMode()) return List.of();
-        List<ECODriveBlockEntity> drives = host.getStorageDrivesForIntegration();
-        TargetCell selected = findTargetCell(host, position, drives);
-        if (selected == null) return List.of();
-
-        var grid = host.getMainNode().getGrid();
-        Set<AEKey> unboundedKeys = collectUnboundedKeys(grid, drives);
-        Set<AEItemKey> items = new HashSet<>();
-        IActionSource source = IActionSource.ofMachine(host);
-        for (var drive : drives) {
-            ItemStack stack = drive.getCellStack();
-            IECOStorageCell inventory = drive.getCellInventory();
-            if (stack == null || stack.isEmpty() || stack.getItem() instanceof ECOBulkStorageCellItem
-                || host.isInfiniteMemberCell(stack) || inventory == null
-                || host.getTier().compareTo(inventory.getTier()) < 0) continue;
-            collectPreviewItems(inventory, selected.storage(), source, unboundedKeys, items);
+                || !serverLevel.getServer().isSameThread() || host.isInfiniteMode()) {
+            return List.of();
         }
-        if (grid != null) {
-            try (var ignored = StorageExtractionExclusions.openBulkMigration()) {
-                collectPreviewItems(grid.getStorageService().getInventory(), selected.storage(), source,
-                    unboundedKeys, items);
-            }
+        var drives = host.getStorageDrivesForIntegration();
+        var selected = findTargetCell(host, position, drives);
+        if (selected == null) {
+            return List.of();
         }
 
+        var items = collectMarkedPreviewKeys(host, drives, selected.storage());
         int freeSlots = freeSlotCount(selected);
-        List<AEItemKey> occupied = occupiedMarkers(host);
-        for (Candidate candidate : collectCandidates(host, threshold)) {
-            if (freeSlots <= 0) break;
-            if (occupied.stream().anyMatch(existing -> sameMarker(existing, candidate.key()))) continue;
+        var occupied = occupiedMarkers(host);
+        for (var candidate : collectCandidates(host, threshold)) {
+            if (freeSlots <= 0) {
+                break;
+            }
+            if (occupied.stream().anyMatch(existing -> sameMarker(existing, candidate.key()))) {
+                continue;
+            }
             items.add(candidate.key());
             occupied.add(candidate.key());
             freeSlots--;
         }
-        return items.stream().sorted(Comparator.comparing(key -> key.getId().toString()))
-            .map(AEItemKey::toStack).toList();
+        return sortedPreviewStacks(items);
+    }
+
+    private static Set<AEItemKey> collectMarkedPreviewKeys(
+            ECOStorageSystemBlockEntity host,
+            List<ECODriveBlockEntity> drives,
+            ECOBulkStorageCell target
+    ) {
+        var grid = host.getMainNode().getGrid();
+        var unboundedKeys = collectUnboundedKeys(grid, drives);
+        var items = new HashSet<AEItemKey>();
+        var source = IActionSource.ofMachine(host);
+        for (var drive : drives) {
+            var stack = drive.getCellStack();
+            var inventory = drive.getCellInventory();
+            if (stack == null || stack.isEmpty() || stack.getItem() instanceof ECOBulkStorageCellItem
+                    || host.isInfiniteMemberCell(stack) || inventory == null
+                    || host.getTier().compareTo(inventory.getTier()) < 0) {
+                continue;
+            }
+            collectPreviewItems(inventory, target, source, unboundedKeys, items);
+        }
+
+        if (grid != null) {
+            try (var ignored = StorageExtractionExclusions.openBulkMigration()) {
+                collectPreviewItems(grid.getStorageService().getInventory(), target, source, unboundedKeys, items);
+            }
+        }
+        return items;
+    }
+
+    private static List<ItemStack> sortedPreviewStacks(Set<AEItemKey> items) {
+        return items.stream()
+                .sorted(Comparator.comparing(key -> key.getId().toString()))
+                .map(AEItemKey::toStack)
+                .toList();
     }
 
     private static List<Candidate> collectCandidates(
