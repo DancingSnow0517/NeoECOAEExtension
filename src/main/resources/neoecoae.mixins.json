@@ -9,6 +9,8 @@
     "ae2.NetworkStorageMixin",
     "ae2.StorageBusInventoryMixin",
     "ae2.CraftingServiceMixin",
+    "ae2.CraftAmountMenuMixin",
+    "ae2.CraftConfirmMenuMixin",
     "ae2.CraftingCPUMenuMixin",
     "ae2.CraftingCpuListEntryMixin",
     "ae2.CraftingStatusMenuMixin",

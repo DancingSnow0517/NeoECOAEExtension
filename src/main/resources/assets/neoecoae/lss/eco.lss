@@ -1387,3 +1387,81 @@ button.eco-preview-mini-btn-active:host {
 .eco-job-row-card {
   background: built-in(ui-eco:BUILDER_CARD_BG);
 }
+
+// ============================================================================
+// Reusable AE2 Card Grid & Authentic AE2 Scrollbar
+// ============================================================================
+.eco-card-grid-frame {
+  background: built-in(ui-eco:CARD_GRID_FRAME);
+  padding-all: 1;
+}
+
+.eco-card-grid-viewport {
+  background: #9a9fb4;
+}
+
+.eco-ae2-scrollbar-track {
+  background: built-in(ui-eco:AE2_SCROLLBAR_TRACK);
+  padding-all: 1;
+}
+
+.eco-ae2-scroll-thumb-active {
+  background: built-in(ui-eco:AE2_BIG_SCROLLER);
+}
+
+.eco-ae2-scroll-thumb-idle {
+  background: built-in(ui-eco:AE2_BIG_SCROLLER_DISABLED);
+}
+
+// ============================================================================
+// ECO Custom Crafting Plan Confirmation Panel (AE2 CraftConfirmScreen style)
+// ============================================================================
+.eco-craft-confirm-root {
+  padding-top: 6;
+  padding-horizontal: 8;
+  padding-bottom: 8;
+  gap-all: 0;
+}
+
+.eco-plan-meta {
+  font-size: 7.5;
+  text-color: #596177;
+  text-shadow: false;
+  horizontal-align: right;
+  vertical-align: center;
+  text-wrap: none;
+}
+
+.eco-plan-cell-normal {
+  background: built-in(ui-eco:PLAN_CELL_NORMAL);
+}
+
+.eco-plan-cell-missing {
+  background: built-in(ui-eco:PLAN_CELL_MISSING);
+}
+
+.eco-plan-cell-cycle {
+  background: built-in(ui-eco:PLAN_CELL_CYCLE);
+}
+
+.eco-plan-cell-borrowed {
+  background: built-in(ui-eco:PLAN_CELL_BORROWED);
+}
+
+.eco-plan-cell-line {
+  font-size: 5.5;
+  text-color: #2b2f40;
+  text-shadow: false;
+  horizontal-align: right;
+  vertical-align: center;
+  text-wrap: none;
+}
+
+.eco-plan-status {
+  font-size: 6.5;
+  text-color: #3f4357;
+  text-shadow: false;
+  horizontal-align: center;
+  vertical-align: center;
+  text-wrap: hover-roll;
+}

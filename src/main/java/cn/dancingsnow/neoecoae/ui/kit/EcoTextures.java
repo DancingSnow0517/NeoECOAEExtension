@@ -135,6 +135,36 @@ public final class EcoTextures {
 
     public static final IGuiTexture TASK_ROW_DIVIDER = new ColorRectTexture(0xFF6B6F85);
 
+    // Reusable AE2-aligned card grid surfaces (#9a9fb4 fill, #696d88 1px overlapping border, white outer frame)
+    public static final IGuiTexture CARD_GRID_FRAME = IGuiTexture.group(
+        new ColorRectTexture(0xFF9A9FB4),
+        INVENTORY_BORDER
+    );
+    public static final IGuiTexture PLAN_CELL_NORMAL = IGuiTexture.group(
+        new ColorRectTexture(0xFF9A9FB4),
+        new ColorBorderTexture(-1, 0xFF696D88)
+    );
+    public static final IGuiTexture PLAN_CELL_MISSING = IGuiTexture.group(
+        new ColorRectTexture(0xFFBC7D82),
+        new ColorBorderTexture(-1, 0xFF696D88)
+    );
+    public static final IGuiTexture PLAN_CELL_CYCLE = IGuiTexture.group(
+        new ColorRectTexture(0xFF9990BF),
+        new ColorBorderTexture(-1, 0xFF696D88)
+    );
+    public static final IGuiTexture PLAN_CELL_BORROWED = IGuiTexture.group(
+        new ColorRectTexture(0xFFBCA886),
+        new ColorBorderTexture(-1, 0xFF696D88)
+    );
+    public static final IGuiTexture AE2_SCROLLBAR_TRACK = IGuiTexture.group(
+        new ColorRectTexture(0xFF9A9FB4),
+        INVENTORY_BORDER
+    );
+    public static final IGuiTexture AE2_BIG_SCROLLER =
+        SpriteTexture.of(Identifier.fromNamespaceAndPath("ae2", "textures/gui/sprites/big_scroller.png"));
+    public static final IGuiTexture AE2_BIG_SCROLLER_DISABLED =
+        SpriteTexture.of(Identifier.fromNamespaceAndPath("ae2", "textures/gui/sprites/big_scroller_disabled.png"));
+
     public static final IGuiTexture GAUGE_TEMP_FILL = new ColorRectTexture(0xFFE07A35);
     public static final IGuiTexture GAUGE_OVERHEAT_FILL = new ColorRectTexture(0xFFD93838);
     public static final IGuiTexture GAUGE_ENERGY_FILL = new ColorRectTexture(0xFF3CABFF);
@@ -659,6 +689,14 @@ public final class EcoTextures {
         provider.addResource("CPU_SELECTOR_OPEN", CPU_SELECTOR_OPEN);
         provider.addResource("CPU_SELECTOR_CLOSED", CPU_SELECTOR_CLOSED);
         provider.addResource("AE2_CRAFT_HAMMER", AE2_CRAFT_HAMMER);
+        provider.addResource("CARD_GRID_FRAME", CARD_GRID_FRAME);
+        provider.addResource("PLAN_CELL_NORMAL", PLAN_CELL_NORMAL);
+        provider.addResource("PLAN_CELL_MISSING", PLAN_CELL_MISSING);
+        provider.addResource("PLAN_CELL_CYCLE", PLAN_CELL_CYCLE);
+        provider.addResource("PLAN_CELL_BORROWED", PLAN_CELL_BORROWED);
+        provider.addResource("AE2_SCROLLBAR_TRACK", AE2_SCROLLBAR_TRACK);
+        provider.addResource("AE2_BIG_SCROLLER", AE2_BIG_SCROLLER);
+        provider.addResource("AE2_BIG_SCROLLER_DISABLED", AE2_BIG_SCROLLER_DISABLED);
 
         provider.addResource("CRAFTING_TIER_F", CRAFTING_TIER_F);
         provider.addResource("CRAFTING_CONDUITS", CRAFTING_CONDUITS);

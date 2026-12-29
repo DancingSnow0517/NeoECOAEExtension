@@ -19,6 +19,10 @@ public final class ECONetwork {
     }
 
     private static void registerPayloads(PayloadRegistrar registrar) {
-        // Subsystem payloads are registered here as phases land.
+        registrar.playToClient(
+            EcoCraftConfirmSyncPayload.TYPE,
+            EcoCraftConfirmSyncPayload.STREAM_CODEC,
+            EcoCraftConfirmSyncPayload::handleClient
+        );
     }
 }

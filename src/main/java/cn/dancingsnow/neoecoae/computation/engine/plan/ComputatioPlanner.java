@@ -104,12 +104,43 @@ public final class ComputatioPlanner {
         // Build a complete simulated plan using the shortage addition so AE2's confirmation screen
         // shows available/used stock, intermediate crafts ("To Craft"), exact missing counts, and
         // accurate byte usage rather than only bare missing ingredients.
-        if (!full.missing().isEmpty() && !isCancelled(deadlineNanos)) {
-            PlanResult<N, P> simulated = buildSimulatedMissingResult(
-                graph, builder, target, targetStock, requestedAmount, full.missing(), activeLoanableSeeds, status, options, deadlineNanos
-            );
-            if (simulated != null) {
-                return simulated;
+        if (!isCancelled(deadlineNanos)) {
+            Map<N, BigInteger> missingCycleSeeds = options.cyclePlanning()
+                ? detectMissingCycleSeeds(graph.stock(), activeLoanableSeeds, activeProcesses)
+                : Map.of();
+            if (!missingCycleSeeds.isEmpty()) {
+                PlanResult<N, P> seededSimulated = buildSeededMissingResult(
+                    graph,
+                    activeProcesses,
+                    target,
+                    targetStock,
+                    requestedAmount,
+                    missingCycleSeeds,
+                    activeLoanableSeeds,
+                    status,
+                    options,
+                    deadlineNanos
+                );
+                if (seededSimulated != null) {
+                    return seededSimulated;
+                }
+            }
+            if (!full.missing().isEmpty()) {
+                PlanResult<N, P> simulated = buildSimulatedMissingResult(
+                    graph,
+                    buildBaseModel(graph, activeProcesses, activeLoanableSeeds),
+                    target,
+                    targetStock,
+                    requestedAmount,
+                    full.missing(),
+                    activeLoanableSeeds,
+                    status,
+                    options,
+                    deadlineNanos
+                );
+                if (simulated != null) {
+                    return simulated;
+                }
             }
         }
 
@@ -125,6 +156,79 @@ public final class ComputatioPlanner {
             Collections.unmodifiableMap(missing),
             Map.of(),
             null
+        );
+    }
+
+    /**
+     * When a cycle-enabled plan fails and one or more cyclic processes lack their startup seed,
+     * the base solver cannot traverse through the zero-seed cycle and reports the downstream target
+     * itself as missing. Probing with minimal virtual startup seeds lets the solver expand the
+     * cycle and pinpoint the exact missing seed(s) plus any secondary ingredient shortages, while
+     * filtering out unrelated cycles whose virtual seeds are never touched by the solved plan.
+     */
+    private static <N, P> @Nullable PlanResult<N, P> buildSeededMissingResult(
+        PlanGraph<N, P> graph,
+        List<ProcessSpec<N, P>> activeProcesses,
+        N target,
+        BigInteger targetStock,
+        BigInteger requestedAmount,
+        Map<N, BigInteger> missingCycleSeeds,
+        Map<N, BigInteger> loanableSeeds,
+        PlanResult.Status status,
+        PlannerOptions options,
+        long deadlineNanos
+    ) {
+        Dispensatio.Builder<N, SolverToken<N, P>> probeBuilder =
+            buildBaseModel(graph, activeProcesses, loanableSeeds);
+        for (Map.Entry<N, BigInteger> seed : missingCycleSeeds.entrySet()) {
+            BigInteger base = graph.stock().getOrDefault(seed.getKey(), BigInteger.ZERO)
+                .add(loanableSeeds.getOrDefault(seed.getKey(), BigInteger.ZERO));
+            probeBuilder.stock(seed.getKey(), base.add(seed.getValue()));
+        }
+
+        // Probe once with virtual startup seeds. Keep target demand relative to ORIGINAL stock
+        // so that if target itself is a seeded cycle key, requesting N items still expands the cycle.
+        SolveOutcome<N, P> probe = solveForAmount(
+            probeBuilder,
+            target,
+            targetStock,
+            requestedAmount,
+            Set.of(),
+            loanableSeeds,
+            options,
+            deadlineNanos
+        );
+        if (probe.plan() != null) {
+            return finalizeSimulatedMissingPlan(
+                graph, target, requestedAmount, probe.plan(), missingCycleSeeds, loanableSeeds, status
+            );
+        }
+
+        if (probe.missing().isEmpty() || isCancelled(deadlineNanos)) {
+            return null;
+        }
+        // If even with virtual seeds the target itself is still unexpandable, fall back cleanly.
+        if (probe.missing().size() == 1 && probe.missing().containsKey(target) && !missingCycleSeeds.containsKey(target)) {
+            return null;
+        }
+
+        Map<N, BigInteger> combinedShortage = new LinkedHashMap<>(missingCycleSeeds);
+        probe.missing().forEach((k, v) -> {
+            if (v != null && v.signum() > 0) {
+                combinedShortage.merge(k, v, BigInteger::add);
+            }
+        });
+        return buildSimulatedMissingResult(
+            graph,
+            buildBaseModel(graph, activeProcesses, loanableSeeds),
+            target,
+            targetStock,
+            requestedAmount,
+            combinedShortage,
+            loanableSeeds,
+            status,
+            options,
+            deadlineNanos
         );
     }
 
@@ -146,11 +250,10 @@ public final class ComputatioPlanner {
             builder.stock(entry.getKey(), base.add(entry.getValue()));
         }
         // Keep target demand relative to the ORIGINAL stock + requestedAmount when target itself is in shortage.
-        BigInteger simTargetStock = targetStock.add(shortage.getOrDefault(target, BigInteger.ZERO));
         SolveOutcome<N, P> simOutcome = solveForAmount(
             builder,
             target,
-            simTargetStock.subtract(shortage.getOrDefault(target, BigInteger.ZERO)),
+            targetStock,
             requestedAmount,
             Set.of(),
             loanableSeeds,
@@ -160,9 +263,22 @@ public final class ComputatioPlanner {
         if (simOutcome.plan() == null) {
             return null;
         }
+        return finalizeSimulatedMissingPlan(
+            graph, target, requestedAmount, simOutcome.plan(), shortage, loanableSeeds, status
+        );
+    }
 
+    private static <N, P> PlanResult<N, P> finalizeSimulatedMissingPlan(
+        PlanGraph<N, P> graph,
+        N target,
+        BigInteger requestedAmount,
+        Plan<N, SolverToken<N, P>> simPlan,
+        Map<N, BigInteger> fallbackShortage,
+        Map<N, BigInteger> loanableSeeds,
+        PlanResult.Status status
+    ) {
         PlanResult<N, P> solvedSim = buildSolvedResult(
-            graph, target, requestedAmount, requestedAmount, simOutcome.plan()
+            graph, target, requestedAmount, requestedAmount, simPlan
         );
 
         Map<N, BigInteger> usedItems = new LinkedHashMap<>();
@@ -183,7 +299,7 @@ public final class ComputatioPlanner {
             }
         }
         if (missingItems.isEmpty()) {
-            missingItems.putAll(shortage);
+            missingItems.putAll(fallbackShortage);
         }
 
         return new PlanResult<>(
@@ -197,8 +313,116 @@ public final class ComputatioPlanner {
             solvedSim.emittedItems(),
             Collections.unmodifiableMap(missingItems),
             solvedSim.processCounts(),
-            null
+            simPlan,
+            solvedSim.returnableSeeds()
         );
+    }
+
+    /**
+     * Detects cyclic startup seeds whose current available stock (network + loanable) is below the
+     * minimum input required to run their cycle even once (both 1-step self-amplifying loops like
+     * {@code template -> 2 template} and multi-step cycles like {@code A -> B -> 2A}).
+     */
+    private static <N, P> Map<N, BigInteger> detectMissingCycleSeeds(
+        Map<N, BigInteger> stock,
+        Map<N, BigInteger> loanableSeeds,
+        List<ProcessSpec<N, P>> processes
+    ) {
+        Map<N, BigInteger> missingSeeds = new LinkedHashMap<>();
+
+        // 1. Single-step self-amplifying processes: output(k) > input(k) > 0
+        for (ProcessSpec<N, P> spec : processes) {
+            Map<N, BigInteger> singleInputs = new HashMap<>();
+            for (InputSpec<N> input : spec.inputs()) {
+                if (input.options().size() == 1) {
+                    singleInputs.merge(input.options().getFirst(), input.multiplier(), BigInteger::add);
+                }
+            }
+            for (Map.Entry<N, BigInteger> out : spec.outputs().entrySet()) {
+                N key = out.getKey();
+                BigInteger inAmt = singleInputs.get(key);
+                if (inAmt != null && inAmt.signum() > 0 && out.getValue().compareTo(inAmt) > 0) {
+                    BigInteger have = stock.getOrDefault(key, BigInteger.ZERO)
+                        .add(loanableSeeds.getOrDefault(key, BigInteger.ZERO));
+                    if (have.compareTo(inAmt) < 0) {
+                        missingSeeds.merge(key, inAmt.subtract(have), BigInteger::max);
+                    }
+                }
+            }
+        }
+
+        // 2. Multi-step directed cycles where every node in the cycle has zero stock: pick the
+        //    minimal single-input key on a cyclic process so the solver can break into the loop.
+        if (processes.size() >= 2) {
+            Map<N, List<Integer>> consumersByKey = new HashMap<>();
+            for (int i = 0; i < processes.size(); i++) {
+                for (InputSpec<N> in : processes.get(i).inputs()) {
+                    for (N opt : in.options()) {
+                        consumersByKey.computeIfAbsent(opt, k -> new ArrayList<>()).add(i);
+                    }
+                }
+            }
+            for (int start = 0; start < processes.size(); start++) {
+                ProcessSpec<N, P> startSpec = processes.get(start);
+                boolean[] visited = new boolean[processes.size()];
+                ArrayDeque<Integer> q = new ArrayDeque<>();
+                for (N outKey : startSpec.outputs().keySet()) {
+                    for (int next : consumersByKey.getOrDefault(outKey, List.of())) {
+                        if (next != start && !visited[next]) {
+                            visited[next] = true;
+                            q.add(next);
+                        }
+                    }
+                }
+                boolean reachesSelf = false;
+                while (!q.isEmpty() && !reachesSelf) {
+                    int cur = q.poll();
+                    for (N outKey : processes.get(cur).outputs().keySet()) {
+                        for (int next : consumersByKey.getOrDefault(outKey, List.of())) {
+                            if (next == start) {
+                                reachesSelf = true;
+                                break;
+                            }
+                            if (!visited[next]) {
+                                visited[next] = true;
+                                q.add(next);
+                            }
+                        }
+                        if (reachesSelf) {
+                            break;
+                        }
+                    }
+                }
+                if (reachesSelf) {
+                    for (InputSpec<N> in : startSpec.inputs()) {
+                        if (in.options().size() == 1) {
+                            N key = in.options().getFirst();
+                            if (startSpec.outputs().containsKey(key)) {
+                                continue;
+                            }
+                            // Only seed keys that are also produced by another process in this graph
+                            boolean producedInGraph = false;
+                            for (int j = 0; j < processes.size(); j++) {
+                                if (j != start && processes.get(j).outputs().containsKey(key)) {
+                                    producedInGraph = true;
+                                    break;
+                                }
+                            }
+                            if (!producedInGraph) {
+                                continue;
+                            }
+                            BigInteger have = stock.getOrDefault(key, BigInteger.ZERO)
+                                .add(loanableSeeds.getOrDefault(key, BigInteger.ZERO));
+                            if (have.compareTo(in.multiplier()) < 0) {
+                                missingSeeds.merge(key, in.multiplier().subtract(have), BigInteger::max);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return missingSeeds;
     }
 
     private static <N, P> @Nullable PlanResult<N, P> searchMaxFeasible(

@@ -134,9 +134,32 @@ public record CompiledExecutionPlan<N, P>(
             }
         });
 
+        List<CompiledTask<N, P>> tasks = compileTasks(result.rawPlan());
+        Map<N, Long> returnable = new LinkedHashMap<>();
+        result.returnableSeeds().forEach((k, v) -> {
+            long amt = saturateLong(v);
+            if (amt > 0L) {
+                returnable.put(k, amt);
+            }
+        });
+        return new CompiledExecutionPlan<>(result.target(), finalAmt, tasks, emitted, returnable);
+    }
+
+    /**
+     * Extracts stage- and cycle-annotated tasks for UI preview (works for both solved plans and
+     * simulated missing-item previews whenever {@code rawPlan} is available).
+     */
+    public static <N, P> List<CompiledTask<N, P>> extractPreviewTasks(PlanResult<N, P> result) {
+        if (result.rawPlan() == null) {
+            return List.of();
+        }
+        return compileTasks(result.rawPlan());
+    }
+
+    private static <N, P> List<CompiledTask<N, P>> compileTasks(Plan<N, SolverToken<N, P>> rawPlan) {
         List<Map<TaskSignature<N, P>, Long>> stageBuckets = new ArrayList<>();
 
-        for (Plan.Round<N, SolverToken<N, P>> round : result.rawPlan().rounds()) {
+        for (Plan.Round<N, SolverToken<N, P>> round : rawPlan.rounds()) {
             long roundTimes = saturateLong(round.times());
             if (roundTimes <= 0L) {
                 continue;
@@ -196,15 +219,7 @@ public record CompiledExecutionPlan<N, P>(
                 ));
             }
         }
-        List<CompiledTask<N, P>> tasks = annotateCycles(rawTasks);
-        Map<N, Long> returnable = new LinkedHashMap<>();
-        result.returnableSeeds().forEach((k, v) -> {
-            long amt = saturateLong(v);
-            if (amt > 0L) {
-                returnable.put(k, amt);
-            }
-        });
-        return new CompiledExecutionPlan<>(result.target(), finalAmt, tasks, emitted, returnable);
+        return annotateCycles(rawTasks);
     }
 
     /**

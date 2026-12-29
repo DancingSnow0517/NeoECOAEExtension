@@ -192,18 +192,29 @@ public final class Ae2CraftingPlannerBridge {
      * Solves {@code snapshot} completely off-thread and builds an AE2-compatible {@link EcoCraftingPlan}.
      */
     public static EcoCraftingPlan solve(PlanningSnapshot snapshot) {
+        long startNanos = System.nanoTime();
         PlanResult<AEKey, IPatternDetails> result = ComputatioPlanner.plan(
             snapshot.graph(),
             snapshot.target(),
             BigInteger.valueOf(snapshot.requestedAmount()),
             snapshot.options()
         );
-        return toAe2Plan(result);
+        long elapsedNanos = Math.max(0L, System.nanoTime() - startNanos);
+        return toAe2Plan(result, snapshot.graph(), elapsedNanos);
     }
 
     public static EcoCraftingPlan toAe2Plan(PlanResult<AEKey, IPatternDetails> result) {
+        return toAe2Plan(result, null, 0L);
+    }
+
+    public static EcoCraftingPlan toAe2Plan(
+        PlanResult<AEKey, IPatternDetails> result,
+        @Nullable PlanGraph<AEKey, IPatternDetails> graph,
+        long planningTimeNanos
+    ) {
+        long requestedAmt = Math.max(1L, CompiledExecutionPlan.saturateLong(result.requestedAmount()));
         long finalAmt = result.simulation()
-            ? CompiledExecutionPlan.saturateLong(result.requestedAmount())
+            ? requestedAmt
             : Math.max(1L, CompiledExecutionPlan.saturateLong(result.plannedAmount()));
         GenericStack finalOutput = new GenericStack(result.target(), finalAmt);
 
@@ -222,6 +233,75 @@ public final class Ae2CraftingPlannerBridge {
         CompiledExecutionPlan<AEKey, IPatternDetails> compiled = result.simulation()
             ? null
             : CompiledExecutionPlan.compile(result);
+        List<CompiledExecutionPlan.CompiledTask<AEKey, IPatternDetails>> annotatedTasks = compiled != null
+            ? compiled.tasks()
+            : CompiledExecutionPlan.extractPreviewTasks(result);
+
+        Map<AEKey, Long> returnableSeeds = new LinkedHashMap<>();
+        result.returnableSeeds().forEach((k, v) -> {
+            long amt = CompiledExecutionPlan.saturateLong(v);
+            if (amt > 0L) {
+                returnableSeeds.put(k, amt);
+            }
+        });
+
+        Map<AEKey, Long> borrowedSeeds = new LinkedHashMap<>();
+        if (graph != null && !graph.loanableSeeds().isEmpty() && !returnableSeeds.isEmpty()) {
+            for (Map.Entry<AEKey, BigInteger> req : result.requiredInitialStock().entrySet()) {
+                AEKey key = req.getKey();
+                BigInteger needed = req.getValue();
+                if (needed == null || needed.signum() <= 0) {
+                    continue;
+                }
+                BigInteger stock = graph.stock().getOrDefault(key, BigInteger.ZERO);
+                BigInteger deficit = needed.subtract(stock);
+                if (deficit.signum() <= 0) {
+                    continue;
+                }
+                BigInteger loanable = graph.loanableSeeds().getOrDefault(key, BigInteger.ZERO);
+                BigInteger returnable = result.returnableSeeds().getOrDefault(key, BigInteger.ZERO);
+                BigInteger borrowed = deficit.min(loanable).min(returnable);
+                long borrowedLong = CompiledExecutionPlan.saturateLong(borrowed);
+                if (borrowedLong > 0L) {
+                    borrowedSeeds.put(key, borrowedLong);
+                }
+            }
+        }
+
+        Map<AEKey, EcoCraftingPlan.CycleRole> cycleRoles = new LinkedHashMap<>();
+        Map<AEKey, Integer> stageByKey = new LinkedHashMap<>();
+        int cycleTaskCount = 0;
+        for (CompiledExecutionPlan.CompiledTask<AEKey, IPatternDetails> task : annotatedTasks) {
+            for (AEKey outKey : task.unitOutputs().keySet()) {
+                stageByKey.merge(outKey, task.stageOrder(), Math::max);
+            }
+            if (!task.inCycle()) {
+                continue;
+            }
+            cycleTaskCount++;
+            for (Map.Entry<AEKey, Long> out : task.unitOutputs().entrySet()) {
+                AEKey key = out.getKey();
+                long outAmt = CompiledExecutionPlan.saturatingMul(out.getValue(), task.totalRuns());
+                boolean isSeed = task.cycleSeedKeys().contains(key);
+                cycleRoles.merge(
+                    key,
+                    new EcoCraftingPlan.CycleRole(task.selfAmplifying(), isSeed, task.totalRuns(), outAmt, task.stageOrder()),
+                    (a, b) -> new EcoCraftingPlan.CycleRole(
+                        a.selfAmplifying() || b.selfAmplifying(),
+                        a.isSeed() || b.isSeed(),
+                        CompiledExecutionPlan.saturatingAdd(a.cycleRuns(), b.cycleRuns()),
+                        CompiledExecutionPlan.saturatingAdd(a.cycleOutputAmount(), b.cycleOutputAmount()),
+                        Math.min(a.stageOrder(), b.stageOrder())
+                    )
+                );
+            }
+            for (AEKey seedKey : task.cycleSeedKeys()) {
+                cycleRoles.putIfAbsent(
+                    seedKey,
+                    new EcoCraftingPlan.CycleRole(task.selfAmplifying(), true, task.totalRuns(), 0L, task.stageOrder())
+                );
+            }
+        }
 
         long bytes = estimateAe2Bytes(usedItems, missingItems, emittedItems, patternTimes, finalOutput);
 
@@ -234,7 +314,15 @@ public final class Ae2CraftingPlannerBridge {
             emittedItems,
             missingItems,
             patternTimes,
-            compiled
+            compiled,
+            result.status(),
+            requestedAmt,
+            planningTimeNanos,
+            borrowedSeeds,
+            returnableSeeds,
+            cycleRoles,
+            stageByKey,
+            cycleTaskCount
         );
     }
 

@@ -15,6 +15,7 @@ import cn.dancingsnow.neoecoae.client.model.EcoComputationDriveModel;
 import cn.dancingsnow.neoecoae.client.model.EcoDriveModel;
 import cn.dancingsnow.neoecoae.client.model.MultiblockPartModel;
 import cn.dancingsnow.neoecoae.client.multiblock.ClientConflictHighlighter;
+import cn.dancingsnow.neoecoae.content.NEMenus;
 import cn.dancingsnow.neoecoae.content.storage.StorageContent;
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
 import cn.dancingsnow.neoecoae.integration.xei.EcoClientRecipes;
@@ -50,6 +51,7 @@ import net.neoforged.neoforge.client.event.InitializeClientRegistriesEvent;
 import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.client.registries.DependentDeferredRegister;
 import net.neoforged.neoforge.client.registries.NeoForgeClientRegistries;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.registries.RegisterEvent;
@@ -60,7 +62,15 @@ import org.jspecify.annotations.Nullable;
  */
 @Mod(value = NeoECOAE.MOD_ID, dist = Dist.CLIENT)
 public final class NeoECOAEClient {
+    private static final DependentDeferredRegister.MenuScreen MENU_SCREENS =
+        DependentDeferredRegister.createMenuScreens(NeoECOAE.MOD_ID);
+
+    static {
+        MENU_SCREENS.registerScreen(NEMenus.CRAFT_CONFIRM, ModularUIContainerScreen::new);
+    }
+
     public NeoECOAEClient(IEventBus modBus) {
+        MENU_SCREENS.register(modBus);
         modBus.addListener(EcoTextures::onLoadBuiltinResource);
         modBus.addListener(NeoECOAEClient::onClientSetup);
         modBus.addListener(NeoECOAEClient::onRegisterBlockTintSources);
