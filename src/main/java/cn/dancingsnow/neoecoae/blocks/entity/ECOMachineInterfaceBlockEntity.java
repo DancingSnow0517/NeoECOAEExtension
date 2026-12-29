@@ -83,14 +83,18 @@ import java.util.List;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.function.BooleanSupplier;
 
 public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBlockEntity<C, ECOMachineInterfaceBlockEntity<C>>
     implements NEManagedBlockEntity, InternalInventoryHost, BlockUIMenuType.MenuData {
     private static final int PATTERN_TRANSFER_SAFETY_LIMIT_PER_TICK = 256;
     private static final int PATTERN_ORGANIZE_SAFETY_LIMIT_PER_TICK = 256;
+    // Interfaces sharing a live domain must not refund a copy that an add-on refused to remove.
+    private static final Map<Object, UnsettledMove> UNSETTLED_MOVES = new WeakHashMap<>();
     public static final int FUZZY_PLANNING_SLOT_COUNT = 63;
     public static final int PATTERN_INTERFACE_VISIBLE_SLOTS = 54;
     private static final String PATTERN_BUS_POSITIONS_SYNC_KEY = "patternBusPositions";
@@ -995,16 +999,6 @@ public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBl
         }
     }
 
-    private boolean compareAndSetPatternStack(PatternSlotRef ref, ItemStack expected, ItemStack stack) {
-        var inventory = PatternCatalog.sourceSlots(ref.bus());
-        if (ref.slot() >= inventory.size() || !ItemStack.matches(inventory.getStackInSlot(ref.slot()), expected)) {
-            return false;
-        }
-        // Keep the snapshot independent of the stack passed to the add-on's void setter.
-        setPatternStack(ref, stack.copy());
-        return ItemStack.matches(getPatternStack(ref), stack);
-    }
-
     private boolean hasDuplicatePattern(PatternSlotRef target, ItemStack candidate) {
         AEItemKey candidateKey = ECOKeyFactory.item(candidate);
         if (candidateKey == null) {
@@ -1036,6 +1030,16 @@ public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBl
         private boolean isEmpty() {
             var inventory = PatternCatalog.sourceSlots(bus);
             return slot < inventory.size() && inventory.getStackInSlot(slot).isEmpty();
+        }
+
+        // A hidden slot may still hold the original. Only read it to verify an in-flight move.
+        @Nullable
+        private ItemStack readPhysical(@Nullable InternalInventory expectedView) {
+            var inventory = bus.getPatternSlotInventory();
+            if ((expectedView != null && inventory != expectedView) || slot >= inventory.size()) {
+                return null;
+            }
+            return inventory.getStackInSlot(slot);
         }
     }
 
@@ -1201,6 +1205,13 @@ public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBl
             return;
         }
 
+        if (task.nextReadSlot == 0 && hasUnsettledMove()) {
+            patternOrganizeRecoveryBlocked++;
+            finishPatternOrganize(serverLevel);
+            return;
+        }
+
+        PatternMove pending = null;
         int operationsThisTick = 0;
         task.beginBatch();
         try {
@@ -1271,23 +1282,165 @@ public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBl
             }
             PatternSlotRef targetRef = task.targetRef(writeSlot);
             if (!sourceRef.equals(targetRef)) {
+                var move = new PatternMove(sourceRef, targetRef, record.stack(), stack);
                 task.ensureBatch(targetRef.bus());
                 task.ensureBatch(sourceRef.bus());
-                if (!compareAndSetPatternStack(targetRef, ItemStack.EMPTY, record.stack())) {
-                    // Keep the source unless the destination holds the entire original stack.
+                if (!move.writeTarget(task)) {
                     task.advanceWriteSlot();
                     continue;
                 }
-                setPatternStack(sourceRef, ItemStack.EMPTY);
+                if (!move.clearSource(task)) {
+                    // A batch may publish the clear only when endPatternBatch returns.
+                    pending = move;
+                    break;
+                }
             }
             task.advanceWriteSlot();
         }
         } finally {
             task.endBatch();
         }
+        if (pending != null) {
+            if (!pending.sourceCleared()) {
+                pending.withdrawIfOwned();
+                patternOrganizeRecoveryBlocked++;
+                finishPatternOrganize(serverLevel);
+                return;
+            }
+            task.advanceWriteSlot();
+        }
         if (task.isFinished()) {
             finishPatternOrganize(serverLevel);
         }
+    }
+
+    private final class PatternMove {
+        private final PatternSlotRef source;
+        private final PatternSlotRef target;
+        @Nullable
+        private final InternalInventory sourceInventory;
+        private final InternalInventory targetInventory;
+        private final ItemStack expected;
+        private final ItemStack original;
+        private final ItemStack placed;
+        private final Object domain = patternDomain();
+        @Nullable
+        private final IGrid grid = getMainNode().getGrid();
+        private final boolean liveSource;
+
+        private PatternMove(PatternSlotRef source, PatternSlotRef target, ItemStack expected, ItemStack original) {
+            this.source = source;
+            this.target = target;
+            // Inventory views and their stacks can each be live objects or fresh copies.
+            var inventory = source.bus().getPatternSlotInventory();
+            this.liveSource = source.slot() < inventory.size() && inventory.getStackInSlot(source.slot()) == original;
+            this.sourceInventory = inventory == source.bus().getPatternSlotInventory() ? inventory : null;
+            this.targetInventory = target.bus().getPatternSlotInventory();
+            this.expected = expected;
+            this.original = original;
+            this.placed = expected.copy();
+        }
+
+        private boolean writeTarget(PatternOrganizeTask task) {
+            if (!canMoveSource(task) || !target.isEmpty()) {
+                return false;
+            }
+            setPatternStack(target, placed);
+            return ItemStack.matches(getPatternStack(target), expected);
+        }
+
+        private boolean currentHosts() {
+            return grid != null && getMainNode().getGrid() == grid && domain == patternDomain()
+                    && !source.bus().isRemoved() && source.bus().getGrid() == grid
+                    && !target.bus().isRemoved() && target.bus().getGrid() == grid;
+        }
+
+        private boolean canMoveSource(PatternOrganizeTask task) {
+            if (!currentHosts() || task.refs != patternSlotRefs || !source.inRange()) {
+                return false;
+            }
+            var current = source.readPhysical(sourceInventory);
+            return current != null && (!liveSource || current == original) && ItemStack.matches(current, expected);
+        }
+
+        private boolean clearSource(PatternOrganizeTask task) {
+            ensurePatternInterfaceMapping();
+            if (!canMoveSource(task)) {
+                return false;
+            }
+            setPatternStack(source, ItemStack.EMPTY);
+            return sourceCleared();
+        }
+
+        private boolean sourceCleared() {
+            var current = source.readPhysical(sourceInventory);
+            return current != null && current.isEmpty();
+        }
+
+        private boolean ownsBothStacks() {
+            return currentHosts() && isMapped(source) && isMapped(target) && target.inRange()
+                    && source.readPhysical(sourceInventory) == original && ItemStack.matches(original, expected)
+                    && target.readPhysical(targetInventory) == placed && ItemStack.matches(placed, expected);
+        }
+
+        private boolean isMapped(PatternSlotRef ref) {
+            int index = Arrays.binarySearch(patternBusPositions, ref.bus().getBlockPos().asLong());
+            return index >= 0 && isMappedBus(index, ref.bus());
+        }
+
+        private void withdrawIfOwned() {
+            ensurePatternInterfaceMapping();
+            if (ownsBothStacks()) {
+                target.bus().beginPatternBatch();
+                try {
+                    // A callback can replace a stack with an equal one. Equality alone cannot authorize removal.
+                    if (ownsBothStacks()) {
+                        setPatternStack(target, ItemStack.EMPTY);
+                    }
+                } finally {
+                    target.bus().endPatternBatch();
+                }
+                var current = target.readPhysical(targetInventory);
+                if (current != null && current.isEmpty()) {
+                    return;
+                }
+            }
+            UNSETTLED_MOVES.put(domain, new UnsettledMove(
+                    source.bus().getBlockPos().asLong(), source.slot(),
+                    target.bus().getBlockPos().asLong(), target.slot(), expected
+            ));
+        }
+    }
+
+    private record UnsettledMove(long sourceBus, int sourceSlot, long targetBus, int targetSlot, ItemStack expected) {}
+
+    private boolean hasUnsettledMove() {
+        var domain = patternDomain();
+        var move = UNSETTLED_MOVES.get(domain);
+        if (move == null) {
+            return false;
+        }
+        var source = readMappedSlot(move.sourceBus(), move.sourceSlot());
+        var target = readMappedSlot(move.targetBus(), move.targetSlot());
+        if (source == null || target == null) {
+            // A page can disappear after a successful clear. Keep the evidence if it reopens.
+            return false;
+        }
+        if (!ItemStack.matches(source, move.expected()) || !ItemStack.matches(target, move.expected())) {
+            UNSETTLED_MOVES.remove(domain);
+            return false;
+        }
+        return true;
+    }
+
+    @Nullable
+    private ItemStack readMappedSlot(long position, int slot) {
+        int index = Arrays.binarySearch(patternBusPositions, position);
+        if (index < 0) {
+            return null;
+        }
+        var inventory = mappedPatternBuses.get(index).getPatternSlotInventory();
+        return slot < inventory.size() ? inventory.getStackInSlot(slot) : null;
     }
 
     @Nullable
