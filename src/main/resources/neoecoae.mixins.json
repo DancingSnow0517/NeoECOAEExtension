@@ -48,6 +48,7 @@
     "ae2.menu.CellWorkbenchMenuMixin",
     "ae2.storage.CellWorkbenchBlockEntityMixin",
     "ae2.menu.IOPortMenuMixin",
+    "ae2.menu.RestrictedInputSlotMixin",
     "ae2.menu.SetStockAmountMenuMixin",
     "ae2.menu.MenuOpenerMixin",
     "ae2.menu.MEStorageMenuNetworkMixin",
