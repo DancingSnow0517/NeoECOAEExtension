@@ -3,6 +3,7 @@ package cn.dancingsnow.neoecoae.mixins;
 import cn.dancingsnow.neoecoae.config.NELogConfig;
 
 import cn.dancingsnow.neoecoae.platform.mixin.CraftingPlanningInjectionInfo;
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -58,6 +59,7 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
             return hasTarget(targetClassName);
         }
         return switch (mixin) {
+            case "storage.ConfigurableCellDriveMixin" -> hasMappedDriveMethods(targetClassName);
             case "ae2.keyreuse.MekanismKeyReuseMixin" -> supportsMekanismKey(targetClassName);
             case "ae2.storage.StorageServiceMixin" ->
                 !hasClassResource("org/gtlcore/gtlcore/integration/ae2/InventorySnapshotVersion.class");
@@ -80,6 +82,25 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
                 hasClassResource("me/ramidzkh/mekae2/ae2/MekanismKey.class") && hasAddonAnchor(mixin);
             default -> hasAddonAnchor(mixin);
         };
+    }
+
+    private static boolean hasMappedDriveMethods(String targetClassName) {
+        try {
+            var node = MixinService.getService().getBytecodeProvider().getClassNode(targetClassName);
+            return hasMappedMethod(node, "m_58899_", "getBlockPos", "()Lnet/minecraft/core/BlockPos;")
+                    && hasMappedMethod(node, "m_58901_", "isRemoved", "()Z");
+        } catch (ClassNotFoundException | IOException failure) {
+            LoggerFactory.getLogger("neoecoae").warn("Cannot inspect cell drive interface {}", targetClassName, failure);
+            return false;
+        }
+    }
+
+    private static boolean hasMappedMethod(ClassNode node, String mappedName, String sourceName, String descriptor) {
+        int required = Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT;
+        boolean mapped = node.methods.stream().anyMatch(method -> method.name.equals(mappedName)
+                && method.desc.equals(descriptor) && (method.access & required) == required);
+        return mapped && node.methods.stream().noneMatch(method -> method.name.equals(sourceName)
+                && method.desc.equals(descriptor));
     }
 
     private static boolean hasAddonAnchor(String mixin) {

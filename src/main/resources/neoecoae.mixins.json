@@ -77,7 +77,8 @@
     "minecraft.RecipeManagerAccessor",
     "ae2.menu.CraftingStatusSuspensionMixin",
     "ae2.storage.DigitalSingularityEnergyServiceMixin",
-    "minecraft.ServerPlayerRemoteMachineReachMixin"
+    "minecraft.ServerPlayerRemoteMachineReachMixin",
+    "storage.ConfigurableCellDriveMixin"
   ],
   "client": [
     "minecraft.client.SpriteSourcesAccessor",
