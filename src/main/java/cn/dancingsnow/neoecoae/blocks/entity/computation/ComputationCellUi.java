@@ -1,10 +1,8 @@
 package cn.dancingsnow.neoecoae.blocks.entity.computation;
 
 import cn.dancingsnow.neoecoae.blocks.entity.DriveCellUiTransfer;
-import cn.dancingsnow.neoecoae.gui.computation.ComputationControllerPanelState;
-import java.util.Objects;
-import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
@@ -28,14 +26,14 @@ final class ComputationCellUi {
         if (player.level().isClientSide || stack.isEmpty() || cluster == null || !host.isFormed()
             || !host.canPlayerInteract(player)) return stack;
         for (var row : List.of(cluster.getUpperDrives(), cluster.getLowerDrives())) {
-            List<ECOComputationDriveBlockEntity> drives = row.stream()
-                .sorted(Comparator.comparingDouble(drive -> drive.getBlockPos().distSqr(host.getBlockPos())))
-                .limit(ComputationControllerPanelState.SLOT_COUNT)
-                .toList();
-            for (var drive : drives) {
-                if (drive.isRemoved()) continue;
+            for (var drive : ComputationDriveLayout.nearestDrives(row, host.getBlockPos())) {
+                if (drive.isRemoved()) {
+                    continue;
+                }
                 stack = drive.getItemHandler().insertItem(0, stack, simulate);
-                if (stack.isEmpty()) return stack;
+                if (stack.isEmpty()) {
+                    return stack;
+                }
             }
         }
         return stack;
