@@ -3,16 +3,23 @@ package cn.dancingsnow.neoecoae.gui.common;
 import cn.dancingsnow.neoecoae.gui.theme.ECOIcon;
 import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.gui.theme.AETextures;
+import cn.dancingsnow.neoecoae.platform.JdkCompat;
+import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.sync.bindings.impl.DataBindingBuilder;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.texture.ColorBorderTexture;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.texture.IGuiTexture;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.texture.SpriteTexture;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.UIElement;
+import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.elements.BindableValue;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.elements.Button;
+import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.event.HoverTooltips;
+import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.event.UIEvents;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.rendering.GUIContext;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.layout.TaffyPosition;
+import net.minecraft.network.chat.Component;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 /** A reusable vertical control rail attached to the side of a host UI. */
 public final class HostSideButtonBar {
@@ -105,6 +112,41 @@ public final class HostSideButtonBar {
     /** Creates a button with AE2's 16x16 hitbox and 18x20 visual rendering. */
     public static Button createButton() {
         return new AE2IconButton();
+    }
+
+    static Button createToggleButton(
+            BooleanSupplier enabled,
+            Runnable toggle,
+            String translationKey,
+            String iconName
+    ) {
+        var button = createButton().noText().addPreIcon(toggleIcon(iconName, enabled.getAsBoolean()));
+        var image = JdkCompat.first(button.getChildren());
+        button.setOnServerClick(event -> toggle.run());
+
+        var synced = new BindableValue<>(enabled.getAsBoolean());
+        synced.bind(DataBindingBuilder.boolS2C(enabled::getAsBoolean).build());
+        synced.registerValueListener(value -> {
+            var icon = toggleIcon(iconName, Boolean.TRUE.equals(value));
+            image.style(style -> style.backgroundTexture(icon));
+        });
+        synced.setDisplay(false);
+        button.addChild(synced);
+
+        button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
+            String stateKey = translationKey + (Boolean.TRUE.equals(synced.getValue()) ? ".on" : ".off");
+            List<Component> lines = List.of(
+                    Component.translatable(stateKey),
+                    Component.translatable(translationKey + ".description")
+            );
+            event.hoverTooltips = new HoverTooltips(lines, null, null, null);
+        });
+        return button;
+    }
+
+    private static IGuiTexture toggleIcon(String iconName, boolean enabled) {
+        String state = enabled ? "on" : "off";
+        return SpriteTexture.of(NeoECOAE.id("textures/gui/widget/" + iconName + "_" + state + ".png"));
     }
 
     public static void placeButton(Button button, int left, int top) {
