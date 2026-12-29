@@ -24,5 +24,10 @@ public final class ECONetwork {
             EcoCraftConfirmSyncPayload.STREAM_CODEC,
             EcoCraftConfirmSyncPayload::handleClient
         );
+        registrar.playToClient(
+            EcoCraftingStatusSyncPayload.TYPE,
+            EcoCraftingStatusSyncPayload.STREAM_CODEC,
+            EcoCraftingStatusSyncPayload::handleClient
+        );
     }
 }

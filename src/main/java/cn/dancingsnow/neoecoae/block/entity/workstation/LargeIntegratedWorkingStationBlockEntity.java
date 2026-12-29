@@ -23,6 +23,8 @@ import appeng.api.util.AECableType;
 import appeng.blockentity.grid.AENetworkedBlockEntity;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
+import cn.dancingsnow.neoecoae.api.crafting.EcoDispatchProgress;
+import cn.dancingsnow.neoecoae.api.crafting.IEcoCraftingProgressProvider;
 import cn.dancingsnow.neoecoae.api.registry.NERegistries;
 import cn.dancingsnow.neoecoae.api.workstation.WorkstationModule;
 import cn.dancingsnow.neoecoae.block.workstation.IntegratedWorkingStationBlock;
@@ -53,6 +55,8 @@ import java.util.Optional;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Containers;
@@ -80,7 +84,7 @@ import org.jspecify.annotations.Nullable;
  * {@link WorkstationPowerPriority}.
  */
 public final class LargeIntegratedWorkingStationBlockEntity extends EcoNetworkedBlockEntity
-    implements IGridTickable, InternalInventoryHost {
+    implements IGridTickable, InternalInventoryHost, IEcoCraftingProgressProvider {
 
     public static final double MAX_AE_STORAGE = 64_000_000.0;
     public static final int MAX_QUEUED_JOBS = 16;
@@ -529,6 +533,74 @@ public final class LargeIntegratedWorkingStationBlockEntity extends EcoNetworked
             }
         }
         return null;
+    }
+
+    @Override
+    public @Nullable EcoDispatchProgress queryPatternProgress(IPatternDetails pattern) {
+        if (!multiblock.isFormed()) {
+            return null;
+        }
+        GenericStack primary = pattern.getPrimaryOutput();
+        if (primary == null) {
+            return null;
+        }
+        int matched = 0;
+        double progressSum = 0.0D;
+        int remainingTicks = -1;
+        for (int i = 0; i < activeJobs.size(); i++) {
+            ActiveJob job = activeJobs.get(i);
+            boolean hit = false;
+            for (GenericStack out : job.outputs()) {
+                if (out != null && out.what().equals(primary.what())) {
+                    hit = true;
+                    break;
+                }
+            }
+            if (!hit) {
+                continue;
+            }
+            matched++;
+            progressSum += Math.clamp(job.progress(), 0.0D, 1.0D);
+            if (i == 0 && job.speedMultiplier() > 1e-6) {
+                remainingTicks = Math.max(0, (int) Math.ceil((1.0D - Math.clamp(job.progress(), 0.0D, 1.0D)) / job.speedMultiplier()));
+            }
+        }
+        LargeWorkstationInterfaceBlockEntity iface = findInterface();
+        boolean waitingOut = iface != null && iface.hasPendingOutputs();
+        if (matched == 0) {
+            if (waitingOut) {
+                return EcoDispatchProgress.waitingOutput(
+                    1,
+                    Component.translatable("gui.neoecoae.craft_status.dispatch.waiting_output")
+                );
+            }
+            return null;
+        }
+        float avgProgress = (float) Math.clamp(progressSum / matched, 0.0D, 1.0D);
+        if (thermalState.overheated()) {
+            return EcoDispatchProgress.stalled(
+                avgProgress,
+                matched,
+                Component.translatable("gui.neoecoae.large_workstation.status_overheated")
+            );
+        }
+        if (waitingOut) {
+            return EcoDispatchProgress.waitingOutput(
+                matched,
+                Component.translatable("gui.neoecoae.craft_status.dispatch.waiting_output")
+            );
+        }
+        return EcoDispatchProgress.running(avgProgress, matched, remainingTicks, null);
+    }
+
+    @Override
+    public @Nullable Component craftingMachineName() {
+        return getBlockState().getBlock().getName();
+    }
+
+    @Override
+    public @Nullable Object craftingMachineKey() {
+        return level != null ? GlobalPos.of(level.dimension(), worldPosition) : null;
     }
 
     private boolean needsTicking() {

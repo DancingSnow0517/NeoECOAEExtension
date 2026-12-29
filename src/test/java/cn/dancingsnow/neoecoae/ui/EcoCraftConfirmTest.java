@@ -374,13 +374,13 @@ final class EcoCraftConfirmTest {
             List.of(
                 new PlanEntry(
                     template, 0L, 1L, 10_000L, 0L, 0L, 1L,
-                    (byte) (EcoCraftConfirmSyncPayload.FLAG_IN_CYCLE
-                        | EcoCraftConfirmSyncPayload.FLAG_SELF_AMPLIFYING
-                        | EcoCraftConfirmSyncPayload.FLAG_CYCLE_SEED),
+                    true,
+                    true,
+                    true,
                     10_000L,
                     0
                 ),
-                new PlanEntry(diamond, 89_976L, 0L, 0L, 0L, 0L, 0L, (byte) 0, 0L, -1)
+                new PlanEntry(diamond, 89_976L, 0L, 0L, 0L, 0L, 0L, false, false, false, 0L, -1)
             )
         );
 

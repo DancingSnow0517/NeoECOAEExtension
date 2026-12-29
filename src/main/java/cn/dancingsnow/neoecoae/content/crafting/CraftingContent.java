@@ -3,10 +3,24 @@ package cn.dancingsnow.neoecoae.content.crafting;
 import static cn.dancingsnow.neoecoae.NeoECOAE.REGISTRUM;
 
 import appeng.api.AECapabilities;
+import appeng.api.config.CondenserOutput;
+import appeng.api.config.Settings;
+import appeng.api.crafting.IPatternDetails;
+import appeng.api.implementations.items.IAEItemPowerStorage;
 import appeng.api.networking.GridServices;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.GenericStack;
 import appeng.api.upgrades.Upgrades;
 import appeng.blockentity.AEBaseBlockEntity;
+import appeng.blockentity.misc.ChargerRecipes;
+import appeng.core.AEConfig;
+import appeng.core.definitions.AEBlockEntities;
+import appeng.core.definitions.AEItems;
+import appeng.recipes.handlers.ChargerRecipe;
+import appeng.recipes.handlers.InscriberRecipe;
 import cn.dancingsnow.neoecoae.NeoECOAE;
+import cn.dancingsnow.neoecoae.api.crafting.EcoCraftingCapabilities;
+import cn.dancingsnow.neoecoae.api.crafting.EcoDispatchProgress;
 import cn.dancingsnow.neoecoae.api.crafting.IEcoPatternStorageService;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import cn.dancingsnow.neoecoae.block.crafting.EcoCraftingCasingBlock;
@@ -39,13 +53,18 @@ import net.minecraft.client.data.models.BlockModelGenerators;
 import net.minecraft.client.data.models.MultiVariant;
 import net.minecraft.client.data.models.blockstates.MultiVariantGenerator;
 import net.minecraft.client.data.models.blockstates.PropertyDispatch;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 
 /**
  * Phase 4 ECO Crafting Subsystem registrations: Network Pull Card, 14 multiblock blocks (L4/L6/L9
@@ -408,11 +427,11 @@ public final class CraftingContent {
         .blockEntity("crafting_pattern_bus", EcoCraftingPatternBusBlockEntity::new)
         .validBlock(CRAFTING_PATTERN_BUS)
         .onRegister(type -> AEBaseBlockEntity.registerBlockEntityItem(type, CRAFTING_PATTERN_BUS.get().asItem()))
-        .registerCapability(event -> event.registerBlockEntity(
-            Capabilities.Item.BLOCK,
-            CraftingContent.CRAFTING_PATTERN_BUS_BE.get(),
-            (be, side) -> be.patternInventory().toResourceHandler()
-        ))
+        .registerCapability(event -> {
+            var type = CraftingContent.CRAFTING_PATTERN_BUS_BE.get();
+            event.registerBlockEntity(Capabilities.Item.BLOCK, type, (be, side) -> be.patternInventory().toResourceHandler());
+            event.registerBlockEntity(EcoCraftingCapabilities.CRAFTING_PROGRESS, type, (be, side) -> be);
+        })
         .register();
 
     public static final BlockEntityEntry<EcoCraftingParallelCoreBlockEntity> CRAFTING_PARALLEL_CORE_L4_BE = REGISTRUM
@@ -449,6 +468,11 @@ public final class CraftingContent {
         )
         .validBlock(CRAFTING_SYSTEM_L4)
         .onRegister(type -> AEBaseBlockEntity.registerBlockEntityItem(type, CRAFTING_SYSTEM_L4.get().asItem()))
+        .registerCapability(event -> event.registerBlockEntity(
+            EcoCraftingCapabilities.CRAFTING_PROGRESS,
+            CraftingContent.CRAFTING_SYSTEM_L4_BE.get(),
+            (be, side) -> be
+        ))
         .register();
 
     public static final BlockEntityEntry<EcoCraftingSystemBlockEntity> CRAFTING_SYSTEM_L6_BE = REGISTRUM
@@ -458,6 +482,11 @@ public final class CraftingContent {
         )
         .validBlock(CRAFTING_SYSTEM_L6)
         .onRegister(type -> AEBaseBlockEntity.registerBlockEntityItem(type, CRAFTING_SYSTEM_L6.get().asItem()))
+        .registerCapability(event -> event.registerBlockEntity(
+            EcoCraftingCapabilities.CRAFTING_PROGRESS,
+            CraftingContent.CRAFTING_SYSTEM_L6_BE.get(),
+            (be, side) -> be
+        ))
         .register();
 
     public static final BlockEntityEntry<EcoCraftingSystemBlockEntity> CRAFTING_SYSTEM_L9_BE = REGISTRUM
@@ -467,6 +496,11 @@ public final class CraftingContent {
         )
         .validBlock(CRAFTING_SYSTEM_L9)
         .onRegister(type -> AEBaseBlockEntity.registerBlockEntityItem(type, CRAFTING_SYSTEM_L9.get().asItem()))
+        .registerCapability(event -> event.registerBlockEntity(
+            EcoCraftingCapabilities.CRAFTING_PROGRESS,
+            CraftingContent.CRAFTING_SYSTEM_L9_BE.get(),
+            (be, side) -> be
+        ))
         .register();
 
     private CraftingContent() {
@@ -474,6 +508,200 @@ public final class CraftingContent {
 
     public static void init() {
         // Triggers static Registrum registration.
+    }
+
+    public static void onRegisterCapabilities(RegisterCapabilitiesEvent event) {
+        event.registerBlockEntity(
+            EcoCraftingCapabilities.CRAFTING_PROGRESS,
+            AEBlockEntities.MOLECULAR_ASSEMBLER.get(),
+            (be, side) -> pattern -> {
+                var current = be.getCurrentPattern();
+                if (current == null || !current.getDefinition().equals(pattern.getDefinition())) {
+                    return null;
+                }
+                if (!be.isPowered()) {
+                    return EcoDispatchProgress.stalled(
+                        -1.0F,
+                        1,
+                        Component.translatable("gui.neoecoae.craft_status.dispatch.stalled_no_power")
+                    );
+                }
+                int pct = Math.clamp(be.getCraftingProgress(), 0, 100);
+                return EcoDispatchProgress.running(pct / 100.0F, 1, -1, null);
+            }
+        );
+
+        event.registerBlockEntity(
+            EcoCraftingCapabilities.CRAFTING_PROGRESS,
+            AEBlockEntities.INSCRIBER.get(),
+            (be, side) -> pattern -> {
+                GenericStack primary = pattern.getPrimaryOutput();
+                if (primary == null || !(primary.what() instanceof AEItemKey outKey)) {
+                    return null;
+                }
+                InscriberRecipe task = be.getTask();
+                if (task != null) {
+                    ItemStack resultStack = task.result().create();
+                    if (!outKey.matches(resultStack)) {
+                        return null;
+                    }
+                    if (be.isSmash()) {
+                        return EcoDispatchProgress.running(1.0F, 1, 0, null);
+                    }
+                    if (!be.getInternalInventory().insertItem(3, resultStack, true).isEmpty()) {
+                        return EcoDispatchProgress.waitingOutput(1, null);
+                    }
+                    if (!be.getMainNode().isPowered() && be.getInternalCurrentPower() < 20.0D) {
+                        return EcoDispatchProgress.stalled(
+                            -1.0F,
+                            1,
+                            Component.translatable("gui.neoecoae.craft_status.dispatch.stalled_no_power")
+                        );
+                    }
+                    int max = be.getMaxProcessingTime();
+                    int cur = be.getProcessingTime();
+                    float progress = max > 0 ? Math.clamp(cur / (float) max, 0.0F, 1.0F) : 0.0F;
+                    int speedFactor = switch (be.getUpgrades().getInstalledUpgrades(AEItems.SPEED_CARD)) {
+                        case 1 -> 3;
+                        case 2 -> 5;
+                        case 3 -> 10;
+                        case 4 -> 50;
+                        default -> 2;
+                    };
+                    int remTicks = max > cur
+                        ? (int) Math.ceil((max - cur) / (double) speedFactor)
+                        : 0;
+                    return EcoDispatchProgress.running(progress, 1, remTicks, null);
+                }
+                var inv = be.getInternalInventory();
+                if (outKey.matches(inv.getStackInSlot(3))) {
+                    return EcoDispatchProgress.waitingOutput(1, null);
+                }
+                for (int slot = 0; slot < 3; slot++) {
+                    if (matchesAnyPatternInput(pattern, inv.getStackInSlot(slot))) {
+                        return EcoDispatchProgress.stalled(
+                            -1.0F,
+                            1,
+                            Component.translatable("gui.neoecoae.craft_status.dispatch.stalled_no_recipe")
+                        );
+                    }
+                }
+                return null;
+            }
+        );
+
+        event.registerBlockEntity(
+            EcoCraftingCapabilities.CRAFTING_PROGRESS,
+            AEBlockEntities.CHARGER.get(),
+            (be, side) -> pattern -> {
+                GenericStack primary = pattern.getPrimaryOutput();
+                if (primary == null || !(primary.what() instanceof AEItemKey outKey)) {
+                    return null;
+                }
+                ItemStack stack = be.getInternalInventory().getStackInSlot(0);
+                if (stack.isEmpty()) {
+                    return null;
+                }
+                if (stack.getItem() instanceof IAEItemPowerStorage ps) {
+                    if (outKey.getItem() != stack.getItem()) {
+                        return null;
+                    }
+                    double max = ps.getAEMaxPower(stack);
+                    double cur = ps.getAECurrentPower(stack);
+                    if (max <= 0.0D) {
+                        return null;
+                    }
+                    if (cur >= max) {
+                        return EcoDispatchProgress.waitingOutput(1, null);
+                    }
+                    if (!be.isWorking() && !be.getMainNode().isPowered() && be.getInternalCurrentPower() < 1.0D) {
+                        return EcoDispatchProgress.stalled(
+                            -1.0F,
+                            1,
+                            Component.translatable("gui.neoecoae.craft_status.dispatch.stalled_no_power")
+                        );
+                    }
+                    float progress = (float) Math.clamp(cur / max, 0.0D, 1.0D);
+                    double ratePerTick = ps.getChargeRate(stack) * AEConfig.instance().getChargerChargeRate();
+                    int remTicks = ratePerTick > 0.0D ? (int) Math.ceil((max - cur) / ratePerTick) : -1;
+                    return EcoDispatchProgress.running(progress, 1, remTicks, null);
+                }
+                if (be.getLevel() instanceof ServerLevel serverLevel) {
+                    ChargerRecipe recipe = ChargerRecipes.findRecipe(serverLevel, stack);
+                    if (recipe != null) {
+                        if (!outKey.matches(recipe.result().create())) {
+                            return null;
+                        }
+                        if (!be.isWorking() && !be.getMainNode().isPowered() && be.getInternalCurrentPower() < 1599.0D) {
+                            return EcoDispatchProgress.stalled(
+                                -1.0F,
+                                1,
+                                Component.translatable("gui.neoecoae.craft_status.dispatch.stalled_no_power")
+                            );
+                        }
+                        double max = Math.max(1.0D, be.getInternalMaxPower());
+                        double cur = be.getInternalCurrentPower();
+                        float progress = (float) Math.clamp(cur / max, 0.0D, 1.0D);
+                        return EcoDispatchProgress.running(progress, 1, -1, null);
+                    }
+                }
+                if (outKey.matches(stack)) {
+                    return EcoDispatchProgress.waitingOutput(1, null);
+                }
+                if (matchesAnyPatternInput(pattern, stack)) {
+                    return EcoDispatchProgress.stalled(
+                        -1.0F,
+                        1,
+                        Component.translatable("gui.neoecoae.craft_status.dispatch.stalled_no_recipe")
+                    );
+                }
+                return null;
+            }
+        );
+
+        event.registerBlockEntity(
+            EcoCraftingCapabilities.CRAFTING_PROGRESS,
+            AEBlockEntities.CONDENSER.get(),
+            (be, side) -> pattern -> {
+                GenericStack primary = pattern.getPrimaryOutput();
+                if (primary == null || !(primary.what() instanceof AEItemKey outKey)) {
+                    return null;
+                }
+                CondenserOutput mode = be.getConfigManager().getSetting(Settings.CONDENSER_OUTPUT);
+                Item expected = switch (mode) {
+                    case MATTER_BALLS -> AEItems.MATTER_BALL.asItem();
+                    case SINGULARITY -> AEItems.SINGULARITY.asItem();
+                    default -> null;
+                };
+                if (expected == null || outKey.getItem() != expected) {
+                    return null;
+                }
+                double req = be.getRequiredPower();
+                double stored = be.getStoredPower();
+                if (req <= 0.0D) {
+                    return null;
+                }
+                if (stored >= req) {
+                    return EcoDispatchProgress.waitingOutput(1, null);
+                }
+                float progress = (float) Math.clamp(stored / req, 0.0D, 1.0D);
+                return EcoDispatchProgress.running(progress, 1, -1, null);
+            }
+        );
+    }
+
+    private static boolean matchesAnyPatternInput(IPatternDetails pattern, ItemStack stack) {
+        if (stack.isEmpty()) {
+            return false;
+        }
+        for (IPatternDetails.IInput input : pattern.getInputs()) {
+            for (GenericStack possible : input.getPossibleInputs()) {
+                if (possible.what() instanceof AEItemKey itemKey && itemKey.matches(stack)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public static void onCommonSetup(FMLCommonSetupEvent event) {

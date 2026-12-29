@@ -2,6 +2,7 @@ package cn.dancingsnow.neoecoae.block.entity.crafting;
 
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.IGridNodeListener;
@@ -15,6 +16,8 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.util.AECableType;
 import appeng.blockentity.grid.AENetworkedBlockEntity;
+import cn.dancingsnow.neoecoae.api.crafting.EcoDispatchProgress;
+import cn.dancingsnow.neoecoae.api.crafting.IEcoCraftingProgressProvider;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import cn.dancingsnow.neoecoae.block.crafting.EcoCraftingCasingBlock;
 import cn.dancingsnow.neoecoae.block.crafting.EcoCraftingInterfaceBlock;
@@ -54,7 +57,11 @@ import java.util.Set;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
@@ -73,7 +80,10 @@ import org.jspecify.annotations.Nullable;
  * buffering, capability/overclock calculation, worker dispatch, and optional logical pooling via
  * {@link EcoCraftingLogicalNetwork}.</p>
  */
-public final class EcoCraftingSystemBlockEntity extends EcoNetworkedBlockEntity implements IGridTickable {
+public final class EcoCraftingSystemBlockEntity extends EcoNetworkedBlockEntity
+    implements IGridTickable, IEcoCraftingProgressProvider {
+    private record LogicalNetworkMachineKey(ResourceKey<Level> dimension, int frequency) {
+    }
     private final Supplier<EcoTierSpec> tierSupplier;
     private final MultiblockInstance<BlockState> multiblock;
     private final EcoCraftingCoolingController coolingController;
@@ -664,6 +674,85 @@ public final class EcoCraftingSystemBlockEntity extends EcoNetworkedBlockEntity 
 
     public void wakeGrid() {
         getMainNode().ifPresent((grid, node) -> grid.getTickManager().alertDevice(node));
+    }
+
+    @Override
+    public @Nullable EcoDispatchProgress queryPatternProgress(IPatternDetails pattern) {
+        if (!isMultiblockFormed()) {
+            return null;
+        }
+        CraftingCapabilitySnapshot cap = capabilitySnapshot();
+        int progressPerTick = Math.max(1, CraftingCapabilitySnapshot.progressPerTick(cap.effectiveOverclock()));
+        int activeLanes = 0;
+        int waitingOutputLanes = 0;
+        int virtualLanes = 0;
+        double progressSum = 0.0D;
+        int maxRemainingTicks = 0;
+        for (EcoCraftingWorkerBlockEntity worker : dispatchCandidateWorkers()) {
+            if (!worker.matchesPattern(pattern)) {
+                continue;
+            }
+            var snap = worker.threadSnapshot();
+            if (!snap.busy()) {
+                continue;
+            }
+            activeLanes++;
+            if (snap.virtualBatch()) {
+                virtualLanes++;
+            }
+            if (snap.outputsReady()) {
+                waitingOutputLanes++;
+                progressSum += 1.0D;
+            } else {
+                double laneProg = snap.maxProgress() > 0
+                    ? Math.clamp((double) snap.progress() / (double) snap.maxProgress(), 0.0D, 1.0D)
+                    : 0.0D;
+                progressSum += laneProg;
+                int remProg = Math.max(0, snap.maxProgress() - snap.progress());
+                int laneTicks = snap.virtualBatch() ? 1 : Math.ceilDiv(remProg, progressPerTick);
+                if (laneTicks > maxRemainingTicks) {
+                    maxRemainingTicks = laneTicks;
+                }
+            }
+        }
+        if (activeLanes == 0) {
+            return null;
+        }
+        if (waitingOutputLanes == activeLanes) {
+            return EcoDispatchProgress.waitingOutput(
+                activeLanes,
+                Component.translatable("gui.neoecoae.craft_status.dispatch.waiting_output")
+            );
+        }
+        float avgProgress = (float) Math.clamp(progressSum / activeLanes, 0.0D, 1.0D);
+        Component detail = virtualLanes > 0
+            ? Component.translatable("gui.neoecoae.craft_status.dispatch.virtual_mode")
+            : (cap.effectiveOverclock() > 0
+                ? Component.translatable("gui.neoecoae.craft_status.dispatch.overclock", cap.effectiveOverclock())
+                : null);
+        return EcoDispatchProgress.running(avgProgress, activeLanes, maxRemainingTicks, detail);
+    }
+
+    @Override
+    public @Nullable Component craftingMachineName() {
+        EcoCraftingLogicalNetwork net = activePooledNetwork();
+        Component base = getBlockState().getBlock().getName();
+        if (net != null) {
+            return Component.translatable("gui.neoecoae.craft_status.dispatch.crafting_network", base, networkFrequency());
+        }
+        return base;
+    }
+
+    @Override
+    public @Nullable Object craftingMachineKey() {
+        if (level == null) {
+            return null;
+        }
+        EcoCraftingLogicalNetwork net = activePooledNetwork();
+        if (net != null) {
+            return new LogicalNetworkMachineKey(level.dimension(), networkFrequency());
+        }
+        return GlobalPos.of(level.dimension(), worldPosition);
     }
 
     public HostSnapshot snapshotHost() {

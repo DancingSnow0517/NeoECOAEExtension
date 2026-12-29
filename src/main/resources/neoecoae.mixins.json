@@ -14,7 +14,9 @@
     "ae2.CraftingCPUMenuMixin",
     "ae2.CraftingCpuListEntryMixin",
     "ae2.CraftingStatusMenuMixin",
-    "ae2.PatternEncodingTermMenuMixin"
+    "ae2.MenuOpenerMixin",
+    "ae2.PatternEncodingTermMenuMixin",
+    "ae2.PatternProviderLogicAccessor"
   ],
   "client": [
     "ae2.client.CpuSelectionListMixin",

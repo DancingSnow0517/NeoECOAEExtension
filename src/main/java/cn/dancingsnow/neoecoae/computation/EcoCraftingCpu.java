@@ -9,6 +9,9 @@ import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.CraftingPlan;
+import cn.dancingsnow.neoecoae.api.crafting.EcoCraftingProgressApi;
+import cn.dancingsnow.neoecoae.api.crafting.EcoDispatchSnapshot;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.Level;
@@ -20,7 +23,7 @@ import org.jspecify.annotations.Nullable;
  * AE2 {@link ICraftingCPU} backed by an ECO Computation Subsystem threading slot (or a lightweight
  * placeholder advertising the cluster's remaining free thread capacity).
  */
-public final class EcoCraftingCpu implements ICraftingCPU {
+public final class EcoCraftingCpu implements ICraftingCPU, EcoCraftingProgressApi.DispatchSnapshotSource {
     private final EcoCraftingCpuHost host;
     private final boolean placeholder;
     private final EcoCraftingCpuLogic logic;
@@ -61,6 +64,11 @@ public final class EcoCraftingCpu implements ICraftingCPU {
 
     public long reservedBytes() {
         return reservedBytes;
+    }
+
+    @Override
+    public List<EcoDispatchSnapshot> queryActiveDispatches() {
+        return placeholder ? List.of() : logic.queryActiveDispatches();
     }
 
     @Override

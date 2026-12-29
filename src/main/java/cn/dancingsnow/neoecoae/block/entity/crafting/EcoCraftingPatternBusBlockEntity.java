@@ -16,7 +16,9 @@ import appeng.menu.AutoCraftingMenu;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
 import appeng.util.inv.filter.IAEItemFilter;
+import cn.dancingsnow.neoecoae.api.crafting.EcoDispatchProgress;
 import cn.dancingsnow.neoecoae.api.crafting.IEcoBatchCraftingProvider;
+import cn.dancingsnow.neoecoae.api.crafting.IEcoCraftingProgressProvider;
 import cn.dancingsnow.neoecoae.api.crafting.IEcoPatternStorage;
 import cn.dancingsnow.neoecoae.computation.engine.exec.CompiledExecutionPlan;
 import cn.dancingsnow.neoecoae.config.NEServerConfig;
@@ -29,6 +31,7 @@ import java.util.List;
 import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.ItemStack;
@@ -49,7 +52,8 @@ import org.jspecify.annotations.Nullable;
  * via {@link ICraftingProvider} and {@link PatternContainer}.
  */
 public final class EcoCraftingPatternBusBlockEntity extends CraftingMemberBlockEntity
-    implements InternalInventoryHost, IEcoBatchCraftingProvider, IEcoPatternStorage, PatternContainer {
+    implements InternalInventoryHost, IEcoBatchCraftingProvider, IEcoCraftingProgressProvider,
+        IEcoPatternStorage, PatternContainer {
     public static final int ROW_SIZE = 9;
     public static final int COL_SIZE = 7;
     public static final int SLOTS_PER_PAGE = NEServerConfig.PATTERN_BUS_SLOTS_PER_PAGE;
@@ -290,6 +294,7 @@ public final class EcoCraftingPatternBusBlockEntity extends CraftingMemberBlockE
         }
         long workerBatch = Math.min(maxBatchCount, maxSafeScale);
         if (worker.startBatch(
+            patternDetails.getDefinition(),
             scaleStacks(unitOutputs, workerBatch),
             scaleStacks(unitGridInputs, workerBatch),
             workerBatch,
@@ -307,6 +312,7 @@ public final class EcoCraftingPatternBusBlockEntity extends CraftingMemberBlockE
                 ) / EcoCraftingCoolingController.NORMAL_COOLANT_PER_CRAFT
             );
             if (coolantMax > 0L && worker.startBatch(
+                patternDetails.getDefinition(),
                 scaleStacks(unitOutputs, coolantMax),
                 scaleStacks(unitGridInputs, coolantMax),
                 coolantMax,
@@ -316,6 +322,24 @@ public final class EcoCraftingPatternBusBlockEntity extends CraftingMemberBlockE
             }
         }
         return 0L;
+    }
+
+    @Override
+    public @Nullable EcoDispatchProgress queryPatternProgress(IPatternDetails pattern) {
+        EcoCraftingSystemBlockEntity controller = findController();
+        return controller != null ? controller.queryPatternProgress(pattern) : null;
+    }
+
+    @Override
+    public @Nullable Component craftingMachineName() {
+        EcoCraftingSystemBlockEntity controller = findController();
+        return controller != null ? controller.craftingMachineName() : getBlockState().getBlock().getName();
+    }
+
+    @Override
+    public @Nullable Object craftingMachineKey() {
+        EcoCraftingSystemBlockEntity controller = findController();
+        return controller != null ? controller.craftingMachineKey() : null;
     }
 
     private static void addUnitItemStack(List<GenericStack> out, ItemStack stack) {

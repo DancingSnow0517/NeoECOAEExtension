@@ -73,6 +73,7 @@ public final class NeoECOAEClient {
 
     static {
         MENU_SCREENS.registerScreen(NEMenus.CRAFT_CONFIRM, ModularUIContainerScreen::new);
+        MENU_SCREENS.registerScreen(NEMenus.CRAFTING_STATUS, ModularUIContainerScreen::new);
     }
 
     public NeoECOAEClient(IEventBus modBus, ModContainer modContainer) {

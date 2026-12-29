@@ -12,6 +12,7 @@ import cn.dancingsnow.neoecoae.block.workstation.LargeWorkstationCasingBlock;
 import cn.dancingsnow.neoecoae.block.workstation.LargeWorkstationHatchBlock;
 import cn.dancingsnow.neoecoae.block.workstation.LargeWorkstationInterfaceBlock;
 import cn.dancingsnow.neoecoae.block.workstation.LargeWorkstationSmartCoolingBlock;
+import cn.dancingsnow.neoecoae.api.crafting.EcoCraftingCapabilities;
 import cn.dancingsnow.neoecoae.block.entity.workstation.IntegratedWorkingStationBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.workstation.LargeIntegratedWorkingStationBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.workstation.LargeWorkstationCasingBlockEntity;
@@ -219,6 +220,7 @@ public final class WorkstationContent {
             event.registerBlockEntity(Capabilities.Fluid.BLOCK, type, IntegratedWorkingStationBlockEntity::getExposedFluidHandler);
             event.registerBlockEntity(Capabilities.Energy.BLOCK, type, IntegratedWorkingStationBlockEntity::getEnergyStorage);
             event.registerBlockEntity(AECapabilities.IN_WORLD_GRID_NODE_HOST, type, (be, unused) -> be);
+            event.registerBlockEntity(EcoCraftingCapabilities.CRAFTING_PROGRESS, type, (be, side) -> be);
         })
         .register();
 
@@ -229,6 +231,7 @@ public final class WorkstationContent {
         .registerCapability(event -> {
             var type = WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_BE.get();
             event.registerBlockEntity(Capabilities.Energy.BLOCK, type, LargeIntegratedWorkingStationBlockEntity::getFeEnergyHandler);
+            event.registerBlockEntity(EcoCraftingCapabilities.CRAFTING_PROGRESS, type, (be, side) -> be);
         })
         .register();
 
@@ -270,6 +273,7 @@ public final class WorkstationContent {
             var type = WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_INTERFACE_BE.get();
             event.registerBlockEntity(AECapabilities.IN_WORLD_GRID_NODE_HOST, type, (be, unused) -> be);
             event.registerBlockEntity(Capabilities.Item.BLOCK, type, (be, side) -> be.getTerminalPatternInventory().toResourceHandler());
+            event.registerBlockEntity(EcoCraftingCapabilities.CRAFTING_PROGRESS, type, (be, side) -> be);
         })
         .register();
 

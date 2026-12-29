@@ -7,6 +7,7 @@ import appeng.api.config.PowerMultiplier;
 import appeng.api.config.Setting;
 import appeng.api.config.Settings;
 import appeng.api.config.YesNo;
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.inventories.ISegmentedInventory;
 import appeng.api.inventories.InternalInventory;
 import appeng.api.networking.IGridNode;
@@ -21,6 +22,7 @@ import appeng.api.orientation.RelativeSide;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKeyType;
+import appeng.api.stacks.GenericStack;
 import appeng.api.storage.MEStorage;
 import appeng.api.upgrades.IUpgradeInventory;
 import appeng.api.upgrades.IUpgradeableObject;
@@ -38,6 +40,8 @@ import appeng.util.inv.CombinedInternalInventory;
 import appeng.util.inv.FilteredInternalInventory;
 import appeng.util.inv.filter.AEItemFilters;
 import cn.dancingsnow.neoecoae.api.component.AutoExportSides;
+import cn.dancingsnow.neoecoae.api.crafting.EcoDispatchProgress;
+import cn.dancingsnow.neoecoae.api.crafting.IEcoCraftingProgressProvider;
 import cn.dancingsnow.neoecoae.block.workstation.IntegratedWorkingStationBlock;
 import cn.dancingsnow.neoecoae.content.NEDataComponents;
 import cn.dancingsnow.neoecoae.content.NERecipes;
@@ -57,6 +61,7 @@ import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
@@ -83,7 +88,7 @@ import org.jspecify.annotations.Nullable;
  * Strictly isolated from the multiblock Large Integrated Working Station (never a base class).
  */
 public final class IntegratedWorkingStationBlockEntity extends EcoNetworkedPoweredBlockEntity
-    implements IGridTickable, IUpgradeableObject, IConfigurableObject {
+    implements IGridTickable, IUpgradeableObject, IConfigurableObject, IEcoCraftingProgressProvider {
 
     public static final int INPUT_SLOTS = 9;
     public static final int OUTPUT_SLOTS = 1;
@@ -278,6 +283,90 @@ public final class IntegratedWorkingStationBlockEntity extends EcoNetworkedPower
 
     public boolean isWorking() {
         return working;
+    }
+
+    @Override
+    public @Nullable EcoDispatchProgress queryPatternProgress(IPatternDetails pattern) {
+        GenericStack primary = pattern.getPrimaryOutput();
+        if (primary == null) {
+            return null;
+        }
+        IntegratedWorkingStationRecipe task = this.cachedRecipe;
+        if (task == null && this.level instanceof ServerLevel serverLevel) {
+            RecipeHolder<IntegratedWorkingStationRecipe> found = findRecipe(serverLevel);
+            task = found != null ? found.value() : null;
+        }
+        if (task != null) {
+            if (!matchesRecipePrimaryOutput(task, primary)) {
+                return null;
+            }
+            if (!canFitOutputs(task)) {
+                return EcoDispatchProgress.waitingOutput(1, null);
+            }
+            if (!getMainNode().isPowered() && getAECurrentPower() < 1.0D) {
+                return EcoDispatchProgress.stalled(
+                    -1.0F,
+                    1,
+                    Component.translatable("gui.neoecoae.craft_status.dispatch.stalled_no_power")
+                );
+            }
+            int totalSteps = Math.max(
+                1,
+                activeTotalSteps > 0 ? activeTotalSteps : WorkstationSpeedCurve.totalSteps(task.processingTicks())
+            );
+            int curStep = Math.clamp(progressStep, 0, totalSteps);
+            float progress = curStep / (float) totalSteps;
+            int speed = Math.max(1, WorkstationSpeedCurve.stepsPerTick(upgrades.getInstalledUpgrades(AEItems.SPEED_CARD)));
+            int remTicks = (int) Math.ceil((totalSteps - curStep) / (double) speed);
+            return EcoDispatchProgress.running(progress, 1, remTicks, null);
+        }
+        if (primary.what() instanceof AEItemKey itemKey && itemKey.matches(outputInv.getStackInSlot(0))) {
+            return EcoDispatchProgress.waitingOutput(1, null);
+        }
+        if (primary.what() instanceof AEFluidKey fluidKey && fluidKey.matches(currentOutputFluid())) {
+            return EcoDispatchProgress.waitingOutput(1, null);
+        }
+        if (hasStuckPatternInput(pattern)) {
+            return EcoDispatchProgress.stalled(
+                -1.0F,
+                1,
+                Component.translatable("gui.neoecoae.craft_status.dispatch.stalled_no_recipe")
+            );
+        }
+        return null;
+    }
+
+    private boolean hasStuckPatternInput(IPatternDetails pattern) {
+        FluidStack inFluid = currentInputFluid();
+        for (IPatternDetails.IInput input : pattern.getInputs()) {
+            for (GenericStack possible : input.getPossibleInputs()) {
+                if (possible.what() instanceof AEItemKey itemKey) {
+                    for (int slot = 0; slot < INPUT_SLOTS; slot++) {
+                        if (itemKey.matches(inputInv.getStackInSlot(slot))) {
+                            return true;
+                        }
+                    }
+                } else if (possible.what() instanceof AEFluidKey fluidKey && !inFluid.isEmpty() && fluidKey.matches(inFluid)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public Component craftingMachineName() {
+        return WorkstationContent.INTEGRATED_WORKING_STATION.get().getName();
+    }
+
+    private static boolean matchesRecipePrimaryOutput(IntegratedWorkingStationRecipe recipe, GenericStack primary) {
+        if (primary.what() instanceof AEItemKey itemKey) {
+            return recipe.hasItemOutput() && itemKey.matches(recipe.createItemOutput());
+        }
+        if (primary.what() instanceof AEFluidKey fluidKey) {
+            return recipe.hasFluidOutput() && fluidKey.matches(recipe.createFluidOutput());
+        }
+        return false;
     }
 
     private void setWorking(boolean working) {

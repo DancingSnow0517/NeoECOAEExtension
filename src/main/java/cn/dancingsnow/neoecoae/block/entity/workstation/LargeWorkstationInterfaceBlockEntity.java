@@ -30,7 +30,9 @@ import appeng.core.definitions.AEItems;
 import appeng.helpers.patternprovider.PatternContainer;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
+import cn.dancingsnow.neoecoae.api.crafting.EcoDispatchProgress;
 import cn.dancingsnow.neoecoae.api.crafting.IEcoBatchCraftingProvider;
+import cn.dancingsnow.neoecoae.api.crafting.IEcoCraftingProgressProvider;
 import cn.dancingsnow.neoecoae.block.workstation.IntegratedWorkingStationBlock;
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.DescSynced;
@@ -58,7 +60,7 @@ import org.jspecify.annotations.Nullable;
  * ({@link GridFlags#REQUIRE_CHANNEL}), and wrench/owner lifecycle.
  */
 public final class LargeWorkstationInterfaceBlockEntity extends EcoNetworkedBlockEntity
-    implements LargeWorkstationMember, IEcoBatchCraftingProvider, IUpgradeableObject,
+    implements LargeWorkstationMember, IEcoBatchCraftingProvider, IEcoCraftingProgressProvider, IUpgradeableObject,
         IConfigurableObject, PatternContainer, InternalInventoryHost {
 
     public static final int BASE_PATTERN_SLOTS = 27;
@@ -399,6 +401,24 @@ public final class LargeWorkstationInterfaceBlockEntity extends EcoNetworkedBloc
             return true;
         }
         return getBlockingMode() == YesNo.YES && !controller.activeJobs().isEmpty();
+    }
+
+    @Override
+    public @Nullable EcoDispatchProgress queryPatternProgress(IPatternDetails pattern) {
+        LargeIntegratedWorkingStationBlockEntity controller = findController();
+        return controller != null ? controller.queryPatternProgress(pattern) : null;
+    }
+
+    @Override
+    public @Nullable Component craftingMachineName() {
+        LargeIntegratedWorkingStationBlockEntity controller = findController();
+        return controller != null ? controller.craftingMachineName() : getBlockState().getBlock().getName();
+    }
+
+    @Override
+    public @Nullable Object craftingMachineKey() {
+        LargeIntegratedWorkingStationBlockEntity controller = findController();
+        return controller != null ? controller.craftingMachineKey() : null;
     }
 
     private boolean isCraftingLocked() {

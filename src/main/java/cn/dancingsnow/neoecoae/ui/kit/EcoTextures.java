@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.ui.kit;
 
+import appeng.api.util.AEColor;
 import cn.dancingsnow.neoecoae.NeoECOAE;
 import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.EditorResourceEvent;
@@ -160,6 +161,35 @@ public final class EcoTextures {
         new ColorRectTexture(0xFFB5BACD),
         new ColorBorderTexture(-1, 0xFF696D88)
     );
+    /** Exact vanilla AE2 CraftingStatusTableRenderer status overlays. */
+    private static final int AE2_STATUS_ACTIVE_ARGB = (AEColor.GREEN.blackVariant & 0x00FFFFFF) | 0x5A000000;
+    private static final int AE2_STATUS_PENDING_ARGB = (AEColor.YELLOW.blackVariant & 0x00FFFFFF) | 0x5A000000;
+
+    public static final IGuiTexture STATUS_CELL_ACTIVE = IGuiTexture.group(
+        PLAN_CELL_NORMAL,
+        new ColorRectTexture(AE2_STATUS_ACTIVE_ARGB),
+        new ColorBorderTexture(-1, 0xFF696D88)
+    );
+    public static final IGuiTexture STATUS_CELL_PENDING = IGuiTexture.group(
+        PLAN_CELL_NORMAL,
+        new ColorRectTexture(AE2_STATUS_PENDING_ARGB),
+        new ColorBorderTexture(-1, 0xFF696D88)
+    );
+    public static final IGuiTexture STATUS_CELL_SELECTED = IGuiTexture.group(
+        PLAN_CELL_NORMAL,
+        new ColorRectTexture(0x559CD3FF),
+        new ColorBorderTexture(-1, 0xCCDAFFFF)
+    );
+    public static final IGuiTexture STATUS_MINI_PROG_FILL = new ColorRectTexture(0xCC2E9643);
+    public static final IGuiTexture STATUS_DISPATCH_TRACK = IGuiTexture.group(
+        new ColorRectTexture(0xFF6E738D),
+        new ColorBorderTexture(-1, 0xFF4F5368)
+    );
+    public static final IGuiTexture STATUS_DISPATCH_RUNNING = new ColorRectTexture(AE2_STATUS_ACTIVE_ARGB);
+    public static final IGuiTexture STATUS_DISPATCH_QUEUED = new ColorRectTexture(AE2_STATUS_PENDING_ARGB);
+    public static final IGuiTexture STATUS_DISPATCH_WAITING = new ColorRectTexture(0x5AE6A94C);
+    public static final IGuiTexture STATUS_DISPATCH_STALLED = new ColorRectTexture(0x5AE05A63);
+    public static final IGuiTexture STATUS_DISPATCH_UNKNOWN = new ColorRectTexture(AE2_STATUS_ACTIVE_ARGB);
     public static final IGuiTexture AE2_SCROLLBAR_TRACK = IGuiTexture.group(
         new ColorRectTexture(0xFF9A9FB4),
         INVENTORY_BORDER
@@ -411,10 +441,24 @@ public final class EcoTextures {
     public static final IGuiTexture SIDE_BAR_TOP = sprite("textures/gui/common/side_bar/button_slot_up.png");
     public static final IGuiTexture SIDE_BAR_MID = sprite("textures/gui/common/side_bar/button_slot_middle.png");
     public static final IGuiTexture SIDE_BAR_BOT = sprite("textures/gui/common/side_bar/button_slot_down.png");
+    public static final IGuiTexture SIDE_BAR_LEFT_DRAWER =
+        SpriteTexture.of(NeoECOAE.id("textures/gui/common/side_bar/button_slot_up.png"))
+            .setSprite(0, 0, 23, 30)
+            .setBorder(3, 5, 2, 7);
     public static final IGuiTexture SIDE_BAR_RIGHT_SLOTS =
         SpriteTexture.of(NeoECOAE.id("textures/gui/common/side_bar/mirrored_button_slot_up.png"))
             .setSprite(0, 0, 23, 30)
             .setBorder(2, 5, 3, 7);
+
+    public static final IGuiTexture AE2_ICON_STORAGE =
+        SpriteTexture.of(Identifier.fromNamespaceAndPath("ae2", "textures/gui/sprites/icon/s_storage.png"));
+    public static final IGuiTexture AE2_ICON_PROCESSOR =
+        SpriteTexture.of(Identifier.fromNamespaceAndPath("ae2", "textures/gui/sprites/icon/s_processor.png"));
+    public static final IGuiTexture AE2_ICON_SUSPENDED =
+        SpriteTexture.of(Identifier.fromNamespaceAndPath("ae2", "textures/gui/sprites/icon/s_suspended.png"));
+    public static final IGuiTexture CPU_OVERLAY_L4 = sprite("textures/gui/computation/cpu_overlay/l4.png");
+    public static final IGuiTexture CPU_OVERLAY_L6 = sprite("textures/gui/computation/cpu_overlay/l6.png");
+    public static final IGuiTexture CPU_OVERLAY_L9 = sprite("textures/gui/computation/cpu_overlay/l9.png");
     public static final IGuiTexture SIDE_BAR_SLOT_FRAME = new ColorBorderTexture(-1, 0xFFF2F2F2);
 
     public static final IGuiTexture AE2_SLOT_HIGHLIGHT = IGuiTexture.group(
@@ -514,7 +558,14 @@ public final class EcoTextures {
         provider.addResource("SIDE_BAR_TOP", SIDE_BAR_TOP);
         provider.addResource("SIDE_BAR_MID", SIDE_BAR_MID);
         provider.addResource("SIDE_BAR_BOT", SIDE_BAR_BOT);
+        provider.addResource("SIDE_BAR_LEFT_DRAWER", SIDE_BAR_LEFT_DRAWER);
         provider.addResource("SIDE_BAR_RIGHT_SLOTS", SIDE_BAR_RIGHT_SLOTS);
+        provider.addResource("AE2_ICON_STORAGE", AE2_ICON_STORAGE);
+        provider.addResource("AE2_ICON_PROCESSOR", AE2_ICON_PROCESSOR);
+        provider.addResource("AE2_ICON_SUSPENDED", AE2_ICON_SUSPENDED);
+        provider.addResource("CPU_OVERLAY_L4", CPU_OVERLAY_L4);
+        provider.addResource("CPU_OVERLAY_L6", CPU_OVERLAY_L6);
+        provider.addResource("CPU_OVERLAY_L9", CPU_OVERLAY_L9);
         provider.addResource("SIDE_BAR_SLOT_FRAME", SIDE_BAR_SLOT_FRAME);
 
         provider.addResource("TOOLBAR_BUTTON", EcoIcons.TOOLBAR_BUTTON_BACKGROUND.texture());
@@ -549,6 +600,16 @@ public final class EcoTextures {
         provider.addResource("VALID_ICON", EcoIcons.VALID.texture());
         provider.addResource("INVALID_ICON", EcoIcons.INVALID.texture());
         provider.addResource("OUTPUTS_ICON", OUTPUTS_ICON);
+        provider.addResource("STATUS_CELL_ACTIVE", STATUS_CELL_ACTIVE);
+        provider.addResource("STATUS_CELL_PENDING", STATUS_CELL_PENDING);
+        provider.addResource("STATUS_CELL_SELECTED", STATUS_CELL_SELECTED);
+        provider.addResource("STATUS_MINI_PROG_FILL", STATUS_MINI_PROG_FILL);
+        provider.addResource("STATUS_DISPATCH_TRACK", STATUS_DISPATCH_TRACK);
+        provider.addResource("STATUS_DISPATCH_RUNNING", STATUS_DISPATCH_RUNNING);
+        provider.addResource("STATUS_DISPATCH_QUEUED", STATUS_DISPATCH_QUEUED);
+        provider.addResource("STATUS_DISPATCH_WAITING", STATUS_DISPATCH_WAITING);
+        provider.addResource("STATUS_DISPATCH_STALLED", STATUS_DISPATCH_STALLED);
+        provider.addResource("STATUS_DISPATCH_UNKNOWN", STATUS_DISPATCH_UNKNOWN);
         provider.addResource("INFORMATION_ICON", INFORMATION_ICON);
         provider.addResource("INFORMATION_HIGHLIGHT", INFORMATION_HIGHLIGHT);
         provider.addResource("MULTIBLOCK_ICON", MULTIBLOCK_ICON);

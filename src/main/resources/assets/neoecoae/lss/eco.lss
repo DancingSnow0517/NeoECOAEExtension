@@ -1454,11 +1454,161 @@ button.eco-preview-mini-btn-active:host {
   text-wrap: none;
 }
 
+.eco-status-cell-line {
+  font-size: 5;
+  text-color: #2b2f40;
+  text-shadow: false;
+  horizontal-align: right;
+  vertical-align: center;
+  text-wrap: hover-roll;
+}
+
 .eco-plan-status {
   font-size: 6.5;
   text-color: #3f4357;
   text-shadow: false;
   horizontal-align: center;
+  vertical-align: center;
+  text-wrap: hover-roll;
+}
+
+// ============================================================================
+// ECO Custom Crafting Status Panel (Left CPU List + 3x5 Grid + Dispatch Drawer)
+// ============================================================================
+.eco-craft-status-root {
+  padding-top: 8;
+  padding-horizontal: 8;
+  padding-bottom: 10;
+  gap-all: 0;
+}
+
+.eco-status-cell-active {
+  background: built-in(ui-eco:STATUS_CELL_ACTIVE);
+}
+
+.eco-status-cell-pending {
+  background: built-in(ui-eco:STATUS_CELL_PENDING);
+}
+
+.eco-status-cell-selected {
+  background: built-in(ui-eco:STATUS_CELL_SELECTED);
+}
+
+.eco-status-mini-prog {
+  background: built-in(ui-eco:STATUS_MINI_PROG_FILL);
+}
+
+.eco-status-cpu-selected {
+  background: built-in(ui-eco:STATUS_CELL_SELECTED);
+}
+
+.eco-status-dispatch-track {
+  background: built-in(ui-eco:STATUS_DISPATCH_TRACK);
+}
+
+.eco-status-dispatch-running {
+  background: built-in(ui-eco:STATUS_DISPATCH_RUNNING);
+}
+
+.eco-status-dispatch-queued {
+  background: built-in(ui-eco:STATUS_DISPATCH_QUEUED);
+}
+
+.eco-status-dispatch-waiting {
+  background: built-in(ui-eco:STATUS_DISPATCH_WAITING);
+}
+
+.eco-status-dispatch-stalled {
+  background: built-in(ui-eco:STATUS_DISPATCH_STALLED);
+}
+
+.eco-status-dispatch-unknown {
+  background: built-in(ui-eco:STATUS_DISPATCH_UNKNOWN);
+}
+
+.eco-status-left-line {
+  font-size: 6;
+  text-color: #2b2f40;
+  text-shadow: false;
+  horizontal-align: left;
+  vertical-align: center;
+  text-wrap: hover-roll;
+}
+
+.eco-status-left-sub {
+  font-size: 5.5;
+  text-color: #4b5066;
+  text-shadow: false;
+  horizontal-align: left;
+  vertical-align: center;
+  text-wrap: none;
+}
+
+.eco-status-right-sub {
+  font-size: 5.5;
+  text-color: #3f4357;
+  text-shadow: false;
+  horizontal-align: right;
+  vertical-align: center;
+  text-wrap: none;
+}
+
+.eco-status-cpu-drawer {
+  background: built-in(ui-eco:SIDE_BAR_LEFT_DRAWER);
+  padding-top: 8;
+  padding-left: 6;
+  padding-right: 6;
+  padding-bottom: 10;
+  gap-all: 0;
+}
+
+.eco-status-dispatch-drawer {
+  background: built-in(ui-eco:SIDE_BAR_RIGHT_SLOTS);
+  padding-top: 8;
+  padding-left: 6;
+  padding-right: 6;
+  padding-bottom: 10;
+  gap-all: 0;
+}
+
+.eco-status-cpu-icon-storage {
+  background: built-in(ui-eco:AE2_ICON_STORAGE);
+}
+
+.eco-status-cpu-icon-processor {
+  background: built-in(ui-eco:AE2_ICON_PROCESSOR);
+}
+
+.eco-status-cpu-icon-suspended {
+  background: built-in(ui-eco:AE2_ICON_SUSPENDED);
+}
+
+.eco-status-cpu-badge-l4 {
+  background: built-in(ui-eco:CPU_OVERLAY_L4);
+}
+
+.eco-status-cpu-badge-l6 {
+  background: built-in(ui-eco:CPU_OVERLAY_L6);
+}
+
+.eco-status-cpu-badge-l9 {
+  background: built-in(ui-eco:CPU_OVERLAY_L9);
+}
+
+.eco-status-cpu-stat {
+  font-size: 5;
+  text-color: #4b5066;
+  text-shadow: false;
+  horizontal-align: left;
+  vertical-align: center;
+  text-wrap: none;
+}
+
+.eco-status-dispatch-name {
+  font-size: 5;
+  text-color: #2b2f40;
+  text-shadow: false;
+  horizontal-align: left;
   vertical-align: center;
   text-wrap: hover-roll;
 }

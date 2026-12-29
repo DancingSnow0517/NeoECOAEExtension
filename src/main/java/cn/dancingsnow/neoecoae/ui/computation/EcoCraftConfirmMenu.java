@@ -604,20 +604,11 @@ public final class EcoCraftConfirmMenu extends ModularUIContainerMenu implements
             }
 
             EcoCraftingPlan.CycleRole role = cycleRoles.get(key);
-            byte flags = 0;
-            long cycleRuns = 0L;
-            int stageOrder = stageByKey.getOrDefault(key, -1);
-            if (role != null) {
-                flags |= EcoCraftConfirmSyncPayload.FLAG_IN_CYCLE;
-                if (role.selfAmplifying()) {
-                    flags |= EcoCraftConfirmSyncPayload.FLAG_SELF_AMPLIFYING;
-                }
-                if (role.isSeed()) {
-                    flags |= EcoCraftConfirmSyncPayload.FLAG_CYCLE_SEED;
-                }
-                cycleRuns = role.cycleRuns();
-                stageOrder = role.stageOrder();
-            }
+            boolean inCycle = role != null;
+            boolean selfAmplifying = role != null && role.selfAmplifying();
+            boolean isCycleSeed = role != null && role.isSeed();
+            long cycleRuns = role != null ? role.cycleRuns() : 0L;
+            int stageOrder = role != null ? role.stageOrder() : stageByKey.getOrDefault(key, -1);
 
             entries.add(new PlanEntry(
                 key,
@@ -627,7 +618,9 @@ public final class EcoCraftConfirmMenu extends ModularUIContainerMenu implements
                 emitted,
                 missing,
                 returnSeed,
-                flags,
+                inCycle,
+                selfAmplifying,
+                isCycleSeed,
                 cycleRuns,
                 stageOrder
             ));

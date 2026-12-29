@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.block.entity.crafting;
 
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.energy.IEnergyService;
@@ -88,6 +89,10 @@ public final class EcoCraftingWorkerBlockEntity extends CraftingMemberBlockEntit
         return thread.snapshot();
     }
 
+    public boolean matchesPattern(IPatternDetails pattern) {
+        return thread.matchesPattern(pattern);
+    }
+
     public boolean pushPattern(IMolecularAssemblerSupportedPattern pattern, KeyCounter[] inputHolder) {
         if (!isAvailableForDispatch()) {
             return false;
@@ -96,10 +101,20 @@ public final class EcoCraftingWorkerBlockEntity extends CraftingMemberBlockEntit
     }
 
     public boolean startBatch(List<GenericStack> outputs, List<GenericStack> inputs, long count, boolean virtual) {
+        return startBatch(null, outputs, inputs, count, virtual);
+    }
+
+    public boolean startBatch(
+        @Nullable AEItemKey patternDefinition,
+        List<GenericStack> outputs,
+        List<GenericStack> inputs,
+        long count,
+        boolean virtual
+    ) {
         if (!isAvailableForDispatch()) {
             return false;
         }
-        return thread.startBatch(outputs, inputs, count, virtual, executionContext);
+        return thread.startBatch(patternDefinition, outputs, inputs, count, virtual, executionContext);
     }
 
     private void syncVisualState() {

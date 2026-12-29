@@ -21,9 +21,17 @@ import appeng.crafting.CraftingLink;
 import appeng.crafting.execution.CraftingCpuHelper;
 import appeng.crafting.execution.CraftingSubmitResult;
 import appeng.crafting.inv.ListCraftingInventory;
+import appeng.helpers.patternprovider.PatternProviderLogic;
+import appeng.helpers.patternprovider.PatternProviderLogicHost;
 import appeng.me.service.CraftingService;
+import cn.dancingsnow.neoecoae.api.crafting.EcoCraftingCapabilities;
+import cn.dancingsnow.neoecoae.api.crafting.EcoDispatchProgress;
+import cn.dancingsnow.neoecoae.api.crafting.EcoDispatchSnapshot;
+import cn.dancingsnow.neoecoae.api.crafting.EcoDispatchState;
 import cn.dancingsnow.neoecoae.api.crafting.IEcoBatchCraftingProvider;
+import cn.dancingsnow.neoecoae.api.crafting.IEcoCraftingProgressProvider;
 import cn.dancingsnow.neoecoae.block.entity.computation.EcoComputationSystemBlockEntity;
+import cn.dancingsnow.neoecoae.mixins.ae2.PatternProviderLogicAccessor;
 import cn.dancingsnow.neoecoae.computation.engine.exec.CompiledExecutionPlan;
 import cn.dancingsnow.neoecoae.computation.engine.exec.CompiledExecutionPlan.CompiledTask;
 import cn.dancingsnow.neoecoae.computation.engine.exec.ExecutionEngine;
@@ -33,16 +41,24 @@ import cn.dancingsnow.neoecoae.computation.engine.exec.ExecutionEngine.ProviderH
 import cn.dancingsnow.neoecoae.computation.engine.exec.ExecutionEngine.TaskRuntime;
 import cn.dancingsnow.neoecoae.computation.engine.plan.EcoCraftingPlan;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import org.jspecify.annotations.Nullable;
@@ -56,11 +72,68 @@ import org.jspecify.annotations.Nullable;
 public final class EcoCraftingCpuLogic {
     private static final int MAX_REMAINING_ACTIONS_CAP = 1_000_000;
 
+    private record DispatchKey(AEItemKey patternDef, Object machineKey) {
+    }
+
+    private record PatternProviderKey(GlobalPos pos, Set<Direction> targets) {
+    }
+
+    private static final class TrackedDispatch {
+        final IPatternDetails pattern;
+        final AEKey primaryOutput;
+        final long unitOutputAmount;
+        final WeakReference<ICraftingProvider> providerRef;
+        final @Nullable GlobalPos machinePos;
+        final Component fallbackName;
+        long firstDispatchedTick;
+        long estimatedInFlightOutput;
+        long lastDispatchedTick;
+
+        TrackedDispatch(
+            IPatternDetails pattern,
+            AEKey primaryOutput,
+            long unitOutputAmount,
+            ICraftingProvider provider,
+            @Nullable GlobalPos machinePos,
+            Component fallbackName,
+            long gameTick,
+            long initialCrafts
+        ) {
+            this.pattern = pattern;
+            this.primaryOutput = primaryOutput;
+            this.unitOutputAmount = Math.max(1L, unitOutputAmount);
+            this.providerRef = new WeakReference<>(provider);
+            this.machinePos = machinePos;
+            this.fallbackName = fallbackName;
+            this.firstDispatchedTick = gameTick;
+            this.lastDispatchedTick = gameTick;
+            this.estimatedInFlightOutput = saturatingMul(initialCrafts, this.unitOutputAmount);
+        }
+    }
+
+    private sealed interface LiveProbeResult {
+        record Active(
+            Component machineName,
+            EcoDispatchProgress progress,
+            @Nullable GlobalPos resolvedPos
+        ) implements LiveProbeResult {
+        }
+
+        enum Idle implements LiveProbeResult {
+            INSTANCE
+        }
+
+        enum Unsupported implements LiveProbeResult {
+            INSTANCE
+        }
+    }
+
     private final EcoCraftingCpu cpu;
     private final Set<Consumer<AEKey>> listeners = new HashSet<>();
     private final ListCraftingInventory inventory;
     private final ExecutionEngine<AEKey, IPatternDetails> engine;
     private final InventoryPort<AEKey> inventoryPort;
+    private final Map<DispatchKey, TrackedDispatch> trackedDispatches = new LinkedHashMap<>();
 
     private @Nullable GenericStack finalOutput;
     private @Nullable CraftingLink link;
@@ -185,6 +258,414 @@ public final class EcoCraftingCpuLogic {
         return engine.waitingSeedsView();
     }
 
+    public List<TaskRuntime<AEKey, IPatternDetails>> runtimesView() {
+        return engine.runtimes();
+    }
+
+    public Map<AEKey, Long> inFlightView() {
+        return engine.inFlightView();
+    }
+
+    public Map<AEKey, Long> pendingOutputsView() {
+        return engine.pendingOutputsView();
+    }
+
+    public List<EcoDispatchSnapshot> queryActiveDispatches() {
+        if (!hasJob()) {
+            return List.of();
+        }
+        Level level = cpu.level();
+        long nowTick = level != null ? level.getGameTime() : 0L;
+        recoverUncoveredInFlightDispatches(level, nowTick);
+        if (trackedDispatches.isEmpty()) {
+            return List.of();
+        }
+        List<EcoDispatchSnapshot> results = new ArrayList<>(trackedDispatches.size());
+        Iterator<Map.Entry<DispatchKey, TrackedDispatch>> it = trackedDispatches.entrySet().iterator();
+        while (it.hasNext()) {
+            TrackedDispatch td = it.next().getValue();
+            long cpuInFlight = engine.getInFlight(td.primaryOutput);
+            if (cpuInFlight <= 0L) {
+                td.estimatedInFlightOutput = 0L;
+            } else if (td.estimatedInFlightOutput > cpuInFlight) {
+                td.estimatedInFlightOutput = cpuInFlight;
+            }
+
+            LiveProbeResult probe = probeDispatchLive(td, level, cpuInFlight, nowTick);
+            Component machineName;
+            EcoDispatchProgress progress;
+            GlobalPos displayPos = td.machinePos;
+            if (probe instanceof LiveProbeResult.Active active) {
+                machineName = active.machineName();
+                progress = active.progress();
+                if (active.resolvedPos() != null) {
+                    displayPos = active.resolvedPos();
+                }
+            } else if (probe instanceof LiveProbeResult.Idle) {
+                // Machine explicitly exposes CRAFTING_PROGRESS and confirmed it is idle on this pattern.
+                it.remove();
+                continue;
+            } else {
+                // Machine does not expose CRAFTING_PROGRESS: keep only while in-flight output remains.
+                if (cpuInFlight <= 0L || td.estimatedInFlightOutput <= 0L) {
+                    it.remove();
+                    continue;
+                }
+                machineName = td.fallbackName;
+                progress = EcoDispatchProgress.indeterminate(null);
+            }
+
+            long maxCpuCrafts = cpuInFlight > 0L ? ceilDiv(cpuInFlight, td.unitOutputAmount) : 0L;
+            long estCrafts = td.estimatedInFlightOutput > 0L
+                ? ceilDiv(td.estimatedInFlightOutput, td.unitOutputAmount)
+                : 0L;
+            long displayCrafts;
+            if (progress.activeLanes() > 0) {
+                long boundedEst = maxCpuCrafts > 0L ? Math.min(estCrafts, maxCpuCrafts) : estCrafts;
+                displayCrafts = Math.max(progress.activeLanes(), boundedEst);
+            } else if (maxCpuCrafts > 0L) {
+                displayCrafts = Math.max(1L, Math.min(estCrafts > 0L ? estCrafts : maxCpuCrafts, maxCpuCrafts));
+            } else {
+                displayCrafts = Math.max(1L, estCrafts);
+            }
+
+            long displayInFlight = cpuInFlight > 0L
+                ? Math.min(cpuInFlight, Math.max(td.estimatedInFlightOutput, saturatingMul(displayCrafts, td.unitOutputAmount)))
+                : 0L;
+            long elapsed = Math.max(0L, nowTick - td.firstDispatchedTick);
+            results.add(new EcoDispatchSnapshot(
+                td.primaryOutput,
+                td.unitOutputAmount,
+                displayCrafts,
+                displayInFlight,
+                elapsed,
+                machineName,
+                displayPos,
+                progress
+            ));
+        }
+        return List.copyOf(results);
+    }
+
+    private LiveProbeResult probeDispatchLive(
+        TrackedDispatch td,
+        @Nullable Level level,
+        long cpuInFlight,
+        long nowTick
+    ) {
+        ICraftingProvider provider = td.providerRef.get();
+        if (provider instanceof IEcoCraftingProgressProvider direct) {
+            EcoDispatchProgress p = direct.queryPatternProgress(td.pattern);
+            if (p != null) {
+                Component name = direct.craftingMachineName();
+                return new LiveProbeResult.Active(name != null ? name : td.fallbackName, p, null);
+            }
+            if (cpuInFlight > 0L && nowTick <= td.lastDispatchedTick) {
+                return new LiveProbeResult.Active(td.fallbackName, EcoDispatchProgress.queued(0, null), null);
+            }
+            return LiveProbeResult.Idle.INSTANCE;
+        }
+        if (provider instanceof PatternProviderLogic ppl) {
+            return probePatternProviderAdjacent(ppl, td, cpuInFlight, nowTick);
+        }
+        if (td.machinePos != null && level instanceof ServerLevel serverLevel
+            && serverLevel.dimension().equals(td.machinePos.dimension())
+            && serverLevel.isLoaded(td.machinePos.pos())) {
+            IEcoCraftingProgressProvider cap = serverLevel.getCapability(
+                EcoCraftingCapabilities.CRAFTING_PROGRESS,
+                td.machinePos.pos(),
+                null
+            );
+            if (cap != null) {
+                EcoDispatchProgress p = cap.queryPatternProgress(td.pattern);
+                if (p != null) {
+                    Component name = cap.craftingMachineName();
+                    return new LiveProbeResult.Active(name != null ? name : td.fallbackName, p, null);
+                }
+                if (cpuInFlight > 0L && nowTick <= td.lastDispatchedTick) {
+                    return new LiveProbeResult.Active(td.fallbackName, EcoDispatchProgress.queued(0, null), null);
+                }
+                return LiveProbeResult.Idle.INSTANCE;
+            }
+        }
+        return LiveProbeResult.Unsupported.INSTANCE;
+    }
+
+    private LiveProbeResult probePatternProviderAdjacent(
+        PatternProviderLogic ppl,
+        TrackedDispatch td,
+        long cpuInFlight,
+        long nowTick
+    ) {
+        PatternProviderLogicHost host = ((PatternProviderLogicAccessor) ppl).neoecoae$getHost();
+        BlockEntity hostBe = host.getBlockEntity();
+        if (hostBe == null || !(hostBe.getLevel() instanceof ServerLevel serverLevel)) {
+            return LiveProbeResult.Unsupported.INSTANCE;
+        }
+        BlockPos origin = hostBe.getBlockPos();
+        boolean anyCapable = false;
+        int totalLanes = 0;
+        double progressSum = 0.0D;
+        int determinateCount = 0;
+        int maxRemainingTicks = -1;
+        EcoDispatchState bestState = EcoDispatchState.UNKNOWN;
+        Component bestName = null;
+        Component bestDetail = null;
+        GlobalPos diagnosticPos = null;
+
+        for (Direction dir : host.getTargets()) {
+            BlockPos targetPos = origin.relative(dir);
+            if (!serverLevel.isLoaded(targetPos)) {
+                continue;
+            }
+            IEcoCraftingProgressProvider cap = serverLevel.getCapability(
+                EcoCraftingCapabilities.CRAFTING_PROGRESS,
+                targetPos,
+                dir.getOpposite()
+            );
+            if (cap == null) {
+                continue;
+            }
+            anyCapable = true;
+            EcoDispatchProgress p = cap.queryPatternProgress(td.pattern);
+            if (p == null) {
+                continue;
+            }
+            int lanes = Math.max(1, p.activeLanes());
+            totalLanes += lanes;
+            if (p.hasDeterminateProgress()) {
+                progressSum += p.progress() * lanes;
+                determinateCount += lanes;
+            }
+            if (p.remainingTicks() > maxRemainingTicks) {
+                maxRemainingTicks = p.remainingTicks();
+            }
+            if (bestState == EcoDispatchState.UNKNOWN
+                || p.state() == EcoDispatchState.STALLED
+                || (p.state() == EcoDispatchState.WAITING_OUTPUT && bestState != EcoDispatchState.STALLED)
+                || (p.state() == EcoDispatchState.RUNNING && bestState == EcoDispatchState.QUEUED)) {
+                bestState = p.state();
+                if (p.state() == EcoDispatchState.STALLED || p.state() == EcoDispatchState.WAITING_OUTPUT) {
+                    diagnosticPos = GlobalPos.of(serverLevel.dimension(), targetPos);
+                    if (p.statusDetail() != null) {
+                        bestDetail = p.statusDetail();
+                    }
+                }
+            }
+            if (bestName == null) {
+                Component capName = cap.craftingMachineName();
+                bestName = capName != null ? capName : serverLevel.getBlockState(targetPos).getBlock().getName();
+            }
+            if (bestDetail == null && p.statusDetail() != null) {
+                bestDetail = p.statusDetail();
+            }
+        }
+        if (totalLanes > 0) {
+            float avgProgress = determinateCount > 0
+                ? (float) Math.clamp(progressSum / determinateCount, 0.0D, 1.0D)
+                : -1.0F;
+            EcoDispatchProgress merged = new EcoDispatchProgress(
+                bestState == EcoDispatchState.UNKNOWN ? EcoDispatchState.RUNNING : bestState,
+                avgProgress,
+                totalLanes,
+                maxRemainingTicks,
+                bestDetail
+            );
+            return new LiveProbeResult.Active(bestName != null ? bestName : td.fallbackName, merged, diagnosticPos);
+        }
+        if (anyCapable) {
+            if (cpuInFlight > 0L && ppl.isBusy()) {
+                if (nowTick - td.lastDispatchedTick >= 40L) {
+                    return new LiveProbeResult.Active(
+                        td.fallbackName,
+                        EcoDispatchProgress.stalled(
+                            -1.0F,
+                            0,
+                            Component.translatable("gui.neoecoae.craft_status.dispatch.stalled_blocked")
+                        ),
+                        null
+                    );
+                }
+                return new LiveProbeResult.Active(td.fallbackName, EcoDispatchProgress.queued(0, null), null);
+            }
+            if (cpuInFlight > 0L && nowTick <= td.lastDispatchedTick) {
+                return new LiveProbeResult.Active(td.fallbackName, EcoDispatchProgress.queued(0, null), null);
+            }
+            return LiveProbeResult.Idle.INSTANCE;
+        }
+        return LiveProbeResult.Unsupported.INSTANCE;
+    }
+
+    private void recoverUncoveredInFlightDispatches(@Nullable Level level, long nowTick) {
+        Map<AEKey, Long> inFlightMap = engine.inFlightView();
+        if (inFlightMap.isEmpty()) {
+            return;
+        }
+        IGrid grid = cpu.grid();
+        if (grid == null) {
+            return;
+        }
+        Set<AEKey> covered = null;
+        if (!trackedDispatches.isEmpty()) {
+            covered = new HashSet<>(trackedDispatches.size());
+            for (TrackedDispatch td : trackedDispatches.values()) {
+                covered.add(td.primaryOutput);
+            }
+        }
+        Set<AEKey> uncovered = null;
+        for (Map.Entry<AEKey, Long> e : inFlightMap.entrySet()) {
+            if (e.getValue() > 0L && (covered == null || !covered.contains(e.getKey()))) {
+                if (uncovered == null) {
+                    uncovered = new HashSet<>();
+                }
+                uncovered.add(e.getKey());
+            }
+        }
+        if (uncovered == null) {
+            return;
+        }
+        if (!(grid.getCraftingService() instanceof CraftingService craftingService)) {
+            return;
+        }
+        for (TaskRuntime<AEKey, IPatternDetails> rt : engine.runtimes()) {
+            if (rt.dispatchedRuns() <= 0L) {
+                continue;
+            }
+            IPatternDetails pattern = rt.task().process();
+            GenericStack primary = pattern.getPrimaryOutput();
+            if (primary == null || !uncovered.contains(primary.what())) {
+                continue;
+            }
+            long cpuInFlight = engine.getInFlight(primary.what());
+            if (cpuInFlight <= 0L) {
+                continue;
+            }
+            for (ICraftingProvider provider : craftingService.getProviders(pattern)) {
+                TrackedDispatch probeTd = new TrackedDispatch(
+                    pattern,
+                    primary.what(),
+                    primary.amount(),
+                    provider,
+                    null,
+                    Component.empty(),
+                    nowTick,
+                    1L
+                );
+                if (probeDispatchLive(probeTd, level, cpuInFlight, nowTick) instanceof LiveProbeResult.Active) {
+                    recordDispatch(provider, pattern, 1L);
+                }
+            }
+        }
+    }
+
+    private void onCraftOutputReturned(AEKey what, long returnedAmount) {
+        if (returnedAmount <= 0L || trackedDispatches.isEmpty()) {
+            return;
+        }
+        long remaining = returnedAmount;
+        for (TrackedDispatch td : trackedDispatches.values()) {
+            if (remaining <= 0L) {
+                break;
+            }
+            if (!td.primaryOutput.equals(what) || td.estimatedInFlightOutput <= 0L) {
+                continue;
+            }
+            long take = Math.min(td.estimatedInFlightOutput, remaining);
+            td.estimatedInFlightOutput -= take;
+            remaining -= take;
+        }
+    }
+
+    private static long saturatingMul(long a, long b) {
+        if (a <= 0L || b <= 0L) {
+            return 0L;
+        }
+        if (a > Long.MAX_VALUE / b) {
+            return Long.MAX_VALUE;
+        }
+        return a * b;
+    }
+
+    private static long ceilDiv(long num, long den) {
+        if (num <= 0L || den <= 0L) {
+            return 0L;
+        }
+        return (num - 1L) / den + 1L;
+    }
+
+    private void recordDispatch(ICraftingProvider provider, IPatternDetails pattern, long acceptedCrafts) {
+        if (acceptedCrafts <= 0L) {
+            return;
+        }
+        GenericStack primary = pattern.getPrimaryOutput();
+        if (primary == null || primary.amount() <= 0L) {
+            return;
+        }
+        Level level = cpu.level();
+        long gameTick = level != null ? level.getGameTime() : 0L;
+
+        Object machineKey = null;
+        GlobalPos machinePos = null;
+        Component machineName = null;
+
+        if (provider instanceof IEcoCraftingProgressProvider direct) {
+            machineKey = direct.craftingMachineKey();
+            machineName = direct.craftingMachineName();
+        }
+        if (provider instanceof BlockEntity be) {
+            if (be.getLevel() != null) {
+                machinePos = GlobalPos.of(be.getLevel().dimension(), be.getBlockPos());
+            }
+            if (machineName == null) {
+                machineName = be.getBlockState().getBlock().getName();
+            }
+        } else if (provider instanceof PatternProviderLogic ppl) {
+            PatternProviderLogicHost host = ((PatternProviderLogicAccessor) ppl).neoecoae$getHost();
+            BlockEntity hostBe = host.getBlockEntity();
+            if (hostBe != null && hostBe.getLevel() != null) {
+                machinePos = GlobalPos.of(hostBe.getLevel().dimension(), hostBe.getBlockPos());
+                machineKey = new PatternProviderKey(machinePos, Set.copyOf(host.getTargets()));
+            }
+            var group = ppl.getTerminalGroup();
+            if (group != null) {
+                machineName = group.name();
+            } else if (hostBe != null) {
+                machineName = hostBe.getBlockState().getBlock().getName();
+            }
+        }
+
+        if (machineKey == null) {
+            machineKey = machinePos != null ? machinePos : System.identityHashCode(provider);
+        }
+        if (machineName == null) {
+            machineName = Component.translatable("gui.neoecoae.craft_status.dispatch.unknown_machine");
+        }
+
+        DispatchKey key = new DispatchKey(pattern.getDefinition(), machineKey);
+        TrackedDispatch existing = trackedDispatches.get(key);
+        if (existing != null) {
+            if (existing.estimatedInFlightOutput <= 0L) {
+                existing.firstDispatchedTick = gameTick;
+            }
+            existing.estimatedInFlightOutput = CompiledExecutionPlan.saturatingAdd(
+                existing.estimatedInFlightOutput,
+                saturatingMul(acceptedCrafts, existing.unitOutputAmount)
+            );
+            existing.lastDispatchedTick = gameTick;
+        } else {
+            trackedDispatches.put(key, new TrackedDispatch(
+                pattern,
+                primary.what(),
+                primary.amount(),
+                provider,
+                machinePos,
+                machineName,
+                gameTick,
+                acceptedCrafts
+            ));
+        }
+    }
+
     public void getAllItems(KeyCounter out) {
         out.addAll(inventory.list);
         for (Map.Entry<AEKey, Long> e : engine.inFlightView().entrySet()) {
@@ -244,6 +725,7 @@ public final class EcoCraftingCpuLogic {
         this.link = cpuLink;
         this.finalOutput = plan.finalOutput();
         this.cantStoreItems = false;
+        this.trackedDispatches.clear();
 
         engine.start(compiled, inventoryPort, System.nanoTime(), initialWaitingSeeds);
 
@@ -343,6 +825,9 @@ public final class EcoCraftingCpuLogic {
         if (totalAccept <= 0L || simulate) {
             return totalAccept;
         }
+        if (craftAccept > 0L) {
+            onCraftOutputReturned(what, craftAccept);
+        }
 
         long toInventory = craftAccept;
         if (craftAccept > 0L
@@ -399,6 +884,7 @@ public final class EcoCraftingCpuLogic {
             link.markDone();
         }
         Set<AEKey> toNotify = engine.finishAndReset();
+        trackedDispatches.clear();
         finalOutput = null;
 
         for (AEKey key : toNotify) {
@@ -946,6 +1432,7 @@ public final class EcoCraftingCpuLogic {
                 return false;
             }
             energyService.extractAEPower(power, Actionable.MODULATE, PowerMultiplier.CONFIG);
+            recordDispatch(ae2Handle.provider, pattern, 1L);
             for (Object2LongMap.Entry<AEKey> out : expectedOutputs) {
                 outExpected.merge(out.getKey(), out.getLongValue(), CompiledExecutionPlan::saturatingAdd);
             }
@@ -956,7 +1443,7 @@ public final class EcoCraftingCpuLogic {
         }
     }
 
-    private static final class Ae2ProviderHandle implements ProviderHandle<AEKey, IPatternDetails> {
+    private final class Ae2ProviderHandle implements ProviderHandle<AEKey, IPatternDetails> {
         private final ICraftingProvider provider;
         private final IEnergyService energyService;
 
@@ -1025,8 +1512,11 @@ public final class EcoCraftingCpuLogic {
                 accepted = provider.pushPattern(pattern, counters) ? 1L : 0L;
             }
 
-            if (accepted > 0L && unitPower > 0.0D) {
-                energyService.extractAEPower(unitPower * accepted, Actionable.MODULATE, PowerMultiplier.CONFIG);
+            if (accepted > 0L) {
+                if (unitPower > 0.0D) {
+                    energyService.extractAEPower(unitPower * accepted, Actionable.MODULATE, PowerMultiplier.CONFIG);
+                }
+                recordDispatch(provider, pattern, accepted);
             }
             return accepted;
         }

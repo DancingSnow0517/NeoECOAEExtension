@@ -2,6 +2,7 @@ package cn.dancingsnow.neoecoae.crafting;
 
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.networking.ticking.TickRateModulation;
@@ -16,6 +17,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.core.NonNullList;
 import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.ItemStack;
@@ -83,7 +85,8 @@ public final class EcoCraftingThread {
         boolean virtualBatch,
         boolean outputsReady,
         List<GenericStack> pendingOutputs,
-        List<GenericStack> pendingInputs
+        List<GenericStack> pendingInputs,
+        Optional<AEItemKey> patternDefinition
     ) {
         static final Codec<SavedState> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.BOOL.fieldOf("busy").forGetter(SavedState::busy),
@@ -95,7 +98,8 @@ public final class EcoCraftingThread {
             GenericStack.FAULT_TOLERANT_LIST_CODEC.optionalFieldOf("pending_outputs", List.of())
                 .forGetter(SavedState::pendingOutputs),
             GenericStack.FAULT_TOLERANT_LIST_CODEC.optionalFieldOf("pending_inputs", List.of())
-                .forGetter(SavedState::pendingInputs)
+                .forGetter(SavedState::pendingInputs),
+            AEItemKey.CODEC.optionalFieldOf("pattern").forGetter(SavedState::patternDefinition)
         ).apply(instance, SavedState::new));
     }
 
@@ -106,6 +110,7 @@ public final class EcoCraftingThread {
     private long craftCount = 1L;
     private boolean virtualBatch;
     private boolean outputsReady;
+    private @Nullable AEItemKey patternDefinition;
     private final List<GenericStack> pendingOutputs = new ArrayList<>();
     private final List<GenericStack> pendingInputs = new ArrayList<>();
     private final TransientCraftingContainer craftingGrid =
@@ -132,6 +137,18 @@ public final class EcoCraftingThread {
 
     public Snapshot snapshot() {
         return new Snapshot(busy, progress, MAX_PROGRESS, craftCount(), virtualBatch, displayedOutput(), outputsReady);
+    }
+
+    public boolean matchesPattern(IPatternDetails pattern) {
+        if (!busy) {
+            return false;
+        }
+        if (patternDefinition != null) {
+            return patternDefinition.equals(pattern.getDefinition());
+        }
+        GenericStack displayed = displayedOutput();
+        GenericStack primary = pattern.getPrimaryOutput();
+        return displayed != null && primary != null && displayed.what().equals(primary.what());
     }
 
     /**
@@ -177,13 +194,28 @@ public final class EcoCraftingThread {
         if (outputs.isEmpty()) {
             return false;
         }
-        return startBatch(outputs, inputs, 1L, ctx.isFullVirtualCraftingMode(), ctx);
+        return startBatch(pattern.getDefinition(), outputs, inputs, 1L, ctx.isFullVirtualCraftingMode(), ctx);
     }
 
     /**
      * Admits a pre-validated batch of identical crafts (or virtual batch) into this lane.
      */
     public boolean startBatch(
+        List<GenericStack> outputs,
+        List<GenericStack> inputs,
+        long batchCraftCount,
+        boolean virtual,
+        ExecutionContext ctx
+    ) {
+        return startBatch(null, outputs, inputs, batchCraftCount, virtual, ctx);
+    }
+
+    /**
+     * Admits a pre-validated batch of identical crafts (or virtual batch) into this lane, tagging
+     * the originating {@code patternDefinition} for exact per-pattern progress queries.
+     */
+    public boolean startBatch(
+        @Nullable AEItemKey patternDef,
         List<GenericStack> outputs,
         List<GenericStack> inputs,
         long batchCraftCount,
@@ -204,6 +236,7 @@ public final class EcoCraftingThread {
         mergeStacks(outputs, pendingOutputs);
         pendingInputs.clear();
         mergeStacks(inputs, pendingInputs);
+        patternDefinition = patternDef;
         craftCount = batchCraftCount;
         virtualBatch = virtual;
         progress = 0;
@@ -369,6 +402,7 @@ public final class EcoCraftingThread {
         craftCount = 1L;
         virtualBatch = false;
         outputsReady = false;
+        patternDefinition = null;
         pendingOutputs.clear();
         pendingInputs.clear();
     }
@@ -388,7 +422,8 @@ public final class EcoCraftingThread {
                 virtualBatch,
                 outputsReady,
                 List.copyOf(pendingOutputs),
-                List.copyOf(pendingInputs)
+                List.copyOf(pendingInputs),
+                Optional.ofNullable(patternDefinition)
             )
         );
     }
@@ -408,6 +443,7 @@ public final class EcoCraftingThread {
             craftCount = Math.max(1L, state.craftCount());
             virtualBatch = state.virtualBatch();
             outputsReady = state.outputsReady();
+            patternDefinition = state.patternDefinition().orElse(null);
             mergeStacks(state.pendingOutputs(), pendingOutputs);
             mergeStacks(state.pendingInputs(), pendingInputs);
             if (pendingOutputs.isEmpty()) {
