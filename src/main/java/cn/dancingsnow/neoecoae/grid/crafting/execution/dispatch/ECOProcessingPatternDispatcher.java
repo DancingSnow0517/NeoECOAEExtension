@@ -37,7 +37,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
-import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
@@ -180,7 +179,6 @@ public final class ECOProcessingPatternDispatcher {
             IEnergyService service,
             Consumer<ICraftingProvider> mark,
             ECOCraftingNormalPush normalPush,
-            BooleanSupplier hasTime,
             @Nullable ECOAe2LtDirectDispatch.Session direct,
             @Nullable ECOMmcrPatternDispatch.Session mmcr
     ) {
@@ -194,7 +192,7 @@ public final class ECOProcessingPatternDispatcher {
                 prepared,
                 (plan, submit) -> prepared.executeProcessing(plan, Path.SCALED, overload, submit),
                 (pattern, batch) -> normalPush.push(request.forPush(pattern, batch), provider),
-                mark, hasTime, direct, mmcr
+                mark, direct, mmcr
         );
     }
 
@@ -206,15 +204,14 @@ public final class ECOProcessingPatternDispatcher {
             double singlePower,
             IEnergyService service,
             ECOCraftingEnergyTransaction energy,
-            Consumer<ICraftingProvider> mark,
-            BooleanSupplier hasTime
+            Consumer<ICraftingProvider> mark
     ) {
         var prepared = new ECOLinearBatchDispatch.Offer<>(request, provider, singlePower, service, energy);
         long accepted = dispatchScaled(
                 prepared,
                 prepared::transfer,
                 (pattern, batch) -> provider.pushPattern(pattern, batch.inputCounters()),
-                mark, hasTime, null, null
+                mark, null, null
         );
         return accepted > 0 ? ECOCraftingDispatchResult.linear(request, accepted) : null;
     }
@@ -250,7 +247,6 @@ public final class ECOProcessingPatternDispatcher {
             BiFunction<ECOBatchPlan, ECOBatchProvider, ECOBatchAdmission> execute,
             BiPredicate<IPatternDetails, ECOBatchDispatchRequest> push,
             Consumer<ICraftingProvider> mark,
-            BooleanSupplier hasTime,
             @Nullable ECOAe2LtDirectDispatch.Session direct,
             @Nullable ECOMmcrPatternDispatch.Session mmcr
     ) {
@@ -263,17 +259,13 @@ public final class ECOProcessingPatternDispatcher {
         var probe = retries == null ? null : retries.get(request.pattern());
         long firstOffer = probe == null ? limit : Math.min(probe.copies(), limit);
         long lastRejected = probe == null ? 0L : probe.lastRejected();
-        RetryOffer nextOffer = null;
         long acceptedCrafts = 0L;
         boolean canContinue = false;
-        boolean allowOfferAfterDeadline = true;
 
         // Retry capacity refusals here. A successful push yields to the next candidate.
         while (!request.suspended()
-                && (allowOfferAfterDeadline || hasTime.getAsBoolean())
                 && !provider.isBusy()
                 && (direct != null || !ECOExternalProviderBlocking.isEnabled(provider))) {
-            allowOfferAfterDeadline = false;
             var fundedPlan = prepared.plan(transportLimit, firstOffer);
             if (fundedPlan == null) {
                 break;
@@ -329,23 +321,12 @@ public final class ECOProcessingPatternDispatcher {
                     break;
                 }
 
-                boolean outOfTime = !hasTime.getAsBoolean();
-                long retry = outOfTime && probe != null
-                        ? scaled.retryCopies(probe.lastAccepted())
-                        : scaled.retryCopies();
-                if (retry >= offer) {
+                long retry = scaled.retryCopies(probe == null ? 0L : probe.lastAccepted());
+                if (retry <= 0L || retry >= offer) {
                     break;
                 }
 
                 lastRejected = offer;
-                if (outOfTime) {
-                    allowOfferAfterDeadline = true;
-                    if (transportLimit != Long.MAX_VALUE) {
-                        // Keep the single-copy fallback for this tick, then resume the interrupted search.
-                        nextOffer = new RetryOffer(Math.max(2L, retry), 0L, offer);
-                        retry = 1L;
-                    }
-                }
                 transportLimit = retry;
                 continue;
             }
@@ -355,12 +336,8 @@ public final class ECOProcessingPatternDispatcher {
             break;
         }
 
-        if (nextOffer == null && acceptedCrafts > 0 && acceptedCrafts < limit
-                && (probe != null || lastRejected > 0L)) {
-            nextOffer = RetryOffer.afterAcceptance(acceptedCrafts, lastRejected);
-        }
-
-        if (nextOffer != null) {
+        if (acceptedCrafts > 0 && acceptedCrafts < limit && (probe != null || lastRejected > 0L)) {
+            var nextOffer = RetryOffer.afterAcceptance(acceptedCrafts, lastRejected);
             retryOffers.computeIfAbsent(provider, ignored -> new Reference2ObjectOpenHashMap<>())
                     .put(request.pattern(), nextOffer);
         } else if (probe != null) {

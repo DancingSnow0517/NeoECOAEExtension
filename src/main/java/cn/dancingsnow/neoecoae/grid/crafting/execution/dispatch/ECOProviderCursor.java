@@ -9,7 +9,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.function.Predicate;
 import java.util.function.BiConsumer;
@@ -40,7 +39,6 @@ public final class ECOProviderCursor {
     public Iterator<ICraftingProvider> availableProviders(
             IPatternDetails pattern,
             Supplier<Iterable<ICraftingProvider>> providers,
-            BooleanSupplier hasTime,
             Predicate<ICraftingProvider> eligible,
             BiConsumer<ICraftingProvider, Boolean> observer,
             BiPredicate<ICraftingProvider, Boolean> availability
@@ -59,9 +57,8 @@ public final class ECOProviderCursor {
             }
             cursors.put(pattern, cursor);
         }
-        var activeCursor = cursor;
-        var snapshot = activeCursor.providers;
-        int start = activeCursor.next;
+        var snapshot = cursor.providers;
+        int start = cursor.next;
         return new Iterator<>() {
             private int checked;
             private ICraftingProvider next;
@@ -69,11 +66,6 @@ public final class ECOProviderCursor {
             @Override
             public boolean hasNext() {
                 while (next == null && checked < snapshot.size()) {
-                    if (checked > 0 && !hasTime.getAsBoolean()) {
-                        activeCursor.next = (start + checked) % snapshot.size();
-                        return false;
-                    }
-
                     var provider = snapshot.get((start + checked++) % snapshot.size());
                     if (!eligible.test(provider)) {
                         continue;

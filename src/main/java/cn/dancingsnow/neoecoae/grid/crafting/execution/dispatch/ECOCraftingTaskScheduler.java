@@ -156,9 +156,7 @@ public final class ECOCraftingTaskScheduler {
             ECOCraftingProviderDispatcher.ECOCraftingNormalPush normalPush
     ) {
         long tick = cpuContext.gameTick();
-        var server = level.getServer();
-        long deadline = server == null ? Long.MAX_VALUE : server.getNextTickTime();
-        int allowance = budget.beginPass(tick, cpuContext.coProcessors(), maxPatterns, deadline);
+        int allowance = budget.beginPass(tick, cpuContext.coProcessors(), maxPatterns);
         if (allowance <= 0) {
             return 0;
         }
@@ -168,7 +166,6 @@ public final class ECOCraftingTaskScheduler {
         stallDiagnostics.beginDispatch(allowance);
 
         var blockedOrderedPhases = new BitSet();
-        BooleanSupplier hasTime = budget::hasTime;
 
         while (budget.remainingInPass() > 0 && !current.suspended && jobStillActive.getAsBoolean()) {
             var candidates = current.executionRuntime == null
@@ -199,23 +196,15 @@ public final class ECOCraftingTaskScheduler {
             int start = resumeIndex(candidates);
             blockedOrderedPhases.clear();
             boolean acceptedInPass = false;
-            int inspected = 0;
 
             for (int offset = 0; offset < candidates.size(); offset++) {
                 int candidateIndex = (start + offset) % candidates.size();
                 var candidate = candidates.get(candidateIndex);
                 var pattern = candidate.pattern();
                 if (visitedThisRound.contains(pattern)) {
-                    inspected++;
                     continue;
                 }
 
-                if (!budget.startCandidate()) {
-                    stallDiagnostics.budget();
-                    break;
-                }
-
-                inspected++;
                 if (rotate) {
                     visitedThisRound.add(pattern);
                 }
@@ -301,7 +290,6 @@ public final class ECOCraftingTaskScheduler {
                 var providers = providerCursor.availableProviders(
                         pattern,
                         () -> providerSupplier.apply(pattern),
-                        hasTime,
                         providerCandidate -> {
                             boolean eligible = !providerDispatcher.isPaused(providerCandidate, pattern);
                             stallDiagnostics.providerConsidered(eligible);
@@ -438,7 +426,7 @@ public final class ECOCraftingTaskScheduler {
                 try (var ignored = ECOProcessingComponentMatching.openDispatch(current.fuzzyPlanningItemIds)) {
                     PlannerAmount accepted = providerDispatcher.dispatchCandidate(
                             request, providers,
-                            hasTime, energyService, stallDiagnostics,
+                            energyService, stallDiagnostics,
                             provider -> {
                                 providerAttempted[0] = true;
                                 providerCursor.advanceAfter(pattern, provider);
@@ -460,7 +448,8 @@ public final class ECOCraftingTaskScheduler {
                 }
 
                 if (current.suspended) {
-                    break;
+                    resumeDispatchPattern = nextPattern;
+                    return budget.acceptedCrafts();
                 }
 
                 logReason(
@@ -476,21 +465,12 @@ public final class ECOCraftingTaskScheduler {
             }
 
             if (!acceptedInPass) {
-                if (inspected < candidates.size()) {
-                    // Continue the same round after the tick deadline interrupts a scan.
-                    resumeDispatchPattern = candidates.get((start + inspected) % candidates.size()).pattern();
-                    break;
-                }
-
+                // A full round without a receipt cannot release new inputs for another pass.
                 boolean retry = roundMadeProgress;
                 resetRound();
                 if (!retry) {
                     break;
                 }
-            }
-
-            if (!budget.hasTime()) {
-                break;
             }
 
             // Re-enter with a fresh candidate snapshot so independent tasks can advance
