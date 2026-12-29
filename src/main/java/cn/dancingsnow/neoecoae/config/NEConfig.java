@@ -53,7 +53,7 @@ public class NEConfig {
             "Maximum allowed length of the storage system multiblock, measured in blocks.",
             "Higher values allow longer extensions but may increase structure validation overhead.")
         .translation("neoecoae.configuration.storageSystemMaxLength")
-        .defineInRange("storageSystemMaxLength", 15, 4, Integer.MAX_VALUE);
+        .defineInRange("storageSystemMaxLength", 15, 5, Integer.MAX_VALUE);
 
     static {
         BUILDER.pop();
