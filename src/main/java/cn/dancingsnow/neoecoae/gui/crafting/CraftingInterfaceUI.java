@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.gui.crafting;
 
+import static cn.dancingsnow.neoecoae.gui.json.NeoUiJsonContext.primitiveString;
+
 import cn.dancingsnow.neoecoae.platform.JdkCompat;
 
 import cn.dancingsnow.neoecoae.blocks.entity.ECOMachineInterfaceBlockEntity;
@@ -84,7 +86,8 @@ public final class CraftingInterfaceUI {
 
         @Override
         public UIElement createCustom(JsonObject node) {
-            return switch (string(node, "custom", "")) {
+            String custom = primitiveString(node, "custom", "");
+            return switch (custom) {
                 case "operation_status" -> operationStatus;
                 case "title" -> boundLabel(() -> GuiTitleProvider.title(host.getBlockState(),
                     Component.translatable("gui.neoecoae.crafting_interface.title")));
@@ -97,8 +100,7 @@ public final class CraftingInterfaceUI {
                 case "status_label" -> statusLabel();
                 case "transfer_progress" -> transferProgress();
                 case "player_inventory" -> playerInventory(false);
-                default -> throw new IllegalArgumentException("Unknown crafting interface custom element: "
-                    + string(node, "custom", ""));
+                default -> throw new IllegalArgumentException("Unknown crafting interface custom element: " + custom);
             };
         }
 
@@ -113,7 +115,7 @@ public final class CraftingInterfaceUI {
 
         @Override
         public void configure(JsonObject node, UIElement element) {
-            if ("crafting_interface_root".equals(string(node, "id", ""))) {
+            if ("crafting_interface_root".equals(primitiveString(node, "id", ""))) {
                 element.setOverflowVisible(true);
             }
         }
@@ -142,10 +144,6 @@ public final class CraftingInterfaceUI {
                 ? Math.round(host.getPatternTransferProgress() * 100F) / 100F : 0F).build());
             operationStatus.attach(progress);
             return progress;
-        }
-
-        private static String string(JsonObject node, String key, String fallback) {
-            return node.has(key) && node.get(key).isJsonPrimitive() ? node.get(key).getAsString() : fallback;
         }
     }
 

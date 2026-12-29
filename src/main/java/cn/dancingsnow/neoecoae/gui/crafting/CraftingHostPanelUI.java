@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.gui.crafting;
 
+import static cn.dancingsnow.neoecoae.gui.json.NeoUiJsonContext.primitiveString;
+
 import cn.dancingsnow.neoecoae.platform.JdkCompat;
 
 import cn.dancingsnow.neoecoae.api.IECOTier;
@@ -109,7 +111,8 @@ public final class CraftingHostPanelUI {
 
         @Override
         public UIElement createCustom(JsonObject definition) {
-            String custom = string(definition, "custom", string(definition, "id", ""));
+            String id = primitiveString(definition, "id", "");
+            String custom = primitiveString(definition, "custom", id);
             return switch (custom) {
                 case "crafting_artwork" -> new CraftingControllerArtwork(config, panelTier, textures);
                 case "mode_button" -> modeButton(definition);
@@ -123,21 +126,21 @@ public final class CraftingHostPanelUI {
             // Geometry, classes and ordering are interpreted by NeoUiJsonLoader.  The custom
             // factories above inject the corresponding binding and server action, while keeping
             // this hook available for future static nodes and loader diagnostics.
-            if ("crafting_controller_root".equals(string(definition, "id", ""))) {
+            if ("crafting_controller_root".equals(primitiveString(definition, "id", ""))) {
                 element.setOverflowVisible(true);
             }
-            String action = string(definition, "action", "");
+            String action = primitiveString(definition, "action", "");
             if (!action.isEmpty() && !isKnownAction(action)) {
                 throw new IllegalArgumentException("Unknown crafting UI action: " + action);
             }
-            String binding = string(definition, "binding", "");
+            String binding = primitiveString(definition, "binding", "");
             if (!binding.isEmpty() && !isKnownBinding(binding)) {
                 throw new IllegalArgumentException("Unknown crafting UI binding: " + binding);
             }
         }
 
         private Button modeButton(JsonObject definition) {
-            String mode = string(definition, "mode", "");
+            String mode = primitiveString(definition, "mode", "");
             return switch (mode) {
                 case "overclock" -> CraftingControllerInteractions.createModeButton(
                     mode, config.overclocked(), config.toggleOverclocked(), panelTier, textures);
@@ -159,11 +162,6 @@ public final class CraftingHostPanelUI {
                 case "overclocked", "active_cooling" -> true;
                 default -> false;
             };
-        }
-
-        private static String string(JsonObject definition, String name, String fallback) {
-            return definition.has(name) && definition.get(name).isJsonPrimitive()
-                ? definition.get(name).getAsString() : fallback;
         }
     }
 

@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.gui.workstation;
 
+import static cn.dancingsnow.neoecoae.gui.json.NeoUiJsonContext.primitiveString;
+
 import appeng.api.orientation.RelativeSide;
 import appeng.api.upgrades.Upgrades;
 import appeng.core.localization.ButtonToolTips;
@@ -184,15 +186,11 @@ public final class IntegratedWorkstationUI {
 
         @Override
         public UIElement createCustom(JsonObject node) {
-            if ("content".equals(string(node, "custom", ""))) {
+            String custom = primitiveString(node, "custom", "");
+            if ("content".equals(custom)) {
                 return owner.createRoot(player);
             }
-            throw new IllegalArgumentException("Unknown integrated workstation custom element: "
-                + string(node, "custom", ""));
-        }
-
-        private static String string(JsonObject node, String key, String fallback) {
-            return node.has(key) && node.get(key).isJsonPrimitive() ? node.get(key).getAsString() : fallback;
+            throw new IllegalArgumentException("Unknown integrated workstation custom element: " + custom);
         }
     }
 

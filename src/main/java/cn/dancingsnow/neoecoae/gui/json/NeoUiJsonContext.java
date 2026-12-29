@@ -14,6 +14,15 @@ public interface NeoUiJsonContext {
     /** A context which creates no custom elements and performs no configuration. */
     NeoUiJsonContext EMPTY = new NeoUiJsonContext() { };
 
+    /**
+     * Reads strings, numbers and booleans as text.
+     * Missing fields, JSON null, objects and arrays use the fallback.
+     */
+    static String primitiveString(JsonObject node, String key, String fallback) {
+        var value = node.get(key);
+        return value != null && value.isJsonPrimitive() ? value.getAsString() : fallback;
+    }
+
     /** Tier used by the six replaceable panel atlases in this UI instance. */
     @Nullable
     default IECOTier panelTier() {

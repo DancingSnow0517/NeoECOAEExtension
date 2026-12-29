@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.gui.workstation;
 
+import static cn.dancingsnow.neoecoae.gui.json.NeoUiJsonContext.primitiveString;
+
 import appeng.api.inventories.InternalInventory;
 import appeng.items.contents.NetworkToolMenuHost;
 import cn.dancingsnow.neoecoae.gui.json.NeoUiJsonContext;
@@ -59,15 +61,11 @@ final class WorkstationInventoryUI {
 
         @Override
         public UIElement createCustom(JsonObject node) {
-            if ("content".equals(string(node, "custom", ""))) {
+            String custom = primitiveString(node, "custom", "");
+            if ("content".equals(custom)) {
                 return createLegacyNetworkToolbox(networkTool);
             }
-            throw new IllegalArgumentException("Unknown workstation inventory custom element: "
-                + string(node, "custom", ""));
-        }
-
-        private static String string(JsonObject node, String key, String fallback) {
-            return node.has(key) && node.get(key).isJsonPrimitive() ? node.get(key).getAsString() : fallback;
+            throw new IllegalArgumentException("Unknown workstation inventory custom element: " + custom);
         }
     }
 
