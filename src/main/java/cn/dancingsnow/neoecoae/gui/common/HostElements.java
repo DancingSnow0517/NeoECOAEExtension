@@ -11,12 +11,14 @@ import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.elements.Label;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.elements.TextElement;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.event.HoverTooltips;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.event.UIEvents;
+import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.utils.ModularUITooltipComponent;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.layout.AlignItems;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.layout.FlexDirection;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.layout.TaffyPosition;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
@@ -65,6 +67,26 @@ public final class HostElements {
         element.addEventListener(UIEvents.HOVER_TOOLTIPS, event ->
             event.hoverTooltips = HoverTooltips.empty().append(lines));
         return element;
+    }
+
+    public static UIElement tooltipRegion(
+            int x, int y, int width, int height,
+            Supplier<List<Component>> lines
+    ) {
+        return absolute(new UIElement(), x, y, width, height)
+                .addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
+                    event.hoverTooltips = new HoverTooltips(lines.get(), null, null, null);
+                });
+    }
+
+    public static UIElement cardTooltipRegion(
+            int x, int y, int width, int height,
+            Supplier<ModularUITooltipComponent> content
+    ) {
+        return absolute(new UIElement(), x, y, width, height)
+                .addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
+                    event.hoverTooltips = new HoverTooltips(List.of(), content.get(), null, null);
+                });
     }
 
     public static UIElement horizontalRow(int height, int gap) {

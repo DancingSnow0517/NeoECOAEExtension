@@ -1,6 +1,8 @@
 package cn.dancingsnow.neoecoae.gui.computation;
 
 import cn.dancingsnow.neoecoae.grid.crafting.display.format.DisplayNumbers;
+import static cn.dancingsnow.neoecoae.gui.common.HostElements.cardTooltipRegion;
+import static cn.dancingsnow.neoecoae.gui.common.HostElements.tooltipRegion;
 import static cn.dancingsnow.neoecoae.gui.computation.ComputationControllerTextures.HEIGHT;
 import static cn.dancingsnow.neoecoae.gui.computation.ComputationControllerTextures.WIDTH;
 import cn.dancingsnow.neoecoae.api.IECOTier;
@@ -16,10 +18,7 @@ import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.sync.bindings.impl.DataBi
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.texture.SpriteTexture;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.UIElement;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.elements.BindableValue;
-import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.event.HoverTooltips;
-import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.event.UIEvents;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.rendering.GUIContext;
-import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.utils.ModularUITooltipComponent;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.util.DrawerHelper;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.layout.TaffyPosition;
 import java.math.BigDecimal;
@@ -152,21 +151,6 @@ final class ComputationControllerArtwork extends UIElement {
         substitutions = tag.getBoolean("substitutions");
         cyclePlanning = tag.getBoolean("cyclePlanning");
         fastPlanner = tag.getBoolean("fastPlanner");
-    }
-
-    private UIElement tooltipRegion(int x, int y, int width, int height, Supplier<List<Component>> lines) {
-        return new UIElement().layout(layout -> layout.positionType(TaffyPosition.ABSOLUTE)
-            .left(x).top(y).width(width).height(height))
-            .addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = new HoverTooltips(
-                lines.get(), null, null, null));
-    }
-
-    private UIElement cardTooltipRegion(int x, int y, int width, int height,
-            Supplier<ModularUITooltipComponent> content) {
-        return new UIElement().layout(layout -> layout.positionType(TaffyPosition.ABSOLUTE)
-            .left(x).top(y).width(width).height(height))
-            .addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = new HoverTooltips(
-                List.of(), content.get(), null, null));
     }
 
     private List<Component> switchTooltip(int index) {
