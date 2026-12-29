@@ -41,7 +41,6 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import org.apache.commons.lang3.mutable.MutableObject;
 import org.jetbrains.annotations.Nullable;
@@ -351,21 +350,14 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
             method = {"addNode"},
             at = {@At("TAIL")}
     )
-    private void onAddNode(IGridNode gridNode, CompoundTag savedData, CallbackInfo ci) {
-        if (!neoecoae$planningModeInitialized
-                && savedData != null
-                && savedData.contains(NEOECOAE_LITE_CRAFTING_MODE_KEY, Tag.TAG_BYTE)) {
-            neoecoae$liteCraftingMode = savedData.getBoolean(
-                    NEOECOAE_LITE_CRAFTING_MODE_KEY);
-            neoecoae$planningModeInitialized = true;
-        }
-        if (gridNode.getOwner() instanceof NEBlockEntity<?, ?> blockEntity
+    private void onAddNode(IGridNode gridNode, @Nullable CompoundTag savedData, CallbackInfo ci) {
+        var owner = gridNode.getOwner();
+        if (owner instanceof NEBlockEntity<?, ?> blockEntity
                 && blockEntity.getCluster() instanceof NEComputationCluster
         ) {
             this.updateList = true;
         }
 
-        Object owner = gridNode.getOwner();
         if (owner instanceof ECOCraftingSystemBlockEntity craftingHost) {
             neoecoae$initializeOrSyncPlanningMode(
                     craftingHost.isLocallyIgnoringPatternSubstitutions(),
