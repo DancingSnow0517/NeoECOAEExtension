@@ -123,6 +123,7 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
             neoecoae$finishProviderMutation(before, container.neoecoae$nodeState(gridNode));
         } finally {
             if (!completed) {
+                neoecoae$substitutionPatternCount = -1;
                 neoecoae$providerRevision++;
             }
             neoecoae$providerMutationDepth--;
@@ -141,6 +142,7 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
             neoecoae$finishProviderMutation(before, container.neoecoae$nodeState(gridNode));
         } finally {
             if (!completed) {
+                neoecoae$substitutionPatternCount = -1;
                 neoecoae$providerRevision++;
             }
             neoecoae$providerMutationDepth--;
@@ -151,6 +153,11 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
     private void neoecoae$finishProviderMutation(
             @Nullable ECOProviderStateSnapshot before,
             @Nullable ECOProviderStateSnapshot after) {
+        // Equal addon patterns can expose different input alternatives after a refresh.
+        if (before != null || after != null) {
+            neoecoae$substitutionPatternCount = -1;
+        }
+
         if (!ECOProviderStateSnapshot.equivalent(before, after)) {
             synchronized (neoecoae$patternPriorities) {
                 if (before != null) {
@@ -278,9 +285,7 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
     @Unique
     private boolean neoecoae$smartDoublingInitialized;
     @Unique
-    private long neoecoae$substitutionPatternCountVersion = Long.MIN_VALUE;
-    @Unique
-    private int neoecoae$substitutionPatternCount;
+    private int neoecoae$substitutionPatternCount = -1;
 
     @Inject(
             method = "onServerEndTick",
@@ -428,8 +433,8 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
 
     @Override
     public int neoecoae$getSubstitutionPatternCount() {
-        long version = craftingProviders.getLastModifiedOnTick();
-        if (version == neoecoae$substitutionPatternCountVersion) {
+        boolean cacheable = neoecoae$providerMutationDepth == 0;
+        if (cacheable && neoecoae$substitutionPatternCount >= 0) {
             return neoecoae$substitutionPatternCount;
         }
 
@@ -437,11 +442,13 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
         for (AEKey craftable : craftingProviders.getCraftableKeys()) {
             patterns.addAll(craftingProviders.getCraftingFor(craftable));
         }
-        neoecoae$substitutionPatternCount = (int) Math.min(Integer.MAX_VALUE, patterns.stream()
+        int count = (int) Math.min(Integer.MAX_VALUE, patterns.stream()
                 .filter(CraftingServiceMixin::neoecoae$hasSubstitutions)
                 .count());
-        neoecoae$substitutionPatternCountVersion = version;
-        return neoecoae$substitutionPatternCount;
+        if (cacheable) {
+            neoecoae$substitutionPatternCount = count;
+        }
+        return count;
     }
 
     @Override
