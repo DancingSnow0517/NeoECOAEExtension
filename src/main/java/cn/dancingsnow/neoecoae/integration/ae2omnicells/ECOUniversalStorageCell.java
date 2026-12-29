@@ -8,6 +8,7 @@ import appeng.api.storage.cells.CellState;
 import appeng.api.storage.cells.StorageCell;
 import cn.dancingsnow.neoecoae.api.IECOTier;
 import cn.dancingsnow.neoecoae.api.storage.ECOCellType;
+import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
 import cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageTransfer;
 import cn.dancingsnow.neoecoae.grid.storage.persistence.ECOStorageRepository;
 import cn.dancingsnow.neoecoae.grid.storage.persistence.StorageTransferCoordinator;
@@ -211,7 +212,7 @@ public final class ECOUniversalStorageCell implements ECOInfiniteStorageTransfer
         for (Long2LongMap.Entry entry : bucketSums.long2LongEntrySet()) {
             long amountPerByte = Math.max(1L, entry.getLongKey());
             long amount = Math.max(0L, entry.getLongValue());
-            usedBytes = saturatingAdd(usedBytes, ceilDivide(amount, amountPerByte));
+            usedBytes = NEMath.saturatingAdd(usedBytes, ceilDivide(amount, amountPerByte));
         }
         return usedBytes;
     }
@@ -226,14 +227,7 @@ public final class ECOUniversalStorageCell implements ECOInfiniteStorageTransfer
             return 0L;
         }
         long quotient = dividend / divisor;
-        return dividend % divisor == 0L ? quotient : saturatingAdd(quotient, 1L);
-    }
-
-    private static long saturatingAdd(long left, long right) {
-        if (right > 0L && left > Long.MAX_VALUE - right) {
-            return Long.MAX_VALUE;
-        }
-        return left + right;
+        return dividend % divisor == 0L ? quotient : NEMath.saturatingAdd(quotient, 1L);
     }
 
     private StorageSnapshot snapshot() {
@@ -251,9 +245,9 @@ public final class ECOUniversalStorageCell implements ECOInfiniteStorageTransfer
             if (amount <= 0L) {
                 continue;
             }
-            storedTypes = saturatingAdd(storedTypes, 1L);
+            storedTypes = NEMath.saturatingAdd(storedTypes, 1L);
             long amountPerByte = Math.max(1L, entry.getKey().getType().getAmountPerByte());
-            bucketSums.put(amountPerByte, saturatingAdd(bucketSums.get(amountPerByte), amount));
+            bucketSums.put(amountPerByte, NEMath.saturatingAdd(bucketSums.get(amountPerByte), amount));
         }
         return new StorageSnapshot(bucketSums, storedTypes, calculateUsedBytes(bucketSums));
     }
