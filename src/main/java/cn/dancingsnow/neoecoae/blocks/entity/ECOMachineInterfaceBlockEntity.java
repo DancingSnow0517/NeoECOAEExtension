@@ -431,8 +431,12 @@ public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBl
                     occupied.set(offset + slot);
                 }
             } else {
-                for (int slot = 0; slot < count; slot++) {
-                    if (!bus.getPatternSlotInventory().getStackInSlot(slot).isEmpty()) occupied.set(offset + slot);
+                var inventory = PatternCatalog.sourceSlots(bus);
+                int limit = Math.min(count, inventory.size());
+                for (int slot = 0; slot < limit; slot++) {
+                    if (!inventory.getStackInSlot(slot).isEmpty()) {
+                        occupied.set(offset + slot);
+                    }
                 }
             }
         }
@@ -442,7 +446,7 @@ public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBl
     public PatternPreviewEntry getPatternPreviewEntry(int index) {
         PatternSlotRef ref = patternSlotRefs.get(index);
         PatternCatalog.PatternRecord record = getCatalogRecord(ref);
-        if (record == null && holdsAuxiliaryDisk(ref)) {
+        if (record == null && ref.inRange() && holdsAuxiliaryDisk(ref)) {
             return auxiliaryPreviewEntry(ref);
         }
         ItemStack stack = record == null ? ItemStack.EMPTY : record.stack().copy();
@@ -562,8 +566,12 @@ public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBl
         int[] approved = slots.clone();
         for (int index = 0; index < approved.length; index++) {
             int slot = approved[index];
-            if (slot < 0 || slot >= patternSlotRefs.size() || seen.get(slot)
-                    || holdsAuxiliaryDisk(patternSlotRefs.get(slot))) {
+            if (slot < 0 || slot >= patternSlotRefs.size() || seen.get(slot)) {
+                approved[index] = -1;
+                continue;
+            }
+            var ref = patternSlotRefs.get(slot);
+            if (!ref.inRange() || holdsAuxiliaryDisk(ref)) {
                 approved[index] = -1;
             } else {
                 seen.set(slot);
@@ -608,7 +616,7 @@ public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBl
                 ensurePatternInterfaceMapping();
                 return epoch == patternPreviewSync.epoch() && isCurrentPatternBus(target.bus())
                     && target.bus().getGrid() == getMainNode().getGrid()
-                    && target.slot() < target.bus().getPatternSlotInventory().size() && !holdsAuxiliaryDisk(target);
+                    && target.inRange() && !holdsAuxiliaryDisk(target);
             }
 
             @Override public boolean isActive() { return client ? visible.getAsBoolean() : bound(); }
@@ -657,7 +665,7 @@ public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBl
         for (PatternSlotRef ref : patternSlotRefs) {
             var inventory = ref.bus().getPatternSlotInventory();
             if (!ref.bus().isRemoved() && ref.bus().getGrid() == getMainNode().getGrid()
-                    && ref.slot() < inventory.size() && getPatternStack(ref).isEmpty()
+                    && ref.isEmpty()
                     && inventory.isItemValid(ref.slot(), stack)) {
                 if (!checkedDuplicates && hasDuplicatePattern(ref, stack)) return stack;
                 checkedDuplicates = true;
@@ -819,7 +827,7 @@ public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBl
             return;
         }
         int busIndex = Arrays.binarySearch(patternBusPositions, bus.getBlockPos().asLong());
-        int slotCount = bus.getPatternSlotCount();
+        int slotCount = PatternCatalog.sourceSlots(bus).size();
         boolean mappingInvalid = busIndex < 0 || busIndex >= patternBusSlotCounts.length
                 || patternBusSlotCounts[busIndex] != slotCount
                 || !isMappedBus(busIndex, bus);
@@ -840,7 +848,7 @@ public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBl
             return;
         }
         int busIndex = Arrays.binarySearch(patternBusPositions, bus.getBlockPos().asLong());
-        int slotCount = bus.getPatternSlotCount();
+        int slotCount = PatternCatalog.sourceSlots(bus).size();
         if (busIndex < 0 || busIndex >= patternBusSlotCounts.length
                 || patternBusSlotCounts[busIndex] != slotCount || !isMappedBus(busIndex, bus)) {
             patternInterfaceMappingInitialized = false;
@@ -900,7 +908,7 @@ public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBl
         int totalSlots = 0;
         for (int busIndex = 0; busIndex < buses.size(); busIndex++) {
             ECOCraftingPatternBusBlockEntity bus = buses.get(busIndex);
-            int slotCount = Math.max(0, bus.getPatternSlotCount());
+            int slotCount = PatternCatalog.sourceSlots(bus).size();
             offsets[busIndex] = totalSlots;
             positions[busIndex] = bus.getBlockPos().asLong();
             slotCounts[busIndex] = slotCount;
@@ -977,23 +985,24 @@ public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBl
     }
 
     private ItemStack getPatternStack(PatternSlotRef ref) {
-        InternalInventory inventory = ref.bus().getPatternSlotInventory();
+        var inventory = PatternCatalog.sourceSlots(ref.bus());
         return ref.slot() < inventory.size() ? inventory.getStackInSlot(ref.slot()) : ItemStack.EMPTY;
     }
 
     private void setPatternStack(PatternSlotRef ref, ItemStack stack) {
-        InternalInventory inventory = ref.bus().getPatternSlotInventory();
-        if (ref.slot() < inventory.size()) {
+        if (ref.inRange()) {
             ref.bus().setPatternDirect(ref.slot(), stack == null ? ItemStack.EMPTY : stack);
         }
     }
 
     private boolean compareAndSetPatternStack(PatternSlotRef ref, ItemStack expected, ItemStack stack) {
-        if (!ItemStack.matches(getPatternStack(ref), expected)) {
+        var inventory = PatternCatalog.sourceSlots(ref.bus());
+        if (ref.slot() >= inventory.size() || !ItemStack.matches(inventory.getStackInSlot(ref.slot()), expected)) {
             return false;
         }
-        setPatternStack(ref, stack);
-        return true;
+        // Keep the snapshot independent of the stack passed to the add-on's void setter.
+        setPatternStack(ref, stack.copy());
+        return ItemStack.matches(getPatternStack(ref), stack);
     }
 
     private boolean hasDuplicatePattern(PatternSlotRef target, ItemStack candidate) {
@@ -1020,6 +1029,14 @@ public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBl
     }
 
     private record PatternSlotRef(ECOCraftingPatternBusBlockEntity bus, int slot) {
+        private boolean inRange() {
+            return slot < PatternCatalog.sourceSlots(bus).size();
+        }
+
+        private boolean isEmpty() {
+            var inventory = PatternCatalog.sourceSlots(bus);
+            return slot < inventory.size() && inventory.getStackInSlot(slot).isEmpty();
+        }
     }
 
     public void organizePatternBuses(ServerPlayer player) {
@@ -1093,7 +1110,7 @@ public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBl
             if (!encodedPattern && !ref.bus().ownsAuxiliary(source)) {
                 continue;
             }
-            if (!getPatternStack(slot).isEmpty() || hasDuplicatePattern(ref, source)) {
+            if (!ref.isEmpty() || hasDuplicatePattern(ref, source)) {
                 continue;
             }
             InternalInventory target = ref.bus().getPatternSlotInventory();
@@ -1239,7 +1256,7 @@ public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBl
             int writeSlot = task.nextWriteSlot();
             while (writeSlot < task.slotCount()) {
                 PatternSlotRef candidate = task.targetRef(writeSlot);
-                if (candidate.equals(sourceRef) || getPatternStack(candidate).isEmpty()) {
+                if (candidate.equals(sourceRef) || candidate.isEmpty()) {
                     break;
                 }
                 // Occupied by something the compaction does not own - a pattern disk parked in the bus, most
@@ -1254,12 +1271,10 @@ public class ECOMachineInterfaceBlockEntity<C extends NECluster<C>> extends NEBl
             }
             PatternSlotRef targetRef = task.targetRef(writeSlot);
             if (!sourceRef.equals(targetRef)) {
-                ItemStack moved = stack.copy();
                 task.ensureBatch(targetRef.bus());
                 task.ensureBatch(sourceRef.bus());
-                if (!compareAndSetPatternStack(targetRef, ItemStack.EMPTY, moved)) {
-                    // Something changed under us between the check and the move. Leave this record where it is
-                    // and carry on rather than giving up on every record that follows.
+                if (!compareAndSetPatternStack(targetRef, ItemStack.EMPTY, record.stack())) {
+                    // Keep the source unless the destination holds the entire original stack.
                     task.advanceWriteSlot();
                     continue;
                 }
