@@ -3,7 +3,6 @@ package cn.dancingsnow.neoecoae.client.gui.graph;
 import appeng.api.stacks.AEKey;
 import cn.dancingsnow.neoecoae.client.gui.ClientModularUITooltipComponent;
 import cn.dancingsnow.neoecoae.grid.crafting.display.format.BigNumberFormatter;
-import cn.dancingsnow.neoecoae.grid.crafting.display.format.DisplayNumbers;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.ClientCraftingGraph;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.CraftingGraphProgress;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGraphSnapshot.MaterialStatus;
@@ -106,7 +105,7 @@ final class GraphMaterialCard {
                 .row(null, 0, label(theme, "consumed").append(" ").append(consumed),
                     label(theme, "produced").append(" ").append(produced), cyan)
                 .space(6).divider(divider).space(6)
-                .row(null, 0, status, label(theme, "source_patterns", DisplayNumbers.grouped(graph.source().patterns().size())), muted);
+                .row(null, 0, status, label(theme, "patterns_hint"), muted);
         } else {
             card.row(null, 0, label(theme, "requested"), requested, primary).space(7)
                 .row(null, 0, label(theme, "inventory"), inventory, muted).space(7)

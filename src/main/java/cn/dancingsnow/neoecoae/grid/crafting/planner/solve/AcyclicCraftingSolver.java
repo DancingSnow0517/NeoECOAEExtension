@@ -21,6 +21,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.report.trace.ECOPlanTrace;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.trace.PlanTraceEdge;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.trace.PlanTraceNode;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.trace.PlannerDiagnostic;
+import java.math.BigInteger;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -977,13 +978,14 @@ public final class AcyclicCraftingSolver {
         addMaterialTrace(state.demand, state.usedAmounts(), state.missingAmounts(), trace);
         for (var selected : state.selected.entrySet()) {
             for (CompiledPattern pattern : state.selectedProducers(selected.getKey())) {
-                long times = traceLong(state.patternTimes.getOrDefault(pattern.details(), PlannerAmount.ZERO));
+                var times = state.patternTimes.getOrDefault(pattern.details(), PlannerAmount.ZERO);
                 trace.addNode(new PlanTraceNode(PlanTraceNode.Kind.PATTERN, selected.getKey(), pattern.details(), 0, 0, 0,
-                    0, times, PlanTraceNode.Selection.SELECTED, null));
+                    0, traceLong(times), PlanTraceNode.Selection.SELECTED, null)
+                    .withExact(BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO, times.toBigInteger()));
                 for (CompiledInput input : pattern.inputs()) {
-                    PlannerAmount exact = input.amountPerPattern().multiply(state.patternTimes
-                        .getOrDefault(pattern.details(), PlannerAmount.ZERO));
-                    trace.addEdge(new PlanTraceEdge(selected.getKey(), input.key(), traceLong(exact), exact.toBigInteger()));
+                    var exact = input.amountPerPattern().multiply(times);
+                    trace.addEdge(new PlanTraceEdge(selected.getKey(), input.key(), traceLong(exact), exact.toBigInteger(),
+                        pattern.details(), input.amountPerPattern()));
                 }
             }
         }

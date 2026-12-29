@@ -20,6 +20,7 @@ import cn.dancingsnow.neoecoae.all.NEBlocks;
 import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOProcessingTargetProvider.Target;
 import cn.dancingsnow.neoecoae.api.me.pattern.ECOPatternWrappers;
 import cn.dancingsnow.neoecoae.blocks.entity.LargeWorkstationPatternProvider;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGraphSnapshot.ProviderLocation;
 import cn.dancingsnow.neoecoae.grid.storage.bulk.ECOBulkConversionPattern;
 import cn.dancingsnow.neoecoae.integration.common.processing.ProcessingReflection;
 import cn.dancingsnow.neoecoae.integration.gregtech.ECOGregTechMachineStatus;
@@ -28,6 +29,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -58,11 +60,15 @@ public final class ECOProviderActions {
     public static List<Source> find(Collection<IPatternDetails> patterns, CraftingService crafting) {
         var sources = new LinkedHashMap<String, Source>();
         for (var pattern : patterns) {
-            addProviders(sources, crafting, pattern);
-            var physical = ECOPatternWrappers.unwrap(pattern);
-            if (physical != null && physical != pattern) addProviders(sources, crafting, physical);
+            for (var key : providerKeys(pattern, ECOPatternWrappers.unwrap(pattern))) {
+                addProviders(sources, crafting, key);
+            }
         }
         return List.copyOf(sources.values());
+    }
+
+    private static List<IPatternDetails> providerKeys(IPatternDetails pattern, @Nullable IPatternDetails physical) {
+        return physical != null && physical != pattern ? List.of(pattern, physical) : List.of(pattern);
     }
 
     private static void addProviders(Map<String, Source> sources, CraftingService crafting, IPatternDetails pattern) {
@@ -104,21 +110,73 @@ public final class ECOProviderActions {
     }
 
     public static Function<IPatternDetails, @Nullable AEItemKey> workstationIcons(@Nullable ICraftingService service) {
-        var icons = new IdentityHashMap<ICraftingProvider, Optional<AEItemKey>>();
-        return pattern -> {
+        var providers = new GraphProviders(service);
+        return pattern -> providers.describe(pattern, true).icon();
+    }
+
+    public record GraphProviderInfo(@Nullable AEItemKey icon, List<ProviderLocation> locations) {}
+
+    /** Cache only for one report. A provider can advertise many patterns, including wrapped ones. */
+    public static final class GraphProviders {
+        private final @Nullable CraftingService crafting;
+        private final Map<ICraftingProvider, Optional<AEItemKey>> icons = new IdentityHashMap<>();
+        private final Map<ICraftingProvider, Optional<ProviderLocation>> locations = new IdentityHashMap<>();
+
+        public GraphProviders(@Nullable ICraftingService service) {
+            crafting = service instanceof CraftingService ae ? ae : null;
+        }
+
+        public GraphProviderInfo describe(IPatternDetails pattern, boolean workstation) {
             var physical = ECOPatternWrappers.unwrap(pattern);
-            if (physical == null) return null;
-            if (service instanceof CraftingService crafting) {
-                var icon = findWorkstation(crafting, pattern, icons);
-                if (icon == null && physical != pattern) icon = findWorkstation(crafting, physical, icons);
-                if (icon != null) return icon;
+            var positions = new LinkedHashSet<ProviderLocation>();
+            AEItemKey icon = null;
+            if (crafting != null) {
+                // AE2 shares a round-robin iterator with dispatch. Always finish a full rotation.
+                for (var key : providerKeys(pattern, physical)) {
+                    Iterable<ICraftingProvider> candidates;
+                    try {
+                        candidates = crafting.getProviders(key);
+                    } catch (RuntimeException | LinkageError unavailable) {
+                        // Rejected candidates can contain malformed third-party keys.
+                        continue;
+                    }
+                    for (var provider : candidates) {
+                        locations.computeIfAbsent(provider, GraphProviders::location).ifPresent(positions::add);
+                        if (workstation && icon == null) {
+                            icon = icons.computeIfAbsent(provider, ECOProviderActions::workstationIcon).orElse(null);
+                        }
+                    }
+                }
             }
-            if (physical instanceof AECraftingPattern) return AEItemKey.of(Items.CRAFTING_TABLE);
-            if (physical instanceof AESmithingTablePattern) return AEItemKey.of(Items.SMITHING_TABLE);
-            if (physical instanceof AEStonecuttingPattern) return AEItemKey.of(Items.STONECUTTER);
-            if (physical instanceof ECOBulkConversionPattern) return AEItemKey.of(NEBlocks.ECO_DRIVE.asStack());
-            return null;
-        };
+            if (workstation && icon == null) {
+                icon = defaultIcon(physical);
+            }
+            return new GraphProviderInfo(icon, List.copyOf(positions));
+        }
+
+        private static Optional<ProviderLocation> location(ICraftingProvider provider) {
+            try {
+                var source = locate(provider);
+                // Direct providers such as the ECO pattern bus do not necessarily expose a provider menu.
+                var host = source != null ? source.blockEntity()
+                    : provider instanceof BlockEntity ? provider : member(provider, "host");
+                if (host instanceof BlockEntity be && !be.isRemoved() && be.getLevel() instanceof ServerLevel level) {
+                    return Optional.of(new ProviderLocation(level.dimension().location(), be.getBlockPos().immutable(),
+                        source == null ? null : source.side()));
+                }
+            } catch (RuntimeException | LinkageError unsupported) {
+                // A third-party provider without a usable location still contributes its recipe.
+            }
+            return Optional.empty();
+        }
+    }
+
+    private static @Nullable AEItemKey defaultIcon(@Nullable IPatternDetails physical) {
+        if (physical instanceof AECraftingPattern) return AEItemKey.of(Items.CRAFTING_TABLE);
+        if (physical instanceof AESmithingTablePattern) return AEItemKey.of(Items.SMITHING_TABLE);
+        if (physical instanceof AEStonecuttingPattern) return AEItemKey.of(Items.STONECUTTER);
+        if (physical instanceof ECOBulkConversionPattern) return AEItemKey.of(NEBlocks.ECO_DRIVE.asStack());
+        return null;
     }
 
     public static @Nullable AEItemKey patternTypeIcon(IPatternDetails pattern) {
@@ -129,15 +187,6 @@ public final class ECOProviderActions {
         } catch (RuntimeException | LinkageError unavailable) {
             return null;
         }
-    }
-
-    private static @Nullable AEItemKey findWorkstation(CraftingService crafting, IPatternDetails pattern,
-            Map<ICraftingProvider, Optional<AEItemKey>> icons) {
-        for (var provider : crafting.getProviders(pattern)) {
-            var icon = icons.computeIfAbsent(provider, ECOProviderActions::workstationIcon);
-            if (icon.isPresent()) return icon.get();
-        }
-        return null;
     }
 
     private static Optional<AEItemKey> workstationIcon(ICraftingProvider provider) {

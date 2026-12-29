@@ -262,9 +262,14 @@ final class GraphMaterialSummary {
         return null;
     }
 
-    @Nullable CraftingGraphSnapshot.MaterialNode materialAt(double x, double y) {
+    @Nullable ClientCraftingGraph.Node nodeAt(double x, double y) {
         var item = itemAt(x, y);
-        return item == null ? null : item.node().material();
+        return item == null ? null : item.node();
+    }
+
+    @Nullable CraftingGraphSnapshot.MaterialNode materialAt(double x, double y) {
+        var node = nodeAt(x, y);
+        return node == null ? null : node.material();
     }
 
     boolean mouseClicked(double x, double y, Consumer<CraftingGraphSnapshot.MaterialNode> select) {

@@ -23,6 +23,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGra
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGraphSnapshot.PatternNode;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGraphSnapshot.Relationship;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.trace.ECOPlanTrace;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.report.trace.PlanTraceEdge;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.trace.PlanTraceNode;
 import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.semantic.PatternSemanticAdapters;
@@ -38,7 +39,6 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
 /** Converts planner-owned explanation data into the stable UI contract. */
@@ -81,7 +81,7 @@ public final class CraftingGraphSnapshotFactory {
 
     private static CraftingGraphSnapshot fromExecution(GenericStack output, Map<IPatternDetails, PlannerAmount> tasks,
             Map<AEKey, PlannerAmount> stored, Map<AEKey, PlannerAmount> missing, @Nullable ICraftingService crafting) {
-        var icons = ECOProviderActions.workstationIcons(crafting);
+        var providers = new ECOProviderActions.GraphProviders(crafting);
         var steps = new ArrayList<ExecutionStep>(tasks.size());
         tasks.forEach((pattern, count) -> {
             var view = PatternSemanticAdapters.analyze(pattern);
@@ -93,14 +93,15 @@ public final class CraftingGraphSnapshotFactory {
             for (var input : view.consumedInputs()) {
                 inputs.merge(input.key(), input.amountPerPattern(), PlannerAmount::add);
             }
-            steps.add(new ExecutionStep(displayIdentity(pattern), count, inputs, outputs, icons.apply(pattern)));
+            steps.add(new ExecutionStep(displayIdentity(pattern), count, inputs, outputs, providers.describe(pattern, true)));
         });
         return fromExecution(output.what(), PlannerAmount.of(output.amount()), steps, stored, missing);
     }
 
     public static CraftingGraphSnapshot fromExecution(ECOCraftingGraphPlan plan) {
         var steps = plan.steps().stream().map(step -> new ExecutionStep(step.name(), PlannerAmount.of(step.firings()),
-            exactAmounts(step.inputs()), exactAmounts(step.outputs()), null)).toList();
+            exactAmounts(step.inputs()), exactAmounts(step.outputs()),
+            new ECOProviderActions.GraphProviderInfo(null, List.of()))).toList();
         return fromExecution(plan.output(), PlannerAmount.of(plan.requested()), steps,
             exactAmounts(plan.stored()), exactAmounts(plan.missing()));
     }
@@ -112,7 +113,7 @@ public final class CraftingGraphSnapshotFactory {
     }
 
     private record ExecutionStep(String name, PlannerAmount count, Map<AEKey, PlannerAmount> inputs,
-            Map<AEKey, PlannerAmount> outputs, @Nullable AEItemKey icon) {}
+            Map<AEKey, PlannerAmount> outputs, ECOProviderActions.GraphProviderInfo provider) {}
 
     private static CraftingGraphSnapshot fromExecution(AEKey output, PlannerAmount requested, List<ExecutionStep> steps,
             Map<AEKey, PlannerAmount> stored, Map<AEKey, PlannerAmount> missing) {
@@ -148,7 +149,7 @@ public final class CraftingGraphSnapshotFactory {
             var inputs = relationships(step.inputs(), ids);
             var outputs = relationships(step.outputs(), ids);
             patterns.add(new PatternNode(id, step.name(), inputs, outputs, step.count(),
-                CandidateStatus.SELECTED, null, -1, step.icon()));
+                CandidateStatus.SELECTED, null, -1, step.provider().icon(), step.provider().locations()));
             outputs.forEach(item -> edges.add(new Edge(item.materialNodeId(), id, item.plannerAmount(),
                 EdgeKind.PATTERN_OUTPUT, true)));
             inputs.forEach(item -> edges.add(new Edge(id, item.materialNodeId(), item.plannerAmount(),
@@ -200,9 +201,9 @@ public final class CraftingGraphSnapshotFactory {
         List<PatternNode> patterns = new ArrayList<>();
         List<Edge> edges = new ArrayList<>();
         Map<IPatternDetails, Integer> patternIds = new IdentityHashMap<>();
-        var icons = ECOProviderActions.workstationIcons(crafting);
-        appendTracedPatterns(result.trace(), nodeIds, patterns, edges, patternIds, icons);
-        List<CraftingGraphSnapshot.CycleGroup> cycles = appendCycles(result, nodeIds, patterns, edges, patternIds, icons);
+        var providers = new ECOProviderActions.GraphProviders(crafting);
+        appendTracedPatterns(result.trace(), nodeIds, patterns, edges, patternIds, providers);
+        List<CraftingGraphSnapshot.CycleGroup> cycles = appendCycles(result, nodeIds, patterns, edges, patternIds, providers);
 
         Integer rootId = rootKey == null ? null : nodeIds.get(rootKey);
         int rootNodeId = rootId == null ? (rootKey == null && !nodes.isEmpty() ? 0 : -1) : rootId;
@@ -282,16 +283,14 @@ public final class CraftingGraphSnapshotFactory {
 
     private static void appendTracedPatterns(ECOPlanTrace trace, Map<AEKey, Integer> nodeIds,
             List<PatternNode> patterns, List<Edge> edges, Map<IPatternDetails, Integer> patternIds,
-            Function<IPatternDetails, @Nullable AEItemKey> icons) {
-        // A shared ingredient can have many traced candidates. Resolve its relationships and component once,
-        // instead of rescanning the entire trace for every occurrence in a large order.
-        Map<AEKey, List<Relationship>> inputsByOutput = new HashMap<>();
+            ECOProviderActions.GraphProviders providers) {
+        // A product can have multiple recipes. Keep each recipe's inputs separate from order totals.
+        var inputsByPattern = new IdentityHashMap<IPatternDetails, List<PlanTraceEdge>>();
         for (var edge : trace.edges()) {
-            Integer inputId = nodeIds.get(edge.to());
-            if (inputId != null) inputsByOutput.computeIfAbsent(edge.from(), ignored -> new ArrayList<>())
-                .add(new Relationship(inputId, PlannerAmount.of(edge.exactAmount())));
+            if (edge.pattern() != null) {
+                inputsByPattern.computeIfAbsent(edge.pattern(), ignored -> new ArrayList<>()).add(edge);
+            }
         }
-        inputsByOutput.replaceAll((key, inputs) -> List.copyOf(inputs));
         Map<AEKey, Integer> componentIds = new HashMap<>();
         for (var component : trace.components()) {
             for (AEKey key : component.members()) componentIds.putIfAbsent(key, component.componentId());
@@ -311,8 +310,11 @@ public final class CraftingGraphSnapshotFactory {
             if (outputId == null) continue;
             int patternNodeId = patternNodeId(patterns.size());
             patternIds.put(node.pattern(), patternNodeId);
-            List<Relationship> inputs = inputsByOutput.getOrDefault(node.key(), List.of());
-            if (inputs.isEmpty()) inputs = inputs(node.pattern(), nodeIds);
+            boolean selected = node.selection() == PlanTraceNode.Selection.SELECTED;
+            List<PlanTraceEdge> traced = selected ? inputsByPattern.getOrDefault(node.pattern(), List.of()).stream()
+                .filter(input -> node.key().equals(input.from())).toList() : List.of();
+            var inputs = traced.isEmpty() ? inputs(node.pattern(), nodeIds) : traced.stream()
+                .map(input -> new Relationship(nodeIds.get(input.to()), input.amountPerPattern())).toList();
             List<Relationship> outputs = outputs(node.pattern(), nodeIds);
             if (outputs.stream().noneMatch(output -> output.materialNodeId() == outputId)) {
                 outputs = new ArrayList<>(outputs);
@@ -324,27 +326,29 @@ public final class CraftingGraphSnapshotFactory {
                 default -> CandidateStatus.UNSUPPORTED;
             };
             int componentId = componentIds.getOrDefault(node.key(), -1);
-            var icon = status == CandidateStatus.SELECTED ? icons.apply(node.pattern()) : null;
-            if (icon == null && inactiveCyclePatterns.contains(node.pattern()))
+            var provider = providers.describe(node.pattern(), selected);
+            var icon = provider.icon();
+            if (icon == null && inactiveCyclePatterns.contains(node.pattern())) {
                 icon = ECOProviderActions.patternTypeIcon(node.pattern());
+            }
             PatternNode pattern = new PatternNode(patternNodeId, displayIdentity(node.pattern()), inputs, outputs,
-                PlannerAmount.of(node.exactFiringCount()), status, node.reason(), componentId, icon);
+                PlannerAmount.of(node.exactFiringCount()), status, node.reason(), componentId, icon, provider.locations());
             patterns.add(pattern);
-            boolean selected = status == CandidateStatus.SELECTED;
             for (Relationship output : outputs) {
                 EdgeKind kind = output.materialNodeId() == outputId ? EdgeKind.PATTERN_OUTPUT : EdgeKind.BYPRODUCT;
                 edges.add(new Edge(output.materialNodeId(), patternNodeId, output.plannerAmount(), kind, selected));
             }
-            for (Relationship input : inputs) {
-                edges.add(new Edge(patternNodeId, input.materialNodeId(), input.plannerAmount(), EdgeKind.PATTERN_INPUT,
-                    selected));
+            for (int i = 0; i < inputs.size(); i++) {
+                var input = inputs.get(i);
+                var amount = traced.isEmpty() ? input.plannerAmount() : PlannerAmount.of(traced.get(i).exactAmount());
+                edges.add(new Edge(patternNodeId, input.materialNodeId(), amount, EdgeKind.PATTERN_INPUT, selected));
             }
         }
     }
 
     private static List<CraftingGraphSnapshot.CycleGroup> appendCycles(ECOPlanningResult result,
             Map<AEKey, Integer> nodeIds, List<PatternNode> patterns, List<Edge> edges,
-            Map<IPatternDetails, Integer> patternIds, Function<IPatternDetails, @Nullable AEItemKey> icons) {
+            Map<IPatternDetails, Integer> patternIds, ECOProviderActions.GraphProviders providers) {
         var trace = result.trace();
         List<CraftingGraphSnapshot.CycleGroup> cycles = new ArrayList<>();
         for (int cycleIndex = 0; cycleIndex < trace.cycles().size(); cycleIndex++) {
@@ -366,11 +370,11 @@ public final class CraftingGraphSnapshotFactory {
                 PlannerAmount firingCount = cycle.solveResult() == null ? PlannerAmount.ZERO
                     : cycle.solveResult().exactPatternTimes().getOrDefault(details, PlannerAmount.ZERO);
                 var icon = ECOProviderActions.patternTypeIcon(details);
-                if (icon == null) icon = icons.apply(details);
+                var provider = providers.describe(details, icon == null);
                 patterns.add(new PatternNode(patternNodeId, displayIdentity(details), inputs, outputs, firingCount,
                     firingCount.signum() > 0 ? CandidateStatus.SELECTED : CandidateStatus.REJECTED,
                     firingCount.signum() > 0 ? null : "CYCLIC_CANDIDATE", cycle.componentId(),
-                    icon));
+                    icon == null ? provider.icon() : icon, provider.locations()));
                 for (Relationship output : outputs) {
                     edges.add(new Edge(output.materialNodeId(), patternNodeId, output.plannerAmount(), EdgeKind.PATTERN_OUTPUT,
                         firingCount.signum() > 0));
@@ -387,7 +391,8 @@ public final class CraftingGraphSnapshotFactory {
                 Integer from = nodeIds.get(internalEdge.producer());
                 Integer to = nodeIds.get(internalEdge.requiredInput());
                 if (from != null && to != null) {
-                    internal.add(new Edge(from, to, internalEdge.input().amountPerPattern(), EdgeKind.CYCLE_INTERNAL, true));
+                    internal.add(new Edge(from, to, internalEdge.input().amountPerPattern(), EdgeKind.CYCLE_INTERNAL,
+                        true, patternIds.get(internalEdge.pattern().details())));
                 }
             }
             var solve = cycle.solveResult();

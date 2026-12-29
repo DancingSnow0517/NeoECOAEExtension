@@ -21,6 +21,8 @@ import java.util.function.Consumer;
 import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -38,6 +40,7 @@ public record CraftingGraphSnapshot(
 ) implements PacketWritable {
     private static final int MAX_COMPRESSED_BYTES = 16 * 1024 * 1024;
     private static final int MAX_UNCOMPRESSED_BYTES = 64 * 1024 * 1024;
+    private static final int SAVE_VERSION = 4;
     public static final CraftingGraphSnapshot EMPTY = new CraftingGraphSnapshot(-1, List.of(), List.of(), List.of(),
         List.of(), List.of(), new Summary("EMPTY", 0, 0, 0, 0, 0));
 
@@ -86,7 +89,7 @@ public record CraftingGraphSnapshot(
 
     /** Reuses the graph format, with persistent NBT keys instead of connection-specific registry IDs. */
     public CompoundTag writePersistent() {
-        var raw = new PersistentBuffer(Unpooled.buffer(256, MAX_UNCOMPRESSED_BYTES), 3);
+        var raw = new PersistentBuffer(Unpooled.buffer(256, MAX_UNCOMPRESSED_BYTES), SAVE_VERSION);
         try {
             writeRaw(raw);
             var tag = new CompoundTag();
@@ -105,7 +108,7 @@ public record CraftingGraphSnapshot(
         int version = tag.getInt("version");
         int size = tag.getInt("size");
         byte[] bytes = tag.getByteArray("data");
-        if ((version < 1 || version > 3)
+        if ((version < 1 || version > SAVE_VERSION)
                 || size < 0
                 || size > MAX_UNCOMPRESSED_BYTES
                 || bytes.length > MAX_COMPRESSED_BYTES)
@@ -391,10 +394,34 @@ public record CraftingGraphSnapshot(
         }
     }
 
+    /** A provider advertising this pattern when the graph was built. Dispatch may choose any of them. */
+    public record ProviderLocation(ResourceLocation dimension, BlockPos position, @Nullable Direction side) {
+        private static ProviderLocation read(FriendlyByteBuf data) {
+            return new ProviderLocation(data.readResourceLocation(), data.readBlockPos(),
+                data.readBoolean() ? data.readEnum(Direction.class) : null);
+        }
+
+        private void write(FriendlyByteBuf data) {
+            data.writeResourceLocation(dimension);
+            data.writeBlockPos(position);
+            data.writeBoolean(side != null);
+            if (side != null) {
+                data.writeEnum(side);
+            }
+        }
+    }
+
     public record PatternNode(int patternNodeId, String displayIdentity, List<Relationship> inputs,
             List<Relationship> outputs,
             PlannerAmount plannerFiringCount, CandidateStatus status, @Nullable String rejectionReason, int componentId,
-            @Nullable AEItemKey workstationIcon) {
+            @Nullable AEItemKey workstationIcon, List<ProviderLocation> providers) {
+        public PatternNode(int patternNodeId, String displayIdentity, List<Relationship> inputs,
+                List<Relationship> outputs, PlannerAmount plannerFiringCount, CandidateStatus status,
+                @Nullable String rejectionReason, int componentId, @Nullable AEItemKey workstationIcon) {
+            this(patternNodeId, displayIdentity, inputs, outputs, plannerFiringCount, status,
+                rejectionReason, componentId, workstationIcon, List.of());
+        }
+
         public PatternNode(int patternNodeId, String displayIdentity, List<Relationship> inputs,
                 List<Relationship> outputs, PlannerAmount plannerFiringCount, CandidateStatus status,
                 @Nullable String rejectionReason, int componentId) {
@@ -425,7 +452,9 @@ public record CraftingGraphSnapshot(
                     if (tag != null && ECOKeyFactory.fromTagGeneric(tag) instanceof AEItemKey item) icon = item;
                 } else icon = AEItemKey.fromPacket(data);
             }
-            return new PatternNode(id, identity, inputs, outputs, count, status, rejection, component, icon);
+            List<ProviderLocation> providers = data instanceof PersistentBuffer buf && buf.version < 4
+                ? List.of() : readList(data, ProviderLocation::read);
+            return new PatternNode(id, identity, inputs, outputs, count, status, rejection, component, icon, providers);
         }
 
         private void write(FriendlyByteBuf data) {
@@ -442,18 +471,30 @@ public record CraftingGraphSnapshot(
                 if (data instanceof PersistentBuffer) data.writeNbt(workstationIcon.toTagGeneric());
                 else workstationIcon.writeToPacket(data);
             }
+            writeList(data, providers, ProviderLocation::write);
         }
     }
 
     /** Edges use globally unique visual IDs: material IDs are non-negative and pattern IDs are encoded by clients. */
-    public record Edge(int fromId, int toId, PlannerAmount plannerAmount, EdgeKind kind, boolean selected) {
+    public record Edge(int fromId, int toId, PlannerAmount plannerAmount, EdgeKind kind, boolean selected,
+            int viaPatternId) {
+        public Edge(int fromId, int toId, PlannerAmount plannerAmount, EdgeKind kind, boolean selected) {
+            this(fromId, toId, plannerAmount, kind, selected, -1);
+        }
+
         public Edge(int fromId, int toId, long amount, EdgeKind kind, boolean selected) {
             this(fromId, toId, PlannerAmount.of(amount), kind, selected);
         }
         public long amount() { return plannerAmount.longValueSaturated(); }
         private static Edge read(FriendlyByteBuf data) {
-            return new Edge(data.readVarInt(), data.readVarInt(), readAmount(data), data.readEnum(EdgeKind.class),
-                data.readBoolean());
+            int from = data.readVarInt();
+            int to = data.readVarInt();
+            var amount = readAmount(data);
+            var kind = data.readEnum(EdgeKind.class);
+            boolean selected = data.readBoolean();
+            int via = kind == EdgeKind.CYCLE_INTERNAL && (!(data instanceof PersistentBuffer buf) || buf.version >= 4)
+                ? data.readVarInt() : -1;
+            return new Edge(from, to, amount, kind, selected, via);
         }
 
         private void write(FriendlyByteBuf data) {
@@ -462,6 +503,9 @@ public record CraftingGraphSnapshot(
             writeAmount(data, plannerAmount);
             data.writeEnum(kind);
             data.writeBoolean(selected);
+            if (kind == EdgeKind.CYCLE_INTERNAL) {
+                data.writeVarInt(viaPatternId);
+            }
         }
     }
 

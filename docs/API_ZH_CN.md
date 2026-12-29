@@ -69,6 +69,8 @@ side = "BOTH"
 
 附属可将已经算出的计划交给 `ECOCraftingGraphPlan`。目标数量、库存、缺料和样板执行次数使用 `BigInteger`；每个 `Step` 的输入、输出为**单次执行**的数量。`snapshot()` 只构建只读展示快照，不执行规划、预留或提交。客户端可调用 `ECOCraftingGraphClient.open(parent, snapshot, plannerLabel)` 打开 ECO 合成树并设置首页的来源标签；快照不可展示时返回 `false`，调用方应保留自己的后备入口。独立界面由调用方负责传输快照；内置 Thunderbolt 确认页兼容复用 ECO 的版本化报告同步。
 
+右键样板菜单从 `PatternNode` 读取单次配方。循环内部连线 `CYCLE_INTERNAL` 通过 `viaPatternId()` 指向形成依赖的样板，值为 `-1` 时只能按组件查看。供应器位置来自生成快照时的网络，单独提供 `ECOCraftingGraphPlan.Step` 时没有供应器身份信息。收发两端需使用相同版本的图数据格式，持久化读取兼容版本 1～4。
+
 以下示例展示明确选择 ECO、验证结果和提交精确父订单的调用边界。调用方负责权限、请求生命周期与 CPU 选择。
 
 ```java

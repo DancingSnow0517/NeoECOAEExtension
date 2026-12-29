@@ -69,6 +69,8 @@ Quantities use the corresponding AEKey's units. Simulation changes no resources.
 
 Add-ons can pass an already calculated plan to `ECOCraftingGraphPlan`. The requested amount, stock, shortages and firing counts use `BigInteger`; each `Step` lists inputs and outputs **per firing**. `snapshot()` only builds a read-only display snapshot; it does not plan, reserve or submit. On the client, call `ECOCraftingGraphClient.open(parent, snapshot, plannerLabel)` to open the ECO tree and label its main view. It returns `false` for an undisplayable snapshot so the caller can retain its fallback. Standalone screens must arrange their own transport; the built-in Thunderbolt confirmation integration reuses ECO's revisioned report synchronization.
 
+The graph's pattern inspector reads per-craft relationships from `PatternNode`. `CYCLE_INTERNAL` edges identify their pattern through `viaPatternId()` when known. A value of `-1` leaves only component-level attribution. Provider positions describe the network at snapshot time. Pure `ECOCraftingGraphPlan.Step` data carries no provider identity. Use matching graph codecs on both ends. The persistent reader accepts versions 1–4.
+
 This helper demonstrates explicit ECO planning, execution-contract checks and exact parent-order submission. The caller supplies permission checks, request lifecycle management and CPU selection.
 
 ```java

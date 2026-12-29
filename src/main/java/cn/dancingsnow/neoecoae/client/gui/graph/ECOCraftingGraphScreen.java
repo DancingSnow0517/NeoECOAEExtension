@@ -81,6 +81,7 @@ public final class ECOCraftingGraphScreen extends Screen {
     private @Nullable Supplier<CraftingGraphProgress> liveProgress;
     private @Nullable Runnable liveClosed;
     private @Nullable ComputationItemActionsPopup itemActions;
+    private @Nullable GraphPatternMenu patternMenu;
     private @Nullable UIElement actionsRoot;
     private @Nullable ModularUI actionsUi;
 
@@ -135,6 +136,7 @@ public final class ECOCraftingGraphScreen extends Screen {
         boolean focused = search != null && search.isFocused();
         int oldTop = graphContentTop();
         clearWidgets();
+        patternMenu = null;
         panning = false;
         camera.stop();
         toolbarX = 5;
@@ -225,19 +227,20 @@ public final class ECOCraftingGraphScreen extends Screen {
         graphics.fill(0, 0, width, toolbarHeight, theme.bar());
         graphics.fill(0, toolbarHeight - 1, width, toolbarHeight, theme.line());
         int contentTop = graphContentTop();
-        boolean overGraph = !itemActionsVisible() && overGraph(mouseX, mouseY);
+        boolean menuOpen = itemActionsVisible() || patternMenu != null;
+        boolean overGraph = !menuOpen && overGraph(mouseX, mouseY);
         int graphMouseX = overGraph ? mouseX : -1_000_000;
         int graphMouseY = overGraph ? mouseY : -1_000_000;
         var frame = renderer.render(graphics, graph, layout, camera.x(), camera.y(), camera.zoom(),
             new GraphRenderer.Viewport(0, contentTop, width, Math.max(contentTop, graphContentBottom())),
             graphMouseX, graphMouseY, selectedId, liveProgress == null ? CraftingGraphProgress.EMPTY : liveProgress.get());
         hovered = frame.hovered();
-        super.render(graphics, mouseX, mouseY, partialTick);
+        super.render(graphics, menuOpen ? -1 : mouseX, menuOpen ? -1 : mouseY, partialTick);
         graphics.fill(0, infoTop(), width, materialSummary.top(), theme.bar());
         graphics.fill(0, infoTop(), width, infoTop() + 1, theme.line());
         drawBreadcrumb(graphics);
         drawStats(graphics);
-        materialSummary.render(graphics, font, mouseX, mouseY);
+        materialSummary.render(graphics, font, menuOpen ? -1 : mouseX, menuOpen ? -1 : mouseY);
         if (graph.isRecursiveCycle()) RecursiveCycleRenderer.text(graphics, font, recursionOverview.getString(),
             7, toolbarHeight + 7, width - 14, theme.text(), 0.85f);
         if (selectedId != null) {
@@ -248,10 +251,10 @@ public final class ECOCraftingGraphScreen extends Screen {
         graphics.flush();
         graphics.pose().pushPose();
         graphics.pose().translate(0, 0, 500);
-        if (!itemActionsVisible()) drawSearchSuggestions(graphics, mouseX, mouseY);
+        if (!menuOpen) drawSearchSuggestions(graphics, mouseX, mouseY);
         graphics.flush();
         graphics.pose().popPose();
-        if (!itemActionsVisible() && !frame.tooltip().isEmpty() && overGraph) {
+        if (!frame.tooltip().isEmpty() && overGraph) {
             if (graph.view() == ClientCraftingGraph.View.MAIN && GraphMaterialCard.supports(hovered)
                     || liveProgress != null && hovered != null && hovered.material() != null) {
                 if (materialTooltip == null || !materialTooltip.matches(graph, hovered, font, progress())) {
@@ -267,8 +270,11 @@ public final class ECOCraftingGraphScreen extends Screen {
             actionsRoot.drawInForeground(graphics, mouseX, mouseY, partialTick);
         }
         var summaryTooltip = materialSummary.tooltip(graph, progress());
-        if (!itemActionsVisible() && !summaryTooltip.isEmpty())
+        if (!menuOpen && !summaryTooltip.isEmpty())
             graphics.renderComponentTooltip(font, summaryTooltip, mouseX, mouseY);
+        if (patternMenu != null) {
+            patternMenu.render(graphics, font, mouseX, mouseY);
+        }
     }
 
     @Override
@@ -374,6 +380,10 @@ public final class ECOCraftingGraphScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollY) {
+        if (patternMenu != null) {
+            patternMenu.scroll(mouseX, mouseY, scrollY);
+            return true;
+        }
         if (itemActionsVisible()) {
             actionsRoot.mouseWheelMove(mouseX, mouseY, scrollY);
             return true;
@@ -407,6 +417,19 @@ public final class ECOCraftingGraphScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (patternMenu != null) {
+            if (patternMenu.contains(mouseX, mouseY)) {
+                if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT
+                        || button == GLFW.GLFW_MOUSE_BUTTON_LEFT && patternMenu.click(mouseX, mouseY)) {
+                    patternMenu = null;
+                }
+                return true;
+            }
+            patternMenu = null;
+            if (button != GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+                return true;
+            }
+        }
         if (itemActionsVisible()) {
             if (itemActions.isMouseOverElement((float) mouseX, (float) mouseY)) {
                 actionsRoot.mouseClicked(mouseX, mouseY, button);
@@ -423,13 +446,17 @@ public final class ECOCraftingGraphScreen extends Screen {
             else return false;
             return true;
         }
-        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && itemActions != null) {
-            var key = materialKeyAt((int) mouseX, (int) mouseY);
-            if (key != null) {
-                panning = false;
-                camera.stop();
-                materialTooltip = null;
-                itemActions.open(key, (float) mouseX + 2, (float) mouseY + 2);
+        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && searchSuggestionAt(mouseX, mouseY) < 0) {
+            var summary = materialSummary.nodeAt(mouseX, mouseY);
+            if (summary != null) {
+                openPatterns(summary, null, mouseX, mouseY);
+                return true;
+            }
+            if (graph.isRecursiveCycle() && mouseY >= toolbarHeight && mouseY < graphContentTop()) {
+                var cycle = graph.nodes().get(graph.rootId()).cycle();
+                var module = new ClientCraftingGraph.Node(ClientCraftingGraph.cycleVisualId(cycle.componentId()),
+                    ClientCraftingGraph.Kind.CYCLE_GROUP, "", null, null, null, cycle);
+                openPatterns(module, null, mouseX, mouseY);
                 return true;
             }
         }
@@ -451,10 +478,10 @@ public final class ECOCraftingGraphScreen extends Screen {
         }
         camera.stop();
         ClientCraftingGraph.Node hit = hit(mouseX, mouseY);
-        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && hit != null && graph.view() == ClientCraftingGraph.View.MAIN) {
-            selectedId = hit.id();
-            if (hit.kind() == ClientCraftingGraph.Kind.FOLDER) expandAllSelected();
-            else collapseSelected();
+        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && hit != null) {
+            var occurrence = graph.compactTreeNode(hit.id());
+            var source = occurrence == null ? hit : baseGraph.nodes().getOrDefault(occurrence.sourceId(), hit);
+            openPatterns(source, occurrence, mouseX, mouseY);
             return true;
         }
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && hit != null) {
@@ -486,6 +513,35 @@ public final class ECOCraftingGraphScreen extends Screen {
             return true;
         }
         return false;
+    }
+
+    private void openPatterns(ClientCraftingGraph.Node source, @Nullable CompactTreeNode occurrence,
+            double mouseX, double mouseY) {
+        panning = false;
+        camera.stop();
+        materialTooltip = null;
+        lastClickPath = "";
+        setFocused(null);
+        var menu = new GraphPatternMenu(snapshot, source, (int) mouseX, (int) mouseY, width, height);
+        if (occurrence != null && (occurrence.folder() || occurrence.id() != graph.rootId()
+                && !graph.downstream(occurrence.id()).isEmpty())) {
+            menu.addAction(tr(occurrence.folder() ? "patterns.expand" : "toolbar.collapse"), () -> {
+                patternMenu = null;
+                selectedId = occurrence.id();
+                if (occurrence.folder()) {
+                    expandAllSelected();
+                } else {
+                    collapseSelected();
+                }
+            });
+        }
+        if (itemActions != null && source.key() != null) {
+            menu.addAction(tr("patterns.actions"), () -> {
+                patternMenu = null;
+                itemActions.open(source.key(), (float) mouseX + 2, (float) mouseY + 2);
+            });
+        }
+        patternMenu = menu;
     }
 
     private void clearSelection() {
@@ -521,7 +577,7 @@ public final class ECOCraftingGraphScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (itemActionsVisible()) return true;
+        if (patternMenu != null || itemActionsVisible()) return true;
         if (panning && overGraph(mouseX, mouseY)) {
             camera.pan((float) dragX, (float) dragY);
             return true;
@@ -532,6 +588,9 @@ public final class ECOCraftingGraphScreen extends Screen {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         panning = false;
+        if (patternMenu != null) {
+            return true;
+        }
         if (itemActionsVisible()) {
             actionsRoot.mouseReleased(mouseX, mouseY, button);
             return true;
@@ -541,6 +600,12 @@ public final class ECOCraftingGraphScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (patternMenu != null) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                patternMenu = null;
+            }
+            return true;
+        }
         if (itemActionsVisible()) {
             if (keyCode == GLFW.GLFW_KEY_ESCAPE) itemActions.close();
             else actionsRoot.keyPressed(keyCode, scanCode, modifiers);
@@ -573,6 +638,10 @@ public final class ECOCraftingGraphScreen extends Screen {
 
     @Override
     public void onClose() {
+        if (patternMenu != null) {
+            patternMenu = null;
+            return;
+        }
         if (itemActionsVisible()) itemActions.close();
         else if (graph.view() != ClientCraftingGraph.View.MAIN) goRoot();
         else if (liveProgress != null) net.minecraftforge.client.ForgeHooksClient.popGuiLayer(Minecraft.getInstance());
@@ -775,7 +844,7 @@ public final class ECOCraftingGraphScreen extends Screen {
                 && node.recursion().amount().signum() > 0).count();
             recursionOverview = GraphRenderer.recursionText("overview", cycle.componentId(),
                 cycle.recursion().layers().size(), cycle.requiredSeed().size(), cycle.externalInputs().size(),
-                cycle.recursion().complete() ? retained : "—");
+                cycle.recursion().complete() ? retained : "—").copy().append("   ·   ").append(tr("card.patterns_hint"));
         }
         updateControls();
         updateSearchSuggestions();
@@ -881,7 +950,7 @@ public final class ECOCraftingGraphScreen extends Screen {
     }
 
     private @Nullable AEKey materialKeyAt(int mouseX, int mouseY) {
-        if (itemActionsVisible()) return null;
+        if (patternMenu != null || itemActionsVisible()) return null;
         var summaryMaterial = materialSummary.materialAt(mouseX, mouseY);
         if (summaryMaterial != null) return summaryMaterial.key();
         if (mouseY < graphContentTop() || layout == null) return null;
