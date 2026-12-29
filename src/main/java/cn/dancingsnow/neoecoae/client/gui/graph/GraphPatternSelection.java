@@ -4,6 +4,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.ClientCraftingGraph;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.cycle.RecursiveCycleNode;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGraphSnapshot;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGraphSnapshot.CycleGroup;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGraphSnapshot.Edge;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGraphSnapshot.MaterialNode;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGraphSnapshot.PatternNode;
@@ -20,6 +21,8 @@ import java.util.Set;
 /** Resolve one click against original snapshot IDs, independent of projection IDs and visible depth. */
 final class GraphPatternSelection {
     final Map<Integer, MaterialNode> materials = new HashMap<>();
+    final Map<Integer, PatternNode> patternsById = new HashMap<>();
+    final List<CycleGroup> traceable = new ArrayList<>();
     final Map<Integer, Set<Edge>> dependencies = new HashMap<>();
     final Map<Integer, PlannerAmount> layerCounts = new HashMap<>();
     final List<PatternNode> related = new ArrayList<>();
@@ -38,7 +41,10 @@ final class GraphPatternSelection {
         }
         var legacy = new HashSet<Integer>();
         for (var cycle : snapshot.cycleGroups()) {
-            if (!components.contains(cycle.componentId())) {
+            boolean inScope = components.contains(cycle.componentId());
+            boolean member = node.material() != null && cycle.memberNodeIds().contains(node.material().nodeId());
+            boolean direct = node.pattern() != null && node.pattern().componentId() == cycle.componentId();
+            if (!inScope && !member && !direct) {
                 continue;
             }
             boolean mapped = false;
@@ -49,7 +55,9 @@ final class GraphPatternSelection {
                 }
             }
             // Older saves know component membership but do not identify the cause of each edge.
-            if (!mapped) {
+            if (mapped && cycle.internalEdges().stream().noneMatch(edge -> edge.viaPatternId() == -1)) {
+                traceable.add(cycle);
+            } else if (!mapped && inScope) {
                 legacy.add(cycle.componentId());
             }
         }
@@ -64,7 +72,10 @@ final class GraphPatternSelection {
         for (var pattern : snapshot.patterns()) {
             boolean internal = dependencies.containsKey(pattern.patternNodeId()) || legacy.contains(pattern.componentId());
             if (internal) {
-                cyclePatterns.add(pattern);
+                patternsById.put(pattern.patternNodeId(), pattern);
+                if (!components.isEmpty()) {
+                    cyclePatterns.add(pattern);
+                }
             }
             if (layer) {
                 if (layerCounts.containsKey(pattern.patternNodeId())) {
@@ -79,6 +90,9 @@ final class GraphPatternSelection {
                 related.add(pattern);
             }
         }
+        traceable.removeIf(cycle -> cycle.internalEdges().stream().anyMatch(edge ->
+            !patternsById.containsKey(edge.viaPatternId()) || !materials.containsKey(edge.fromId())
+                || !materials.containsKey(edge.toId())));
         var order = Comparator.comparing(PatternNode::status);
         cyclePatterns.sort(order);
         if (material != null) {

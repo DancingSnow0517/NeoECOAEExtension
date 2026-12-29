@@ -3,7 +3,9 @@ package cn.dancingsnow.neoecoae.client.gui.graph;
 import appeng.api.client.AEKeyRendering;
 import appeng.api.stacks.AEKey;
 import cn.dancingsnow.neoecoae.client.rendering.BlockHighlightRenderer;
+import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.graph.ClientCraftingGraph;
+import cn.dancingsnow.neoecoae.grid.crafting.graph.cycle.CycleChain.Effect;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGraphSnapshot;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGraphSnapshot.CandidateStatus;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.snapshot.CraftingGraphSnapshot.PatternNode;
@@ -30,7 +32,13 @@ final class GraphPatternMenu {
     private final GraphPatternSelection selection;
     private final ClientCraftingGraph.Node node;
     private final List<Action> actions = new ArrayList<>();
+    private final List<Action> chainActions = new ArrayList<>();
     private final List<Row> rows = new ArrayList<>();
+    private final int root;
+    private @Nullable GraphCyclePreview preview;
+    private List<PatternNode> previousPatterns = List.of();
+    private int previousSelection, previousOffset;
+    private boolean pickedPattern;
     private final int left, right, split, top, bottom, bodyHeight;
     private List<PatternNode> patterns;
     private int selected, firstPattern, firstLine;
@@ -42,6 +50,7 @@ final class GraphPatternMenu {
     GraphPatternMenu(CraftingGraphSnapshot snapshot, ClientCraftingGraph.Node node,
             int x, int y, int screenWidth, int screenHeight) {
         this.node = node;
+        root = snapshot.rootNodeId();
         selection = new GraphPatternSelection(snapshot, node);
         int width = Math.min(432, screenWidth - 8);
         bodyHeight = Math.min(4, Math.max(1, (screenHeight - 8 - HEADER * 2) / 48)) * 48;
@@ -56,6 +65,12 @@ final class GraphPatternMenu {
         if (scoped && !selection.cyclePatterns.isEmpty()) {
             addAction(tr("all"), this::toggleScope);
         }
+        if (!selection.traceable.isEmpty()) {
+            addAction(tr("trace"), () -> trace(false));
+            if (!scoped && node.cycle() != null && trace(true)) {
+                return;
+            }
+        }
         select(0);
     }
 
@@ -68,7 +83,90 @@ final class GraphPatternMenu {
         patterns = all ? selection.related : selection.cyclePatterns;
         actions.set(0, new Action(tr(all ? "all" : selection.layer ? "layer" : "related"), this::toggleScope));
         firstPattern = 0;
+        pickedPattern = false;
         select(0);
+    }
+
+    private boolean trace(boolean automatic) {
+        int material = node.material() == null ? -1 : node.material().nodeId();
+        boolean focusMaterial = material != -1 && !pickedPattern && patterns == selection.related
+            && selection.traceable.stream().anyMatch(group -> group.memberNodeIds().contains(material));
+        int pattern = automatic || focusMaterial || patterns.isEmpty() ? -1 : patterns.get(selected).patternNodeId();
+        var next = GraphCyclePreview.open(selection, root, material, pattern);
+        if (next == null) {
+            if (!automatic) {
+                select(selected);
+                rows.add(0, new Row(tr("no_loop").getString(), theme.pending(), null, null));
+            }
+            return false;
+        }
+        previousPatterns = patterns;
+        previousSelection = selected;
+        previousOffset = firstPattern;
+        preview = next;
+        showChain(!automatic && pattern != -1);
+        return true;
+    }
+
+    private void showChain(boolean focusPattern) {
+        patterns = preview.patterns();
+        int first = preview.inspectFirst();
+        int index = focusPattern ? 0 : first;
+        firstPattern = Math.max(0, index + 1 - bodyHeight / PATTERN);
+        select(index);
+    }
+
+    private void leaveChain() {
+        preview = null;
+        patterns = previousPatterns;
+        firstPattern = previousOffset;
+        select(previousSelection);
+    }
+
+    private void appendPreview(GraphCyclePreview chain, int index) {
+        var effect = chain.inspect(index);
+        var start = chain.product(0).key().getDisplayName();
+        int number = -patterns.get(index).patternNodeId() - 1;
+        var verdict = switch (effect) {
+            case CLEAR -> tr("clear", number);
+            case OTHER_LOOP -> tr("other", number, start);
+            case STILL_RETURNS -> tr("returns", number, start);
+        };
+        rows.add(new Row(verdict.getString(), effect == Effect.CLEAR ? theme.stock() : theme.pending(), null, null));
+        var key = chain.product(index).key();
+        var amount = chain.available(index);
+        var stock = amount == null ? PlannerAmount.of(chain.product(index).fromInventoryBigInteger()) : amount;
+        rows.add(new Row(tr(amount == null ? "used" : "available", key.getDisplayName(),
+            RecursiveCycleRenderer.exact(key, stock)).getString(), theme.text(), key, null));
+        if (chain.inactive()) {
+            rows.add(new Row(tr("inactive").getString(), theme.stock(), null, null));
+        }
+        if (chain.target(index)) {
+            rows.add(new Row(tr("target").getString(), theme.missing(), null, null));
+        }
+        rows.add(new Row(tr("preview").getString(), theme.muted(), null, null));
+        chainActions.clear();
+        chainActions.add(new Action(tr("list"), this::leaveChain));
+        if (effect != Effect.CLEAR) {
+            chainActions.add(new Action(tr("follow"), () -> {
+                chain.followRemaining(index);
+                showChain(false);
+            }));
+        }
+        if (chain.excludedCount() > 0) {
+            chainActions.add(new Action(tr("reset"), () -> {
+                chain.reset();
+                showChain(false);
+            }));
+        }
+        chainActions.add(new Action(tr("copy"), this::copyChain));
+    }
+
+    private void copyChain() {
+        if (preview != null) {
+            Minecraft.getInstance().keyboardHandler.setClipboard(preview.describe());
+            chainActions.set(chainActions.size() - 1, new Action(tr("chain_copied"), this::copyChain));
+        }
     }
 
     private void select(int index) {
@@ -79,6 +177,9 @@ final class GraphPatternMenu {
             return;
         }
         var pattern = patterns.get(index);
+        if (preview != null) {
+            appendPreview(preview, index);
+        }
         int id = pattern.patternNodeId();
         var count = patterns == selection.related && selection.layer
             ? selection.layerCounts.get(id) : pattern.plannerFiringCount();
@@ -97,7 +198,10 @@ final class GraphPatternMenu {
             }
         }
         var dependencies = selection.dependencies.getOrDefault(id, Set.of());
-        if (!dependencies.isEmpty()) {
+        if (preview != null) {
+            rows.add(new Row(tr("step_edge", preview.product(index).key().getDisplayName(),
+                preview.dependency(index).key().getDisplayName()).getString(), theme.byproduct(), null, null));
+        } else if (!dependencies.isEmpty()) {
             rows.add(new Row(tr("dependency").getString(), theme.byproduct(), null, null));
             for (var edge : dependencies) {
                 var from = selection.materials.get(edge.fromId());
@@ -146,6 +250,9 @@ final class GraphPatternMenu {
     }
 
     private String title() {
+        if (preview != null) {
+            return tr("chain", preview.componentId(), preview.excludedCount()).getString();
+        }
         if (patterns == selection.cyclePatterns) {
             return node.cluster() != null ? GraphRenderer.recursionText("modules", node.cluster().clusterId()).getString()
                 : GraphRenderer.recursionText("module", node.cycle().componentId()).getString();
@@ -161,8 +268,13 @@ final class GraphPatternMenu {
     }
 
     private int actionAt(double x, double y) {
+        var actions = visibleActions();
         return !actions.isEmpty() && contains(x, y) && y >= bottom - HEADER
             ? (int) ((x - left) * actions.size() / (right - left)) : -1;
+    }
+
+    private List<Action> visibleActions() {
+        return preview == null ? actions : chainActions;
     }
 
     private int rowAt(double x, double y) {
@@ -191,11 +303,14 @@ final class GraphPatternMenu {
         }
         int action = actionAt(x, y);
         if (action >= 0) {
-            actions.get(action).callback().run();
+            visibleActions().get(action).callback().run();
             return false;
         }
         int row = rowAt(x, y);
         if (row >= 0 && x < split && row < patterns.size()) {
+            if (preview == null) {
+                pickedPattern = true;
+            }
             select(row);
         } else if (row >= 0 && x >= split && row < rows.size()) {
             var location = rows.get(row).provider();
@@ -220,7 +335,7 @@ final class GraphPatternMenu {
             GraphDraw.card(graphics, left, top, right, bottom, theme.line(), theme.panel(), 1);
             graphics.fill(left + 1, top + HEADER, split, bottom - HEADER, theme.bar());
             graphics.fill(split, top + HEADER, split + 1, bottom - HEADER, theme.line());
-            String count = tr("count", patterns.size()).getString();
+            String count = tr(preview == null ? "count" : "steps", patterns.size()).getString();
             int countX = right - HEADER - font.width(count) - 6;
             text(graphics, font, title(), left + 7, top + 8, countX - 6, theme.text());
             graphics.drawString(font, count, countX, top + 8, theme.accent(), false);
@@ -229,6 +344,7 @@ final class GraphPatternMenu {
             drawPatterns(graphics, font, x < split ? hover : -1, tooltip);
             drawDetails(graphics, font, x >= split ? hover : -1, tooltip);
             int action = actionAt(x, y);
+            var actions = visibleActions();
             for (int i = 0; i < actions.size(); i++) {
                 int start = left + i * (right - left) / actions.size();
                 int end = left + (i + 1) * (right - left) / actions.size();
@@ -260,17 +376,35 @@ final class GraphPatternMenu {
                 graphics.fill(left + 1, y, left + 3, y + PATTERN, theme.accent());
             }
             var product = pattern.outputs().isEmpty() ? null : selection.materials.get(pattern.outputs().get(0).materialNodeId());
+            if (preview != null) {
+                product = preview.product(i);
+            }
             String name = product == null ? pattern.displayIdentity() : product.key().getDisplayName().getString();
             if (product != null) {
                 AEKeyRendering.drawInGui(Minecraft.getInstance(), graphics, left + 6, y + 4, product.key());
             }
-            text(graphics, font, name, left + 26, y + 2, split - 5, theme.text());
-            String subtitle = subtitle(pattern);
-            text(graphics, font, subtitle, left + 26, y + 13, split - 5,
-                pattern.status() == CandidateStatus.SELECTED ? theme.stock() : theme.muted());
+            String subtitle;
+            int color;
+            if (preview != null) {
+                name = (i + 1) + ". " + name;
+                String arrow = i + 1 == patterns.size() ? " ↩ " : " → ";
+                subtitle = "#" + (-pattern.patternNodeId() - 1) + arrow + preview.dependency(i).key().getDisplayName().getString();
+                color = preview.breaksModule(i) ? theme.stock() : theme.muted();
+                if (preview.breaksModule(i)) {
+                    graphics.fill(split - 5, y + 2, split - 3, y + PATTERN - 2, theme.stock());
+                }
+            } else {
+                subtitle = subtitle(pattern);
+                color = pattern.status() == CandidateStatus.SELECTED ? theme.stock() : theme.muted();
+            }
+            text(graphics, font, name, left + 26, y + 2, split - 6, theme.text());
+            text(graphics, font, subtitle, left + 26, y + 13, split - 6, color);
             if (hover == i && Math.max(font.width(name), font.width(subtitle)) > split - left - 31) {
                 tooltip.add(Component.literal(name));
                 tooltip.add(Component.literal(subtitle));
+            }
+            if (hover == i && preview != null && preview.breaksModule(i)) {
+                tooltip.add(tr("clear", -pattern.patternNodeId() - 1));
             }
         }
         scrollbar(graphics, split, firstPattern, patterns.size(), bodyHeight / PATTERN);

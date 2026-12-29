@@ -191,5 +191,7 @@ Unlike base AE2's smoothed dispatch, as long as the current recipe has enough ma
 
 - On the left side of the **crafting CPU** screen, a button opens the **material tree** of the current job.
 - Right-click a material to see which patterns make or use it. Select a pattern on the left to inspect its inputs and outputs per craft and the craft count on the right. Scroll each column independently.
-- Right-click a recursive module or the cycle heading to inspect the patterns and dependencies that form the loop. Right-click a processing step to see its layer, then choose **Entire cycle** for the full list. Unselected patterns show possible dependencies only.
+- Right-click a recursive module or its heading to follow a loop from product to dependency. The last arrow ↩ returns to the first step. Right-click a processing step to inspect its layer. To follow a specific pattern, select it under **Patterns** and choose **Trace loop**.
+- Select a step to preview removing its pattern. A green marker means that removing it would clear all loops in this module. Use **Trace remaining** to exclude it and follow a remaining loop, or **Reset** to start over. The preview leaves patterns in place. Check stock and target recipes before making changes.
+- If stock bypasses a loop, right-click a member material to inspect the structural loop. Graph numbers are local to the snapshot and are assigned separately from the P numbers in an exported log.
 - Click coordinates to copy them and highlight the provider in its dimension for 15 seconds. The graph lists providers found when it was built. Several may offer the same pattern.

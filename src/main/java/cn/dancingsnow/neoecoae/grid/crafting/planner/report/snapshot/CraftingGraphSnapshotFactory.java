@@ -9,6 +9,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOCraftingGraphPlan;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledPattern;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.graph.scc.CycleStructure;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ComponentPlanningResult;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ECOPlanningResult;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CycleDiagnostic;
@@ -387,7 +388,8 @@ public final class CraftingGraphSnapshotFactory {
             List<Integer> memberIds = cycle.members().stream().map(nodeIds::get).filter(java.util.Objects::nonNull)
                 .toList();
             List<Edge> internal = new ArrayList<>();
-            for (var internalEdge : cycle.internalEdges()) {
+            // Match the export's material interpretation. Ordering two byproducts alone is not a recipe loop.
+            for (var internalEdge : CycleStructure.materialEdges(cycle.members(), cycle.internalEdges())) {
                 Integer from = nodeIds.get(internalEdge.producer());
                 Integer to = nodeIds.get(internalEdge.requiredInput());
                 if (from != null && to != null) {
