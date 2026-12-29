@@ -23,10 +23,6 @@ final class NEMegaExternalItems {
         return Air.CELLS;
     }
 
-    static List<ItemEntry<ECOStorageCellItem>> registerExperience() {
-        return Experience.CELLS;
-    }
-
     static List<ItemEntry<ECOStorageCellItem>> registerSoul() {
         return Soul.CELLS;
     }
@@ -89,12 +85,6 @@ final class NEMegaExternalItems {
         private static final ItemEntry<Item> HOUSING = housing("mega_air", "Mega Air");
         private static final List<ItemEntry<ECOStorageCellItem>> CELLS = cells("mega_air", "Mega Air",
             ExternalCellKeyTypes.byId("appliedpneumatics", "air_type"), NEMegaExternalCellTypes.air());
-    }
-
-    private static final class Experience {
-        private static final ItemEntry<Item> HOUSING = housing("mega_experience", "Mega Experience");
-        private static final List<ItemEntry<ECOStorageCellItem>> CELLS = cells("mega_experience", "Mega Experience",
-            ExternalCellKeyTypes.byId("appex", "experience"), NEMegaExternalCellTypes.experience());
     }
 
     private static final class Soul {

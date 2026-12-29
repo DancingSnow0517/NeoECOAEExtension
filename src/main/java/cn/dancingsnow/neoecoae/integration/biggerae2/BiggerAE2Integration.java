@@ -22,7 +22,7 @@ import java.util.List;
 
 import static cn.dancingsnow.neoecoae.NeoECOAE.REGISTRATE;
 
-/** Optional ECO versions of Bigger AE2's six Quantum and six Digital Singularity cells. */
+/** Registers Quantum and Digital Singularity cells for each available Bigger AE2 channel. */
 @Integration("bigger_ae2")
 public final class BiggerAE2Integration {
     public void apply() {

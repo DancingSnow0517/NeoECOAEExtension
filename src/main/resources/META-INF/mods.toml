@@ -132,13 +132,6 @@ ordering="AFTER"
 side="BOTH"
 
 [[dependencies.neoecoae]]
-modId="appex"
-mandatory=false
-versionRange="*"
-ordering="AFTER"
-side="BOTH"
-
-[[dependencies.neoecoae]]
 modId="apprep"
 mandatory=false
 versionRange="*"

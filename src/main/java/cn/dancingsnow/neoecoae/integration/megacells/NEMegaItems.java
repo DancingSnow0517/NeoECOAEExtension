@@ -110,7 +110,7 @@ public final class NEMegaItems {
     /** These names remain available through NELangGenerator even without their optional integrations. */
     private static boolean hasCentralizedLang(String family) {
         return switch (family) {
-            case "mega_air", "mega_experience", "mega_mana", "mega_matter", "mega_soul", "mega_stress" -> true;
+            case "mega_air", "mega_mana", "mega_matter", "mega_soul", "mega_stress" -> true;
             default -> false;
         };
     }

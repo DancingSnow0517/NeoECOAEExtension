@@ -5,7 +5,7 @@ import cn.dancingsnow.neoecoae.integration.ExternalCellKeyTypes;
 
 import java.util.function.Supplier;
 
-/** The six upstream channels; only item, fluid and chemical receive the five-type expansion. */
+/** Only item, fluid and chemical channels receive the five-type expansion. */
 enum BiggerAE2Channel {
     ITEM("item", "Item", "物品", null, 5, 0xf89737, () -> AEKeyType.items()),
     FLUID("fluid", "Fluid", "流体", null, 5, 0x9bc9fe, () -> AEKeyType.fluids()),
@@ -13,8 +13,6 @@ enum BiggerAE2Channel {
         ExternalCellKeyTypes.byId("appmek", "chemical")),
     FE("fe", "FE", "FE", "appflux", 1, 0xdd504c,
         ExternalCellKeyTypes.byId("appflux", "flux")),
-    EXPERIENCE("experience", "Experience", "经验", "appex", 1, 0x74d56d,
-        ExternalCellKeyTypes.byId("appex", "experience")),
     SOURCE("source", "Source", "魔源", "arseng", 1, 0x9d60d1,
         ExternalCellKeyTypes.byId("arseng", "source"));
 

@@ -16,10 +16,6 @@ final class NEMegaExternalCellTypes {
         return Air.TYPE;
     }
 
-    static Supplier<ECOCellType> experience() {
-        return Experience.TYPE;
-    }
-
     static Supplier<ECOCellType> soul() {
         return Soul.TYPE;
     }
@@ -49,10 +45,6 @@ final class NEMegaExternalCellTypes {
 
     private static final class Air {
         private static final NECellTypeEntry TYPE = register("mega_air", 0x61c8e8);
-    }
-
-    private static final class Experience {
-        private static final NECellTypeEntry TYPE = register("mega_experience", 0x74d56d);
     }
 
     private static final class Soul {

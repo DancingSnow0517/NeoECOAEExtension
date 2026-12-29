@@ -107,9 +107,6 @@ public final class MegaCellsIntegration {
         if (ModList.get().isLoaded("appliedpneumatics")) {
             addExternalCells("air", NEMegaExternalItems.registerAir());
         }
-        if (ModList.get().isLoaded("appex")) {
-            addExternalCells("experience", NEMegaExternalItems.registerExperience());
-        }
         if (ModList.get().isLoaded("appliedsoul")) {
             addExternalCells("soul", NEMegaExternalItems.registerSoul());
         }

@@ -308,7 +308,6 @@ final class ECOStorageHostStatistics {
             case "mega_energy", "bigger_ae2_fe" -> "flux";
             case "mega_chemical", "bigger_ae2_chemical" -> "mekanism";
             case "mega_air" -> "air";
-            case "mega_experience", "bigger_ae2_experience" -> "experience";
             case "mega_soul" -> "soul";
             case "mega_mana" -> "mana";
             case "mega_source", "bigger_ae2_source" -> "source";

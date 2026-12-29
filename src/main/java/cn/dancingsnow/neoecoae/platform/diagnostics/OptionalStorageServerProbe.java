@@ -62,7 +62,6 @@ public final class OptionalStorageServerProbe {
             tiered("chemical", "eco_chemical_storage_cell_", "eco_chemical_cell_housing", "appmek"),
             tiered("source", "eco_source_storage_cell_", "eco_source_cell_housing", "arseng"),
             tiered("air", "eco_air_cell_", "eco_air_cell_housing", "appliedpneumatics"),
-            tiered("experience", "eco_experience_cell_", "eco_experience_cell_housing", "appex"),
             tiered("soul", "eco_soul_cell_", "eco_soul_cell_housing", "appliedsoul"),
             tiered("matter", "eco_matter_cell_", "eco_matter_cell_housing", "apprep"),
             tiered("stress", "eco_stress_cell_", "eco_stress_cell_housing", "appliedcreate"),
@@ -79,12 +78,16 @@ public final class OptionalStorageServerProbe {
             tiered("radioactive_chemical", "eco_radioactive_chemical_cell_", "eco_radioactive_chemical_cell_housing", "megacells", "appmek")
         ));
         String[][] external = {{"mana", "appbot"}, {"source", "arseng"}, {"air", "appliedpneumatics"},
-            {"experience", "appex"}, {"soul", "appliedsoul"}, {"matter", "apprep"}, {"stress", "appliedcreate"}};
+            {"soul", "appliedsoul"}, {"matter", "apprep"}, {"stress", "appliedcreate"}};
         for (String[] entry : external) families.add(single(entry[0], "eco_mega_" + entry[0] + "_cell_4g",
             "mega_" + entry[0] + "_cell_housing", "megacells", entry[1]));
-        for (String channel : List.of("item", "fluid", "chemical", "fe", "experience", "source")) {
-            String required = switch (channel) { case "chemical" -> "appmek"; case "fe" -> "appflux";
-                case "experience" -> "appex"; case "source" -> "arseng"; default -> null; };
+        for (String channel : List.of("item", "fluid", "chemical", "fe", "source")) {
+            String required = switch (channel) {
+                case "chemical" -> "appmek";
+                case "fe" -> "appflux";
+                case "source" -> "arseng";
+                default -> null;
+            };
             String[] mods = required == null ? new String[] {"bigger_ae2"} : new String[] {"bigger_ae2", required};
             for (String family : List.of("quantum", "digital_singularity")) families.add(single(channel,
                 "eco_" + family + "_" + channel + "_storage_cell", "eco_" + channel + "_cell_housing", mods));

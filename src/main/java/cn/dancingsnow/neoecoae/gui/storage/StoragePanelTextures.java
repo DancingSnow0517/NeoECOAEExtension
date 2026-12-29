@@ -36,7 +36,7 @@ final class StoragePanelTextures {
     // Marks an unset resource filter; the glyph sits inside the 16px item area.
     static final SpriteTexture EMPTY_FILTER = sprite(240, 0, 16, 16);
     static final SpriteTexture CELL_COLUMN = sprite(0, 52, 16, 52);
-    // Panel snapshots serialize swatch indices. Keep slot 14 for older snapshots.
+    // Panel snapshots serialize swatch indices. Keep slots 6 and 14 for older snapshots.
     private static final int LEGACY_SWATCH = 14;
     private static final int RADIOACTIVE_SWATCH = 15;
     private static final int STRESS_SWATCH = 16;
@@ -145,7 +145,6 @@ final class StoragePanelTextures {
             case "neoecoae:air", "neoecoae:mega_air", "appliedpneumatics:air_type" -> 3;
             case "neoecoae:flux", "neoecoae:mega_energy", "neoecoae:bigger_ae2_fe", "appflux:flux" -> 4;
             case "neoecoae:lightning", "ae2lt:lightning" -> 5;
-            case "neoecoae:experience", "neoecoae:mega_experience", "neoecoae:bigger_ae2_experience", "appex:experience" -> 6;
             case "neoecoae:soul", "neoecoae:mega_soul", "soulplied_energistics:soul", "appliedsoul:soul" -> 7;
             case "neoecoae:source", "neoecoae:mega_source", "neoecoae:bigger_ae2_source", "arseng:source" -> 8;
             case "neoecoae:mana", "neoecoae:mega_mana", "appbot:mana" -> 9;
