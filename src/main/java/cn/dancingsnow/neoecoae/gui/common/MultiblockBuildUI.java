@@ -6,6 +6,7 @@ import cn.dancingsnow.neoecoae.gui.theme.AETextures;
 import cn.dancingsnow.neoecoae.gui.theme.ECOIcon;
 import cn.dancingsnow.neoecoae.gui.theme.NETextures;
 import cn.dancingsnow.neoecoae.multiblock.placement.MultiBlockBuildController;
+import cn.dancingsnow.neoecoae.platform.JdkCompat;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.sync.bindings.impl.DataBindingBuilder;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.texture.SpriteTexture;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.UIElement;
@@ -40,12 +41,21 @@ public final class MultiblockBuildUI {
     public record Elements(UIElement window, Button openButton) {}
 
     public static Elements create(MultiBlockBuildController.Host host, Player player) {
-        MultiBlockBuildController controller = host.getBuildController();
-        return create(new Config(host::getSelectedBuildLength, host.getMinBuildLength(), host.getMaxBuildLength(),
-            length -> controller.setBuildLength(player, length), delta -> controller.changeBuildLength(player, delta),
-            () -> host.isFormed() ? host.isMirrored() : host.isMirrorBuild(), () -> controller.setMirrorBuild(player, !host.isMirrorBuild()),
-            () -> !host.isBuildInProgress() && host.getBuildDefinition() != null,
-            () -> controller.autoBuild(player)), () -> controller.switchMode().ordinal(),
+        var controller = host.getBuildController();
+        int minLength = host.getMinBuildLength();
+        int maxLength = host.getMaxBuildLength();
+        // Match the field's range so client-side validation cannot send an old selection back as an edit.
+        var config = new Config(
+                () -> JdkCompat.clamp(host.getSelectedBuildLength(), minLength, maxLength),
+                minLength, maxLength,
+                length -> controller.setBuildLength(player, length),
+                delta -> controller.changeBuildLength(player, delta),
+                () -> host.isFormed() ? host.isMirrored() : host.isMirrorBuild(),
+                () -> controller.setMirrorBuild(player, !host.isMirrorBuild()),
+                () -> !host.isBuildInProgress() && host.getBuildDefinition() != null,
+                () -> controller.autoBuild(player)
+        );
+        return create(config, () -> controller.switchMode().ordinal(),
                 () -> controller.cycleSwitch(player), host::isFormed);
     }
 

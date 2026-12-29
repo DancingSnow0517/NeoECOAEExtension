@@ -114,8 +114,10 @@ public final class MultiBlockBuildController {
     }
 
     public void changeBuildLength(Player player, int delta) {
-        setBuildLength(player, JdkCompat.clamp(
-            (long) host.getSelectedBuildLength() + delta, host.getMinBuildLength(), host.getMaxBuildLength()));
+        int minLength = host.getMinBuildLength();
+        int maxLength = host.getMaxBuildLength();
+        long current = JdkCompat.clamp(host.getSelectedBuildLength(), minLength, maxLength);
+        setBuildLength(player, JdkCompat.clamp(current + delta, minLength, maxLength));
     }
 
     public void setBuildLength(Player player, int length) {
