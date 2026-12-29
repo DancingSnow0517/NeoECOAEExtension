@@ -78,6 +78,7 @@
     "ae2.menu.CraftingStatusSuspensionMixin",
     "ae2.storage.DigitalSingularityEnergyServiceMixin",
     "minecraft.ServerPlayerRemoteMachineReachMixin",
+    "pattern.PatternStorageHostMixin",
     "storage.ConfigurableCellDriveMixin"
   ],
   "client": [

@@ -59,7 +59,8 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
             return hasTarget(targetClassName);
         }
         return switch (mixin) {
-            case "storage.ConfigurableCellDriveMixin" -> hasMappedDriveMethods(targetClassName);
+            case "pattern.PatternStorageHostMixin" -> hasMappedBlockMethods(targetClassName, false);
+            case "storage.ConfigurableCellDriveMixin" -> hasMappedBlockMethods(targetClassName, true);
             case "ae2.keyreuse.MekanismKeyReuseMixin" -> supportsMekanismKey(targetClassName);
             case "ae2.storage.StorageServiceMixin" ->
                 !hasClassResource("org/gtlcore/gtlcore/integration/ae2/InventorySnapshotVersion.class");
@@ -84,13 +85,13 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
         };
     }
 
-    private static boolean hasMappedDriveMethods(String targetClassName) {
+    private static boolean hasMappedBlockMethods(String targetClassName, boolean requireRemovalCheck) {
         try {
             var node = MixinService.getService().getBytecodeProvider().getClassNode(targetClassName);
             return hasMappedMethod(node, "m_58899_", "getBlockPos", "()Lnet/minecraft/core/BlockPos;")
-                    && hasMappedMethod(node, "m_58901_", "isRemoved", "()Z");
+                    && (!requireRemovalCheck || hasMappedMethod(node, "m_58901_", "isRemoved", "()Z"));
         } catch (ClassNotFoundException | IOException failure) {
-            LoggerFactory.getLogger("neoecoae").warn("Cannot inspect cell drive interface {}", targetClassName, failure);
+            LoggerFactory.getLogger("neoecoae").warn("Cannot inspect mapped methods on {}", targetClassName, failure);
             return false;
         }
     }
