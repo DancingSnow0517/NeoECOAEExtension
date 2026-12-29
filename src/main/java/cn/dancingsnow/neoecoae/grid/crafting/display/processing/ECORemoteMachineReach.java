@@ -41,6 +41,12 @@ public final class ECORemoteMachineReach {
         MARKERS.remove(player);
     }
 
+    /** Only the opening interaction may pass its reach exemption to a new menu. */
+    public static synchronized boolean isOpening(Player player, BlockPos pos) {
+        var marker = MARKERS.get(player);
+        return marker != null && marker.menu == null && marker.level == player.level() && marker.pos.equals(pos);
+    }
+
     /** True while {@code menu} is the menu opened remotely for {@code player}; the server keeps it open past reach. */
     public static synchronized boolean allowsMenu(Player player, AbstractContainerMenu menu) {
         var marker = MARKERS.get(player);

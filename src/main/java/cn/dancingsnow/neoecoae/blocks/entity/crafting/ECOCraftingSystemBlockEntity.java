@@ -28,6 +28,7 @@ import cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity;
 import cn.dancingsnow.neoecoae.config.NEConfig;
 import cn.dancingsnow.neoecoae.grid.crafting.amount.NEMath;
 import cn.dancingsnow.neoecoae.grid.crafting.display.CraftingOutputDisplay;
+import cn.dancingsnow.neoecoae.grid.crafting.display.processing.ECORemoteMachineReach;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.summary.ECOCraftingTaskSummary;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.ECOCraftingThread;
 import cn.dancingsnow.neoecoae.gui.common.ECOModularUI;
@@ -65,6 +66,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerLevel;
@@ -80,9 +82,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluster, ECOCraftingSystemBlockEntity>
-    implements NEManagedBlockEntity, IGridTickable, MultiBlockBuildController.Host {
+    implements NEManagedBlockEntity, IGridTickable, MultiBlockBuildController.Host, BlockUIMenuType.MenuData {
     private static final Logger LOGGER = LoggerFactory.getLogger(NeoECOAE.MOD_ID);
 
+    public static final String REMOTE_MENU = NeoECOAE.MOD_ID + ":remote_crafting_host";
     public static final int MAX_COOLANT = 1_000_000;
     public static final int VIRTUAL_COOLANT_PER_LANE_TICK = 10_000;
     private static final long MODE_SWITCH_NOTICE_DURATION_MS = 3_000L;
@@ -866,6 +869,15 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
         } finally {
             recordPerformanceSample(System.nanoTime() - startNanos);
         }
+    }
+
+    @Override
+    public CompoundTag createMenuData(Player player) {
+        var data = new CompoundTag();
+        if (ECORemoteMachineReach.isOpening(player, worldPosition)) {
+            data.putBoolean(REMOTE_MENU, true);
+        }
+        return data;
     }
 
     public ModularUI createUI(BlockUIMenuType.BlockUIHolder holder) {

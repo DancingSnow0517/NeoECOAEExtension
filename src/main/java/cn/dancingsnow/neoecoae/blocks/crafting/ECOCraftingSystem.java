@@ -62,8 +62,8 @@ public class ECOCraftingSystem extends NEBlock<ECOCraftingSystemBlockEntity> imp
 
     @Override
     public ModularUI createUI(BlockUIMenuType.BlockUIHolder holder) {
-        if (isPlayerCloseEnough(holder.player.level(), holder.pos, holder.player)
-            && holder.player.level().getBlockEntity(holder.pos) instanceof ECOCraftingSystemBlockEntity be) {
+        if (stillValid(holder)
+                && holder.player.level().getBlockEntity(holder.pos) instanceof ECOCraftingSystemBlockEntity be) {
             return be.createUI(holder);
         }
         return null;
@@ -71,8 +71,13 @@ public class ECOCraftingSystem extends NEBlock<ECOCraftingSystemBlockEntity> imp
 
     @Override
     public boolean stillValid(BlockUIMenuType.BlockUIHolder holder) {
+        var level = holder.player.level();
+        // The opening flag is only a client hint. The server checks its own menu binding.
+        if (level.isClientSide && holder.menuData().getBoolean(ECOCraftingSystemBlockEntity.REMOTE_MENU)) {
+            return level.hasChunkAt(holder.pos) && level.getBlockState(holder.pos).getBlock() == this;
+        }
         return BlockUIMenuType.BlockUI.super.stillValid(holder)
-            && isPlayerCloseEnough(holder.player.level(), holder.pos, holder.player);
+                && isPlayerCloseEnough(level, holder.pos, holder.player);
     }
 
     public static boolean isPlayerCloseEnough(Level level, BlockPos pos, Player player) {
