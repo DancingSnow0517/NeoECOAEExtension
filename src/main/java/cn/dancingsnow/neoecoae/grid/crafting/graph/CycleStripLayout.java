@@ -40,8 +40,10 @@ public final class CycleStripLayout implements GraphLayoutEngine {
     @Override
     public GraphLayoutSnapshot layout(ClientCraftingGraph graph, long version) {
         long started = System.nanoTime();
-        List<Integer> inputs = materialIds(graph, graph::isExternalInput);
-        List<Integer> outputs = materialIds(graph, id -> graph.isBoundaryOutput(id) && !graph.isExternalInput(id));
+        var inputs = CircularCycleLayout.materialIds(graph, graph::isExternalInput);
+        var outputs = CircularCycleLayout.materialIds(
+                graph, id -> graph.isBoundaryOutput(id) && !graph.isExternalInput(id)
+        );
         Set<Integer> boundary = new LinkedHashSet<>(inputs);
         boundary.addAll(outputs);
         List<Integer> order = new ArrayList<>(CircularCycleLayout.ringOrder(graph, graph.nodes().keySet().stream()
@@ -127,12 +129,6 @@ public final class CycleStripLayout implements GraphLayoutEngine {
         }
 
         return normalized(graph, boxes, routes, System.nanoTime() - started, version);
-    }
-
-    private static List<Integer> materialIds(ClientCraftingGraph graph, java.util.function.IntPredicate predicate) {
-        return graph.nodes().values().stream()
-            .filter(node -> node.kind() == ClientCraftingGraph.Kind.MATERIAL && predicate.test(node.id()))
-            .map(ClientCraftingGraph.Node::id).sorted().toList();
     }
 
     /** The required output ends the strip, so its output arrow leaves to the right and the loop closes below. */

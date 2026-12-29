@@ -8,6 +8,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntPredicate;
 
 /** Stable circular layout used for one SCC so cycle structure stays visually obvious. */
 public final class CircularCycleLayout implements GraphLayoutEngine {
@@ -81,11 +82,12 @@ public final class CircularCycleLayout implements GraphLayoutEngine {
             System.nanoTime() - started, version);
     }
 
-    private static List<Integer> materialIds(ClientCraftingGraph graph,
-            java.util.function.IntPredicate predicate) {
+    static List<Integer> materialIds(ClientCraftingGraph graph, IntPredicate predicate) {
         return graph.nodes().values().stream()
-            .filter(node -> node.kind() == ClientCraftingGraph.Kind.MATERIAL && predicate.test(node.id()))
-            .map(ClientCraftingGraph.Node::id).sorted().toList();
+                .filter(node -> node.kind() == ClientCraftingGraph.Kind.MATERIAL && predicate.test(node.id()))
+                .map(ClientCraftingGraph.Node::id)
+                .sorted()
+                .toList();
     }
 
     /**
