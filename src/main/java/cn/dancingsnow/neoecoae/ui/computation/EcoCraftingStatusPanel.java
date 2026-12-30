@@ -141,7 +141,7 @@ public final class EcoCraftingStatusPanel {
         TextElement titleLabel = new TextElement();
         titleLabel.addClass("eco-title");
         titleLabel.setText(GuiText.CraftingStatus.text());
-        titleLabel.layout(l -> l.width(134).height(12));
+        titleLabel.layout(l -> l.width(114).height(12));
         titleLabel.setOverflowVisible(false);
 
         TextElement metaLabel = new TextElement();
@@ -150,7 +150,7 @@ public final class EcoCraftingStatusPanel {
         metaLabel.setOverflowVisible(false);
 
         UIElement headerRow = EcoLayout.row(titleLabel, metaLabel)
-            .layout(l -> l.width(INNER_WIDTH).height(12).alignItems(AlignItems.CENTER));
+            .layout(l -> l.width(INNER_WIDTH - 20).height(12).alignItems(AlignItems.CENTER));
         root.addChild(headerRow);
 
         // ---------------------------------------------------------------------
@@ -392,6 +392,14 @@ public final class EcoCraftingStatusPanel {
         });
 
         Button backBtn = EcoSideBar.createIconButton("eco-icon-back");
+        backBtn.layout(l -> l
+            .positionType(TaffyPosition.ABSOLUTE)
+            .right(5)
+            .top(-7)
+            .width(18)
+            .height(20)
+            .paddingAll(0)
+            .display(TaffyDisplay.NONE));
         backBtn.setOnClick(e -> {
             if (e.button == 0) {
                 returnRpc.send();
@@ -400,11 +408,11 @@ public final class EcoCraftingStatusPanel {
         backBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
             Component.translatable("gui.neoecoae.craft_status.return_terminal")
         ));
-        backBtn.layout(l -> l.display(TaffyDisplay.NONE));
 
-        cpuDrawer.addChild(EcoSideBar.leftButtons(List.of(guideBtn, drawerToggleBtn, backBtn)));
+        cpuDrawer.addChild(EcoSideBar.leftButtons(List.of(guideBtn, drawerToggleBtn)));
         root.addChild(cpuDrawer);
         root.addChild(dispatchDrawer);
+        root.addChild(backBtn);
 
         // ---------------------------------------------------------------------
         // State Refresh Handler (Merged Incremental Snapshot -> UI)
