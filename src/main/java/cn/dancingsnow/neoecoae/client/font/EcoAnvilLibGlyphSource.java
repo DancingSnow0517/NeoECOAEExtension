@@ -3,6 +3,7 @@ package cn.dancingsnow.neoecoae.client.font;
 import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.config.NEClientConfig;
 import dev.anvilcraft.lib.v2.font.AnvilLibFont;
+import dev.anvilcraft.lib.v2.font.FontSpec;
 import dev.anvilcraft.lib.v2.font.sdf.SdfTextMetrics;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import java.awt.Font;
@@ -25,7 +26,7 @@ import org.jspecify.annotations.Nullable;
 public final class EcoAnvilLibGlyphSource implements GlyphSource {
     public static final Identifier ID = NeoECOAE.id("anvillib");
 
-    private record FontMetricsEntry(Font awtFont, SdfTextMetrics metrics) {
+    private record FontMetricsEntry(FontSpec spec, Font awtFont, SdfTextMetrics metrics) {
     }
 
     private final int lineHeight;
@@ -77,10 +78,10 @@ public final class EcoAnvilLibGlyphSource implements GlyphSource {
             && this.cachedFamilies.equals(configured)) {
             return;
         }
-        List<Font> fonts = EcoAnvilLibFontBridge.resolveChain(configured);
-        List<FontMetricsEntry> entries = new ArrayList<>(fonts.size());
-        for (Font font : fonts) {
-            entries.add(new FontMetricsEntry(font, new SdfTextMetrics(font, this.lineHeight)));
+        List<FontSpec> specs = EcoAnvilLibFontBridge.resolveChain(configured);
+        List<FontMetricsEntry> entries = new ArrayList<>(specs.size());
+        for (FontSpec spec : specs) {
+            entries.add(new FontMetricsEntry(spec, FontSpec.toAwt(spec), SdfTextMetrics.forFont(spec, this.lineHeight)));
         }
         this.resolvedChain = List.copyOf(entries);
         this.cachedFamilies = List.copyOf(configured);

@@ -1,6 +1,5 @@
 package cn.dancingsnow.neoecoae.client.font;
 
-import java.awt.Font;
 import java.awt.GraphicsEnvironment;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -10,6 +9,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import net.neoforged.fml.ModList;
 import org.jspecify.annotations.Nullable;
 
@@ -67,7 +68,7 @@ public final class EcoFontResolver {
             return false;
         }
         if (isAnvilLibFontLoaded()) {
-            return EcoAnvilLibFontBridge.resolveFont(familyName) != null;
+            return EcoAnvilLibFontBridge.resolveFontSpec(familyName) != null;
         }
         for (String installed : availableSystemFontFamilies()) {
             if (installed.equalsIgnoreCase(familyName.trim())) {
@@ -118,12 +119,15 @@ public final class EcoFontResolver {
     }
 
     /**
-     * Resolves a configured font family or face name to the best Regular-variant AWT {@link Font}.
+     * Resolves a configured font family or face name to the best Regular-variant entry.
      */
-    public static @Nullable Font selectBestFont(
+    public static <T> @Nullable T selectBestFont(
         String requestedName,
-        Map<String, Font> fontByName,
-        Map<String, ? extends Collection<Font>> familyToFonts
+        Map<String, T> fontByName,
+        Collection<String> familyNames,
+        Function<String, ? extends Collection<String>> familyFontNames,
+        Function<T, String> fontName,
+        Predicate<T> isPlain
     ) {
         String query = requestedName.trim();
         if (query.isEmpty()) {
@@ -131,49 +135,84 @@ public final class EcoFontResolver {
         }
 
         // 1. Exact face-name match
-        Font exact = fontByName.get(query);
+        T exact = fontByName.get(query);
         if (exact != null) {
             return exact;
         }
 
         // 2. Exact family-name match (pick Regular variant)
-        Collection<Font> exactFamily = familyToFonts.get(query);
-        if (exactFamily != null && !exactFamily.isEmpty()) {
-            return pickPreferredVariant(exactFamily);
+        List<T> exactFamily = collectNamed(familyFontNames.apply(query), fontByName);
+        if (!exactFamily.isEmpty()) {
+            return pickPreferredVariant(exactFamily, fontName, isPlain);
         }
 
-        // 3. Case-insensitive family-name match in multimap
-        for (var entry : familyToFonts.entrySet()) {
-            if (entry.getKey().equalsIgnoreCase(query) && !entry.getValue().isEmpty()) {
-                return pickPreferredVariant(entry.getValue());
+        // 3. Case-insensitive family-name match
+        for (String family : familyNames) {
+            if (family.equalsIgnoreCase(query)) {
+                List<T> matched = collectNamed(familyFontNames.apply(family), fontByName);
+                if (!matched.isEmpty()) {
+                    return pickPreferredVariant(matched, fontName, isPlain);
+                }
             }
         }
 
-        // 4. Case-insensitive match against AWT Font#getFontName() or Font#getFamily()
-        List<Font> fallbackMatches = new ArrayList<>();
-        for (Font font : fontByName.values()) {
-            if (query.equalsIgnoreCase(font.getFontName())
-                || query.equalsIgnoreCase(font.getFamily())
-                || query.equalsIgnoreCase(font.getFamily(Locale.ENGLISH))
-                || query.equalsIgnoreCase(font.getFontName(Locale.ENGLISH))) {
+        // 4. Case-insensitive face-name match
+        List<T> fallbackMatches = new ArrayList<>();
+        for (var entry : fontByName.entrySet()) {
+            T font = entry.getValue();
+            if (query.equalsIgnoreCase(entry.getKey()) || query.equalsIgnoreCase(fontName.apply(font))) {
                 fallbackMatches.add(font);
             }
         }
         if (!fallbackMatches.isEmpty()) {
-            return pickPreferredVariant(fallbackMatches);
+            return pickPreferredVariant(fallbackMatches, fontName, isPlain);
         }
 
         // 5. Prefix match at word boundaries (e.g. "JetBrains Mono" -> "JetBrains Mono Regular")
-        List<Font> prefixMatches = new ArrayList<>();
-        for (Font font : fontByName.values()) {
-            if (matchesPrefixWord(font.getFontName(), query) || matchesPrefixWord(font.getFamily(), query)) {
+        List<T> prefixMatches = new ArrayList<>();
+        for (var entry : fontByName.entrySet()) {
+            T font = entry.getValue();
+            if (matchesPrefixWord(entry.getKey(), query) || matchesPrefixWord(fontName.apply(font), query)) {
                 prefixMatches.add(font);
             }
         }
-        return prefixMatches.isEmpty() ? null : pickPreferredVariant(prefixMatches);
+        for (String family : familyNames) {
+            if (matchesPrefixWord(family, query)) {
+                prefixMatches.addAll(collectNamed(familyFontNames.apply(family), fontByName));
+            }
+        }
+        return prefixMatches.isEmpty() ? null : pickPreferredVariant(prefixMatches, fontName, isPlain);
     }
 
-    private static boolean matchesPrefixWord(@Nullable String candidate, String preferred) {
+    static <T> @Nullable T pickPreferredVariant(
+        Collection<T> candidates,
+        Function<T, String> fontName,
+        Predicate<T> isPlain
+    ) {
+        return candidates.stream()
+            .min(
+                Comparator.comparingInt((T font) -> variantRank(fontName.apply(font), isPlain.test(font)))
+                    .thenComparingInt(font -> fontName.apply(font).length())
+                    .thenComparing(fontName)
+            )
+            .orElse(null);
+    }
+
+    private static <T> List<T> collectNamed(@Nullable Collection<String> names, Map<String, T> fontByName) {
+        if (names == null || names.isEmpty()) {
+            return List.of();
+        }
+        List<T> resolved = new ArrayList<>(names.size());
+        for (String name : names) {
+            T font = fontByName.get(name);
+            if (font != null) {
+                resolved.add(font);
+            }
+        }
+        return resolved;
+    }
+
+    static boolean matchesPrefixWord(@Nullable String candidate, String preferred) {
         if (candidate == null || candidate.length() < preferred.length()) {
             return false;
         }
@@ -187,22 +226,12 @@ public final class EcoFontResolver {
         return next == ' ' || next == '-' || next == '_';
     }
 
-    private static @Nullable Font pickPreferredVariant(Collection<Font> candidates) {
-        return candidates.stream()
-            .min(
-                Comparator.comparingInt(EcoFontResolver::variantRank)
-                    .thenComparingInt(font -> font.getFontName().length())
-                    .thenComparing(font -> font.getFontName())
-            )
-            .orElse(null);
-    }
-
-    private static int variantRank(Font font) {
-        String lowerName = font.getFontName().toLowerCase(Locale.ROOT);
+    private static int variantRank(String name, boolean plain) {
+        String lowerName = name.toLowerCase(Locale.ROOT);
         if (lowerName.endsWith(" regular") || lowerName.endsWith("-regular") || lowerName.contains("常规")) {
             return 0;
         }
-        if (font.getStyle() == Font.PLAIN) {
+        if (plain) {
             for (String token : NON_REGULAR_STYLE_TOKENS) {
                 if (lowerName.contains(token)) {
                     return 2;

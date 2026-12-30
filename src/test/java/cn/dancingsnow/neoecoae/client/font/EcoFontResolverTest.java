@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import cn.dancingsnow.neoecoae.config.NEClientConfig;
-import java.awt.Font;
+import dev.anvilcraft.lib.v2.font.FontSpec;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -35,21 +35,44 @@ class EcoFontResolverTest {
 
     @Test
     void selectBestFontResolvesFamilyAndPrefersRegularVariant() {
-        Font bold = new Font("Dialog", Font.BOLD, 12);
-        Font plain = new Font("Dialog", Font.PLAIN, 12);
-        Map<String, Font> byName = Map.of(
+        FontSpec bold = new FontSpec("TestMono Bold", FontSpec.BOLD, 12);
+        FontSpec plain = new FontSpec("TestMono Regular", FontSpec.PLAIN, 12);
+        Map<String, FontSpec> byName = Map.of(
             "TestMono Bold", bold,
             "TestMono Regular", plain
         );
-        Map<String, List<Font>> byFamily = Map.of(
-            "TestMono", List.of(bold, plain)
+        Map<String, List<String>> familyMembers = Map.of(
+            "TestMono", List.of("TestMono Bold", "TestMono Regular")
         );
 
-        assertEquals(plain, EcoFontResolver.selectBestFont("TestMono Regular", byName, byFamily));
-        assertEquals(plain, EcoFontResolver.selectBestFont("TestMono", byName, byFamily));
-        assertEquals(plain, EcoFontResolver.selectBestFont("testmono", byName, byFamily));
-        assertNotNull(EcoFontResolver.selectBestFont("  testmono  ", byName, byFamily));
-        assertNull(EcoFontResolver.selectBestFont("NonExistentFontFamily", byName, byFamily));
+        assertEquals(
+            plain,
+            EcoFontResolver.selectBestFont(
+                "TestMono Regular", byName, familyMembers.keySet(), familyMembers::get, FontSpec::name, s -> s.style() == FontSpec.PLAIN
+            )
+        );
+        assertEquals(
+            plain,
+            EcoFontResolver.selectBestFont(
+                "TestMono", byName, familyMembers.keySet(), familyMembers::get, FontSpec::name, s -> s.style() == FontSpec.PLAIN
+            )
+        );
+        assertEquals(
+            plain,
+            EcoFontResolver.selectBestFont(
+                "testmono", byName, familyMembers.keySet(), familyMembers::get, FontSpec::name, s -> s.style() == FontSpec.PLAIN
+            )
+        );
+        assertNotNull(
+            EcoFontResolver.selectBestFont(
+                "  testmono  ", byName, familyMembers.keySet(), familyMembers::get, FontSpec::name, s -> s.style() == FontSpec.PLAIN
+            )
+        );
+        assertNull(
+            EcoFontResolver.selectBestFont(
+                "NonExistentFontFamily", byName, familyMembers.keySet(), familyMembers::get, FontSpec::name, s -> s.style() == FontSpec.PLAIN
+            )
+        );
     }
 
     @Test
