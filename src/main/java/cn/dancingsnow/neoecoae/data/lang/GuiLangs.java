@@ -170,6 +170,18 @@ final class GuiLangs {
         provider.add("gui.neoecoae.storage.host.resource_distribution", "Resource distribution");
         provider.add("gui.neoecoae.storage.host.resource_share", "%s: %s B (%s)");
         provider.add("gui.neoecoae.storage.host.unknown_channel", "Unknown");
+        provider.add("itemGroup.neoecoae.section.materials", "Materials & Blocks");
+        provider.add("itemGroup.neoecoae.section.materials.desc", "Ores, alloys, casings, energized crystals, processors, and coolants");
+        provider.add("itemGroup.neoecoae.section.workstation", "Integrated Workstation");
+        provider.add("itemGroup.neoecoae.section.workstation.desc", "Integrated Working Station and Large Workstation multiblock modules");
+        provider.add("itemGroup.neoecoae.section.storage", "Storage Subsystem");
+        provider.add("itemGroup.neoecoae.section.storage.desc", "ECO Storage Subsystems, drives, energy cells, components, and storage matrices");
+        provider.add("itemGroup.neoecoae.section.crafting", "Crafting Subsystem");
+        provider.add("itemGroup.neoecoae.section.crafting.desc", "ECO Crafting Subsystems, parallel cores, pattern buses, workers, and hatches");
+        provider.add("itemGroup.neoecoae.section.computation", "Computation Subsystem");
+        provider.add("itemGroup.neoecoae.section.computation.desc", "ECO Computation Subsystems, threading & parallel cores, cooling, and cells");
+        provider.add("itemGroup.neoecoae.section.tools", "Tools");
+        provider.add("itemGroup.neoecoae.section.tools.desc", "Aluminum, Aluminum Alloy, Tungsten, and Black Tungsten Alloy tools");
         provider.add("gui.neoecoae.storage.host.domain_normal", "Storage Domain: Normal");
         provider.add("gui.neoecoae.storage.host.domain_infinite", "Storage Domain: Infinite");
         provider.add("gui.neoecoae.storage.host.missing_components", "Need %s more Infinite Storage Components");

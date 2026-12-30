@@ -12,6 +12,7 @@ import cn.dancingsnow.neoecoae.api.storage.KeyedEcoCellType;
 import cn.dancingsnow.neoecoae.api.storage.PrimaryEcoCellType;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import cn.dancingsnow.neoecoae.client.color.EcoCellStateTintSource;
+import cn.dancingsnow.neoecoae.content.NECreativeTabs;
 import cn.dancingsnow.neoecoae.content.NETiers;
 import cn.dancingsnow.neoecoae.content.core.CoreItems;
 import cn.dancingsnow.neoecoae.content.storage.StorageContent;
@@ -87,7 +88,7 @@ public final class AppMekIntegration implements IEcoIntegration {
         cellTypeChemical = chemicalType;
 
         ItemEntry<Item> housing = REGISTRUM
-            .ecoItem("eco_chemical_cell_housing", Item::new)
+            .item("eco_chemical_cell_housing", Item::new)
             .lang("ECO Storage Matrix Housing (Chemical)")
             .model(() -> (ctx, prov) -> prov.itemModelOutput.accept(
                 ctx.get(),
@@ -97,15 +98,15 @@ public final class AppMekIntegration implements IEcoIntegration {
                     prov.modelOutput
                 ))
             ))
-            .addAfter(() -> StorageContent.ECO_FLUID_CELL_HOUSING)
+            .tabAddAfter(NECreativeTabs.MAIN_KEY, () -> StorageContent.ECO_FLUID_CELL_HOUSING)
             .register();
         ecoChemicalCellHousing = housing;
 
         ItemEntry<EcoChemicalStorageCellItem> cell16m = REGISTRUM
-            .ecoItem("eco_chemical_storage_cell_16m", p -> new EcoChemicalStorageCellItem(p.rarity(Rarity.COMMON), NETiers.L4, chemicalType))
+            .item("eco_chemical_storage_cell_16m", p -> new EcoChemicalStorageCellItem(p.rarity(Rarity.COMMON), NETiers.L4, chemicalType))
             .lang("ECO - LE4 Storage Matrix (Chemical)")
             .model(() -> chemicalCellModel("cell_light_l4"))
-            .addBefore(() -> StorageContent.ECO_INFINITE_ITEM_CELL)
+            .tabAddBefore(NECreativeTabs.MAIN_KEY, () -> StorageContent.ECO_INFINITE_ITEM_CELL)
             .register();
         ItemEntry<EcoChemicalStorageCellItem> cell64m = registerChemicalCell(
             "eco_chemical_storage_cell_64m",
@@ -161,10 +162,10 @@ public final class AppMekIntegration implements IEcoIntegration {
         Supplier<? extends ItemLike> anchor
     ) {
         return REGISTRUM
-            .ecoItem(id, p -> new EcoChemicalStorageCellItem(p.rarity(rarity), tier, cellType))
+            .item(id, p -> new EcoChemicalStorageCellItem(p.rarity(rarity), tier, cellType))
             .lang(englishName)
             .model(() -> chemicalCellModel(lightTexture))
-            .addAfter(anchor)
+            .tabAddAfter(NECreativeTabs.MAIN_KEY, anchor)
             .register();
     }
 

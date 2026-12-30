@@ -1,5 +1,7 @@
 package cn.dancingsnow.neoecoae.content;
 
+import static cn.dancingsnow.neoecoae.NeoECOAE.REGISTRUM;
+
 import cn.dancingsnow.neoecoae.api.registry.NERegistries;
 import cn.dancingsnow.neoecoae.content.computation.ComputationContent;
 import cn.dancingsnow.neoecoae.content.core.CoreBlocks;
@@ -34,14 +36,21 @@ public final class NEContent {
         NETiers.init();
         NEDataComponents.init();
         NERecipes.init();
+        REGISTRUM.defaultCreativeTabSection(NECreativeTabs.MATERIALS);
         CoreBlocks.init();
         CoreItems.init();
-        CoreTools.init();
         CoreFluids.init();
+        REGISTRUM.defaultCreativeTabSection(NECreativeTabs.WORKSTATION);
         WorkstationContent.init();
+        REGISTRUM.defaultCreativeTabSection(NECreativeTabs.STORAGE);
         StorageContent.init();
+        REGISTRUM.defaultCreativeTabSection(NECreativeTabs.CRAFTING);
         CraftingContent.init();
+        REGISTRUM.defaultCreativeTabSection(NECreativeTabs.COMPUTATION);
         ComputationContent.init();
+        REGISTRUM.defaultCreativeTabSection(NECreativeTabs.TOOLS);
+        CoreTools.init();
+        REGISTRUM.defaultCreativeTabSection(null);
         NEWorldgen.init();
         NELangData.init();
         NERecipeData.init();

@@ -74,8 +74,206 @@ import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
  */
 public final class CraftingContent {
     // -------------------------------------------------------------------------
-    // 1. Crafting Multiblock Blocks
+    // 1. Crafting Multiblock Blocks (Hosts first, then multiblock members)
     // -------------------------------------------------------------------------
+    public static final BlockEntry<EcoCraftingSystemBlock> CRAFTING_SYSTEM_L4 = craftingHostBlock(
+        "crafting_system_l4", "ECO - F4 Crafting Subsystem Host", "l4", Rarity.UNCOMMON, false, NETiers.L4,
+        () -> CraftingContent.CRAFTING_SYSTEM_L4_BE.get()
+    );
+
+    public static final BlockEntry<EcoCraftingSystemBlock> CRAFTING_SYSTEM_L6 = craftingHostBlock(
+        "crafting_system_l6", "ECO - F6 Crafting Subsystem Host", "l6", Rarity.RARE, false, NETiers.L6,
+        () -> CraftingContent.CRAFTING_SYSTEM_L6_BE.get()
+    );
+
+    public static final BlockEntry<EcoCraftingSystemBlock> CRAFTING_SYSTEM_L9 = craftingHostBlock(
+        "crafting_system_l9", "ECO - F9 Crafting Subsystem Host", "l9", Rarity.EPIC, true, NETiers.L9,
+        () -> CraftingContent.CRAFTING_SYSTEM_L9_BE.get()
+    );
+
+    public static final BlockEntry<EcoCraftingParallelCoreBlock> CRAFTING_PARALLEL_CORE_L4 = parallelCoreBlock(
+        "crafting_parallel_core_l4", "ECO - FT4 Parallel Core", "l4", Rarity.UNCOMMON, NETiers.L4,
+        () -> CraftingContent.CRAFTING_PARALLEL_CORE_L4_BE.get()
+    );
+
+    public static final BlockEntry<EcoCraftingParallelCoreBlock> CRAFTING_PARALLEL_CORE_L6 = parallelCoreBlock(
+        "crafting_parallel_core_l6", "ECO - FT6 Parallel Core", "l6", Rarity.RARE, NETiers.L6,
+        () -> CraftingContent.CRAFTING_PARALLEL_CORE_L6_BE.get()
+    );
+
+    public static final BlockEntry<EcoCraftingParallelCoreBlock> CRAFTING_PARALLEL_CORE_L9 = parallelCoreBlock(
+        "crafting_parallel_core_l9", "ECO - FT9 Parallel Core", "l9", Rarity.EPIC, NETiers.L9,
+        () -> CraftingContent.CRAFTING_PARALLEL_CORE_L9_BE.get()
+    );
+
+    public static final BlockEntry<EcoCraftingPatternBusBlock> CRAFTING_PATTERN_BUS = REGISTRUM
+        .block("crafting_pattern_bus", EcoCraftingPatternBusBlock::new)
+        .initialProperties(() -> Blocks.IRON_BLOCK)
+        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops())
+        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
+        .lang("ECO - FD Smart Pattern Bus")
+        .blockstate(() -> (ctx, prov) -> {
+            Identifier offId = NeoECOAE.id("block/crafting_pattern_bus");
+            Identifier formedId = NeoECOAE.id("block/crafting_pattern_bus_formed");
+            prov.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(ctx.get())
+                    .with(PropertyDispatch.initial(EcoCraftingPatternBusBlock.FORMED)
+                        .select(false, BlockModelGenerators.plainVariant(offId))
+                        .select(true, BlockModelGenerators.plainVariant(formedId)))
+                    .with(BlockModelGenerators.ROTATION_HORIZONTAL_FACING)
+            );
+            prov.registerSimpleItemModel(ctx.get(), offId);
+        })
+        .item()
+        .properties(p -> p.rarity(Rarity.RARE))
+        .model(() -> NonNullBiConsumer.noop())
+        .build()
+        .register();
+
+    public static final BlockEntry<EcoCraftingWorkerBlock> CRAFTING_WORKER = REGISTRUM
+        .block("crafting_worker", p -> new EcoCraftingWorkerBlock(p, false))
+        .initialProperties(() -> Blocks.IRON_BLOCK)
+        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops())
+        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
+        .lang("ECO - FX Worker")
+        .blockstate(() -> (ctx, prov) -> {
+            Identifier offId = NeoECOAE.id("block/crafting_worker");
+            MultiVariant off = BlockModelGenerators.plainVariant(offId);
+            MultiVariant formed = BlockModelGenerators.plainVariant(NeoECOAE.id("block/crafting_worker_formed"));
+            MultiVariant working = BlockModelGenerators.plainVariant(NeoECOAE.id("block/crafting_worker_working"));
+            prov.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(ctx.get())
+                    .with(PropertyDispatch.initial(EcoCraftingWorkerBlock.FORMED, EcoCraftingWorkerBlock.WORKING)
+                        .generate((isFormed, isWorking) -> isWorking ? working : (isFormed ? formed : off)))
+                    .with(BlockModelGenerators.ROTATION_HORIZONTAL_FACING)
+            );
+            prov.registerSimpleItemModel(ctx.get(), offId);
+        })
+        .item()
+        .properties(p -> p.rarity(Rarity.RARE))
+        .model(() -> NonNullBiConsumer.noop())
+        .build()
+        .register();
+
+    public static final BlockEntry<EcoCraftingWorkerBlock> FX_MONITOR_CORE = REGISTRUM
+        .block("fx_monitor_core", p -> new EcoCraftingWorkerBlock(p, true))
+        .initialProperties(() -> Blocks.IRON_BLOCK)
+        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops())
+        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
+        .lang("ECO - FX Monitor Core")
+        .blockstate(() -> (ctx, prov) -> {
+            Identifier offId = NeoECOAE.id("block/crafting_monitor");
+            MultiVariant off = BlockModelGenerators.plainVariant(offId);
+            MultiVariant formed = BlockModelGenerators.plainVariant(NeoECOAE.id("block/crafting_monitor_formed"));
+            MultiVariant working = BlockModelGenerators.plainVariant(NeoECOAE.id("block/crafting_monitor_working"));
+            prov.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(ctx.get())
+                    .with(PropertyDispatch.initial(EcoCraftingWorkerBlock.FORMED, EcoCraftingWorkerBlock.WORKING)
+                        .generate((isFormed, isWorking) -> isWorking ? working : (isFormed ? formed : off)))
+                    .with(BlockModelGenerators.ROTATION_HORIZONTAL_FACING)
+            );
+            prov.registerSimpleItemModel(ctx.get(), offId);
+        })
+        .item()
+        .properties(p -> p.rarity(Rarity.EPIC))
+        .model(() -> NonNullBiConsumer.noop())
+        .build()
+        .register();
+
+    public static final BlockEntry<EcoCraftingNetworkSwitchBlock> CRAFTING_NETWORK_SWITCH = REGISTRUM
+        .block("crafting_network_switch", p -> new EcoCraftingNetworkSwitchBlock(p, false))
+        .initialProperties(() -> Blocks.IRON_BLOCK)
+        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops().noOcclusion())
+        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
+        .lang("ECO Crafting Subsystem Network Switch Module")
+        .blockstate(() -> (ctx, prov) -> {
+            Identifier modelId = NeoECOAE.id("block/crafting_network_switch");
+            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
+            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
+            prov.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(ctx.get())
+                    .with(PropertyDispatch.initial(EcoCraftingNetworkSwitchBlock.FORMED)
+                        .select(false, visible)
+                        .select(true, hidden))
+            );
+            prov.registerSimpleItemModel(ctx.get(), modelId);
+        })
+        .item()
+        .properties(p -> p.rarity(Rarity.RARE))
+        .model(() -> NonNullBiConsumer.noop())
+        .build()
+        .register();
+
+    public static final BlockEntry<EcoCraftingNetworkSwitchBlock> CRAFTING_HIGH_ENERGY_NETWORK_SWITCH = REGISTRUM
+        .block("crafting_high_energy_network_switch", p -> new EcoCraftingNetworkSwitchBlock(p, true))
+        .initialProperties(() -> Blocks.IRON_BLOCK)
+        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops().noOcclusion())
+        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
+        .lang("ECO Crafting Subsystem High-Energy Network Switch Module")
+        .blockstate(() -> (ctx, prov) -> {
+            Identifier modelId = NeoECOAE.id("block/crafting_high_energy_network_switch");
+            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
+            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
+            prov.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(ctx.get())
+                    .with(PropertyDispatch.initial(EcoCraftingNetworkSwitchBlock.FORMED)
+                        .select(false, visible)
+                        .select(true, hidden))
+            );
+            prov.registerSimpleItemModel(ctx.get(), modelId);
+        })
+        .item()
+        .properties(p -> p.rarity(Rarity.EPIC))
+        .model(() -> NonNullBiConsumer.noop())
+        .build()
+        .register();
+
+    public static final BlockEntry<EcoFluidHatchBlock> INPUT_HATCH = REGISTRUM
+        .block("input_hatch", p -> new EcoFluidHatchBlock(p, EcoFluidHatchBlock.Kind.INPUT))
+        .initialProperties(() -> Blocks.IRON_BLOCK)
+        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops().noOcclusion())
+        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
+        .lang("ECO Fluid Input Hatch")
+        .blockstate(() -> (ctx, prov) -> {
+            Identifier modelId = NeoECOAE.id("block/input_hatch");
+            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
+            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
+            prov.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(ctx.get())
+                    .with(PropertyDispatch.initial(EcoFluidHatchBlock.FORMED)
+                        .select(false, visible)
+                        .select(true, hidden))
+            );
+            prov.registerSimpleItemModel(ctx.get(), modelId);
+        })
+        .item()
+        .model(() -> NonNullBiConsumer.noop())
+        .build()
+        .register();
+
+    public static final BlockEntry<EcoFluidHatchBlock> OUTPUT_HATCH = REGISTRUM
+        .block("output_hatch", p -> new EcoFluidHatchBlock(p, EcoFluidHatchBlock.Kind.OUTPUT))
+        .initialProperties(() -> Blocks.IRON_BLOCK)
+        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops().noOcclusion())
+        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
+        .lang("ECO Fluid Output Hatch")
+        .blockstate(() -> (ctx, prov) -> {
+            Identifier modelId = NeoECOAE.id("block/output_hatch");
+            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
+            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
+            prov.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(ctx.get())
+                    .with(PropertyDispatch.initial(EcoFluidHatchBlock.FORMED)
+                        .select(false, visible)
+                        .select(true, hidden))
+            );
+            prov.registerSimpleItemModel(ctx.get(), modelId);
+        })
+        .item()
+        .model(() -> NonNullBiConsumer.noop())
+        .build()
+        .register();
+
     public static final BlockEntry<EcoCraftingCasingBlock> CRAFTING_CASING = REGISTRUM
         .block("crafting_casing", EcoCraftingCasingBlock::new)
         .initialProperties(() -> Blocks.IRON_BLOCK)
@@ -150,204 +348,6 @@ public final class CraftingContent {
         .model(() -> NonNullBiConsumer.noop())
         .build()
         .register();
-
-    public static final BlockEntry<EcoFluidHatchBlock> INPUT_HATCH = REGISTRUM
-        .block("input_hatch", p -> new EcoFluidHatchBlock(p, EcoFluidHatchBlock.Kind.INPUT))
-        .initialProperties(() -> Blocks.IRON_BLOCK)
-        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops().noOcclusion())
-        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
-        .lang("ECO Fluid Input Hatch")
-        .blockstate(() -> (ctx, prov) -> {
-            Identifier modelId = NeoECOAE.id("block/input_hatch");
-            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
-            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
-            prov.blockStateOutput.accept(
-                MultiVariantGenerator.dispatch(ctx.get())
-                    .with(PropertyDispatch.initial(EcoFluidHatchBlock.FORMED)
-                        .select(false, visible)
-                        .select(true, hidden))
-            );
-            prov.registerSimpleItemModel(ctx.get(), modelId);
-        })
-        .item()
-        .model(() -> NonNullBiConsumer.noop())
-        .build()
-        .register();
-
-    public static final BlockEntry<EcoFluidHatchBlock> OUTPUT_HATCH = REGISTRUM
-        .block("output_hatch", p -> new EcoFluidHatchBlock(p, EcoFluidHatchBlock.Kind.OUTPUT))
-        .initialProperties(() -> Blocks.IRON_BLOCK)
-        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops().noOcclusion())
-        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
-        .lang("ECO Fluid Output Hatch")
-        .blockstate(() -> (ctx, prov) -> {
-            Identifier modelId = NeoECOAE.id("block/output_hatch");
-            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
-            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
-            prov.blockStateOutput.accept(
-                MultiVariantGenerator.dispatch(ctx.get())
-                    .with(PropertyDispatch.initial(EcoFluidHatchBlock.FORMED)
-                        .select(false, visible)
-                        .select(true, hidden))
-            );
-            prov.registerSimpleItemModel(ctx.get(), modelId);
-        })
-        .item()
-        .model(() -> NonNullBiConsumer.noop())
-        .build()
-        .register();
-
-    public static final BlockEntry<EcoCraftingNetworkSwitchBlock> CRAFTING_NETWORK_SWITCH = REGISTRUM
-        .block("crafting_network_switch", p -> new EcoCraftingNetworkSwitchBlock(p, false))
-        .initialProperties(() -> Blocks.IRON_BLOCK)
-        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops().noOcclusion())
-        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
-        .lang("ECO Crafting Subsystem Network Switch Module")
-        .blockstate(() -> (ctx, prov) -> {
-            Identifier modelId = NeoECOAE.id("block/crafting_network_switch");
-            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
-            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
-            prov.blockStateOutput.accept(
-                MultiVariantGenerator.dispatch(ctx.get())
-                    .with(PropertyDispatch.initial(EcoCraftingNetworkSwitchBlock.FORMED)
-                        .select(false, visible)
-                        .select(true, hidden))
-            );
-            prov.registerSimpleItemModel(ctx.get(), modelId);
-        })
-        .item()
-        .properties(p -> p.rarity(Rarity.RARE))
-        .model(() -> NonNullBiConsumer.noop())
-        .build()
-        .register();
-
-    public static final BlockEntry<EcoCraftingNetworkSwitchBlock> CRAFTING_HIGH_ENERGY_NETWORK_SWITCH = REGISTRUM
-        .block("crafting_high_energy_network_switch", p -> new EcoCraftingNetworkSwitchBlock(p, true))
-        .initialProperties(() -> Blocks.IRON_BLOCK)
-        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops().noOcclusion())
-        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
-        .lang("ECO Crafting Subsystem High-Energy Network Switch Module")
-        .blockstate(() -> (ctx, prov) -> {
-            Identifier modelId = NeoECOAE.id("block/crafting_high_energy_network_switch");
-            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
-            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
-            prov.blockStateOutput.accept(
-                MultiVariantGenerator.dispatch(ctx.get())
-                    .with(PropertyDispatch.initial(EcoCraftingNetworkSwitchBlock.FORMED)
-                        .select(false, visible)
-                        .select(true, hidden))
-            );
-            prov.registerSimpleItemModel(ctx.get(), modelId);
-        })
-        .item()
-        .properties(p -> p.rarity(Rarity.EPIC))
-        .model(() -> NonNullBiConsumer.noop())
-        .build()
-        .register();
-
-    public static final BlockEntry<EcoCraftingWorkerBlock> CRAFTING_WORKER = REGISTRUM
-        .block("crafting_worker", p -> new EcoCraftingWorkerBlock(p, false))
-        .initialProperties(() -> Blocks.IRON_BLOCK)
-        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops())
-        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
-        .lang("ECO - FX Worker")
-        .blockstate(() -> (ctx, prov) -> {
-            Identifier offId = NeoECOAE.id("block/crafting_worker");
-            MultiVariant off = BlockModelGenerators.plainVariant(offId);
-            MultiVariant formed = BlockModelGenerators.plainVariant(NeoECOAE.id("block/crafting_worker_formed"));
-            MultiVariant working = BlockModelGenerators.plainVariant(NeoECOAE.id("block/crafting_worker_working"));
-            prov.blockStateOutput.accept(
-                MultiVariantGenerator.dispatch(ctx.get())
-                    .with(PropertyDispatch.initial(EcoCraftingWorkerBlock.FORMED, EcoCraftingWorkerBlock.WORKING)
-                        .generate((isFormed, isWorking) -> isWorking ? working : (isFormed ? formed : off)))
-                    .with(BlockModelGenerators.ROTATION_HORIZONTAL_FACING)
-            );
-            prov.registerSimpleItemModel(ctx.get(), offId);
-        })
-        .item()
-        .properties(p -> p.rarity(Rarity.RARE))
-        .model(() -> NonNullBiConsumer.noop())
-        .build()
-        .register();
-
-    public static final BlockEntry<EcoCraftingWorkerBlock> FX_MONITOR_CORE = REGISTRUM
-        .block("fx_monitor_core", p -> new EcoCraftingWorkerBlock(p, true))
-        .initialProperties(() -> Blocks.IRON_BLOCK)
-        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops())
-        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
-        .lang("ECO - FX Monitor Core")
-        .blockstate(() -> (ctx, prov) -> {
-            Identifier offId = NeoECOAE.id("block/crafting_monitor");
-            MultiVariant off = BlockModelGenerators.plainVariant(offId);
-            MultiVariant formed = BlockModelGenerators.plainVariant(NeoECOAE.id("block/crafting_monitor_formed"));
-            MultiVariant working = BlockModelGenerators.plainVariant(NeoECOAE.id("block/crafting_monitor_working"));
-            prov.blockStateOutput.accept(
-                MultiVariantGenerator.dispatch(ctx.get())
-                    .with(PropertyDispatch.initial(EcoCraftingWorkerBlock.FORMED, EcoCraftingWorkerBlock.WORKING)
-                        .generate((isFormed, isWorking) -> isWorking ? working : (isFormed ? formed : off)))
-                    .with(BlockModelGenerators.ROTATION_HORIZONTAL_FACING)
-            );
-            prov.registerSimpleItemModel(ctx.get(), offId);
-        })
-        .item()
-        .properties(p -> p.rarity(Rarity.EPIC))
-        .model(() -> NonNullBiConsumer.noop())
-        .build()
-        .register();
-
-    public static final BlockEntry<EcoCraftingPatternBusBlock> CRAFTING_PATTERN_BUS = REGISTRUM
-        .block("crafting_pattern_bus", EcoCraftingPatternBusBlock::new)
-        .initialProperties(() -> Blocks.IRON_BLOCK)
-        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops())
-        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
-        .lang("ECO - FD Smart Pattern Bus")
-        .blockstate(() -> (ctx, prov) -> {
-            Identifier offId = NeoECOAE.id("block/crafting_pattern_bus");
-            Identifier formedId = NeoECOAE.id("block/crafting_pattern_bus_formed");
-            prov.blockStateOutput.accept(
-                MultiVariantGenerator.dispatch(ctx.get())
-                    .with(PropertyDispatch.initial(EcoCraftingPatternBusBlock.FORMED)
-                        .select(false, BlockModelGenerators.plainVariant(offId))
-                        .select(true, BlockModelGenerators.plainVariant(formedId)))
-                    .with(BlockModelGenerators.ROTATION_HORIZONTAL_FACING)
-            );
-            prov.registerSimpleItemModel(ctx.get(), offId);
-        })
-        .item()
-        .properties(p -> p.rarity(Rarity.RARE))
-        .model(() -> NonNullBiConsumer.noop())
-        .build()
-        .register();
-
-    public static final BlockEntry<EcoCraftingParallelCoreBlock> CRAFTING_PARALLEL_CORE_L4 = parallelCoreBlock(
-        "crafting_parallel_core_l4", "ECO - FT4 Parallel Core", "l4", Rarity.UNCOMMON, NETiers.L4,
-        () -> CraftingContent.CRAFTING_PARALLEL_CORE_L4_BE.get()
-    );
-
-    public static final BlockEntry<EcoCraftingParallelCoreBlock> CRAFTING_PARALLEL_CORE_L6 = parallelCoreBlock(
-        "crafting_parallel_core_l6", "ECO - FT6 Parallel Core", "l6", Rarity.RARE, NETiers.L6,
-        () -> CraftingContent.CRAFTING_PARALLEL_CORE_L6_BE.get()
-    );
-
-    public static final BlockEntry<EcoCraftingParallelCoreBlock> CRAFTING_PARALLEL_CORE_L9 = parallelCoreBlock(
-        "crafting_parallel_core_l9", "ECO - FT9 Parallel Core", "l9", Rarity.EPIC, NETiers.L9,
-        () -> CraftingContent.CRAFTING_PARALLEL_CORE_L9_BE.get()
-    );
-
-    public static final BlockEntry<EcoCraftingSystemBlock> CRAFTING_SYSTEM_L4 = craftingHostBlock(
-        "crafting_system_l4", "ECO - F4 Crafting Subsystem Host", "l4", Rarity.UNCOMMON, false, NETiers.L4,
-        () -> CraftingContent.CRAFTING_SYSTEM_L4_BE.get()
-    );
-
-    public static final BlockEntry<EcoCraftingSystemBlock> CRAFTING_SYSTEM_L6 = craftingHostBlock(
-        "crafting_system_l6", "ECO - F6 Crafting Subsystem Host", "l6", Rarity.RARE, false, NETiers.L6,
-        () -> CraftingContent.CRAFTING_SYSTEM_L6_BE.get()
-    );
-
-    public static final BlockEntry<EcoCraftingSystemBlock> CRAFTING_SYSTEM_L9 = craftingHostBlock(
-        "crafting_system_l9", "ECO - F9 Crafting Subsystem Host", "l9", Rarity.EPIC, true, NETiers.L9,
-        () -> CraftingContent.CRAFTING_SYSTEM_L9_BE.get()
-    );
 
     // -------------------------------------------------------------------------
     // 3. Block Entities

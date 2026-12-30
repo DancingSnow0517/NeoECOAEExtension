@@ -52,7 +52,7 @@ public final class CoreBlocks {
     // Ores & metal/alloy storage blocks
     public static final BlockEntry<Block> ALUMINUM_ORE = ore(
         "aluminum_ore", BlockTags.NEEDS_IRON_TOOL, NETags.Blocks.ALUMINUM_ORE, NETags.Items.ALUMINUM_ORE,
-        CoreItems.RAW_ALUMINUM_ORE::get
+        () -> CoreItems.RAW_ALUMINUM_ORE.get()
     );
     public static final BlockEntry<Block> RAW_ALUMINUM_BLOCK = storageBlock(
         "raw_aluminum_block", () -> Blocks.RAW_IRON_BLOCK, BlockTags.NEEDS_IRON_TOOL,
@@ -65,7 +65,7 @@ public final class CoreBlocks {
 
     public static final BlockEntry<Block> TUNGSTEN_ORE = ore(
         "tungsten_ore", BlockTags.NEEDS_DIAMOND_TOOL, NETags.Blocks.TUNGSTEN_ORE, NETags.Items.TUNGSTEN_ORE,
-        CoreItems.RAW_TUNGSTEN_ORE::get
+        () -> CoreItems.RAW_TUNGSTEN_ORE.get()
     );
     public static final BlockEntry<Block> RAW_TUNGSTEN_BLOCK = storageBlock(
         "raw_tungsten_block", () -> Blocks.RAW_IRON_BLOCK, BlockTags.NEEDS_DIAMOND_TOOL,

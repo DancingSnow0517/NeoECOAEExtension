@@ -50,65 +50,111 @@ import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 public final class ComputationContent {
 
     // =========================================================================
-    // Flash Crystal Matrix Items (L4 / L6 / L9)
+    // Blocks (Hosts first, then multiblock members)
     // =========================================================================
 
-    public static final ItemEntry<EcoComputationCellItem> ECO_COMPUTATION_CELL_L4 = computationCell(
-        "eco_computation_cell_l4", "ECO - CE4 Flash Crystal Matrix", Rarity.UNCOMMON, NETiers.L4
+    public static final BlockEntry<EcoComputationSystemBlock> COMPUTATION_SYSTEM_L4 = computationHostBlock(
+        "computation_system_l4", "ECO - C4 Computation Subsystem Host", "l4", Rarity.UNCOMMON, false, NETiers.L4,
+        () -> ComputationContent.COMPUTATION_SYSTEM_L4_BE.get()
     );
 
-    public static final ItemEntry<EcoComputationCellItem> ECO_COMPUTATION_CELL_L6 = computationCell(
-        "eco_computation_cell_l6", "ECO - CE6 Flash Crystal Matrix", Rarity.RARE, NETiers.L6
+    public static final BlockEntry<EcoComputationSystemBlock> COMPUTATION_SYSTEM_L6 = computationHostBlock(
+        "computation_system_l6", "ECO - C6 Computation Subsystem Host", "l6", Rarity.RARE, false, NETiers.L6,
+        () -> ComputationContent.COMPUTATION_SYSTEM_L6_BE.get()
     );
 
-    public static final ItemEntry<EcoComputationCellItem> ECO_COMPUTATION_CELL_L9 = computationCell(
-        "eco_computation_cell_l9", "ECO - CE9 Flash Crystal Matrix", Rarity.EPIC, NETiers.L9
+    public static final BlockEntry<EcoComputationSystemBlock> COMPUTATION_SYSTEM_L9 = computationHostBlock(
+        "computation_system_l9", "ECO - C9 Computation Subsystem Host", "l9", Rarity.EPIC, true, NETiers.L9,
+        () -> ComputationContent.COMPUTATION_SYSTEM_L9_BE.get()
     );
 
-    // =========================================================================
-    // Blocks
-    // =========================================================================
+    public static final BlockEntry<EcoComputationThreadingCoreBlock> COMPUTATION_THREADING_CORE_L4 = threadingCoreBlock(
+        "computation_threading_core_l4", "ECO - CT4 Threading Core", "l4", Rarity.UNCOMMON, NETiers.L4,
+        () -> ComputationContent.COMPUTATION_THREADING_CORE_L4_BE.get()
+    );
 
-    public static final BlockEntry<EcoComputationCasingBlock> COMPUTATION_CASING = REGISTRUM
-        .block("computation_casing", EcoComputationCasingBlock::new)
+    public static final BlockEntry<EcoComputationThreadingCoreBlock> COMPUTATION_THREADING_CORE_L6 = threadingCoreBlock(
+        "computation_threading_core_l6", "ECO - CT6 Threading Core", "l6", Rarity.RARE, NETiers.L6,
+        () -> ComputationContent.COMPUTATION_THREADING_CORE_L6_BE.get()
+    );
+
+    public static final BlockEntry<EcoComputationThreadingCoreBlock> COMPUTATION_THREADING_CORE_L9 = threadingCoreBlock(
+        "computation_threading_core_l9", "ECO - CT9 Threading Core", "l9", Rarity.EPIC, NETiers.L9,
+        () -> ComputationContent.COMPUTATION_THREADING_CORE_L9_BE.get()
+    );
+
+    public static final BlockEntry<EcoComputationParallelCoreBlock> COMPUTATION_PARALLEL_CORE_L4 = parallelCoreBlock(
+        "computation_parallel_core_l4", "ECO - CP4 Parallel Core", "l4", Rarity.UNCOMMON, NETiers.L4,
+        () -> ComputationContent.COMPUTATION_PARALLEL_CORE_L4_BE.get()
+    );
+
+    public static final BlockEntry<EcoComputationParallelCoreBlock> COMPUTATION_PARALLEL_CORE_L6 = parallelCoreBlock(
+        "computation_parallel_core_l6", "ECO - CP6 Parallel Core", "l6", Rarity.RARE, NETiers.L6,
+        () -> ComputationContent.COMPUTATION_PARALLEL_CORE_L6_BE.get()
+    );
+
+    public static final BlockEntry<EcoComputationParallelCoreBlock> COMPUTATION_PARALLEL_CORE_L9 = parallelCoreBlock(
+        "computation_parallel_core_l9", "ECO - CP9 Parallel Core", "l9", Rarity.EPIC, NETiers.L9,
+        () -> ComputationContent.COMPUTATION_PARALLEL_CORE_L9_BE.get()
+    );
+
+    public static final BlockEntry<EcoComputationCoolingControllerBlock> COMPUTATION_COOLING_CONTROLLER_L4 = coolingControllerBlock(
+        "computation_cooling_controller_l4", "ECO - CC4 Cooling Controller", "l4", Rarity.UNCOMMON, NETiers.L4,
+        () -> ComputationContent.COMPUTATION_COOLING_CONTROLLER_L4_BE.get()
+    );
+
+    public static final BlockEntry<EcoComputationCoolingControllerBlock> COMPUTATION_COOLING_CONTROLLER_L6 = coolingControllerBlock(
+        "computation_cooling_controller_l6", "ECO - CC6 Cooling Controller", "l6", Rarity.RARE, NETiers.L6,
+        () -> ComputationContent.COMPUTATION_COOLING_CONTROLLER_L6_BE.get()
+    );
+
+    public static final BlockEntry<EcoComputationCoolingControllerBlock> COMPUTATION_COOLING_CONTROLLER_L9 = coolingControllerBlock(
+        "computation_cooling_controller_l9", "ECO - CC9 Cooling Controller", "l9", Rarity.EPIC, NETiers.L9,
+        () -> ComputationContent.COMPUTATION_COOLING_CONTROLLER_L9_BE.get()
+    );
+
+    public static final BlockEntry<EcoComputationDriveBlock> COMPUTATION_DRIVE = REGISTRUM
+        .block("computation_drive", EcoComputationDriveBlock::new)
         .initialProperties(() -> Blocks.IRON_BLOCK)
         .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops().noOcclusion())
         .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
-        .lang("ECO Computation Casing")
+        .lang("ECO - CD Crystal Matrix Drive")
         .blockstate(() -> (ctx, prov) -> {
-            Identifier modelId = NeoECOAE.id("block/computation_casing");
-            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
-            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
+            Identifier emptyId = NeoECOAE.id("block/computation_drive_empty");
+            Identifier fullId = NeoECOAE.id("block/computation_drive_full");
+            MultiVariant unformed = EcoComputationDriveModel.variant(emptyId);
+            MultiVariant formed = EcoComputationDriveModel.variant(fullId);
             prov.blockStateOutput.accept(
                 MultiVariantGenerator.dispatch(ctx.get())
-                    .with(PropertyDispatch.initial(EcoComputationCasingBlock.FORMED)
-                        .select(false, visible)
-                        .select(true, hidden))
+                    .with(PropertyDispatch.initial(EcoComputationDriveBlock.FORMED)
+                        .select(false, unformed)
+                        .select(true, formed))
+                    .withUnbaked(EcoComputationDriveModel.horizontalFacingDispatch(EcoComputationDriveBlock.FACING))
             );
-            prov.registerSimpleItemModel(ctx.get(), modelId);
+            prov.registerSimpleItemModel(ctx.get(), emptyId);
         })
         .item()
         .model(() -> NonNullBiConsumer.noop())
         .build()
         .register();
 
-    public static final BlockEntry<EcoComputationInterfaceBlock> COMPUTATION_INTERFACE = REGISTRUM
-        .block("computation_interface", EcoComputationInterfaceBlock::new)
+    public static final BlockEntry<EcoComputationTransmitterBlock> COMPUTATION_TRANSMITTER = REGISTRUM
+        .block("computation_transmitter", EcoComputationTransmitterBlock::new)
         .initialProperties(() -> Blocks.IRON_BLOCK)
-        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops().noOcclusion())
+        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops())
         .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
-        .lang("ECO Computation Interface")
+        .lang("ECO - CI Superconductive Transmitting Bus")
         .blockstate(() -> (ctx, prov) -> {
-            Identifier modelId = NeoECOAE.id("block/computation_interface");
-            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
-            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
+            Identifier offId = NeoECOAE.id("block/computation_transmitter");
+            Identifier formedId = NeoECOAE.id("block/computation_transmitter_formed");
             prov.blockStateOutput.accept(
                 MultiVariantGenerator.dispatch(ctx.get())
-                    .with(PropertyDispatch.initial(EcoComputationInterfaceBlock.FORMED)
-                        .select(false, visible)
-                        .select(true, hidden))
+                    .with(PropertyDispatch.initial(EcoComputationTransmitterBlock.FORMED)
+                        .select(false, BlockModelGenerators.plainVariant(offId))
+                        .select(true, BlockModelGenerators.plainVariant(formedId)))
+                    .with(BlockModelGenerators.ROTATION_HORIZONTAL_FACING)
             );
-            prov.registerSimpleItemModel(ctx.get(), modelId);
+            prov.registerSimpleItemModel(ctx.get(), offId);
         })
         .item()
         .model(() -> NonNullBiConsumer.noop())
@@ -163,112 +209,66 @@ public final class ComputationContent {
         .build()
         .register();
 
-    public static final BlockEntry<EcoComputationTransmitterBlock> COMPUTATION_TRANSMITTER = REGISTRUM
-        .block("computation_transmitter", EcoComputationTransmitterBlock::new)
-        .initialProperties(() -> Blocks.IRON_BLOCK)
-        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops())
-        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
-        .lang("ECO - CI Superconductive Transmitting Bus")
-        .blockstate(() -> (ctx, prov) -> {
-            Identifier offId = NeoECOAE.id("block/computation_transmitter");
-            Identifier formedId = NeoECOAE.id("block/computation_transmitter_formed");
-            prov.blockStateOutput.accept(
-                MultiVariantGenerator.dispatch(ctx.get())
-                    .with(PropertyDispatch.initial(EcoComputationTransmitterBlock.FORMED)
-                        .select(false, BlockModelGenerators.plainVariant(offId))
-                        .select(true, BlockModelGenerators.plainVariant(formedId)))
-                    .with(BlockModelGenerators.ROTATION_HORIZONTAL_FACING)
-            );
-            prov.registerSimpleItemModel(ctx.get(), offId);
-        })
-        .item()
-        .model(() -> NonNullBiConsumer.noop())
-        .build()
-        .register();
-
-    public static final BlockEntry<EcoComputationDriveBlock> COMPUTATION_DRIVE = REGISTRUM
-        .block("computation_drive", EcoComputationDriveBlock::new)
+    public static final BlockEntry<EcoComputationCasingBlock> COMPUTATION_CASING = REGISTRUM
+        .block("computation_casing", EcoComputationCasingBlock::new)
         .initialProperties(() -> Blocks.IRON_BLOCK)
         .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops().noOcclusion())
         .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
-        .lang("ECO - CD Crystal Matrix Drive")
+        .lang("ECO Computation Casing")
         .blockstate(() -> (ctx, prov) -> {
-            Identifier emptyId = NeoECOAE.id("block/computation_drive_empty");
-            Identifier fullId = NeoECOAE.id("block/computation_drive_full");
-            MultiVariant unformed = EcoComputationDriveModel.variant(emptyId);
-            MultiVariant formed = EcoComputationDriveModel.variant(fullId);
+            Identifier modelId = NeoECOAE.id("block/computation_casing");
+            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
+            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
             prov.blockStateOutput.accept(
                 MultiVariantGenerator.dispatch(ctx.get())
-                    .with(PropertyDispatch.initial(EcoComputationDriveBlock.FORMED)
-                        .select(false, unformed)
-                        .select(true, formed))
-                    .withUnbaked(EcoComputationDriveModel.horizontalFacingDispatch(EcoComputationDriveBlock.FACING))
+                    .with(PropertyDispatch.initial(EcoComputationCasingBlock.FORMED)
+                        .select(false, visible)
+                        .select(true, hidden))
             );
-            prov.registerSimpleItemModel(ctx.get(), emptyId);
+            prov.registerSimpleItemModel(ctx.get(), modelId);
         })
         .item()
         .model(() -> NonNullBiConsumer.noop())
         .build()
         .register();
 
-    public static final BlockEntry<EcoComputationThreadingCoreBlock> COMPUTATION_THREADING_CORE_L4 = threadingCoreBlock(
-        "computation_threading_core_l4", "ECO - CT4 Threading Core", "l4", Rarity.UNCOMMON, NETiers.L4,
-        () -> ComputationContent.COMPUTATION_THREADING_CORE_L4_BE.get()
+    public static final BlockEntry<EcoComputationInterfaceBlock> COMPUTATION_INTERFACE = REGISTRUM
+        .block("computation_interface", EcoComputationInterfaceBlock::new)
+        .initialProperties(() -> Blocks.IRON_BLOCK)
+        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops().noOcclusion())
+        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
+        .lang("ECO Computation Interface")
+        .blockstate(() -> (ctx, prov) -> {
+            Identifier modelId = NeoECOAE.id("block/computation_interface");
+            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
+            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
+            prov.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(ctx.get())
+                    .with(PropertyDispatch.initial(EcoComputationInterfaceBlock.FORMED)
+                        .select(false, visible)
+                        .select(true, hidden))
+            );
+            prov.registerSimpleItemModel(ctx.get(), modelId);
+        })
+        .item()
+        .model(() -> NonNullBiConsumer.noop())
+        .build()
+        .register();
+
+    // =========================================================================
+    // Flash Crystal Matrix Items (L4 / L6 / L9)
+    // =========================================================================
+
+    public static final ItemEntry<EcoComputationCellItem> ECO_COMPUTATION_CELL_L4 = computationCell(
+        "eco_computation_cell_l4", "ECO - CE4 Flash Crystal Matrix", Rarity.UNCOMMON, NETiers.L4
     );
 
-    public static final BlockEntry<EcoComputationThreadingCoreBlock> COMPUTATION_THREADING_CORE_L6 = threadingCoreBlock(
-        "computation_threading_core_l6", "ECO - CT6 Threading Core", "l6", Rarity.RARE, NETiers.L6,
-        () -> ComputationContent.COMPUTATION_THREADING_CORE_L6_BE.get()
+    public static final ItemEntry<EcoComputationCellItem> ECO_COMPUTATION_CELL_L6 = computationCell(
+        "eco_computation_cell_l6", "ECO - CE6 Flash Crystal Matrix", Rarity.RARE, NETiers.L6
     );
 
-    public static final BlockEntry<EcoComputationThreadingCoreBlock> COMPUTATION_THREADING_CORE_L9 = threadingCoreBlock(
-        "computation_threading_core_l9", "ECO - CT9 Threading Core", "l9", Rarity.EPIC, NETiers.L9,
-        () -> ComputationContent.COMPUTATION_THREADING_CORE_L9_BE.get()
-    );
-
-    public static final BlockEntry<EcoComputationParallelCoreBlock> COMPUTATION_PARALLEL_CORE_L4 = parallelCoreBlock(
-        "computation_parallel_core_l4", "ECO - CP4 Parallel Core", "l4", Rarity.UNCOMMON, NETiers.L4,
-        () -> ComputationContent.COMPUTATION_PARALLEL_CORE_L4_BE.get()
-    );
-
-    public static final BlockEntry<EcoComputationParallelCoreBlock> COMPUTATION_PARALLEL_CORE_L6 = parallelCoreBlock(
-        "computation_parallel_core_l6", "ECO - CP6 Parallel Core", "l6", Rarity.RARE, NETiers.L6,
-        () -> ComputationContent.COMPUTATION_PARALLEL_CORE_L6_BE.get()
-    );
-
-    public static final BlockEntry<EcoComputationParallelCoreBlock> COMPUTATION_PARALLEL_CORE_L9 = parallelCoreBlock(
-        "computation_parallel_core_l9", "ECO - CP9 Parallel Core", "l9", Rarity.EPIC, NETiers.L9,
-        () -> ComputationContent.COMPUTATION_PARALLEL_CORE_L9_BE.get()
-    );
-
-    public static final BlockEntry<EcoComputationCoolingControllerBlock> COMPUTATION_COOLING_CONTROLLER_L4 = coolingControllerBlock(
-        "computation_cooling_controller_l4", "ECO - CC4 Cooling Controller", "l4", Rarity.UNCOMMON, NETiers.L4,
-        () -> ComputationContent.COMPUTATION_COOLING_CONTROLLER_L4_BE.get()
-    );
-
-    public static final BlockEntry<EcoComputationCoolingControllerBlock> COMPUTATION_COOLING_CONTROLLER_L6 = coolingControllerBlock(
-        "computation_cooling_controller_l6", "ECO - CC6 Cooling Controller", "l6", Rarity.RARE, NETiers.L6,
-        () -> ComputationContent.COMPUTATION_COOLING_CONTROLLER_L6_BE.get()
-    );
-
-    public static final BlockEntry<EcoComputationCoolingControllerBlock> COMPUTATION_COOLING_CONTROLLER_L9 = coolingControllerBlock(
-        "computation_cooling_controller_l9", "ECO - CC9 Cooling Controller", "l9", Rarity.EPIC, NETiers.L9,
-        () -> ComputationContent.COMPUTATION_COOLING_CONTROLLER_L9_BE.get()
-    );
-
-    public static final BlockEntry<EcoComputationSystemBlock> COMPUTATION_SYSTEM_L4 = computationHostBlock(
-        "computation_system_l4", "ECO - C4 Computation Subsystem Host", "l4", Rarity.UNCOMMON, false, NETiers.L4,
-        () -> ComputationContent.COMPUTATION_SYSTEM_L4_BE.get()
-    );
-
-    public static final BlockEntry<EcoComputationSystemBlock> COMPUTATION_SYSTEM_L6 = computationHostBlock(
-        "computation_system_l6", "ECO - C6 Computation Subsystem Host", "l6", Rarity.RARE, false, NETiers.L6,
-        () -> ComputationContent.COMPUTATION_SYSTEM_L6_BE.get()
-    );
-
-    public static final BlockEntry<EcoComputationSystemBlock> COMPUTATION_SYSTEM_L9 = computationHostBlock(
-        "computation_system_l9", "ECO - C9 Computation Subsystem Host", "l9", Rarity.EPIC, true, NETiers.L9,
-        () -> ComputationContent.COMPUTATION_SYSTEM_L9_BE.get()
+    public static final ItemEntry<EcoComputationCellItem> ECO_COMPUTATION_CELL_L9 = computationCell(
+        "eco_computation_cell_l9", "ECO - CE9 Flash Crystal Matrix", Rarity.EPIC, NETiers.L9
     );
 
     // =========================================================================

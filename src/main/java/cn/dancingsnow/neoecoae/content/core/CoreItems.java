@@ -4,7 +4,9 @@ import static cn.dancingsnow.neoecoae.NeoECOAE.REGISTRUM;
 
 import appeng.items.materials.MaterialItem;
 import appeng.items.materials.UpgradeCardItem;
+import cn.dancingsnow.neoecoae.content.NECreativeTabs;
 import cn.dancingsnow.neoecoae.content.NETags;
+import cn.dancingsnow.neoecoae.content.crafting.CraftingContent;
 import dev.anvilcraft.lib.v2.registrum.util.entry.ItemEntry;
 import java.util.List;
 import net.minecraft.ChatFormatting;
@@ -63,6 +65,7 @@ public final class CoreItems {
     public static final ItemEntry<UpgradeCardItem> NETWORK_PULL_CARD = REGISTRUM
         .item("network_pull_card", UpgradeCardItem::new)
         .properties(p -> p.rarity(Rarity.UNCOMMON))
+        .tabAddAfter(() -> CraftingContent.CRAFTING_INTERFACE)
         .register();
 
     // Smithing upgrade templates
@@ -97,6 +100,7 @@ public final class CoreItems {
                 INGOT_ADDITION_ICONS,
                 props
             ))
+            .tabSection(NECreativeTabs.TOOLS)
             .register();
     }
 }

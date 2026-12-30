@@ -9,6 +9,7 @@ import cn.dancingsnow.neoecoae.api.integration.IEcoIntegration;
 import cn.dancingsnow.neoecoae.api.storage.KeyedEcoCellType;
 import cn.dancingsnow.neoecoae.api.storage.SingularityEcoCellType;
 import cn.dancingsnow.neoecoae.client.color.EcoCellStateTintSource;
+import cn.dancingsnow.neoecoae.content.NECreativeTabs;
 import cn.dancingsnow.neoecoae.content.storage.StorageContent;
 import cn.dancingsnow.neoecoae.integration.appmek.AppMekIntegration;
 import cn.dancingsnow.neoecoae.integration.common.IntegrationCellHelpers;
@@ -93,21 +94,21 @@ public final class BiggerAE2Integration implements IEcoIntegration {
             };
 
             var quantumBuilder = REGISTRUM
-                .ecoItem(channel.cellId(false), p -> new BiggerAE2StorageCellItem(p, channel, false, quantumCellType))
+                .item(channel.cellId(false), p -> new BiggerAE2StorageCellItem(p, channel, false, quantumCellType))
                 .lang(channel.englishCellName(false))
                 .model(() -> quantumCellModel(channel.id()));
             ItemEntry<BiggerAE2StorageCellItem> quantum = (insertBeforeInfinite
-                ? quantumBuilder.addBefore(anchor)
-                : quantumBuilder.addAfter(anchor))
+                ? quantumBuilder.tabAddBefore(NECreativeTabs.MAIN_KEY, anchor)
+                : quantumBuilder.tabAddAfter(NECreativeTabs.MAIN_KEY, anchor))
                 .register();
 
             var singularityBuilder = REGISTRUM
-                .ecoItem(channel.cellId(true), p -> new BiggerAE2StorageCellItem(p, channel, true, singularityCellType))
+                .item(channel.cellId(true), p -> new BiggerAE2StorageCellItem(p, channel, true, singularityCellType))
                 .lang(channel.englishCellName(true))
                 .model(() -> singularityCellModel(channel.id()));
             ItemEntry<BiggerAE2StorageCellItem> singularity = (insertBeforeInfinite
-                ? singularityBuilder.addBefore(anchor)
-                : singularityBuilder.addAfter(anchor))
+                ? singularityBuilder.tabAddBefore(NECreativeTabs.MAIN_KEY, anchor)
+                : singularityBuilder.tabAddAfter(NECreativeTabs.MAIN_KEY, anchor))
                 .register();
 
             if (channel.supportsFuzzy()) {

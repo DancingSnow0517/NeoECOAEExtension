@@ -2,42 +2,13 @@ package cn.dancingsnow.neoecoae.registration;
 
 import appeng.api.stacks.AEKeyType;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
-import cn.dancingsnow.neoecoae.registration.CreativeTabOrdering.TabPlacement;
-import com.google.common.collect.ArrayListMultimap;
-import com.google.common.collect.ListMultimap;
 import dev.anvilcraft.lib.v2.registrum.AbstractRegistrum;
-import dev.anvilcraft.lib.v2.registrum.builders.NoConfigBuilder;
-import dev.anvilcraft.lib.v2.util.nullness.NonNullFunction;
-import java.util.Objects;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.world.item.CreativeModeTab;
-import net.minecraft.world.item.CreativeModeTabs;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.level.ItemLike;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
-import org.jspecify.annotations.Nullable;
 
-/**
- * Custom {@link AbstractRegistrum} subclass adding:
- * <ul>
- *   <li>Fluent builders for NeoECOAE's native registries ({@code ecoTier}, {@code workstationModule}, {@code ecoCellType})</li>
- *   <li>{@link NEItemBuilder} ({@code ecoItem}) and {@link NEBlockBuilder} ({@code ecoBlock}) extending
- *       {@code AbstractItemBuilder} / {@code AbstractBlockBuilder} directly for CRTP fluent chaining and
- *       declarative creative-tab ordering ({@code addFirst}, {@code addBefore}, {@code addAfter})</li>
- *   <li>{@link NECreativeTabBuilder} via {@link #defaultCreativeTab(String, Supplier)} with {@code .lang(title)}</li>
- * </ul>
- */
 public final class NERegistrum extends AbstractRegistrum<NERegistrum> {
-    private ResourceKey<CreativeModeTab> currentDefaultCreativeTab = CreativeModeTabs.SEARCH;
-    private final ListMultimap<ResourceKey<CreativeModeTab>, TabPlacement> tabPlacements = ArrayListMultimap.create();
 
     private NERegistrum(String modid) {
         super(modid);
@@ -55,128 +26,6 @@ public final class NERegistrum extends AbstractRegistrum<NERegistrum> {
                 }
             );
         return registrum;
-    }
-
-    public ResourceKey<CreativeModeTab> currentDefaultCreativeTab() {
-        return currentDefaultCreativeTab;
-    }
-
-    @Override
-    public NERegistrum defaultCreativeTab(@Nullable ResourceKey<CreativeModeTab> creativeModeTab) {
-        ResourceKey<CreativeModeTab> resolved = Objects.requireNonNullElse(creativeModeTab, CreativeModeTabs.SEARCH);
-        this.currentDefaultCreativeTab = resolved;
-        return super.defaultCreativeTab(resolved);
-    }
-
-    @Override
-    public <P> NoConfigBuilder<CreativeModeTab, CreativeModeTab, P> defaultCreativeTab(
-        P parent,
-        String name,
-        Consumer<CreativeModeTab.Builder> config
-    ) {
-        this.currentDefaultCreativeTab = ResourceKey.create(
-            Registries.CREATIVE_MODE_TAB,
-            Identifier.fromNamespaceAndPath(getModid(), name)
-        );
-        return super.defaultCreativeTab(parent, name, config);
-    }
-
-    /**
-     * Registers a {@link CreativeModeTab} via {@link NECreativeTabBuilder} (supporting {@code .lang(title)})
-     * and sets it as the default creative tab for subsequent item/block registrations.
-     */
-    public NECreativeTabBuilder<NERegistrum> ecoDefaultCreativeTab(String name, ItemLike icon) {
-        return ecoDefaultCreativeTab(name, () -> icon);
-    }
-
-    /**
-     * Registers a {@link CreativeModeTab} via {@link NECreativeTabBuilder} (supporting {@code .lang(title)})
-     * and sets it as the default creative tab for subsequent item/block registrations.
-     */
-    public NECreativeTabBuilder<NERegistrum> ecoDefaultCreativeTab(String name, Supplier<ItemLike> icon) {
-        NECreativeTabBuilder<NERegistrum> builder = ecoCreativeTab(self(), name, icon);
-        defaultCreativeTab(ResourceKey.create(
-            Registries.CREATIVE_MODE_TAB,
-            Identifier.fromNamespaceAndPath(getModid(), name)
-        ));
-        return builder;
-    }
-
-    public NECreativeTabBuilder<NERegistrum> ecoCreativeTab(String name, ItemLike icon) {
-        return ecoCreativeTab(self(), name, () -> icon);
-    }
-
-    public NECreativeTabBuilder<NERegistrum> ecoCreativeTab(String name, Supplier<ItemLike> icon) {
-        return ecoCreativeTab(self(), name, icon);
-    }
-
-    public <P> NECreativeTabBuilder<P> ecoCreativeTab(P parent, String name, Supplier<ItemLike> icon) {
-        return entry(name, callback -> NECreativeTabBuilder.create(this, parent, name, callback, icon));
-    }
-
-    // Extended CRTP item & block builders with creative-tab ordering
-
-    public <T extends Item> NEItemBuilder<T, NERegistrum> ecoItem(NonNullFunction<Item.Properties, T> factory) {
-        return ecoItem(self(), factory);
-    }
-
-    public <T extends Item> NEItemBuilder<T, NERegistrum> ecoItem(
-        String name,
-        NonNullFunction<Item.Properties, T> factory
-    ) {
-        return ecoItem(self(), name, factory);
-    }
-
-    public <T extends Item, P> NEItemBuilder<T, P> ecoItem(P parent, NonNullFunction<Item.Properties, T> factory) {
-        return ecoItem(parent, currentName(), factory);
-    }
-
-    public <T extends Item, P> NEItemBuilder<T, P> ecoItem(
-        P parent,
-        String name,
-        NonNullFunction<Item.Properties, T> factory
-    ) {
-        return entry(
-            name,
-            callback -> NEItemBuilder.create(this, parent, name, callback, factory)
-                .tab(this.currentDefaultCreativeTab)
-        );
-    }
-
-    public <T extends Block> NEBlockBuilder<T, NERegistrum> ecoBlock(NonNullFunction<BlockBehaviour.Properties, T> factory) {
-        return ecoBlock(self(), factory);
-    }
-
-    public <T extends Block> NEBlockBuilder<T, NERegistrum> ecoBlock(
-        String name,
-        NonNullFunction<BlockBehaviour.Properties, T> factory
-    ) {
-        return ecoBlock(self(), name, factory);
-    }
-
-    public <T extends Block, P> NEBlockBuilder<T, P> ecoBlock(
-        P parent,
-        NonNullFunction<BlockBehaviour.Properties, T> factory
-    ) {
-        return ecoBlock(parent, currentName(), factory);
-    }
-
-    public <T extends Block, P> NEBlockBuilder<T, P> ecoBlock(
-        P parent,
-        String name,
-        NonNullFunction<BlockBehaviour.Properties, T> factory
-    ) {
-        return entry(name, callback -> NEBlockBuilder.create(this, parent, name, callback, factory));
-    }
-
-    void addCreativeTabPlacement(ResourceKey<CreativeModeTab> tab, TabPlacement placement) {
-        tabPlacements.put(tab, placement);
-    }
-
-    @Override
-    protected void onBuildCreativeModeTabContents(BuildCreativeModeTabContentsEvent event) {
-        super.onBuildCreativeModeTabContents(event);
-        CreativeTabOrdering.apply(event, tabPlacements.get(event.getTabKey()));
     }
 
     // Custom NeoECOAE registries

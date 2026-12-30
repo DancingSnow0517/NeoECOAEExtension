@@ -30,6 +30,7 @@ import cn.dancingsnow.neoecoae.client.color.EcoCellStateTintSource;
 import cn.dancingsnow.neoecoae.client.model.EcoDriveModel;
 import cn.dancingsnow.neoecoae.client.model.MultiblockPartModel;
 import cn.dancingsnow.neoecoae.client.renderer.EcoDriveRenderer;
+import cn.dancingsnow.neoecoae.content.NECreativeTabs;
 import cn.dancingsnow.neoecoae.content.NETags;
 import cn.dancingsnow.neoecoae.content.NETiers;
 import cn.dancingsnow.neoecoae.item.storage.EcoInfiniteKeyCellItem;
@@ -108,21 +109,159 @@ public final class StorageContent {
         .register();
 
     // -------------------------------------------------------------------------
-    // 2. Storage Components & Matrix Housings
+    // 2. Storage Multiblock Blocks (Hosts first, then multiblock members)
+    // -------------------------------------------------------------------------
+    public static final BlockEntry<EcoStorageSystemBlock> STORAGE_SYSTEM_L4 = storageHostBlock(
+        "storage_system_l4", "ECO - LE4 Storage Subsystem Host", "l4", NETiers.L4, () -> StorageContent.STORAGE_SYSTEM_L4_BE.get()
+    );
+
+    public static final BlockEntry<EcoStorageSystemBlock> STORAGE_SYSTEM_L6 = storageHostBlock(
+        "storage_system_l6", "ECO - LE6 Storage Subsystem Host", "l6", NETiers.L6, () -> StorageContent.STORAGE_SYSTEM_L6_BE.get()
+    );
+
+    public static final BlockEntry<EcoStorageSystemBlock> STORAGE_SYSTEM_L9 = storageHostBlock(
+        "storage_system_l9", "ECO - LE9 Storage Subsystem Host", "l9", NETiers.L9, () -> StorageContent.STORAGE_SYSTEM_L9_BE.get()
+    );
+
+    public static final BlockEntry<EcoDriveBlock> ECO_DRIVE = REGISTRUM
+        .block("eco_drive", EcoDriveBlock::new)
+        .initialProperties(() -> Blocks.IRON_BLOCK)
+        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops())
+        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
+        .lang("ECO Storage Drive")
+        .blockstate(() -> (ctx, prov) -> {
+            MultiVariant empty = MultiVariant.of(
+                new CustomBlockStateModelBuilder.Simple(
+                    new EcoDriveModel.Unbaked(new Variant(NeoECOAE.id("block/eco_drive_empty")))
+                )
+            );
+            MultiVariant full = MultiVariant.of(
+                new CustomBlockStateModelBuilder.Simple(
+                    new EcoDriveModel.Unbaked(new Variant(NeoECOAE.id("block/eco_drive_full")))
+                )
+            );
+            PropertyDispatch<UnbakedMutator> facingDispatch = PropertyDispatch
+                .modifyUnbaked(EcoDriveBlock.FACING)
+                .generate(facing -> {
+                    VariantMutator mutator = switch (facing) {
+                        case EAST -> BlockModelGenerators.Y_ROT_90;
+                        case SOUTH -> BlockModelGenerators.Y_ROT_180;
+                        case WEST -> BlockModelGenerators.Y_ROT_270;
+                        default -> BlockModelGenerators.NOP;
+                    };
+                    return UnbakedMutator.builder()
+                        .add(EcoDriveModel.Unbaked.class, u -> new EcoDriveModel.Unbaked(u.variant().with(mutator)))
+                        .build();
+                });
+            prov.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(ctx.get())
+                    .with(PropertyDispatch.initial(EcoDriveBlock.HAS_CELL)
+                        .select(false, empty)
+                        .select(true, full))
+                    .withUnbaked(facingDispatch)
+            );
+            prov.registerSimpleItemModel(ctx.get(), NeoECOAE.id("block/eco_drive_empty"));
+        })
+        .item()
+        .model(() -> NonNullBiConsumer.noop())
+        .build()
+        .register();
+
+    public static final BlockEntry<EcoEnergyCellBlock> ENERGY_CELL_L4 = energyCellBlock(
+        "energy_cell_l4", "ECO - LE4 Energy Cell", "l4", NETiers.L4, () -> StorageContent.ENERGY_CELL_L4_BE.get()
+    );
+
+    public static final BlockEntry<EcoEnergyCellBlock> ENERGY_CELL_L6 = energyCellBlock(
+        "energy_cell_l6", "ECO - LE6 Energy Cell", "l6", NETiers.L6, () -> StorageContent.ENERGY_CELL_L6_BE.get()
+    );
+
+    public static final BlockEntry<EcoEnergyCellBlock> ENERGY_CELL_L9 = energyCellBlock(
+        "energy_cell_l9", "ECO - LE9 Energy Cell", "l9", NETiers.L9, () -> StorageContent.ENERGY_CELL_L9_BE.get()
+    );
+
+    public static final BlockEntry<EcoStorageCasingBlock> STORAGE_CASING = REGISTRUM
+        .block("storage_casing", EcoStorageCasingBlock::new)
+        .initialProperties(() -> Blocks.IRON_BLOCK)
+        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops().noOcclusion())
+        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
+        .lang("ECO Storage Casing")
+        .blockstate(() -> (ctx, prov) -> {
+            Identifier modelId = NeoECOAE.id("block/storage_casing");
+            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
+            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
+            prov.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(ctx.get())
+                    .with(PropertyDispatch.initial(EcoStorageCasingBlock.FORMED, EcoStorageCasingBlock.INVISIBLE)
+                        .generate((formed, invisible) -> formed && invisible ? hidden : visible))
+            );
+            prov.registerSimpleItemModel(ctx.get(), modelId);
+        })
+        .item()
+        .model(() -> NonNullBiConsumer.noop())
+        .build()
+        .register();
+
+    public static final BlockEntry<EcoStorageVentBlock> STORAGE_VENT = REGISTRUM
+        .block("storage_vent", EcoStorageVentBlock::new)
+        .initialProperties(() -> Blocks.IRON_BLOCK)
+        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops())
+        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
+        .lang("ECO Storage Vent")
+        .blockstate(() -> (ctx, prov) -> {
+            MultiVariant model = BlockModelGenerators.plainVariant(NeoECOAE.id("block/storage_vent"));
+            prov.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(ctx.get(), model)
+                    .with(BlockModelGenerators.ROTATION_HORIZONTAL_FACING)
+            );
+            prov.registerSimpleItemModel(ctx.get(), NeoECOAE.id("block/storage_vent"));
+        })
+        .item()
+        .model(() -> NonNullBiConsumer.noop())
+        .build()
+        .register();
+
+    public static final BlockEntry<EcoStorageInterfaceBlock> STORAGE_INTERFACE = REGISTRUM
+        .block("storage_interface", EcoStorageInterfaceBlock::new)
+        .initialProperties(() -> Blocks.IRON_BLOCK)
+        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops().noOcclusion())
+        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
+        .lang("ECO Storage Interface")
+        .blockstate(() -> (ctx, prov) -> {
+            Identifier modelId = NeoECOAE.id("block/storage_interface");
+            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
+            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
+            prov.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(ctx.get())
+                    .with(PropertyDispatch.initial(EcoStorageInterfaceBlock.FORMED)
+                        .select(false, visible)
+                        .select(true, hidden))
+            );
+            prov.registerSimpleItemModel(ctx.get(), modelId);
+        })
+        .item()
+        .model(() -> NonNullBiConsumer.noop())
+        .build()
+        .register();
+
+    // -------------------------------------------------------------------------
+    // 3. Storage Components & Matrix Housings
     // -------------------------------------------------------------------------
     public static final ItemEntry<Item> ECO_CELL_COMPONENT_16M = REGISTRUM
         .item("eco_cell_component_16m", Item::new)
         .lang("16M ECO Storage Component")
+        .tabSection(NECreativeTabs.MATERIALS)
         .register();
 
     public static final ItemEntry<Item> ECO_CELL_COMPONENT_64M = REGISTRUM
         .item("eco_cell_component_64m", Item::new)
         .lang("64M ECO Storage Component")
+        .tabSection(NECreativeTabs.MATERIALS)
         .register();
 
     public static final ItemEntry<Item> ECO_CELL_COMPONENT_256M = REGISTRUM
         .item("eco_cell_component_256m", Item::new)
         .lang("256M ECO Storage Component")
+        .tabSection(NECreativeTabs.MATERIALS)
         .register();
 
     public static final ItemEntry<Item> ECO_INFINITE_CELL_COMPONENT = REGISTRUM
@@ -145,6 +284,7 @@ public final class StorageContent {
         })
         .lang("ECO Infinite Storage Component")
         .tag(NETags.Items.INFINITE_CELL_COMPONENTS)
+        .tabSection(NECreativeTabs.MATERIALS)
         .register();
 
     public static final ItemEntry<Item> ECO_ITEM_CELL_HOUSING = REGISTRUM
@@ -174,7 +314,7 @@ public final class StorageContent {
         .register();
 
     // -------------------------------------------------------------------------
-    // 3. ECO Storage Matrices (Standard L4/L6/L9 + Infinite Base Resource + Creative)
+    // 4. ECO Storage Matrices (Standard L4/L6/L9 + Infinite Base Resource + Creative)
     // -------------------------------------------------------------------------
     public static final ItemEntry<EcoStorageCellItem> ECO_ITEM_CELL_16M = standardCell(
         "eco_item_storage_cell_16m", "ECO - LE4 Storage Matrix (Item)",
@@ -260,141 +400,6 @@ public final class StorageContent {
             )
         ))
         .register();
-
-    // -------------------------------------------------------------------------
-    // 4. Storage Multiblock Blocks
-    // -------------------------------------------------------------------------
-    public static final BlockEntry<EcoStorageCasingBlock> STORAGE_CASING = REGISTRUM
-        .block("storage_casing", EcoStorageCasingBlock::new)
-        .initialProperties(() -> Blocks.IRON_BLOCK)
-        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops().noOcclusion())
-        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
-        .lang("ECO Storage Casing")
-        .blockstate(() -> (ctx, prov) -> {
-            Identifier modelId = NeoECOAE.id("block/storage_casing");
-            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
-            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
-            prov.blockStateOutput.accept(
-                MultiVariantGenerator.dispatch(ctx.get())
-                    .with(PropertyDispatch.initial(EcoStorageCasingBlock.FORMED, EcoStorageCasingBlock.INVISIBLE)
-                        .generate((formed, invisible) -> formed && invisible ? hidden : visible))
-            );
-            prov.registerSimpleItemModel(ctx.get(), modelId);
-        })
-        .item()
-        .model(() -> NonNullBiConsumer.noop())
-        .build()
-        .register();
-
-    public static final BlockEntry<EcoStorageVentBlock> STORAGE_VENT = REGISTRUM
-        .block("storage_vent", EcoStorageVentBlock::new)
-        .initialProperties(() -> Blocks.IRON_BLOCK)
-        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops())
-        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
-        .lang("ECO Storage Vent")
-        .blockstate(() -> (ctx, prov) -> {
-            MultiVariant model = BlockModelGenerators.plainVariant(NeoECOAE.id("block/storage_vent"));
-            prov.blockStateOutput.accept(
-                MultiVariantGenerator.dispatch(ctx.get(), model)
-                    .with(BlockModelGenerators.ROTATION_HORIZONTAL_FACING)
-            );
-            prov.registerSimpleItemModel(ctx.get(), NeoECOAE.id("block/storage_vent"));
-        })
-        .item()
-        .model(() -> NonNullBiConsumer.noop())
-        .build()
-        .register();
-
-    public static final BlockEntry<EcoStorageInterfaceBlock> STORAGE_INTERFACE = REGISTRUM
-        .block("storage_interface", EcoStorageInterfaceBlock::new)
-        .initialProperties(() -> Blocks.IRON_BLOCK)
-        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops().noOcclusion())
-        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
-        .lang("ECO Storage Interface")
-        .blockstate(() -> (ctx, prov) -> {
-            Identifier modelId = NeoECOAE.id("block/storage_interface");
-            MultiVariant visible = BlockModelGenerators.plainVariant(modelId);
-            MultiVariant hidden = MultiblockPartModel.hiddenVariant(modelId);
-            prov.blockStateOutput.accept(
-                MultiVariantGenerator.dispatch(ctx.get())
-                    .with(PropertyDispatch.initial(EcoStorageInterfaceBlock.FORMED)
-                        .select(false, visible)
-                        .select(true, hidden))
-            );
-            prov.registerSimpleItemModel(ctx.get(), modelId);
-        })
-        .item()
-        .model(() -> NonNullBiConsumer.noop())
-        .build()
-        .register();
-
-    public static final BlockEntry<EcoDriveBlock> ECO_DRIVE = REGISTRUM
-        .block("eco_drive", EcoDriveBlock::new)
-        .initialProperties(() -> Blocks.IRON_BLOCK)
-        .properties(p -> p.strength(5.0F, 6.0F).requiresCorrectToolForDrops())
-        .tag(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.NEEDS_IRON_TOOL)
-        .lang("ECO Storage Drive")
-        .blockstate(() -> (ctx, prov) -> {
-            MultiVariant empty = MultiVariant.of(
-                new CustomBlockStateModelBuilder.Simple(
-                    new EcoDriveModel.Unbaked(new Variant(NeoECOAE.id("block/eco_drive_empty")))
-                )
-            );
-            MultiVariant full = MultiVariant.of(
-                new CustomBlockStateModelBuilder.Simple(
-                    new EcoDriveModel.Unbaked(new Variant(NeoECOAE.id("block/eco_drive_full")))
-                )
-            );
-            PropertyDispatch<UnbakedMutator> facingDispatch = PropertyDispatch
-                .modifyUnbaked(EcoDriveBlock.FACING)
-                .generate(facing -> {
-                    VariantMutator mutator = switch (facing) {
-                        case EAST -> BlockModelGenerators.Y_ROT_90;
-                        case SOUTH -> BlockModelGenerators.Y_ROT_180;
-                        case WEST -> BlockModelGenerators.Y_ROT_270;
-                        default -> BlockModelGenerators.NOP;
-                    };
-                    return UnbakedMutator.builder()
-                        .add(EcoDriveModel.Unbaked.class, u -> new EcoDriveModel.Unbaked(u.variant().with(mutator)))
-                        .build();
-                });
-            prov.blockStateOutput.accept(
-                MultiVariantGenerator.dispatch(ctx.get())
-                    .with(PropertyDispatch.initial(EcoDriveBlock.HAS_CELL)
-                        .select(false, empty)
-                        .select(true, full))
-                    .withUnbaked(facingDispatch)
-            );
-            prov.registerSimpleItemModel(ctx.get(), NeoECOAE.id("block/eco_drive_empty"));
-        })
-        .item()
-        .model(() -> NonNullBiConsumer.noop())
-        .build()
-        .register();
-
-    public static final BlockEntry<EcoStorageSystemBlock> STORAGE_SYSTEM_L4 = storageHostBlock(
-        "storage_system_l4", "ECO - LE4 Storage Subsystem Host", "l4", NETiers.L4, () -> StorageContent.STORAGE_SYSTEM_L4_BE.get()
-    );
-
-    public static final BlockEntry<EcoStorageSystemBlock> STORAGE_SYSTEM_L6 = storageHostBlock(
-        "storage_system_l6", "ECO - LE6 Storage Subsystem Host", "l6", NETiers.L6, () -> StorageContent.STORAGE_SYSTEM_L6_BE.get()
-    );
-
-    public static final BlockEntry<EcoStorageSystemBlock> STORAGE_SYSTEM_L9 = storageHostBlock(
-        "storage_system_l9", "ECO - LE9 Storage Subsystem Host", "l9", NETiers.L9, () -> StorageContent.STORAGE_SYSTEM_L9_BE.get()
-    );
-
-    public static final BlockEntry<EcoEnergyCellBlock> ENERGY_CELL_L4 = energyCellBlock(
-        "energy_cell_l4", "ECO - LE4 Energy Cell", "l4", NETiers.L4, () -> StorageContent.ENERGY_CELL_L4_BE.get()
-    );
-
-    public static final BlockEntry<EcoEnergyCellBlock> ENERGY_CELL_L6 = energyCellBlock(
-        "energy_cell_l6", "ECO - LE6 Energy Cell", "l6", NETiers.L6, () -> StorageContent.ENERGY_CELL_L6_BE.get()
-    );
-
-    public static final BlockEntry<EcoEnergyCellBlock> ENERGY_CELL_L9 = energyCellBlock(
-        "energy_cell_l9", "ECO - LE9 Energy Cell", "l9", NETiers.L9, () -> StorageContent.ENERGY_CELL_L9_BE.get()
-    );
 
     // -------------------------------------------------------------------------
     // 5. Block Entities (all AENetworkedBlockEntity + registerBlockEntityItem)
