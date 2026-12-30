@@ -1,7 +1,10 @@
 package cn.dancingsnow.neoecoae.mixins.ldlib2.client;
 
-import cn.dancingsnow.neoecoae.client.font.EcoAnvilLibGlyphSource;
+import cn.dancingsnow.neoecoae.NeoECOAE;
 import com.lowdragmc.lowdraglib2.client.font.LDFontManager;
+import dev.anvilcraft.lib.v2.font.AnvilLibFont;
+import dev.anvilcraft.lib.v2.font.mixin.FontAccessor;
+import dev.anvilcraft.lib.v2.font.sdf.SdfGuiFont;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GlyphSource;
 import net.minecraft.network.chat.FontDescription;
@@ -16,6 +19,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(LDFontManager.class)
 public abstract class LDFontManagerMixin {
+    @Unique
+    private static final Identifier NEOECOAE$ANVILLIB_FONT_ID = NeoECOAE.id("anvillib");
+
     @Shadow
     public abstract Font font();
 
@@ -28,9 +34,10 @@ public abstract class LDFontManagerMixin {
         CallbackInfoReturnable<GlyphSource> cir
     ) {
         if (description instanceof FontDescription.Resource(Identifier id)
-            && EcoAnvilLibGlyphSource.ID.equals(id)) {
+            && NEOECOAE$ANVILLIB_FONT_ID.equals(id)) {
             if (this.neoecoae$anvilLibGlyphs == null) {
-                this.neoecoae$anvilLibGlyphs = new EcoAnvilLibGlyphSource(font().lineHeight);
+                Font sdfFont = SdfGuiFont.create(this.font().lineHeight, AnvilLibFont::getSelectedFontSpecs);
+                this.neoecoae$anvilLibGlyphs = ((FontAccessor) sdfFont).anvillib$provider().glyphs(FontDescription.DEFAULT);
             }
             cir.setReturnValue(this.neoecoae$anvilLibGlyphs);
         }

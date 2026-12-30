@@ -28,27 +28,6 @@ final class ConfigLangs {
             "neoecoae.configuration.craftingGraphDarkTheme.tooltip",
             "Use dark theme for the ECO crafting graph screen."
         );
-        provider.add("neoecoae.configuration.uiFontFamilies", "UI Font Families");
-        provider.add(
-            "neoecoae.configuration.uiFontFamilies.tooltip",
-            "Ordered fallback list of system font families for ECO's AnvilLib SDF font pipeline. Leave empty to follow AnvilLib Font's default."
-        );
-
-        provider.add("gui.neoecoae.config.font.button_default", "Default...");
-        provider.add("gui.neoecoae.config.font.button_count", "Edit (%s)...");
-        provider.add("gui.neoecoae.config.font.preview_sample", "AaBbCc 0123456789 · Craft Plan 12.5M / ∞");
-        provider.add("gui.neoecoae.config.font.active_default", "Active: AnvilLib Font Default");
-        provider.add("gui.neoecoae.config.font.active_chain", "Active: %s");
-        provider.add("gui.neoecoae.config.font.selected_header", "Priority Order (%s)");
-        provider.add("gui.neoecoae.config.font.system_header", "System Fonts (%s / %s)");
-        provider.add("gui.neoecoae.config.font.search_placeholder", "Search system fonts...");
-        provider.add("gui.neoecoae.config.font.empty_hint", "Empty (using AnvilLib Font default)");
-        provider.add("gui.neoecoae.config.font.no_matches", "No matching system fonts");
-        provider.add("gui.neoecoae.config.font.add_custom", "+ Add custom: %s");
-        provider.add("gui.neoecoae.config.font.test_header", "Custom Text Preview");
-        provider.add("gui.neoecoae.config.font.test_placeholder", "Type custom text to test...");
-        provider.add("gui.neoecoae.config.font.test_reset_tooltip", "Reset sample text");
-        provider.add("gui.neoecoae.config.font.reset", "Reset");
 
         provider.add("neoecoae.configuration.temperature_unit.kelvin", "Kelvin (K)");
         provider.add("neoecoae.configuration.temperature_unit.celsius", "Celsius (°C)");

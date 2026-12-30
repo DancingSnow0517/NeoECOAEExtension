@@ -1,24 +1,18 @@
 package cn.dancingsnow.neoecoae.client.font;
 
-import com.lowdragmc.lowdraglib2.client.font.LDFontManager;
-import java.util.List;
-import java.util.function.Supplier;
+import dev.anvilcraft.lib.v2.font.AnvilLibFont;
+import dev.anvilcraft.lib.v2.font.sdf.SdfGuiFont;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GlyphSource;
-import net.minecraft.client.gui.font.glyphs.EffectGlyph;
-import net.minecraft.network.chat.FontDescription;
-import net.minecraft.resources.Identifier;
 import net.neoforged.fml.ModList;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Cached AnvilLib SDF {@link Font} instances dedicated to ECO UI tooltips so standard text tooltips
- * and rich {@code EcoTooltip} cards render with crisp vector typography matching ECO panels.
+ * and rich {@code EcoTooltip} cards render with crisp vector typography following AnvilLib Font's
+ * configured fallback chain.
  */
 public final class EcoTooltipFont {
-    private static final Identifier UNIFORM_FONT = Identifier.withDefaultNamespace("uniform");
-
     private static final boolean ANVILLIB_FONT_LOADED = ModList.get().isLoaded("anvillib_font");
 
     private static @Nullable Font defaultFont;
@@ -89,38 +83,7 @@ public final class EcoTooltipFont {
         return font;
     }
 
-    /**
-     * Creates a live-updating SDF {@link Font} driven by an arbitrary draft font-family list supplier
-     * (used by the client config font-family picker for real-time preview).
-     */
-    public static Font createPreviewFont(int lineHeight, Supplier<List<String>> familiesSupplier) {
-        if (!ANVILLIB_FONT_LOADED) {
-            return Minecraft.getInstance().font;
-        }
-        return createSdfFont(new EcoAnvilLibGlyphSource(lineHeight, familiesSupplier));
-    }
-
     private static Font createSdfFont(int lineHeight) {
-        return createSdfFont(new EcoAnvilLibGlyphSource(lineHeight));
-    }
-
-    private static Font createSdfFont(EcoAnvilLibGlyphSource sdfSource) {
-        return new Font(new Font.Provider() {
-            @Override
-            public GlyphSource glyphs(FontDescription description) {
-                if (description instanceof FontDescription.Resource(Identifier id)
-                    && !FontDescription.DEFAULT.equals(description)
-                    && !UNIFORM_FONT.equals(id)
-                    && !EcoAnvilLibGlyphSource.ID.equals(id)) {
-                    return LDFontManager.INSTANCE.glyphs(description);
-                }
-                return sdfSource;
-            }
-
-            @Override
-            public EffectGlyph effect() {
-                return LDFontManager.INSTANCE.effect();
-            }
-        });
+        return SdfGuiFont.create(lineHeight, AnvilLibFont::getSelectedFontSpecs);
     }
 }

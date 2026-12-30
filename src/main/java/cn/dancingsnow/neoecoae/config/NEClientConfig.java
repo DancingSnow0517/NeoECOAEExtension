@@ -1,8 +1,5 @@
 package cn.dancingsnow.neoecoae.config;
 
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Locale;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.common.ModConfigSpec;
@@ -57,21 +54,8 @@ public final class NEClientConfig {
         .comment("Use dark theme for the ECO crafting graph screen.")
         .define("craftingGraphDarkTheme", true);
 
-    public static final ModConfigSpec.ConfigValue<List<? extends String>> UI_FONT_FAMILIES = BUILDER
-        .comment(
-            "Ordered list of system font families used by ECO's AnvilLib SDF font pipeline.",
-            "Leave empty to follow AnvilLib Font's global font setting."
-        )
-        .defineListAllowEmpty(
-            "uiFontFamilies",
-            List::of,
-            () -> "",
-            value -> value instanceof String s && !s.isBlank()
-        );
-
     public static final ModConfigSpec SPEC = BUILDER.build();
     private static volatile TemperatureUnit fallbackUnit = TemperatureUnit.KELVIN;
-    private static volatile List<String> fallbackFontFamilies = List.of();
 
     private NEClientConfig() {
     }
@@ -90,35 +74,5 @@ public final class NEClientConfig {
 
     public static boolean craftingGraphDarkTheme() {
         return SPEC.isLoaded() ? CRAFTING_GRAPH_DARK_THEME.get() : CRAFTING_GRAPH_DARK_THEME.getDefault();
-    }
-
-    public static List<String> uiFontFamilies() {
-        List<? extends String> raw = SPEC.isLoaded() ? UI_FONT_FAMILIES.get() : fallbackFontFamilies;
-        return sanitizeFontFamilies(raw);
-    }
-
-    public static void setUiFontFamilies(List<String> families) {
-        List<String> sanitized = sanitizeFontFamilies(families);
-        fallbackFontFamilies = sanitized;
-        if (SPEC.isLoaded()) {
-            UI_FONT_FAMILIES.set(new ArrayList<>(sanitized));
-            SPEC.save();
-        }
-    }
-
-    public static List<String> sanitizeFontFamilies(List<? extends String> raw) {
-        if (raw == null || raw.isEmpty()) {
-            return List.of();
-        }
-        LinkedHashSet<String> seen = new LinkedHashSet<>();
-        for (String entry : raw) {
-            if (entry != null) {
-                String trimmed = entry.trim();
-                if (!trimmed.isEmpty()) {
-                    seen.add(trimmed);
-                }
-            }
-        }
-        return seen.isEmpty() ? List.of() : List.copyOf(seen);
     }
 }
