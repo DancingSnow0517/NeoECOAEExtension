@@ -1,13 +1,15 @@
 package cn.dancingsnow.neoecoae.ui.storage;
 
 import appeng.api.stacks.AEKey;
-import appeng.api.stacks.AEKeyType;
 import appeng.core.localization.Tooltips;
+import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.api.math.ExactAmount;
 import cn.dancingsnow.neoecoae.api.registry.NERegistries;
 import cn.dancingsnow.neoecoae.api.storage.EcoCellType;
 import cn.dancingsnow.neoecoae.api.storage.EcoStorageCell;
 import cn.dancingsnow.neoecoae.api.storage.IEcoStorageCellItem;
+import cn.dancingsnow.neoecoae.api.storage.KeyedEcoCellType;
+import cn.dancingsnow.neoecoae.api.storage.PrimaryEcoCellType;
 import cn.dancingsnow.neoecoae.block.entity.storage.EcoDriveBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.storage.EcoStorageSystemBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.storage.EcoStorageSystemBlockEntity.HostSnapshot;
@@ -35,7 +37,9 @@ import com.lowdragmc.lowdraglib2.gui.sync.bindings.SyncStrategy;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
 import com.lowdragmc.lowdraglib2.gui.sync.rpc.RPCEmitter;
 import com.lowdragmc.lowdraglib2.gui.sync.rpc.RPCEventBuilder;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.ItemStackTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.BindableValue;
@@ -49,12 +53,14 @@ import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -92,12 +98,19 @@ public final class StorageHostPanel {
 
     private static final int COLOR_SLASH_GRAY = 0xFF9096A8;
     private static final int COLOR_TOTAL_PURPLE = 0xFF32204F;
+    private static final int COLOR_UNKNOWN_CHANNEL = 0xFF8C92A4;
+    private static final Identifier UNKNOWN_DISTRIBUTION_ID = NeoECOAE.id("__unknown_distribution");
+    private static final Map<Identifier, IGuiTexture> ICON_TEXTURE_CACHE = new ConcurrentHashMap<>();
 
     private record BarSegment(Identifier channelId, UIElement element) {
     }
 
+    private record DistributionEntry(Identifier bucketId, ExactAmount usedBytes) {
+    }
+
     private record ChannelStats(
         Identifier channelId,
+        EcoCellType.CardStyle cardStyle,
         long usedTypes,
         long totalTypes,
         ExactAmount usedBytes,
@@ -105,10 +118,15 @@ public final class StorageHostPanel {
         boolean unboundedBytes,
         boolean unboundedTypes,
         int infiniteSuppliedCount,
-        List<StorageInfiniteResourcesWindow.ResourceEntry> singularityEntries
+        List<StorageInfiniteResourcesWindow.ResourceEntry> singularityEntries,
+        List<AEKey> infiniteKeys
     ) {
         boolean isSingularityCard() {
-            return unboundedBytes && !unboundedTypes;
+            return cardStyle == EcoCellType.CardStyle.SINGULARITY;
+        }
+
+        boolean isInfiniteResourcesCard() {
+            return cardStyle == EcoCellType.CardStyle.INFINITE_RESOURCES;
         }
     }
 
@@ -117,18 +135,9 @@ public final class StorageHostPanel {
         long totalMaxBytes,
         boolean unbounded,
         boolean infiniteDomainActive,
-        List<ChannelStats> channels,
-        List<AEKey> infiniteKeys
+        List<ChannelStats> channels
     ) {
-        static final LocalStats EMPTY = new LocalStats(ExactAmount.ZERO, 0L, false, false, List.of(), List.of());
-
-        int totalCards() {
-            return channels.size() + (infiniteKeys.isEmpty() ? 0 : 1);
-        }
-
-        boolean isInfiniteCard(int cardIndex) {
-            return !infiniteKeys.isEmpty() && cardIndex == channels.size();
-        }
+        static final LocalStats EMPTY = new LocalStats(ExactAmount.ZERO, 0L, false, false, List.of());
     }
 
     private StorageHostPanel() {
@@ -448,10 +457,14 @@ public final class StorageHostPanel {
             .layout(l -> l.width(162).height(10).marginTop(1));
         resourceBar.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> e.hoverTooltips = resourceTooltip(statsRef.get()));
 
-        // Dynamically populate one multiply-tinted bar segment per registered EcoCellType (Item, Fluid, & addons).
+        // Dynamically populate one multiply-tinted bar segment per registered PrimaryEcoCellType
+        // plus one trailing grey "Unknown" segment for any unmapped AEKeyType.
         List<BarSegment> capSegments = new ArrayList<>();
         List<BarSegment> resSegments = new ArrayList<>();
         for (EcoCellType cellType : NERegistries.ECO_CELL_TYPE) {
+            if (!(cellType instanceof PrimaryEcoCellType)) {
+                continue;
+            }
             Identifier channelId = NERegistries.ECO_CELL_TYPE.getKey(cellType);
             if (channelId == null) {
                 continue;
@@ -470,6 +483,18 @@ public final class StorageHostPanel {
             capacityBar.addChild(capSeg);
             resourceBar.addChild(resSeg);
         }
+        UIElement unknownCapSeg = createBarSegment(
+            COLOR_UNKNOWN_CHANNEL,
+            () -> capacitySegmentTooltip(statsRef.get(), UNKNOWN_DISTRIBUTION_ID, COLOR_UNKNOWN_CHANNEL)
+        );
+        UIElement unknownResSeg = createBarSegment(
+            COLOR_UNKNOWN_CHANNEL,
+            () -> resourceSegmentTooltip(statsRef.get(), UNKNOWN_DISTRIBUTION_ID, COLOR_UNKNOWN_CHANNEL)
+        );
+        capSegments.add(new BarSegment(UNKNOWN_DISTRIBUTION_ID, unknownCapSeg));
+        resSegments.add(new BarSegment(UNKNOWN_DISTRIBUTION_ID, unknownResSeg));
+        capacityBar.addChild(unknownCapSeg);
+        resourceBar.addChild(unknownResSeg);
 
         var playerInventory = EcoPlayerInventory.createPlayerInventory(player.getInventory(), null);
         playerInventory.hotbar.layout(l -> l.marginTop(4));
@@ -509,7 +534,7 @@ public final class StorageHostPanel {
             "eco-scroll-thumb-active",
             "eco-scroll-thumb-idle"
         );
-        EcoCardGrid<TypeCardEntry, TypeCardWidgets> typeCardGrid = EcoCardGrid.create(
+        EcoCardGrid<ChannelStats, TypeCardWidgets> typeCardGrid = EcoCardGrid.create(
             1,
             VISIBLE_TYPE_CARDS,
             68,
@@ -517,10 +542,8 @@ public final class StorageHostPanel {
             () -> {
                 TypeCardWidgets card = createTypeCard();
                 card.root.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> {
-                    TypeCardEntry entry = card.boundEntry.get();
-                    if (entry instanceof TypeCardEntry.InfiniteCard(var keys)) {
-                        e.hoverTooltips = infiniteCardTooltip(keys);
-                    } else if (entry instanceof TypeCardEntry.ChannelCard(var ch)) {
+                    ChannelStats ch = card.boundEntry.get();
+                    if (ch != null) {
                         e.hoverTooltips = channelCardTooltip(ch);
                     }
                 });
@@ -529,21 +552,25 @@ public final class StorageHostPanel {
                     if (e.button != 0) {
                         return;
                     }
-                    TypeCardEntry entry = card.boundEntry.get();
-                    if (entry instanceof TypeCardEntry.InfiniteCard(var keys)) {
+                    ChannelStats ch = card.boundEntry.get();
+                    if (ch == null) {
+                        return;
+                    }
+                    if (ch.isInfiniteResourcesCard() && !ch.infiniteKeys().isEmpty()) {
                         if (builderWindowRef[0] != null) {
                             builderWindowRef[0].layout(l -> l.display(TaffyDisplay.NONE));
                         }
                         hostPriorityWindow.close();
                         cellPriorityWindow.close();
-                        openOverviewChannel.set(null);
-                        infiniteResourcesWindow.updateKeys(keys);
+                        openOverviewChannel.set(ch.channelId());
+                        infiniteResourcesWindow.updateKeys(
+                            channelDisplayName(ch.channelId()),
+                            ch.infiniteKeys()
+                        );
                         infiniteResourcesWindow.open();
                         e.hasHandler = true;
                         e.stopImmediatePropagation();
-                    } else if (entry instanceof TypeCardEntry.ChannelCard(var ch)
-                        && ch.isSingularityCard()
-                        && !ch.singularityEntries().isEmpty()) {
+                    } else if (ch.isSingularityCard() && !ch.singularityEntries().isEmpty()) {
                         if (builderWindowRef[0] != null) {
                             builderWindowRef[0].layout(l -> l.display(TaffyDisplay.NONE));
                         }
@@ -562,11 +589,9 @@ public final class StorageHostPanel {
                 return card;
             },
             card -> card.root,
-            (card, entry) -> {
-                card.boundEntry.set(entry);
-                if (entry instanceof TypeCardEntry.InfiniteCard(var keys)) {
-                    applyInfiniteCard(card, keys);
-                } else if (entry instanceof TypeCardEntry.ChannelCard(var ch)) {
+            (card, ch) -> {
+                card.boundEntry.set(ch);
+                if (ch != null) {
                     applyTypeCard(card, ch);
                 } else {
                     card.root.layout(l -> l.display(TaffyDisplay.NONE));
@@ -691,17 +716,7 @@ public final class StorageHostPanel {
         // ---------------------------------------------------------------------
         // 5. Client-Side Refresh + Minimal 24-byte Open-UI Energy Sync
         // ---------------------------------------------------------------------
-        Runnable refreshTypeCards = () -> {
-            LocalStats s = statsRef.get();
-            List<TypeCardEntry> entries = new ArrayList<>(s.channels().size() + (s.infiniteKeys().isEmpty() ? 0 : 1));
-            for (ChannelStats ch : s.channels()) {
-                entries.add(new TypeCardEntry.ChannelCard(ch));
-            }
-            if (!s.infiniteKeys().isEmpty()) {
-                entries.add(new TypeCardEntry.InfiniteCard(s.infiniteKeys()));
-            }
-            typeCardGrid.setItems(entries);
-        };
+        Runnable refreshTypeCards = () -> typeCardGrid.setItems(statsRef.get().channels());
 
         Runnable refreshDashboard = () -> {
             boolean formed = host.isMultiblockFormed();
@@ -780,29 +795,48 @@ public final class StorageHostPanel {
             infActiveAnim.layout(l -> l.display(stats.infiniteDomainActive() ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
             infActiveBadge.layout(l -> l.display(stats.infiniteDomainActive() ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
             Identifier overviewChId = openOverviewChannel.get();
-            if (overviewChId == null) {
-                infiniteResourcesWindow.updateKeys(stats.infiniteKeys());
-                if (stats.infiniteKeys().isEmpty() && infiniteResourcesWindow.isOpen()) {
-                    infiniteResourcesWindow.close();
-                }
-            } else {
+            if (overviewChId != null) {
                 ChannelStats matched = null;
                 for (ChannelStats ch : stats.channels()) {
-                    if (overviewChId.equals(ch.channelId()) && ch.isSingularityCard()) {
+                    if (overviewChId.equals(ch.channelId())) {
                         matched = ch;
                         break;
                     }
                 }
-                if (matched == null || matched.singularityEntries().isEmpty()) {
+                if (matched == null) {
                     openOverviewChannel.set(null);
                     if (infiniteResourcesWindow.isOpen()) {
                         infiniteResourcesWindow.close();
                     }
+                } else if (matched.isInfiniteResourcesCard()) {
+                    if (matched.infiniteKeys().isEmpty()) {
+                        openOverviewChannel.set(null);
+                        if (infiniteResourcesWindow.isOpen()) {
+                            infiniteResourcesWindow.close();
+                        }
+                    } else {
+                        infiniteResourcesWindow.updateKeys(
+                            channelDisplayName(matched.channelId()),
+                            matched.infiniteKeys()
+                        );
+                    }
+                } else if (matched.isSingularityCard()) {
+                    if (matched.singularityEntries().isEmpty()) {
+                        openOverviewChannel.set(null);
+                        if (infiniteResourcesWindow.isOpen()) {
+                            infiniteResourcesWindow.close();
+                        }
+                    } else {
+                        infiniteResourcesWindow.updateSingularityEntries(
+                            channelDisplayName(matched.channelId()),
+                            matched.singularityEntries()
+                        );
+                    }
                 } else {
-                    infiniteResourcesWindow.updateSingularityEntries(
-                        channelDisplayName(matched.channelId()),
-                        matched.singularityEntries()
-                    );
+                    openOverviewChannel.set(null);
+                    if (infiniteResourcesWindow.isOpen()) {
+                        infiniteResourcesWindow.close();
+                    }
                 }
             }
             refreshTypeCards.run();
@@ -858,6 +892,7 @@ public final class StorageHostPanel {
         boolean unboundedBytes = false;
         boolean unboundedTypes = false;
         final Map<AEKey, ExactAmount> singularityStored = new LinkedHashMap<>();
+        final Set<AEKey> infiniteKeys = new LinkedHashSet<>();
     }
 
     private static LocalStats computeLocalStats(
@@ -871,12 +906,10 @@ public final class StorageHostPanel {
         boolean infiniteActive = snapshot.infiniteActive() || host.isInfiniteModeActive();
         boolean anyUnboundedBytes = infiniteActive;
         Map<Identifier, ChannelAccumulator> channelAcc = new LinkedHashMap<>();
-        Map<AEKeyType, Identifier> keyTypeToChannel = new LinkedHashMap<>();
         for (EcoCellType registered : NERegistries.ECO_CELL_TYPE) {
             Identifier id = NERegistries.ECO_CELL_TYPE.getKey(registered);
             if (id != null) {
                 channelAcc.put(id, new ChannelAccumulator());
-                keyTypeToChannel.putIfAbsent(registered.keyType(), id);
             }
         }
 
@@ -906,11 +939,17 @@ public final class StorageHostPanel {
             if (stack.isEmpty()) {
                 continue;
             }
-            // Key-scoped infinite matrices (Base Resource / Creative) supply fixed infinite keys without
-            // expanding general byte storage or activating the L9 Infinite Storage Domain.
+            // Key-scoped infinite matrices (Base Resource / Creative) populate their InfiniteEcoCellType
+            // channel without expanding general byte storage or activating the L9 Infinite Storage Domain.
             if (stack.getItem() instanceof EcoInfiniteKeyCellItem infiniteItem) {
                 if (host.tier().supportsComponentTier(infiniteItem.tier())) {
-                    infiniteKeySet.addAll(infiniteItem.suppliedKeys(stack));
+                    var supplied = infiniteItem.suppliedKeys(stack);
+                    infiniteKeySet.addAll(supplied);
+                    Identifier channelId = NERegistries.ECO_CELL_TYPE.getKey(infiniteItem.cellType());
+                    if (channelId != null && !supplied.isEmpty()) {
+                        ChannelAccumulator acc = channelAcc.computeIfAbsent(channelId, k -> new ChannelAccumulator());
+                        acc.infiniteKeys.addAll(supplied);
+                    }
                 }
                 continue;
             }
@@ -958,47 +997,69 @@ public final class StorageHostPanel {
 
         Map<Identifier, Integer> infiniteByChannel = new LinkedHashMap<>();
         for (AEKey key : infiniteKeySet) {
-            Identifier channelId = keyTypeToChannel.get(key.getType());
-            if (channelId != null) {
-                infiniteByChannel.merge(channelId, 1, Integer::sum);
-            }
+            Identifier channelId = EcoCellType.resolvePrimaryChannelId(key.getType());
+            infiniteByChannel.merge(channelId, 1, Integer::sum);
         }
 
         List<ChannelStats> channels = new ArrayList<>(channelAcc.size());
         for (var entry : channelAcc.entrySet()) {
+            Identifier channelId = entry.getKey();
             ChannelAccumulator acc = entry.getValue();
-            boolean showInInfinite = infiniteActive && (acc.usedTypes > 0L || acc.usedBytes.isPositive()
-                || StorageContent.CELL_TYPE_ITEM.getId().equals(entry.getKey())
-                || StorageContent.CELL_TYPE_FLUID.getId().equals(entry.getKey()));
-            if (showInInfinite || acc.usedTypes > 0L || acc.totalTypes > 0L || acc.usedBytes.isPositive()
-                || acc.totalBytes > 0L || acc.unboundedBytes) {
-                List<StorageInfiniteResourcesWindow.ResourceEntry> singularityList = List.of();
-                if (acc.unboundedBytes && !acc.unboundedTypes && !acc.singularityStored.isEmpty()) {
-                    List<StorageInfiniteResourcesWindow.ResourceEntry> sorted = new ArrayList<>(acc.singularityStored.size());
-                    for (var se : acc.singularityStored.entrySet()) {
-                        sorted.add(new StorageInfiniteResourcesWindow.ResourceEntry(se.getKey(), se.getValue()));
-                    }
-                    sorted.sort((a, b) -> {
-                        ExactAmount amtA = a.amount() != null ? a.amount() : ExactAmount.ZERO;
-                        ExactAmount amtB = b.amount() != null ? b.amount() : ExactAmount.ZERO;
-                        return amtB.compareTo(amtA);
-                    });
-                    singularityList = List.copyOf(sorted);
-                }
-                channels.add(new ChannelStats(
-                    entry.getKey(),
-                    acc.usedTypes,
-                    acc.totalTypes,
-                    acc.usedBytes,
-                    acc.totalBytes,
-                    acc.unboundedBytes,
-                    acc.unboundedTypes,
-                    infiniteByChannel.getOrDefault(entry.getKey(), 0),
-                    singularityList
-                ));
+            EcoCellType registeredType = NERegistries.ECO_CELL_TYPE.getValue(channelId);
+            if (registeredType != null && !registeredType.visible()) {
+                continue;
             }
+            EcoCellType.CardStyle cardStyle = registeredType != null
+                ? registeredType.cardStyle()
+                : (acc.unboundedBytes && !acc.unboundedTypes
+                    ? EcoCellType.CardStyle.SINGULARITY
+                    : EcoCellType.CardStyle.STANDARD);
+
+            boolean showInInfinite = infiniteActive && (acc.usedTypes > 0L || acc.usedBytes.isPositive()
+                || StorageContent.CELL_TYPE_ITEM.getId().equals(channelId)
+                || StorageContent.CELL_TYPE_FLUID.getId().equals(channelId));
+            boolean hasContent = showInInfinite
+                || !acc.infiniteKeys.isEmpty()
+                || acc.usedTypes > 0L
+                || acc.totalTypes > 0L
+                || acc.usedBytes.isPositive()
+                || acc.totalBytes > 0L
+                || acc.unboundedBytes;
+            if (!hasContent) {
+                continue;
+            }
+
+            List<StorageInfiniteResourcesWindow.ResourceEntry> singularityList = List.of();
+            if (cardStyle == EcoCellType.CardStyle.SINGULARITY && !acc.singularityStored.isEmpty()) {
+                List<StorageInfiniteResourcesWindow.ResourceEntry> sorted = new ArrayList<>(acc.singularityStored.size());
+                for (var se : acc.singularityStored.entrySet()) {
+                    sorted.add(new StorageInfiniteResourcesWindow.ResourceEntry(se.getKey(), se.getValue()));
+                }
+                sorted.sort((a, b) -> {
+                    ExactAmount amtA = a.amount() != null ? a.amount() : ExactAmount.ZERO;
+                    ExactAmount amtB = b.amount() != null ? b.amount() : ExactAmount.ZERO;
+                    return amtB.compareTo(amtA);
+                });
+                singularityList = List.copyOf(sorted);
+            }
+            channels.add(new ChannelStats(
+                channelId,
+                cardStyle,
+                acc.usedTypes,
+                acc.totalTypes,
+                acc.usedBytes,
+                acc.totalBytes,
+                acc.unboundedBytes,
+                acc.unboundedTypes,
+                infiniteByChannel.getOrDefault(channelId, 0),
+                singularityList,
+                acc.infiniteKeys.isEmpty() ? List.of() : List.copyOf(acc.infiniteKeys)
+            ));
         }
-        return new LocalStats(totalUsedBytes, totalMaxBytes, anyUnboundedBytes, infiniteActive, channels, List.copyOf(infiniteKeySet));
+        // Keep STANDARD channels at top, SINGULARITY below them, INFINITE_RESOURCES at the bottom
+        // while preserving registration order within each group.
+        channels.sort(Comparator.comparingInt(ch -> ch.cardStyle().ordinal()));
+        return new LocalStats(totalUsedBytes, totalMaxBytes, anyUnboundedBytes, infiniteActive, channels);
     }
 
     private static long saturatingAdd(long a, long b) {
@@ -1083,7 +1144,7 @@ public final class StorageHostPanel {
         ExactAmount[] bytes = new ExactAmount[count];
         ExactAmount sum = ExactAmount.ZERO;
         for (int i = 0; i < count; i++) {
-            ExactAmount b = channelUsedBytes(stats, segments.get(i).channelId());
+            ExactAmount b = distributionUsedBytes(stats, segments.get(i).channelId());
             bytes[i] = b;
             sum = sum.add(b);
         }
@@ -1204,14 +1265,6 @@ public final class StorageHostPanel {
         }
     }
 
-    private sealed interface TypeCardEntry permits TypeCardEntry.ChannelCard, TypeCardEntry.InfiniteCard {
-        record ChannelCard(ChannelStats stats) implements TypeCardEntry {
-        }
-
-        record InfiniteCard(List<AEKey> keys) implements TypeCardEntry {
-        }
-    }
-
     private record TypeCardWidgets(
         UIElement root,
         UIElement headerTag,
@@ -1223,7 +1276,7 @@ public final class StorageHostPanel {
         EcoProgressBar.StorageBar bytesBar,
         UIElement infiniteRow,
         List<MiniIconSlot> miniSlots,
-        AtomicReference<@Nullable TypeCardEntry> boundEntry
+        AtomicReference<@Nullable ChannelStats> boundEntry
     ) {
     }
 
@@ -1317,20 +1370,23 @@ public final class StorageHostPanel {
         );
     }
 
+    private static IGuiTexture resolveIconTexture(@Nullable EcoCellType cellType) {
+        Identifier tex = cellType != null ? cellType.iconTexture() : null;
+        if (tex == null) {
+            return EcoTextures.HOST_ICON_ITEM;
+        }
+        return ICON_TEXTURE_CACHE.computeIfAbsent(tex, SpriteTexture::of);
+    }
+
     private static void applyTypeCard(TypeCardWidgets card, ChannelStats ch) {
         card.root.layout(l -> l.display(TaffyDisplay.FLEX));
         EcoCellType cellType = NERegistries.ECO_CELL_TYPE.getValue(ch.channelId());
-        boolean isFluid = StorageContent.CELL_TYPE_FLUID.getId().equals(ch.channelId())
-            || (cellType != null && AEKeyType.fluids().equals(cellType.keyType()));
-        card.icon.removeClass("eco-host-icon-item");
-        card.icon.removeClass("eco-host-icon-fluid");
-        card.icon.removeClass("eco-host-icon-infinite");
-        card.icon.addClass(isFluid ? "eco-host-icon-fluid" : "eco-host-icon-item");
+        card.icon.getStyle().backgroundTexture(resolveIconTexture(cellType));
 
-        card.name.removeClass("eco-label-item-channel");
-        card.name.removeClass("eco-label-fluid-channel");
-        card.name.removeClass("eco-label-infinite-channel");
-        card.name.addClass(isFluid ? "eco-label-fluid-channel" : "eco-label-item-channel");
+        int titleArgb = cellType != null
+            ? (0xFF000000 | (cellType.titleColor() & 0x00FFFFFF))
+            : 0xFFEC8600;
+        card.name.textStyle(ts -> ts.textColor(titleArgb));
         card.name.setText(channelDisplayName(ch.channelId()));
 
         if (ch.isSingularityCard()) {
@@ -1358,6 +1414,30 @@ public final class StorageHostPanel {
             return;
         }
 
+        if (ch.isInfiniteResourcesCard()) {
+            card.typesText.layout(l -> l.display(TaffyDisplay.NONE));
+            card.bytesText.layout(l -> l.display(TaffyDisplay.NONE));
+            card.typesBar.setVisible(false);
+            card.bytesBar.setVisible(false);
+            card.infiniteRow.layout(l -> l.display(TaffyDisplay.FLEX));
+
+            List<AEKey> keys = ch.infiniteKeys();
+            int total = keys.size();
+            boolean overflow = total > 4;
+            int directIcons = overflow ? 3 : total;
+            for (int i = 0; i < 4; i++) {
+                MiniIconSlot slot = card.miniSlots.get(i);
+                if (i < directIcons) {
+                    slot.showKey(keys.get(i), null);
+                } else if (overflow && i == 3) {
+                    slot.showOverflow(total - 3);
+                } else {
+                    slot.hide();
+                }
+            }
+            return;
+        }
+
         card.infiniteRow.layout(l -> l.display(TaffyDisplay.NONE));
         card.typesText.layout(l -> l.display(TaffyDisplay.FLEX));
         card.bytesText.layout(l -> l.display(TaffyDisplay.FLEX));
@@ -1373,39 +1453,10 @@ public final class StorageHostPanel {
         card.bytesBar.setRatio(bytesRatio, ch.unboundedBytes() || ch.usedBytes().isPositive());
     }
 
-    private static void applyInfiniteCard(TypeCardWidgets card, List<AEKey> keys) {
-        card.root.layout(l -> l.display(TaffyDisplay.FLEX));
-        card.icon.removeClass("eco-host-icon-item");
-        card.icon.removeClass("eco-host-icon-fluid");
-        card.icon.addClass("eco-host-icon-infinite");
-
-        card.name.removeClass("eco-label-item-channel");
-        card.name.removeClass("eco-label-fluid-channel");
-        card.name.addClass("eco-label-infinite-channel");
-        card.name.setText(Component.translatable("gui.neoecoae.storage.host.infinite_card_name"));
-
-        card.typesText.layout(l -> l.display(TaffyDisplay.NONE));
-        card.bytesText.layout(l -> l.display(TaffyDisplay.NONE));
-        card.typesBar.setVisible(false);
-        card.bytesBar.setVisible(false);
-        card.infiniteRow.layout(l -> l.display(TaffyDisplay.FLEX));
-
-        int total = keys.size();
-        boolean overflow = total > 4;
-        int directIcons = overflow ? 3 : total;
-        for (int i = 0; i < 4; i++) {
-            MiniIconSlot slot = card.miniSlots.get(i);
-            if (i < directIcons) {
-                slot.showKey(keys.get(i), null);
-            } else if (overflow && i == 3) {
-                slot.showOverflow(total - 3);
-            } else {
-                slot.hide();
-            }
-        }
-    }
-
     private static Component channelDisplayName(Identifier id) {
+        if (UNKNOWN_DISTRIBUTION_ID.equals(id)) {
+            return Component.translatable("gui.neoecoae.storage.host.unknown_channel");
+        }
         EcoCellType type = NERegistries.ECO_CELL_TYPE.getValue(id);
         return type != null ? type.displayName() : Component.literal(id.getPath());
     }
@@ -1439,12 +1490,12 @@ public final class StorageHostPanel {
         return buildCapacityTooltip(s, null, 0).toHoverTooltips();
     }
 
-    private static @Nullable HoverTooltips capacitySegmentTooltip(LocalStats s, Identifier channelId, int accentColor) {
-        ExactAmount segBytes = channelUsedBytes(s, channelId);
+    private static @Nullable HoverTooltips capacitySegmentTooltip(LocalStats s, Identifier bucketId, int accentColor) {
+        ExactAmount segBytes = distributionUsedBytes(s, bucketId);
         if (segBytes.isZero()) {
             return null;
         }
-        return buildCapacityTooltip(s, channelId, accentColor).toHoverTooltips();
+        return buildCapacityTooltip(s, bucketId, accentColor).toHoverTooltips();
     }
 
     private static EcoTooltip.Builder buildCapacityTooltip(
@@ -1473,7 +1524,7 @@ public final class StorageHostPanel {
                 usageColor
             );
         if (highlightChannel != null) {
-            ExactAmount segBytes = channelUsedBytes(s, highlightChannel);
+            ExactAmount segBytes = distributionUsedBytes(s, highlightChannel);
             ExactAmount totalUsed = totalChannelUsedBytes(s);
             double share = EcoHostFormat.shareRatio(segBytes, totalUsed);
             b.divider().swatchKv(
@@ -1486,8 +1537,8 @@ public final class StorageHostPanel {
         return b;
     }
 
-    private static @Nullable HoverTooltips resourceSegmentTooltip(LocalStats s, Identifier channelId, int accentColor) {
-        ExactAmount segBytes = channelUsedBytes(s, channelId);
+    private static @Nullable HoverTooltips resourceSegmentTooltip(LocalStats s, Identifier bucketId, int accentColor) {
+        ExactAmount segBytes = distributionUsedBytes(s, bucketId);
         if (segBytes.isZero()) {
             return null;
         }
@@ -1505,7 +1556,7 @@ public final class StorageHostPanel {
         return b.divider()
             .swatchKv(
                 accentColor,
-                channelDisplayName(channelId),
+                channelDisplayName(bucketId),
                 Component.literal(EcoHostFormat.fullNumber(segBytes) + " B (" + EcoHostFormat.percent(share) + ")"),
                 accentColor | 0xFF000000
             )
@@ -1514,7 +1565,8 @@ public final class StorageHostPanel {
 
     private static HoverTooltips resourceTooltip(LocalStats s) {
         ExactAmount total = totalChannelUsedBytes(s);
-        List<Segment> segments = buildResourceSegments(s, total);
+        List<DistributionEntry> entries = distributionEntries(s);
+        List<Segment> segments = buildResourceSegments(entries, total);
         EcoTooltip.Builder b = EcoTooltip.builder()
             .header(
                 Component.translatable("gui.neoecoae.storage.host.resource_distribution"),
@@ -1524,17 +1576,15 @@ public final class StorageHostPanel {
             );
         if (!segments.isEmpty()) {
             b.segmentedBar(segments).divider();
-            for (ChannelStats ch : s.channels()) {
-                if (ch.usedBytes().isPositive()) {
-                    double share = EcoHostFormat.shareRatio(ch.usedBytes(), total);
-                    int accent = channelAccentColor(ch.channelId());
-                    b.swatchKv(
-                        accent,
-                        channelDisplayName(ch.channelId()),
-                        Component.literal(EcoHostFormat.fullNumber(ch.usedBytes()) + " B (" + EcoHostFormat.percent(share) + ")"),
-                        EcoTooltip.COLOR_VALUE
-                    );
-                }
+            for (DistributionEntry entry : entries) {
+                double share = EcoHostFormat.shareRatio(entry.usedBytes(), total);
+                int accent = channelAccentColor(entry.bucketId());
+                b.swatchKv(
+                    accent,
+                    channelDisplayName(entry.bucketId()),
+                    Component.literal(EcoHostFormat.fullNumber(entry.usedBytes()) + " B (" + EcoHostFormat.percent(share) + ")"),
+                    EcoTooltip.COLOR_VALUE
+                );
             }
         }
         return b.toHoverTooltips();
@@ -1549,7 +1599,7 @@ public final class StorageHostPanel {
         ).withStyle(ChatFormatting.GRAY));
         String decimal = amount.toString();
         if (decimal.length() >= 4 && decimal.length() <= 30) {
-            String unitSuffix = AEKeyType.fluids().equals(key.getType()) ? " mB" : "";
+            String unitSuffix = EcoHostFormat.isMillibucketUnit(key.getType()) ? " mB" : "";
             lines.add(Component.literal("(" + EcoHostFormat.fullNumber(amount) + unitSuffix + ")")
                 .withStyle(ChatFormatting.DARK_GRAY));
         }
@@ -1557,6 +1607,9 @@ public final class StorageHostPanel {
     }
 
     private static HoverTooltips channelCardTooltip(ChannelStats ch) {
+        if (ch.isInfiniteResourcesCard()) {
+            return infiniteCardTooltip(ch.infiniteKeys());
+        }
         if (ch.isSingularityCard()) {
             EcoTooltip.Builder b = EcoTooltip.builder()
                 .header(
@@ -1614,23 +1667,66 @@ public final class StorageHostPanel {
         return b.toHoverTooltips();
     }
 
-    private static List<Segment> buildResourceSegments(LocalStats s, ExactAmount total) {
-        if (!total.isPositive()) {
-            return List.of();
+    private static Identifier resolveDistributionBucket(Identifier channelId) {
+        EcoCellType cellType = NERegistries.ECO_CELL_TYPE.getValue(channelId);
+        if (cellType instanceof PrimaryEcoCellType) {
+            return channelId;
         }
-        List<Segment> segments = new ArrayList<>();
+        if (cellType instanceof KeyedEcoCellType keyed) {
+            Identifier primary = EcoCellType.findPrimaryChannelId(keyed.keyType());
+            return primary != null ? primary : UNKNOWN_DISTRIBUTION_ID;
+        }
+        return UNKNOWN_DISTRIBUTION_ID;
+    }
+
+    private static List<DistributionEntry> distributionEntries(LocalStats s) {
+        Map<Identifier, ExactAmount> totals = new LinkedHashMap<>();
+        for (EcoCellType cellType : NERegistries.ECO_CELL_TYPE) {
+            if (cellType instanceof PrimaryEcoCellType) {
+                Identifier id = NERegistries.ECO_CELL_TYPE.getKey(cellType);
+                if (id != null) {
+                    totals.put(id, ExactAmount.ZERO);
+                }
+            }
+        }
+        totals.put(UNKNOWN_DISTRIBUTION_ID, ExactAmount.ZERO);
         for (ChannelStats ch : s.channels()) {
             if (ch.usedBytes().isPositive()) {
-                double share = EcoHostFormat.shareRatio(ch.usedBytes(), total);
-                segments.add(new Segment(share, channelAccentColor(ch.channelId())));
+                Identifier bucket = resolveDistributionBucket(ch.channelId());
+                totals.merge(bucket, ch.usedBytes(), ExactAmount::add);
             }
+        }
+        List<DistributionEntry> entries = new ArrayList<>();
+        for (var entry : totals.entrySet()) {
+            if (entry.getValue().isPositive()) {
+                entries.add(new DistributionEntry(entry.getKey(), entry.getValue()));
+            }
+        }
+        return entries;
+    }
+
+    private static List<Segment> buildResourceSegments(LocalStats s, ExactAmount total) {
+        return buildResourceSegments(distributionEntries(s), total);
+    }
+
+    private static List<Segment> buildResourceSegments(List<DistributionEntry> entries, ExactAmount total) {
+        if (!total.isPositive() || entries.isEmpty()) {
+            return List.of();
+        }
+        List<Segment> segments = new ArrayList<>(entries.size());
+        for (DistributionEntry entry : entries) {
+            double share = EcoHostFormat.shareRatio(entry.usedBytes(), total);
+            segments.add(new Segment(share, channelAccentColor(entry.bucketId())));
         }
         return segments;
     }
 
     private static int channelAccentColor(Identifier id) {
+        if (UNKNOWN_DISTRIBUTION_ID.equals(id)) {
+            return COLOR_UNKNOWN_CHANNEL;
+        }
         EcoCellType type = NERegistries.ECO_CELL_TYPE.getValue(id);
-        return type != null ? type.accentColor() : EcoTooltip.COLOR_CYAN;
+        return type != null ? type.accentColor() : COLOR_UNKNOWN_CHANNEL;
     }
 
     private static Badge ratioBadge(double ratio) {
@@ -1654,10 +1750,10 @@ public final class StorageHostPanel {
         return EcoTooltip.COLOR_GREEN;
     }
 
-    private static ExactAmount channelUsedBytes(LocalStats s, Identifier channelId) {
+    private static ExactAmount distributionUsedBytes(LocalStats s, Identifier bucketId) {
         ExactAmount sum = ExactAmount.ZERO;
         for (ChannelStats ch : s.channels()) {
-            if (channelId.equals(ch.channelId())) {
+            if (ch.usedBytes().isPositive() && bucketId.equals(resolveDistributionBucket(ch.channelId()))) {
                 sum = sum.add(ch.usedBytes());
             }
         }

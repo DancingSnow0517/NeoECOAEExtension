@@ -14,6 +14,7 @@ import cn.dancingsnow.neoecoae.api.math.ExactAmount;
 import cn.dancingsnow.neoecoae.api.storage.EcoCellType;
 import cn.dancingsnow.neoecoae.api.storage.EcoStorageCell;
 import cn.dancingsnow.neoecoae.api.storage.IEcoStorageCellItem;
+import cn.dancingsnow.neoecoae.api.storage.KeyedEcoCellType;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import cn.dancingsnow.neoecoae.content.NEDataComponents;
 import java.util.ArrayList;
@@ -46,6 +47,8 @@ public final class EcoUnboundedStorageCell implements EcoStorageCell {
     private final boolean hasVoid;
     private final boolean hasFuzzy;
     private final FuzzyMode fuzzyMode;
+    private final KeyedEcoCellType cellType;
+    private final AEKeyType keyType;
     private final int maxTypes;
     private final int amountPerByte;
 
@@ -55,8 +58,10 @@ public final class EcoUnboundedStorageCell implements EcoStorageCell {
         this.stack = stack;
         this.cellItem = cellItem;
         this.onChanged = onChanged;
-        this.maxTypes = cellItem.cellType().maxTypes();
-        this.amountPerByte = Math.max(1, cellItem.cellType().keyType().getAmountPerByte());
+        this.cellType = KeyedEcoCellType.require(cellItem.cellType());
+        this.keyType = this.cellType.keyType();
+        this.maxTypes = this.cellType.maxTypes();
+        this.amountPerByte = Math.max(1, this.keyType.getAmountPerByte());
 
         IUpgradeInventory upgrades = cellItem.getUpgrades(stack);
         this.inverted = upgrades.isInstalled(AEItems.INVERTER_CARD);
@@ -66,7 +71,7 @@ public final class EcoUnboundedStorageCell implements EcoStorageCell {
 
         ConfigInventory config = cellItem.getConfigInventory(stack);
         LinkedHashSet<AEKey> ordered = new LinkedHashSet<>();
-        AEKeyType expectedType = cellItem.cellType().keyType();
+        AEKeyType expectedType = this.keyType;
         for (int i = 0; i < config.size(); i++) {
             AEKey key = config.getKey(i);
             if (key != null && key.getType() == expectedType) {
@@ -89,7 +94,7 @@ public final class EcoUnboundedStorageCell implements EcoStorageCell {
 
     @Override
     public long insert(AEKey what, long amount, Actionable mode, IActionSource source) {
-        if (amount <= 0L || what.getType() != cellItem.cellType().keyType()) {
+        if (amount <= 0L || what.getType() != keyType) {
             return 0L;
         }
         if (!cellItem.isKeyAllowed(stack, what) || !matchesPartition(what)) {
@@ -108,7 +113,7 @@ public final class EcoUnboundedStorageCell implements EcoStorageCell {
 
     @Override
     public long extract(AEKey what, long amount, Actionable mode, IActionSource source) {
-        if (amount <= 0L || what.getType() != cellItem.cellType().keyType()) {
+        if (amount <= 0L || what.getType() != keyType) {
             return 0L;
         }
         ExactAmount current = stored.get(what);
@@ -142,7 +147,7 @@ public final class EcoUnboundedStorageCell implements EcoStorageCell {
 
     @Override
     public boolean isPreferredStorageFor(AEKey what, IActionSource source) {
-        if (what.getType() != cellItem.cellType().keyType() || !cellItem.isKeyAllowed(stack, what)) {
+        if (what.getType() != keyType || !cellItem.isKeyAllowed(stack, what)) {
             return false;
         }
         return (hasPartition && !inverted && matchesPartition(what)) || stored.containsKey(what);
@@ -164,7 +169,8 @@ public final class EcoUnboundedStorageCell implements EcoStorageCell {
             return CellState.EMPTY;
         }
         int typeCount = 0;
-        AEKeyType expected = cellItem.cellType().keyType();
+        KeyedEcoCellType keyedType = KeyedEcoCellType.require(cellItem.cellType());
+        AEKeyType expected = keyedType.keyType();
         for (EcoUnboundedCellContents.Entry entry : saved.entries()) {
             if (entry.key().getType() == expected && entry.amount().isPositive()) {
                 typeCount++;
@@ -173,7 +179,7 @@ public final class EcoUnboundedStorageCell implements EcoStorageCell {
         if (typeCount == 0) {
             return CellState.EMPTY;
         }
-        return typeCount >= cellItem.cellType().maxTypes() ? CellState.TYPES_FULL : CellState.NOT_EMPTY;
+        return typeCount >= keyedType.maxTypes() ? CellState.TYPES_FULL : CellState.NOT_EMPTY;
     }
 
     @Override

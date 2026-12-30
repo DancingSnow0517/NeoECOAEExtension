@@ -1,9 +1,12 @@
 package cn.dancingsnow.neoecoae.integration.bigger_ae2;
 
-import cn.dancingsnow.neoecoae.api.storage.EcoCellType;
+import appeng.api.stacks.AEKey;
+import cn.dancingsnow.neoecoae.api.storage.KeyedEcoCellType;
 import cn.dancingsnow.neoecoae.content.NETiers;
+import cn.dancingsnow.neoecoae.integration.appmek.AppMekChemicalValidation;
 import cn.dancingsnow.neoecoae.integration.common.EcoCustomStorageCellItem;
 import java.util.function.Supplier;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 
 /**
@@ -23,7 +26,7 @@ public final class BiggerAE2StorageCellItem extends EcoCustomStorageCellItem {
         Properties properties,
         BiggerAE2Channel channel,
         boolean singularity,
-        Supplier<EcoCellType> cellTypeSupplier
+        Supplier<? extends KeyedEcoCellType> cellTypeSupplier
     ) {
         super(
             properties.rarity(singularity ? Rarity.EPIC : Rarity.RARE),
@@ -45,5 +48,13 @@ public final class BiggerAE2StorageCellItem extends EcoCustomStorageCellItem {
 
     BiggerAE2Channel channel() {
         return channel;
+    }
+
+    @Override
+    public boolean isKeyAllowed(ItemStack stack, AEKey what) {
+        if (channel == BiggerAE2Channel.CHEMICAL) {
+            return AppMekChemicalValidation.accepts(what);
+        }
+        return true;
     }
 }

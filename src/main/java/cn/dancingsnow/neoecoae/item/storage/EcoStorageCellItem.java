@@ -8,9 +8,9 @@ import appeng.api.upgrades.UpgradeInventories;
 import appeng.core.localization.Tooltips;
 import appeng.items.contents.CellConfig;
 import appeng.util.ConfigInventory;
-import cn.dancingsnow.neoecoae.api.storage.EcoCellType;
 import cn.dancingsnow.neoecoae.api.storage.EcoStorageCell;
 import cn.dancingsnow.neoecoae.api.storage.IEcoStorageCellItem;
+import cn.dancingsnow.neoecoae.api.storage.KeyedEcoCellType;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import cn.dancingsnow.neoecoae.content.NEDataComponents;
 import java.util.Set;
@@ -27,16 +27,16 @@ import org.jspecify.annotations.Nullable;
 /**
  * Standard L4 / L6 / L9 ECO Storage Matrix item (16M / 64M / 256M Item or Fluid).
  */
-public final class EcoStorageCellItem extends Item implements IEcoStorageCellItem {
+public class EcoStorageCellItem extends Item implements IEcoStorageCellItem {
     public static final int UPGRADE_SLOTS = 4;
 
     private final Supplier<EcoTierSpec> tierSupplier;
-    private final Supplier<EcoCellType> cellTypeSupplier;
+    private final Supplier<? extends KeyedEcoCellType> cellTypeSupplier;
 
     public EcoStorageCellItem(
         Properties properties,
         Supplier<EcoTierSpec> tierSupplier,
-        Supplier<EcoCellType> cellTypeSupplier
+        Supplier<? extends KeyedEcoCellType> cellTypeSupplier
     ) {
         super(properties.stacksTo(1).component(NEDataComponents.CELL_PRIORITY.get(), 0));
         this.tierSupplier = tierSupplier;
@@ -49,7 +49,7 @@ public final class EcoStorageCellItem extends Item implements IEcoStorageCellIte
     }
 
     @Override
-    public EcoCellType cellType() {
+    public KeyedEcoCellType cellType() {
         return cellTypeSupplier.get();
     }
 

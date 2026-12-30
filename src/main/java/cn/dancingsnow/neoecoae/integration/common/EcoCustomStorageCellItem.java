@@ -13,9 +13,9 @@ import appeng.items.contents.CellConfig;
 import appeng.items.storage.StorageCellTooltipComponent;
 import appeng.util.ConfigInventory;
 import cn.dancingsnow.neoecoae.api.math.ExactAmount;
-import cn.dancingsnow.neoecoae.api.storage.EcoCellType;
 import cn.dancingsnow.neoecoae.api.storage.EcoStorageCell;
 import cn.dancingsnow.neoecoae.api.storage.IEcoStorageCellItem;
+import cn.dancingsnow.neoecoae.api.storage.KeyedEcoCellType;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import cn.dancingsnow.neoecoae.content.NEDataComponents;
 import cn.dancingsnow.neoecoae.item.storage.EcoStandardCellInventory;
@@ -43,7 +43,7 @@ public class EcoCustomStorageCellItem extends Item implements IEcoStorageCellIte
     public static final int DEFAULT_UPGRADE_SLOTS = 4;
 
     private final Supplier<EcoTierSpec> tierSupplier;
-    private final Supplier<EcoCellType> cellTypeSupplier;
+    private final Supplier<? extends KeyedEcoCellType> cellTypeSupplier;
     private final long totalBytes;
     private final int bytesPerType;
     private final double idleDrain;
@@ -54,7 +54,7 @@ public class EcoCustomStorageCellItem extends Item implements IEcoStorageCellIte
     public EcoCustomStorageCellItem(
         Properties properties,
         Supplier<EcoTierSpec> tierSupplier,
-        Supplier<EcoCellType> cellTypeSupplier,
+        Supplier<? extends KeyedEcoCellType> cellTypeSupplier,
         long totalBytes,
         int bytesPerType,
         double idleDrain,
@@ -77,7 +77,7 @@ public class EcoCustomStorageCellItem extends Item implements IEcoStorageCellIte
     public EcoCustomStorageCellItem(
         Properties properties,
         Supplier<EcoTierSpec> tierSupplier,
-        Supplier<EcoCellType> cellTypeSupplier,
+        Supplier<? extends KeyedEcoCellType> cellTypeSupplier,
         long totalBytes,
         int bytesPerType,
         double idleDrain,
@@ -102,7 +102,7 @@ public class EcoCustomStorageCellItem extends Item implements IEcoStorageCellIte
     }
 
     @Override
-    public EcoCellType cellType() {
+    public KeyedEcoCellType cellType() {
         return cellTypeSupplier.get();
     }
 

@@ -50,7 +50,7 @@ public class EcoInfiniteKeyCellItem extends Item implements IEcoStorageCellItem 
     private static final int DEFAULT_MAX_TOOLTIP_CONTENT = 5;
 
     private final Supplier<EcoTierSpec> tierSupplier;
-    private final Supplier<EcoCellType> cellTypeSupplier;
+    private final Supplier<? extends EcoCellType> cellTypeSupplier;
     private final Function<ItemStack, SequencedSet<AEKey>> keysProvider;
     private final boolean creativePartitioned;
 
@@ -60,7 +60,7 @@ public class EcoInfiniteKeyCellItem extends Item implements IEcoStorageCellItem 
     public EcoInfiniteKeyCellItem(
         Properties properties,
         Supplier<EcoTierSpec> tierSupplier,
-        Supplier<EcoCellType> cellTypeSupplier,
+        Supplier<? extends EcoCellType> cellTypeSupplier,
         Supplier<? extends SequencedSet<AEKey>> fixedKeysSupplier
     ) {
         this(
@@ -75,7 +75,7 @@ public class EcoInfiniteKeyCellItem extends Item implements IEcoStorageCellItem 
     protected EcoInfiniteKeyCellItem(
         Properties properties,
         Supplier<EcoTierSpec> tierSupplier,
-        Supplier<EcoCellType> cellTypeSupplier,
+        Supplier<? extends EcoCellType> cellTypeSupplier,
         Function<ItemStack, SequencedSet<AEKey>> keysProvider,
         boolean creativePartitioned
     ) {
@@ -108,7 +108,7 @@ public class EcoInfiniteKeyCellItem extends Item implements IEcoStorageCellItem 
     public static EcoInfiniteKeyCellItem creative(
         Properties properties,
         Supplier<EcoTierSpec> tierSupplier,
-        Supplier<EcoCellType> cellTypeSupplier
+        Supplier<? extends EcoCellType> cellTypeSupplier
     ) {
         return new EcoInfiniteKeyCellItem(
             properties,

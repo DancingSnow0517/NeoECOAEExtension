@@ -197,11 +197,20 @@ public final class EcoHostFormat {
     }
 
     /**
+     * Returns {@code true} for bucket-based {@link AEKeyType}s (1,000 mB = 1 B), including both
+     * AE2 Fluids and Applied Mekanistics Chemicals.
+     */
+    public static boolean isMillibucketUnit(AEKeyType type) {
+        return AEKeyType.fluids().equals(type)
+            || (type.getAmountPerUnit() == 1_000 && "B".equals(type.getUnitSymbol()));
+    }
+
+    /**
      * Formats a stored {@link AEKey} quantity as a styled {@link Component} with colored digits
      * ({@code #886EFF}) and unit suffix ({@code #EE82EE}).
      */
     public static MutableComponent formattedAmountComponent(AEKey key, ExactAmount value) {
-        if (AEKeyType.fluids().equals(key.getType())) {
+        if (isMillibucketUnit(key.getType())) {
             return styleFluidUnitText(formatFluidWithUnits(value));
         }
         return styleUnitText(formatWithUnits(value));

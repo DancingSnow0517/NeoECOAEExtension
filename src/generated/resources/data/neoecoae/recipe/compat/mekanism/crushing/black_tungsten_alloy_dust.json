@@ -1,0 +1,16 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "mekanism"
+    }
+  ],
+  "type": "mekanism:crushing",
+  "input": {
+    "count": 1,
+    "ingredient": "#c:ingots/black_tungsten_alloy"
+  },
+  "output": {
+    "id": "neoecoae:black_tungsten_alloy_dust"
+  }
+}

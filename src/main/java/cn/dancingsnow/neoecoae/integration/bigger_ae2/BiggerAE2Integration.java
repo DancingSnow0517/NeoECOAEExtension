@@ -6,9 +6,11 @@ import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.api.integration.EcoIntegration;
 import cn.dancingsnow.neoecoae.api.integration.EcoIntegrationContext;
 import cn.dancingsnow.neoecoae.api.integration.IEcoIntegration;
-import cn.dancingsnow.neoecoae.api.storage.EcoCellType;
+import cn.dancingsnow.neoecoae.api.storage.KeyedEcoCellType;
+import cn.dancingsnow.neoecoae.api.storage.SingularityEcoCellType;
 import cn.dancingsnow.neoecoae.client.color.EcoCellStateTintSource;
 import cn.dancingsnow.neoecoae.content.storage.StorageContent;
+import cn.dancingsnow.neoecoae.integration.appmek.AppMekIntegration;
 import cn.dancingsnow.neoecoae.integration.common.IntegrationCellHelpers;
 import cn.dancingsnow.neoecoae.integration.common.IntegrationClientCellHelpers;
 import cn.dancingsnow.neoecoae.registration.EcoCellTypeEntry;
@@ -50,46 +52,62 @@ public final class BiggerAE2Integration implements IEcoIntegration {
             if (!channel.isAvailable(context::isModLoaded)) {
                 continue;
             }
-            Supplier<EcoCellType> quantumCellType = switch (channel) {
+            Supplier<? extends KeyedEcoCellType> quantumCellType = switch (channel) {
                 case ITEM -> StorageContent.CELL_TYPE_ITEM;
                 case FLUID -> StorageContent.CELL_TYPE_FLUID;
+                case CHEMICAL -> AppMekIntegration.chemicalCellType();
                 default -> {
                     String qTypeId = channel.quantumFallbackCellTypeId();
                     yield REGISTRUM
                         .ecoCellType(qTypeId, channel.keyTypeSupplier())
-                        .displayName(Component.translatable("cell_type.neoecoae." + qTypeId).withColor(channel.accentColor()))
+                        .displayName(Component.translatable("cell_type.neoecoae." + qTypeId))
                         .lang(channel.englishQuantumFallbackTypeName())
                         .maxTypes(channel.typeLimit())
                         .accentColor(channel.accentColor())
+                        .titleColor(channel.titleColor())
+                        .iconTexture(channel.iconTexture())
                         .register();
                 }
             };
 
             String sTypeId = channel.singularityCellTypeId();
-            EcoCellTypeEntry singularityCellType = REGISTRUM
-                .ecoCellType(sTypeId, channel.keyTypeSupplier())
-                .displayName(Component.translatable("cell_type.neoecoae." + sTypeId).withColor(channel.accentColor()))
+            EcoCellTypeEntry<SingularityEcoCellType> singularityCellType = REGISTRUM
+                .ecoSingularityCellType(sTypeId, channel.keyTypeSupplier())
+                .displayName(Component.translatable("cell_type.neoecoae." + sTypeId))
                 .lang(channel.englishSingularityTypeName())
                 .maxTypes(channel.typeLimit())
                 .accentColor(channel.accentColor())
+                .titleColor(channel.titleColor())
+                .iconTexture(channel.iconTexture())
                 .register();
 
-            Supplier<? extends ItemLike> anchor = channel == BiggerAE2Channel.ITEM
-                ? () -> StorageContent.ECO_ITEM_CELL_256M
-                : () -> StorageContent.ECO_FLUID_CELL_256M;
+            boolean insertBeforeInfinite = switch (channel) {
+                case ITEM, FLUID, CHEMICAL -> false;
+                default -> true;
+            };
+            Supplier<? extends ItemLike> anchor = switch (channel) {
+                case ITEM -> () -> StorageContent.ECO_ITEM_CELL_256M;
+                case FLUID -> () -> StorageContent.ECO_FLUID_CELL_256M;
+                case CHEMICAL -> AppMekIntegration.chemical256mCell();
+                default -> () -> StorageContent.ECO_INFINITE_ITEM_CELL;
+            };
 
-            ItemEntry<BiggerAE2StorageCellItem> quantum = REGISTRUM
+            var quantumBuilder = REGISTRUM
                 .ecoItem(channel.cellId(false), p -> new BiggerAE2StorageCellItem(p, channel, false, quantumCellType))
                 .lang(channel.englishCellName(false))
-                .model(() -> quantumCellModel(channel.id()))
-                .addAfter(anchor)
+                .model(() -> quantumCellModel(channel.id()));
+            ItemEntry<BiggerAE2StorageCellItem> quantum = (insertBeforeInfinite
+                ? quantumBuilder.addBefore(anchor)
+                : quantumBuilder.addAfter(anchor))
                 .register();
 
-            ItemEntry<BiggerAE2StorageCellItem> singularity = REGISTRUM
+            var singularityBuilder = REGISTRUM
                 .ecoItem(channel.cellId(true), p -> new BiggerAE2StorageCellItem(p, channel, true, singularityCellType))
                 .lang(channel.englishCellName(true))
-                .model(() -> singularityCellModel(channel.id()))
-                .addAfter(anchor)
+                .model(() -> singularityCellModel(channel.id()));
+            ItemEntry<BiggerAE2StorageCellItem> singularity = (insertBeforeInfinite
+                ? singularityBuilder.addBefore(anchor)
+                : singularityBuilder.addAfter(anchor))
                 .register();
 
             if (channel.supportsFuzzy()) {

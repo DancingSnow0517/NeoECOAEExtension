@@ -193,7 +193,11 @@ public final class StorageInfiniteResourcesWindow {
     }
 
     public void updateKeys(List<AEKey> keys) {
-        this.titleLabel.setText(Component.translatable("gui.neoecoae.storage.host.infinite_window.title"));
+        updateKeys(Component.translatable("gui.neoecoae.storage.host.infinite_window.title"), keys);
+    }
+
+    public void updateKeys(Component title, List<AEKey> keys) {
+        this.titleLabel.setText(title);
         List<ResourceEntry> entries = new ArrayList<>(keys.size());
         for (AEKey key : keys) {
             entries.add(new ResourceEntry(key, null));

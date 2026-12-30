@@ -516,13 +516,7 @@ public final class EcoStorageSystemBlockEntity extends EcoNetworkedBlockEntity i
     }
 
     private static Identifier resolveChannelId(AEKeyType keyType) {
-        for (var entry : NERegistries.ECO_CELL_TYPE.entrySet()) {
-            EcoCellType cellType = entry.getValue();
-            if (cellType.keyType().equals(keyType)) {
-                return entry.getKey().identifier();
-            }
-        }
-        return keyType.getId();
+        return EcoCellType.resolvePrimaryChannelId(keyType);
     }
 
     public @Nullable EcoDriveBlockEntity findMountedDrive(BlockPos drivePos) {

@@ -169,6 +169,7 @@ final class GuiLangs {
         provider.add("gui.neoecoae.storage.host.usage_tooltip", "Usage: %s");
         provider.add("gui.neoecoae.storage.host.resource_distribution", "Resource distribution");
         provider.add("gui.neoecoae.storage.host.resource_share", "%s: %s B (%s)");
+        provider.add("gui.neoecoae.storage.host.unknown_channel", "Unknown");
         provider.add("gui.neoecoae.storage.host.domain_normal", "Storage Domain: Normal");
         provider.add("gui.neoecoae.storage.host.domain_infinite", "Storage Domain: Infinite");
         provider.add("gui.neoecoae.storage.host.missing_components", "Need %s more Infinite Storage Components");

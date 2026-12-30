@@ -21,6 +21,7 @@ import cn.dancingsnow.neoecoae.api.math.ExactAmount;
 import cn.dancingsnow.neoecoae.api.storage.EcoCellType;
 import cn.dancingsnow.neoecoae.api.storage.EcoStorageCell;
 import cn.dancingsnow.neoecoae.api.storage.IEcoStorageCellItem;
+import cn.dancingsnow.neoecoae.api.storage.SingularityEcoCellType;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import cn.dancingsnow.neoecoae.content.NETiers;
 import cn.dancingsnow.neoecoae.integration.bigger_ae2.BiggerAE2StorageCellItem;
@@ -40,11 +41,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 final class EcoUnboundedStorageCellTest {
 
     private static IEcoStorageCellItem createUnboundedItemCellSpec(int maxTypes) {
-        EcoCellType type = new EcoCellType(
+        SingularityEcoCellType type = new SingularityEcoCellType(
             AEKeyType.items(),
             Component.literal("Test Singularity"),
             maxTypes,
             0xFFF89737,
+            0xFFEC8600,
+            null,
             true
         );
         return new IEcoStorageCellItem() {

@@ -333,6 +333,7 @@ public final class EcoTextures {
             .setBorder(1, 0, 1, 0);
     public static final IGuiTexture HOST_ICON_ITEM = sprite("textures/gui/storage/host/icon_item.png");
     public static final IGuiTexture HOST_ICON_FLUID = sprite("textures/gui/storage/host/icon_fluid.png");
+    public static final IGuiTexture HOST_ICON_CHEMICAL = sprite("textures/gui/storage/host/icon_chemical.png");
     public static final IGuiTexture HOST_ICON_INFINITE = sprite("textures/gui/storage/host/icon_infinite.png");
     public static final IGuiTexture HOST_RESOURCE_HOVER = sprite("textures/gui/storage/host/resource_hover.png");
     public static final IGuiTexture HOST_INFINITY_IDLE = sprite("textures/gui/storage/host/infinity_badge_idle.png");
@@ -708,6 +709,7 @@ public final class EcoTextures {
         provider.addResource("HOST_BAR_SWATCH_HIGHLIGHT", HOST_BAR_SWATCH_HIGHLIGHT);
         provider.addResource("HOST_ICON_ITEM", HOST_ICON_ITEM);
         provider.addResource("HOST_ICON_FLUID", HOST_ICON_FLUID);
+        provider.addResource("HOST_ICON_CHEMICAL", HOST_ICON_CHEMICAL);
         provider.addResource("HOST_ICON_INFINITE", HOST_ICON_INFINITE);
         provider.addResource("HOST_RESOURCE_HOVER", HOST_RESOURCE_HOVER);
         provider.addResource("HOST_INFINITY_IDLE", HOST_INFINITY_IDLE);

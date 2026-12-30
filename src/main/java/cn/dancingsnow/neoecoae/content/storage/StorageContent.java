@@ -11,6 +11,9 @@ import appeng.blockentity.AEBaseBlockEntity;
 import appeng.core.definitions.AEItems;
 import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.api.storage.EcoStorageMode;
+import cn.dancingsnow.neoecoae.api.storage.InfiniteEcoCellType;
+import cn.dancingsnow.neoecoae.api.storage.KeyedEcoCellType;
+import cn.dancingsnow.neoecoae.api.storage.PrimaryEcoCellType;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import cn.dancingsnow.neoecoae.block.storage.EcoDriveBlock;
 import cn.dancingsnow.neoecoae.block.storage.EcoEnergyCellBlock;
@@ -75,20 +78,33 @@ public final class StorageContent {
     // -------------------------------------------------------------------------
     // 1. Native Game Registry: neoecoae:eco_cell_type
     // -------------------------------------------------------------------------
-    public static final EcoCellTypeEntry CELL_TYPE_ITEM = REGISTRUM
+    public static final EcoCellTypeEntry<PrimaryEcoCellType> CELL_TYPE_ITEM = REGISTRUM
         .ecoCellType("item", AEKeyType.items())
         .displayName(Component.translatable("cell_type.neoecoae.item"))
         .lang("Item")
         .maxTypes(315)
         .accentColor(0xFFFFAC38)
+        .titleColor(0xFFEC8600)
+        .iconTexture(NeoECOAE.id("textures/gui/storage/host/icon_item.png"))
         .register();
 
-    public static final EcoCellTypeEntry CELL_TYPE_FLUID = REGISTRUM
+    public static final EcoCellTypeEntry<PrimaryEcoCellType> CELL_TYPE_FLUID = REGISTRUM
         .ecoCellType("fluid", AEKeyType.fluids())
         .displayName(Component.translatable("cell_type.neoecoae.fluid"))
         .lang("Fluid")
         .maxTypes(25)
         .accentColor(0xFF4EC2FF)
+        .titleColor(0xFF3894FF)
+        .iconTexture(NeoECOAE.id("textures/gui/storage/host/icon_fluid.png"))
+        .register();
+
+    public static final EcoCellTypeEntry<InfiniteEcoCellType> CELL_TYPE_INFINITE = REGISTRUM
+        .ecoInfiniteCellType("infinite")
+        .displayName(Component.translatable("cell_type.neoecoae.infinite"))
+        .lang("Infinite Resources")
+        .accentColor(0xFF8B3DFF)
+        .titleColor(0xFF8B3DFF)
+        .iconTexture(NeoECOAE.id("textures/gui/storage/host/icon_infinite.png"))
         .register();
 
     // -------------------------------------------------------------------------
@@ -194,7 +210,7 @@ public final class StorageContent {
         .item("eco_infinite_item_cell", p -> new EcoInfiniteKeyCellItem(
             p.rarity(Rarity.EPIC),
             NETiers.L9,
-            CELL_TYPE_ITEM,
+            CELL_TYPE_INFINITE,
             () -> EcoInfiniteKeyCellItem.orderedKeys(
                 AEItemKey.of(Items.COBBLESTONE),
                 AEFluidKey.of(Fluids.WATER),
@@ -223,7 +239,7 @@ public final class StorageContent {
         .item("eco_creative_storage_cell", p -> EcoInfiniteKeyCellItem.creative(
             p.rarity(Rarity.EPIC),
             NETiers.L4,
-            CELL_TYPE_ITEM
+            CELL_TYPE_INFINITE
         ))
         .lang("ECO Creative Storage Matrix")
         .model(() -> (ctx, prov) -> prov.itemModelOutput.accept(
@@ -481,7 +497,7 @@ public final class StorageContent {
         String name,
         String lang,
         Supplier<EcoTierSpec> tier,
-        EcoCellTypeEntry cellType,
+        EcoCellTypeEntry<? extends KeyedEcoCellType> cellType,
         String housingTex,
         String lightTex,
         Rarity rarity

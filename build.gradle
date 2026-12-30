@@ -26,12 +26,13 @@ repositories {
     def localRepo = mavenLocal()
     mavenCentral()
     exclusiveContent {
-        forRepository {
-            maven {
-                name = 'AnvilCraft Maven'
-                url = uri('https://server.cjsah.net:1002/maven/releases/')
-            }
-        }
+        forRepositories(
+                mavenLocal(),
+                maven {
+                    name = 'AnvilCraft Maven'
+                    url = uri('https://server.cjsah.net:1002/maven/releases/')
+                }
+        )
         filter {
             includeGroup 'dev.anvilcraft.lib'
         }
@@ -68,6 +69,28 @@ repositories {
         }
         filter {
             includeGroup 'maven.modrinth'
+        }
+    }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'ModMaven'
+                url = uri('https://modmaven.dev/')
+            }
+        }
+        filter {
+            includeGroup 'mekanism'
+        }
+    }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'CurseMaven'
+                url = uri('https://cursemaven.com')
+            }
+        }
+        filter {
+            includeGroup 'curse.maven'
         }
     }
     exclusiveContent {
@@ -185,6 +208,12 @@ dependencies {
     compileOnly("maven.modrinth:jade:${jade_version}")
     localRuntime("maven.modrinth:jade:${jade_version}")
     localRuntime("maven.modrinth:bigger-ae2:${bigger_ae2_version}")
+
+    // Optional Mekanism & Applied Mekanistics integration
+    compileOnly("mekanism:Mekanism:${mekanism_version}:api")
+    localRuntime("mekanism:Mekanism:${mekanism_version}")
+    compileOnly("curse.maven:applied-mekanistics-updated-1908535:${appmek_file_id}")
+    localRuntime("curse.maven:applied-mekanistics-updated-1908535:${appmek_file_id}")
 
     // Unit testing
     testImplementation("net.neoforged:testframework:${neo_version}")

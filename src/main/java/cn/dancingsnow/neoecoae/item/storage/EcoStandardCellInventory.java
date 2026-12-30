@@ -16,6 +16,7 @@ import cn.dancingsnow.neoecoae.api.math.ExactAmount;
 import cn.dancingsnow.neoecoae.api.storage.EcoCellType;
 import cn.dancingsnow.neoecoae.api.storage.EcoStorageCell;
 import cn.dancingsnow.neoecoae.api.storage.IEcoStorageCellItem;
+import cn.dancingsnow.neoecoae.api.storage.KeyedEcoCellType;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import cn.dancingsnow.neoecoae.content.NEDataComponents;
 import it.unimi.dsi.fastutil.objects.Object2LongLinkedOpenHashMap;
@@ -44,6 +45,8 @@ public final class EcoStandardCellInventory implements EcoStorageCell {
     private final boolean hasFuzzy;
     private final boolean hasEqualDistribution;
     private final FuzzyMode fuzzyMode;
+    private final KeyedEcoCellType cellType;
+    private final AEKeyType keyType;
     private final int maxTypes;
     private final long totalBytes;
     private final int bytesPerType;
@@ -56,10 +59,12 @@ public final class EcoStandardCellInventory implements EcoStorageCell {
         this.stack = stack;
         this.cellItem = cellItem;
         this.onChanged = onChanged;
+        this.cellType = KeyedEcoCellType.require(cellItem.cellType());
+        this.keyType = this.cellType.keyType();
         this.totalBytes = cellItem.totalBytes();
         this.bytesPerType = cellItem.bytesPerType();
-        this.maxTypes = cellItem.cellType().maxTypes();
-        this.amountPerByte = Math.max(1, cellItem.cellType().keyType().getAmountPerByte());
+        this.maxTypes = this.cellType.maxTypes();
+        this.amountPerByte = Math.max(1, this.keyType.getAmountPerByte());
 
         IUpgradeInventory upgrades = cellItem.getUpgrades(stack);
         this.inverted = upgrades.isInstalled(AEItems.INVERTER_CARD);
@@ -75,7 +80,7 @@ public final class EcoStandardCellInventory implements EcoStorageCell {
         List<GenericStack> saved = stack.get(AEComponents.STORAGE_CELL_INV);
         if (saved != null) {
             for (GenericStack entry : saved) {
-                if (entry != null && entry.amount() > 0L && entry.what().getType() == cellItem.cellType().keyType()) {
+                if (entry != null && entry.amount() > 0L && entry.what().getType() == keyType) {
                     long prev = stored.getLong(entry.what());
                     long merged = saturatingAdd(prev, entry.amount());
                     stored.put(entry.what(), merged);
@@ -87,7 +92,7 @@ public final class EcoStandardCellInventory implements EcoStorageCell {
 
     @Override
     public long insert(AEKey what, long amount, Actionable mode, IActionSource source) {
-        if (amount <= 0L || what.getType() != cellItem.cellType().keyType()) {
+        if (amount <= 0L || what.getType() != keyType) {
             return 0L;
         }
         if (!cellItem.isKeyAllowed(stack, what) || !matchesPartition(what)) {
@@ -119,7 +124,7 @@ public final class EcoStandardCellInventory implements EcoStorageCell {
 
     @Override
     public long extract(AEKey what, long amount, Actionable mode, IActionSource source) {
-        if (amount <= 0L || what.getType() != cellItem.cellType().keyType()) {
+        if (amount <= 0L || what.getType() != keyType) {
             return 0L;
         }
         long current = stored.getLong(what);
@@ -152,7 +157,7 @@ public final class EcoStandardCellInventory implements EcoStorageCell {
 
     @Override
     public boolean isPreferredStorageFor(AEKey what, IActionSource source) {
-        if (what.getType() != cellItem.cellType().keyType()) {
+        if (what.getType() != keyType) {
             return false;
         }
         return (hasPartition && !inverted && matchesPartition(what)) || stored.containsKey(what);
@@ -174,7 +179,8 @@ public final class EcoStandardCellInventory implements EcoStorageCell {
         }
         int typeCount = 0;
         long storedItemCount = 0L;
-        AEKeyType expected = cellItem.cellType().keyType();
+        KeyedEcoCellType keyedType = KeyedEcoCellType.require(cellItem.cellType());
+        AEKeyType expected = keyedType.keyType();
         for (GenericStack entry : saved) {
             if (entry != null && entry.amount() > 0L && entry.what().getType() == expected) {
                 typeCount++;
@@ -191,7 +197,7 @@ public final class EcoStandardCellInventory implements EcoStorageCell {
         if (saturatingAdd(typeBytes, itemBytes) >= totalBytes) {
             return CellState.FULL;
         }
-        if (typeCount >= cellItem.cellType().maxTypes()) {
+        if (typeCount >= keyedType.maxTypes()) {
             return CellState.TYPES_FULL;
         }
         return CellState.NOT_EMPTY;

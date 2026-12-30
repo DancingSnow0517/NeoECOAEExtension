@@ -935,6 +935,7 @@ item-slot.eco-host-drive-slot {
 
 .eco-host-icon-item { background: built-in(ui-eco:HOST_ICON_ITEM); }
 .eco-host-icon-fluid { background: built-in(ui-eco:HOST_ICON_FLUID); }
+.eco-host-icon-chemical { background: built-in(ui-eco:HOST_ICON_CHEMICAL); }
 .eco-host-icon-infinite { background: built-in(ui-eco:HOST_ICON_INFINITE); }
 
 item-slot.eco-host-infinite-mini-slot {
@@ -1041,6 +1042,14 @@ item-slot.eco-host-infinite-slot {
 .eco-label-fluid-channel {
   font-size: 6;
   text-color: #3894ff;
+  text-shadow: false;
+  vertical-align: center;
+  text-wrap: hover-roll;
+}
+
+.eco-label-chemical-channel {
+  font-size: 6;
+  text-color: #17b86d;
   text-shadow: false;
   vertical-align: center;
   text-wrap: hover-roll;

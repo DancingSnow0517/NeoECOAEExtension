@@ -16,18 +16,38 @@ import org.jspecify.annotations.Nullable;
  * once their respective mods are present.</p>
  */
 enum BiggerAE2Channel {
-    ITEM("item", "Item", null, 5, 0xFFF89737, AEKeyType::items, true),
-    FLUID("fluid", "Fluid", null, 5, 0xFF9BC9FE, AEKeyType::fluids, false),
-    CHEMICAL("chemical", "Chemical", "appmek", 5, 0xFF37F89E, ExternalKeyTypes.byId("appmek", "chemical"), false),
-    FE("fe", "FE", "appflux", 1, 0xFFDD504C, ExternalKeyTypes.byId("appflux", "flux"), false),
-    EXPERIENCE("experience", "Experience", "appex", 1, 0xFF74D56D, ExternalKeyTypes.byId("appex", "experience"), false),
-    SOURCE("source", "Source", "arseng", 1, 0xFF9D60D1, ExternalKeyTypes.byId("arseng", "source"), false);
+    ITEM(
+        "item", "Item", null, 5, 0xFFF89737, 0xFFEC8600,
+        NeoECOAE.id("textures/gui/storage/host/icon_item.png"), AEKeyType::items, true
+    ),
+    FLUID(
+        "fluid", "Fluid", null, 5, 0xFF9BC9FE, 0xFF3894FF,
+        NeoECOAE.id("textures/gui/storage/host/icon_fluid.png"), AEKeyType::fluids, false
+    ),
+    CHEMICAL(
+        "chemical", "Chemical", "appmek", 5, 0xFF17B86D, 0xFF17B86D,
+        NeoECOAE.id("textures/gui/storage/host/icon_chemical.png"), ExternalKeyTypes.byId("appmek", "chemical"), false
+    ),
+    FE(
+        "fe", "FE", "appflux", 1, 0xFFDD504C, 0xFFDD504C,
+        null, ExternalKeyTypes.byId("appflux", "flux"), false
+    ),
+    EXPERIENCE(
+        "experience", "Experience", "appex", 1, 0xFF74D56D, 0xFF74D56D,
+        null, ExternalKeyTypes.byId("appex", "experience"), false
+    ),
+    SOURCE(
+        "source", "Source", "arseng", 1, 0xFF9D60D1, 0xFF9D60D1,
+        null, ExternalKeyTypes.byId("arseng", "source"), false
+    );
 
     private final String id;
     private final String englishName;
     private final @Nullable String requiredMod;
     private final int typeLimit;
     private final int accentColor;
+    private final int titleColor;
+    private final @Nullable Identifier iconTexture;
     private final Supplier<AEKeyType> keyTypeSupplier;
     private final boolean supportsFuzzy;
 
@@ -37,6 +57,8 @@ enum BiggerAE2Channel {
         @Nullable String requiredMod,
         int typeLimit,
         int accentColor,
+        int titleColor,
+        @Nullable Identifier iconTexture,
         Supplier<AEKeyType> keyTypeSupplier,
         boolean supportsFuzzy
     ) {
@@ -45,6 +67,8 @@ enum BiggerAE2Channel {
         this.requiredMod = requiredMod;
         this.typeLimit = typeLimit;
         this.accentColor = accentColor;
+        this.titleColor = titleColor;
+        this.iconTexture = iconTexture;
         this.keyTypeSupplier = keyTypeSupplier;
         this.supportsFuzzy = supportsFuzzy;
     }
@@ -67,6 +91,14 @@ enum BiggerAE2Channel {
 
     int accentColor() {
         return accentColor;
+    }
+
+    int titleColor() {
+        return titleColor;
+    }
+
+    @Nullable Identifier iconTexture() {
+        return iconTexture;
     }
 
     Supplier<AEKeyType> keyTypeSupplier() {

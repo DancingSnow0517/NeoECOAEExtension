@@ -1,0 +1,16 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "appmek"
+    }
+  ],
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "neoecoae:eco_chemical_cell_housing",
+    "neoecoae:eco_cell_component_16m"
+  ],
+  "result": {
+    "id": "neoecoae:eco_chemical_storage_cell_16m"
+  }
+}
