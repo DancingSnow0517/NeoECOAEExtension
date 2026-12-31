@@ -23,7 +23,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ItemSlot;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.WindowDragHelper;
@@ -207,51 +206,73 @@ public final class IntegratedWorkstationPanel {
     private UIElement buildOutputSidesWindow() {
         UIElement window = EcoLayout.column()
             .addClass("panel_bg")
-            .addClass("eco-floating-window")
+            .addClass("eco-output-sides-window")
             .layout(layout -> layout
                 .positionType(TaffyPosition.ABSOLUTE)
-                .left(34)
-                .top(22)
-                .width(108)
+                .left(33)
+                .top(20)
+                .width(112)
                 .display(TaffyDisplay.NONE));
+        window.setOverflowVisible(true);
 
-        Button closeBtn = new Button().noText();
-        closeBtn.setOnClick(e -> window.layout(layout -> layout.display(TaffyDisplay.NONE)));
-        closeBtn.layout(layout -> layout.width(12).height(12).paddingAll(1));
-        UIElement closeIcon = new UIElement()
-            .addClass("eco-icon-clear")
-            .layout(l -> l.widthPercent(100).heightPercent(100));
-        closeIcon.setAllowHitTest(false);
-        closeBtn.addChild(closeIcon);
+        // Draggable title bar stopping short of the border-docked AE2 Back button
+        TextElement titleLabel = new TextElement();
+        titleLabel.setText("gui.neoecoae.integrated_working_station.allow_outputs", true);
+        titleLabel.addClass("eco-title");
+        titleLabel.layout(l -> l.width(76).height(10));
 
-        UIElement titleBar = EcoLayout.row(
-            new TextElement()
-                .setText("gui.neoecoae.integrated_working_station.allow_outputs", true)
-                .addClass("eco-title")
-                .addClass("eco-title-adaptive"),
-            closeBtn
-        ).layout(layout -> layout
-            .justifyContent(AlignContent.SPACE_BETWEEN)
-            .alignItems(AlignItems.CENTER)
-            .gapAll(2));
+        UIElement titleBar = EcoLayout.row(titleLabel)
+            .layout(layout -> layout
+                .width(76)
+                .height(10)
+                .alignItems(AlignItems.CENTER));
         window.addChild(titleBar);
         WindowDragHelper.setDragMove(titleBar, window, e -> true, e -> {});
 
+        // AE2-style Back button docked half-protruding across the top-right panel border
+        Button closeBtn = EcoSideBar.createIconButton("eco-icon-back");
+        closeBtn.layout(l -> l
+            .positionType(TaffyPosition.ABSOLUTE)
+            .right(5)
+            .top(-7)
+            .width(18)
+            .height(20)
+            .paddingAll(0));
+        closeBtn.setOnClick(e -> {
+            if (e.button == 0) {
+                window.layout(layout -> layout.display(TaffyDisplay.NONE));
+            }
+        });
+        closeBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
+            Component.translatable("gui.neoecoae.storage.host.infinite_window.close").withStyle(ChatFormatting.WHITE)
+        ));
+        window.addChild(closeBtn);
+
+        // Compact 3x3 relative-side grid (20px buttons + 2px gaps = 64x64)
         UIElement grid = new UIElement().layout(layout -> layout
             .display(TaffyDisplay.GRID)
-            .gridTemplateColumns("1fr 1fr 1fr")
-            .gridTemplateRows("auto auto auto")
+            .width(64)
+            .height(64)
+            .gridTemplateColumns("20px 20px 20px")
+            .gridTemplateRows("20px 20px 20px")
             .gapAll(2)
+            .alignSelf(AlignItems.CENTER)
             .alignItems(AlignItems.CENTER)
             .justifyItems(AlignItems.CENTER));
 
-        grid.addChild(sideToggleCell(RelativeSide.TOP, "1", "2", 4, "gui.neoecoae.relative_side.top"));
-        grid.addChild(sideToggleCell(RelativeSide.LEFT, "2", "1", 4, "gui.neoecoae.relative_side.left"));
-        grid.addChild(sideToggleCell(RelativeSide.FRONT, "2", "2", 4, "gui.neoecoae.relative_side.front"));
-        grid.addChild(sideToggleCell(RelativeSide.RIGHT, "2", "3", 4, "gui.neoecoae.relative_side.right"));
-        grid.addChild(sideToggleCell(RelativeSide.BOTTOM, "3", "2", 0, "gui.neoecoae.relative_side.bottom"));
-        grid.addChild(sideToggleCell(RelativeSide.BACK, "3", "3", 0, "gui.neoecoae.relative_side.back"));
+        grid.addChild(sideToggleCell(RelativeSide.TOP, "1", "2", "gui.neoecoae.relative_side.top"));
+        grid.addChild(sideToggleCell(RelativeSide.LEFT, "2", "1", "gui.neoecoae.relative_side.left"));
+        grid.addChild(sideToggleCell(RelativeSide.FRONT, "2", "2", "gui.neoecoae.relative_side.front"));
+        grid.addChild(sideToggleCell(RelativeSide.RIGHT, "2", "3", "gui.neoecoae.relative_side.right"));
+        grid.addChild(sideToggleCell(RelativeSide.BOTTOM, "3", "2", "gui.neoecoae.relative_side.bottom"));
+        grid.addChild(sideToggleCell(RelativeSide.BACK, "3", "3", "gui.neoecoae.relative_side.back"));
         window.addChild(grid);
+
+        // Block clicks from passing through the floating window to slots underneath.
+        window.addEventListener(UIEvents.MOUSE_DOWN, e -> {
+            e.hasHandler = true;
+            e.stopPropagation();
+        });
         return window;
     }
 
@@ -259,7 +280,6 @@ public final class IntegratedWorkstationPanel {
         RelativeSide uiSide,
         String row,
         String col,
-        int marginBottom,
         String labelKey
     ) {
         RelativeSide machineSide = switch (uiSide) {
@@ -269,26 +289,33 @@ public final class IntegratedWorkstationPanel {
         };
 
         ItemStack neighbor = vm.adjacentBlockIcon(machineSide);
-        IGuiTexture icon = neighbor.isEmpty() ? IGuiTexture.EMPTY : new ItemStackTexture(neighbor);
+        IGuiTexture iconTexture = neighbor.isEmpty() ? IGuiTexture.EMPTY : new ItemStackTexture(neighbor);
 
-        Toggle toggle = new Toggle();
-        toggle.noText();
-        toggle.toggleStyle(s -> s.markTexture(icon).unmarkTexture(icon));
-        toggle.toggleButton(btn -> {
-            btn.layout(l -> l.width(20).height(20).paddingAll(2));
-            btn.setOnServerClick(e -> vm.toggleOutputSide(machineSide));
-        });
-        toggle.layout(l -> l.width(20).height(20).paddingAll(0));
-        applySideStateClass(toggle, vm.isOutputAllowed(machineSide));
-        toggle.addEventListener(UIEvents.TICK, e -> {
-            boolean allowed = vm.isOutputAllowed(machineSide);
-            if (toggle.getValue() != allowed) {
-                toggle.setValue(allowed, false);
-            }
-            applySideStateClass(toggle, allowed);
-        });
+        Button button = new Button().noText();
+        button.layout(l -> l
+            .gridRow(row)
+            .gridColumn(col)
+            .width(20)
+            .height(20)
+            .paddingAll(0));
+        applySideStateClass(button, vm.isOutputAllowed(machineSide));
 
-        toggle.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
+        UIElement icon = new UIElement().layout(l -> l
+            .positionType(TaffyPosition.ABSOLUTE)
+            .left(2)
+            .top(1)
+            .width(16)
+            .height(16));
+        icon.getStyle().backgroundTexture(iconTexture);
+        icon.setAllowHitTest(false);
+        button.addChild(icon);
+
+        button.addEventListener(UIEvents.MOUSE_ENTER, e -> icon.layout(l -> l.top(2)));
+        button.addEventListener(UIEvents.MOUSE_LEAVE, e -> icon.layout(l -> l.top(1)));
+        button.setOnServerClick(e -> vm.toggleOutputSide(machineSide));
+        button.addEventListener(UIEvents.TICK, e -> applySideStateClass(button, vm.isOutputAllowed(machineSide)));
+
+        button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
             boolean enabled = vm.isOutputAllowed(machineSide);
             event.hoverTooltips = HoverTooltips.create(
                 Component.translatable(labelKey).withStyle(ChatFormatting.WHITE),
@@ -299,16 +326,11 @@ public final class IntegratedWorkstationPanel {
             );
         });
 
-        return EcoLayout.row(toggle).layout(layout -> layout
-            .gridRow(row)
-            .gridColumn(col)
-            .alignItems(AlignItems.CENTER)
-            .justifyContent(AlignContent.CENTER)
-            .marginBottom(marginBottom));
+        return button;
     }
 
-    private static void applySideStateClass(Toggle toggle, boolean enabled) {
-        toggle.removeClass(enabled ? "eco-output-side-disabled" : "eco-output-side-enabled");
-        toggle.addClass(enabled ? "eco-output-side-enabled" : "eco-output-side-disabled");
+    private static void applySideStateClass(Button button, boolean enabled) {
+        button.removeClass(enabled ? "eco-output-side-disabled" : "eco-output-side-enabled");
+        button.addClass(enabled ? "eco-output-side-enabled" : "eco-output-side-disabled");
     }
 }

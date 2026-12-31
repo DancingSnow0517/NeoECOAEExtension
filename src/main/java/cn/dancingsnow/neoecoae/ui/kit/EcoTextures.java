@@ -41,6 +41,11 @@ public final class EcoTextures {
         .setSpriteSize(Size.of(20, 20))
         .setBorder(2, 3, 2, 3);
 
+    public static final IGuiTexture BUTTON_HIGHLIGHTED_IDLE =
+        SpriteTexture.of(NeoECOAE.id("textures/gui/common/button_highlighted_idle.png"))
+            .setSpriteSize(Size.of(20, 20))
+            .setBorder(2, 2, 2, 4);
+
     public static final IGuiTexture BUTTON_HIGHLIGHTED =
         SpriteTexture.of(NeoECOAE.id("textures/gui/common/button_highlighted.png"))
             .setSpriteSize(Size.of(20, 20))
@@ -528,6 +533,7 @@ public final class EcoTextures {
         provider.addResource("CARD_BACKGROUND", CARD_BACKGROUND);
         provider.addResource("BUTTON", BUTTON);
         provider.addResource("BUTTON_HOVER", BUTTON_HOVER);
+        provider.addResource("BUTTON_HIGHLIGHTED_IDLE", BUTTON_HIGHLIGHTED_IDLE);
         provider.addResource("BUTTON_HIGHLIGHTED", BUTTON_HIGHLIGHTED);
         provider.addResource("ITEM_SLOT", ITEM_SLOT);
         provider.addResource("ITEM_SLOT_DISABLED", ITEM_SLOT_DISABLED);

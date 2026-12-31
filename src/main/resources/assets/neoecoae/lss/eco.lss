@@ -74,6 +74,14 @@
   z-index: 20;
 }
 
+.eco-output-sides-window {
+  padding-top: 6;
+  padding-horizontal: 8;
+  padding-bottom: 10;
+  gap-all: 5;
+  z-index: 30;
+}
+
 .eco-builder-window {
   padding-top: 6;
   padding-horizontal: 7;
@@ -402,16 +410,20 @@ button.__disabled__ .__button_text__ {
   pressed-background: built-in(ui-eco:BUTTON_HIGHLIGHTED);
 }
 
-.eco-output-side-enabled .__toggle_button__ {
-  base-background: built-in(ui-eco:BUTTON_HIGHLIGHTED);
+button.eco-output-side-enabled:host {
+  base-background: built-in(ui-eco:BUTTON_HIGHLIGHTED_IDLE);
   hover-background: built-in(ui-eco:BUTTON_HIGHLIGHTED);
   pressed-background: built-in(ui-eco:BUTTON_HIGHLIGHTED);
+  padding-all: 0;
+  height: 20;
 }
 
-.eco-output-side-disabled .__toggle_button__ {
+button.eco-output-side-disabled:host {
   base-background: built-in(ui-eco:BUTTON);
   hover-background: built-in(ui-eco:BUTTON_HIGHLIGHTED);
   pressed-background: built-in(ui-eco:BUTTON_HIGHLIGHTED);
+  padding-all: 0;
+  height: 20;
 }
 
 button.eco-compact-btn:host {
