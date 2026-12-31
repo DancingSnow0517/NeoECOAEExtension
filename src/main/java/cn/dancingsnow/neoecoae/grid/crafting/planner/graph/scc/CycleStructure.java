@@ -127,11 +127,6 @@ public final class CycleStructure {
         return !cores(members, edges).cyclic().isEmpty();
     }
 
-    /** True when material circulates inside the component, i.e. not every cycle is an ordering artefact. */
-    public static boolean materialLoop(Collection<AEKey> members, List<CraftingGraphEdge> edges) {
-        return hasCycle(members, materialEdges(members, edges));
-    }
-
     /**
      * Ordering edges that only schedule a byproduct after its pattern without closing a material loop: none of
      * their material expansions stays inside one strongly connected material core. Removing them cannot break a

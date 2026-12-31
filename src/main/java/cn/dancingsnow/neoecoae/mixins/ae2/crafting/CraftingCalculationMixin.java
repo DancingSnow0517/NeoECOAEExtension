@@ -42,9 +42,6 @@ public abstract class CraftingCalculationMixin implements ECOCraftingCalculation
     /** Result of this exact runCraftAttempt invocation; candidate planners may invoke attempts concurrently. */
     @Unique
     private volatile ThreadLocal<ECOPlanningResult> neoecoae$attemptPlanningResult;
-    /** Re-entrant native fallback marker; calculation probes may run on different worker threads. */
-    @Unique
-    private volatile ThreadLocal<Boolean> neoecoae$nativeFallbackBypass;
 
     /**
      * Mixin-added fields are not guaranteed to run their Java field initializers in every
@@ -60,21 +57,6 @@ public abstract class CraftingCalculationMixin implements ECOCraftingCalculation
                 if (local == null) {
                     local = new ThreadLocal<>();
                     this.neoecoae$attemptPlanningResult = local;
-                }
-            }
-        }
-        return local;
-    }
-
-    @Unique
-    private ThreadLocal<Boolean> neoecoae$getNativeFallbackBypass() {
-        ThreadLocal<Boolean> local = this.neoecoae$nativeFallbackBypass;
-        if (local == null) {
-            synchronized (this) {
-                local = this.neoecoae$nativeFallbackBypass;
-                if (local == null) {
-                    local = ThreadLocal.withInitial(() -> false);
-                    this.neoecoae$nativeFallbackBypass = local;
                 }
             }
         }
@@ -118,11 +100,6 @@ public abstract class CraftingCalculationMixin implements ECOCraftingCalculation
         ThreadLocal<ECOPlanningResult> attemptResultLocal = neoecoae$getAttemptPlanningResult();
         attemptResultLocal.remove();
         if (neoecoae$plannerSession == null) {
-            return;
-        }
-        ThreadLocal<Boolean> fallbackBypassLocal = neoecoae$getNativeFallbackBypass();
-        if (fallbackBypassLocal.get()) {
-            fallbackBypassLocal.remove();
             return;
         }
         ECOPlanningResult result = neoecoae$plannerSession.plan(amount, simulate,

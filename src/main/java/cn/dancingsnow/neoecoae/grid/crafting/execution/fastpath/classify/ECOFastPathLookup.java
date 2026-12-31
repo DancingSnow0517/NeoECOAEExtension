@@ -24,7 +24,6 @@ public final class ECOFastPathLookup {
     }
 
     private static final ECOFastPathLookup MISS = new ECOFastPathLookup(Status.MISS, null, "CACHE_MISS");
-    private static final ECOFastPathLookup NEGATIVE = new ECOFastPathLookup(Status.NEGATIVE, null, null);
     private static final ECOFastPathLookup MISMATCH = new ECOFastPathLookup(Status.MISMATCH, null, "CACHE_RESULT_MISMATCH");
 
     private final Status status;
@@ -41,10 +40,6 @@ public final class ECOFastPathLookup {
 
     public static ECOFastPathLookup miss() {
         return MISS;
-    }
-
-    public static ECOFastPathLookup negative() {
-        return NEGATIVE;
     }
 
     public static ECOFastPathLookup negative(String reason) {

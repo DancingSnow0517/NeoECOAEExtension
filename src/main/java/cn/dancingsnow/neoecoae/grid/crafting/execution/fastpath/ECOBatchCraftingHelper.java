@@ -15,7 +15,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.DoubleUnaryOperator;
-import java.util.function.IntFunction;
 import java.util.function.LongFunction;
 
 public final class ECOBatchCraftingHelper {
@@ -145,25 +144,6 @@ public final class ECOBatchCraftingHelper {
         return ECOFastPathStacks.copyCounter(counter);
     }
 
-    public static int maxCraftsFromInventory(ListCraftingInventory inventory, List<GenericStack> perCraft,
-            int requested) {
-        int max = requested;
-        for (GenericStack stack : perCraft) {
-            if (stack.amount() <= 0) {
-                return 0;
-            }
-            // The CPU inventory is already an in-memory KeyCounter. Reading it directly avoids one
-            // simulated crafting-inventory transaction per ingredient while preserving the exact
-            // same concrete-input semantics as the verified fast-path key.
-            long available = inventory.list.get(stack.what());
-            max = Math.min(max, (int) Math.min(Integer.MAX_VALUE, available / stack.amount()));
-            if (max <= 0) {
-                return 0;
-            }
-        }
-        return max;
-    }
-
     public static long maxCraftsFromInventory(ListCraftingInventory inventory, List<GenericStack> perCraft,
             long requested) {
         long max = Math.max(0L, requested);
@@ -179,66 +159,25 @@ public final class ECOBatchCraftingHelper {
         return max;
     }
 
-    /**
-     * Finds the largest total batch whose inputs beyond the already-extracted first craft are available.
-     * Stateful recipes cannot use a per-craft division here: a reusable tool is owned by the first craft and
-     * contributes no additional input until a later batch starts with another concrete tool state.
-     */
-    public static int maxBatchSizeFromAdditionalInputs(
-        ListCraftingInventory inventory,
-        int requestedBatchSize,
-        IntFunction<List<GenericStack>> additionalInputs
-    ) {
-        return maxBatchSizeFromInputFunction(inventory, requestedBatchSize, additionalInputs);
-    }
-
-    /**
-     * Finds the largest complete batch whose full physical inputs are currently available. This is used after
-     * the first craft of a logical task has already been dispatched; unlike additionalInputs, the function must
-     * include reusable state inputs and every ordinary input for the whole next batch.
-     */
+    /** Each new batch must cover all inputs, including any reusable tools. */
     public static long maxBatchSizeFromBatchInputs(
-        ListCraftingInventory inventory,
-        long requestedBatchSize,
-        LongFunction<List<GenericStack>> batchInputs
-    ) {
-        return maxBatchSizeFromInputFunction(inventory, requestedBatchSize, batchInputs);
-    }
-
-    private static int maxBatchSizeFromInputFunction(
-        ListCraftingInventory inventory,
-        int requestedBatchSize,
-        IntFunction<List<GenericStack>> inputFunction
+            ListCraftingInventory inventory,
+            long requestedBatchSize,
+            LongFunction<List<GenericStack>> batchInputs
     ) {
         Objects.requireNonNull(inventory, "inventory");
-        Objects.requireNonNull(inputFunction, "inputFunction");
-        if (requestedBatchSize <= 1) return Math.max(0, requestedBatchSize);
-        if (containsAll(inventory, inputFunction.apply(requestedBatchSize))) return requestedBatchSize;
+        Objects.requireNonNull(batchInputs, "batchInputs");
+        if (requestedBatchSize <= 1L) {
+            return Math.max(0L, requestedBatchSize);
+        }
+        if (containsAll(inventory, batchInputs.apply(requestedBatchSize))) {
+            return requestedBatchSize;
+        }
 
-        return (int) MonotoneSearch.largestFeasible(1L, requestedBatchSize - 1L,
-            candidate -> containsAll(inventory, inputFunction.apply((int) candidate)));
-    }
-
-    public static long maxBatchSizeFromAdditionalInputs(
-        ListCraftingInventory inventory,
-        long requestedBatchSize,
-        LongFunction<List<GenericStack>> additionalInputs
-    ) {
-        return maxBatchSizeFromInputFunction(inventory, requestedBatchSize, additionalInputs);
-    }
-
-    private static long maxBatchSizeFromInputFunction(
-        ListCraftingInventory inventory,
-        long requestedBatchSize,
-        LongFunction<List<GenericStack>> inputFunction
-    ) {
-        Objects.requireNonNull(inventory, "inventory");
-        Objects.requireNonNull(inputFunction, "inputFunction");
-        if (requestedBatchSize <= 1L) return Math.max(0L, requestedBatchSize);
-        if (containsAll(inventory, inputFunction.apply(requestedBatchSize))) return requestedBatchSize;
-
-        return MonotoneSearch.largestFeasible(1L, requestedBatchSize - 1L,
-            candidate -> containsAll(inventory, inputFunction.apply(candidate)));
+        return MonotoneSearch.largestFeasible(
+                1L, requestedBatchSize - 1L,
+                candidate -> containsAll(inventory, batchInputs.apply(candidate))
+        );
     }
 
     private static boolean containsAll(ListCraftingInventory inventory, List<GenericStack> required) {
@@ -248,14 +187,6 @@ public final class ECOBatchCraftingHelper {
             }
         }
         return true;
-    }
-
-    public static int maxAffordableCrafts(
-        double patternPower,
-        int requested,
-        DoubleUnaryOperator simulatedExtraction
-    ) {
-        return (int) maxAffordableCrafts(patternPower, (long) requested, simulatedExtraction);
     }
 
     public static long maxAffordableCrafts(
@@ -383,10 +314,6 @@ public final class ECOBatchCraftingHelper {
     }
 
     /** Preserve the supplied double's exact value and the integer count before crossing the AE2 boundary. */
-    public static BigDecimal exactEnergy(double perCraftEnergy, long count) {
-        return exactEnergy(perCraftEnergy, BigInteger.valueOf(count));
-    }
-
     public static BigDecimal exactEnergy(double perCraftEnergy, BigInteger count) {
         if (!Double.isFinite(perCraftEnergy) || perCraftEnergy < 0 || count.signum() < 0) {
             throw new IllegalArgumentException("Invalid crafting energy");

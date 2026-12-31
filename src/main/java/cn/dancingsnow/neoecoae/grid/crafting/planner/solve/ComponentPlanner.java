@@ -128,7 +128,6 @@ public final class ComponentPlanner {
     public Outcome planLite(
             CompiledNetwork network,
             CondensationGraph condensation,
-            KeyCounter inventory,
             PlannerInventorySnapshot snapshot,
             long amount,
             boolean cyclePlanningEnabled,
@@ -137,7 +136,6 @@ public final class ComponentPlanner {
         return planLite(
                 network,
                 condensation,
-                inventory,
                 snapshot,
                 amount,
                 cyclePlanningEnabled,
@@ -149,7 +147,6 @@ public final class ComponentPlanner {
     public Outcome planLite(
             CompiledNetwork network,
             CondensationGraph condensation,
-            KeyCounter inventory,
             PlannerInventorySnapshot snapshot,
             long amount,
             boolean cyclePlanningEnabled,
@@ -162,7 +159,6 @@ public final class ComponentPlanner {
                     network,
                     fixedSelection,
                     fixedSelection.cyclicComponents(),
-                    inventory,
                     snapshot,
                     amount,
                     true,
@@ -270,7 +266,6 @@ public final class ComponentPlanner {
         return plan(
                 network,
                 condensation,
-                inventory,
                 PlannerInventorySnapshot.of(inventory),
                 amount,
                 cyclePlanningEnabled,
@@ -291,7 +286,6 @@ public final class ComponentPlanner {
         return plan(
                 network,
                 condensation,
-                inventory,
                 PlannerInventorySnapshot.of(inventory),
                 amount,
                 cyclePlanningEnabled,
@@ -303,7 +297,6 @@ public final class ComponentPlanner {
     public Outcome plan(
             CompiledNetwork network,
             CondensationGraph condensation,
-            KeyCounter inventory,
             PlannerInventorySnapshot snapshot,
             long amount,
             boolean cyclePlanningEnabled,
@@ -315,7 +308,6 @@ public final class ComponentPlanner {
                 network,
                 activeSelection,
                 condensation.cycles(),
-                inventory,
                 snapshot,
                 amount,
                 cyclePlanningEnabled,
@@ -390,7 +382,6 @@ public final class ComponentPlanner {
         return plan(
                 network,
                 activeSelection,
-                inventory,
                 PlannerInventorySnapshot.of(inventory),
                 amount,
                 cyclePlanningEnabled,
@@ -402,7 +393,6 @@ public final class ComponentPlanner {
     public Outcome plan(
             CompiledNetwork network,
             ActiveRouteSelector.Selection activeSelection,
-            KeyCounter inventory,
             PlannerInventorySnapshot snapshot,
             long amount,
             boolean cyclePlanningEnabled,
@@ -413,7 +403,6 @@ public final class ComponentPlanner {
                 network,
                 activeSelection,
                 activeSelection.cyclicComponents(),
-                inventory,
                 snapshot,
                 amount,
                 cyclePlanningEnabled,
@@ -427,7 +416,6 @@ public final class ComponentPlanner {
             CompiledNetwork network,
             ActiveRouteSelector.Selection activeSelection,
             List<CycleComponent> seedScope,
-            KeyCounter inventory,
             PlannerInventorySnapshot snapshot,
             long amount,
             boolean cyclePlanningEnabled,
@@ -466,10 +454,9 @@ public final class ComponentPlanner {
             }
         }
 
-        Outcome outcome = plan(
+        Outcome outcome = planRoute(
                 network,
                 activeSelection,
-                availableStock,
                 availableStock,
                 amount,
                 cyclePlanningEnabled,
@@ -504,43 +491,11 @@ public final class ComponentPlanner {
     }
 
     /**
-     * {@code inventory} and {@code snapshot} already exclude the seeds reserved by {@code seeds}. Retention is not an
-     * optional improvement: the first published plan keeps every reserved seed, or reports what is missing.
+     * The snapshot excludes reserved seeds. Retention is mandatory even for the first published plan.
      */
-    private Outcome plan(
-            CompiledNetwork network,
-            ActiveRouteSelector.Selection activeSelection,
-            PlannerInventorySnapshot inventory,
-            PlannerInventorySnapshot snapshot,
-            long amount,
-            boolean cyclePlanningEnabled,
-            boolean ignorePatternSubstitutions,
-            ECOCancellation cancellation,
-            CycleFailureCache failures,
-            ExternalDemandPlanner externalDemandPlanner,
-            SeedFloors seeds,
-            boolean stopAtFirstFailure
-    ) throws InterruptedException {
-        return planRoute(
-                network,
-                activeSelection,
-                inventory,
-                snapshot,
-                amount,
-                cyclePlanningEnabled,
-                ignorePatternSubstitutions,
-                cancellation,
-                failures,
-                externalDemandPlanner,
-                seeds,
-                stopAtFirstFailure
-        );
-    }
-
     private Outcome planRoute(
             CompiledNetwork network,
             ActiveRouteSelector.Selection activeSelection,
-            PlannerInventorySnapshot inventory,
             PlannerInventorySnapshot snapshot,
             long amount,
             boolean cyclePlanningEnabled,
@@ -711,8 +666,8 @@ public final class ComponentPlanner {
                         ? seeds.within(cycle)
                         : List.of();
                 PlannerInventorySnapshot cycleInventory = floors.isEmpty() && borrowedSeeds.isEmpty()
-                        ? inventory
-                        : withReservedSeeds(inventory, floors, borrowedSeeds);
+                        ? snapshot
+                        : withReservedSeeds(snapshot, floors, borrowedSeeds);
                 CyclePlanningStatus cycleStatus = CyclePlanningStatus.UNKNOWN_BUDGET;
                 String diagnostic = null;
                 CycleSolveResult cycleResult = null;
@@ -1038,7 +993,7 @@ public final class ComponentPlanner {
                                     addCycleInputs(cycleInputs, cycle, cycleResult, cancellation);
                                 }
 
-                                recordBorrowedSeeds(floors, inventory, borrowedSeeds, acyclic.state());
+                                recordBorrowedSeeds(floors, snapshot, borrowedSeeds, acyclic.state());
                                 external.delegatedCycleDemands().forEach((key, demand) -> {
                                     CycleComponent supplier = cyclicSupplier(
                                             network,
@@ -1697,7 +1652,6 @@ public final class ComponentPlanner {
             CompiledNetwork network,
             CondensationGraph universe,
             ActiveRouteSelector.Selection activeSelection,
-            KeyCounter inventory,
             PlannerInventorySnapshot snapshot,
             long amount,
             boolean ignorePatternSubstitutions,
@@ -1707,7 +1661,6 @@ public final class ComponentPlanner {
                 network,
                 universe,
                 activeSelection,
-                inventory,
                 snapshot,
                 amount,
                 true,
@@ -1721,7 +1674,6 @@ public final class ComponentPlanner {
             CompiledNetwork network,
             CondensationGraph universe,
             ActiveRouteSelector.Selection activeSelection,
-            KeyCounter inventory,
             PlannerInventorySnapshot snapshot,
             long amount,
             boolean cyclePlanningEnabled,
@@ -1732,7 +1684,6 @@ public final class ComponentPlanner {
                 network,
                 universe,
                 activeSelection,
-                inventory,
                 snapshot,
                 amount,
                 cyclePlanningEnabled,
@@ -1747,7 +1698,6 @@ public final class ComponentPlanner {
             CompiledNetwork network,
             CondensationGraph universe,
             ActiveRouteSelector.Selection activeSelection,
-            KeyCounter inventory,
             PlannerInventorySnapshot snapshot,
             long amount,
             boolean cyclePlanningEnabled,
@@ -1760,7 +1710,6 @@ public final class ComponentPlanner {
                 network,
                 universe,
                 activeSelection,
-                inventory,
                 snapshot,
                 amount,
                 cyclePlanningEnabled,
@@ -1776,7 +1725,6 @@ public final class ComponentPlanner {
             CompiledNetwork network,
             CondensationGraph universe,
             ActiveRouteSelector.Selection activeSelection,
-            KeyCounter inventory,
             PlannerInventorySnapshot snapshot,
             long amount,
             boolean cyclePlanningEnabled,
@@ -1816,7 +1764,6 @@ public final class ComponentPlanner {
                 universe,
                 activeSelection,
                 availableStock,
-                availableStock,
                 snapshot,
                 amount,
                 cyclePlanningEnabled,
@@ -1840,7 +1787,6 @@ public final class ComponentPlanner {
             CompiledNetwork network,
             CondensationGraph universe,
             ActiveRouteSelector.Selection activeSelection,
-            PlannerInventorySnapshot inventory,
             PlannerInventorySnapshot snapshot,
             PlannerInventorySnapshot owned,
             long amount,
@@ -1886,10 +1832,9 @@ public final class ComponentPlanner {
                 earlyBound == null ? cycleSolver : (request, check) -> solveForShortageReport(request, check, proofCost)
         );
         ExternalDemandPlanner externalDemandPlanner = new ExternalDemandPlanner(acyclicSolver);
-        Outcome preferred = plan(
+        Outcome preferred = planRoute(
                 network,
                 activeSelection,
-                inventory,
                 snapshot,
                 amount,
                 cyclePlanningEnabled,
@@ -1940,10 +1885,9 @@ public final class ComponentPlanner {
                 try {
                     var selection = activeRouteSelector.selectWithChoices(universe.source(), choices, cancellation);
                     if (!selection.cyclicComponents().isEmpty()) {
-                        var alternative = plan(
+                        var alternative = planRoute(
                                 network,
                                 selection,
-                                inventory,
                                 snapshot,
                                 amount,
                                 true,
@@ -2141,7 +2085,6 @@ public final class ComponentPlanner {
                         network,
                         universe,
                         activeSelection,
-                        inventory,
                         snapshot,
                         amount,
                         cyclePlanningEnabled,
@@ -2187,7 +2130,6 @@ public final class ComponentPlanner {
             CompiledNetwork network,
             CondensationGraph universe,
             ActiveRouteSelector.Selection activeSelection,
-            PlannerInventorySnapshot inventory,
             PlannerInventorySnapshot snapshot,
             long amount,
             boolean cyclePlanningEnabled,
@@ -2286,10 +2228,9 @@ public final class ComponentPlanner {
                         : cancellation;
                 Outcome alternative;
                 try {
-                    alternative = plan(
+                    alternative = planRoute(
                             network,
                             candidate,
-                            inventory,
                             snapshot,
                             amount,
                             cyclePlanningEnabled,
@@ -2541,10 +2482,9 @@ public final class ComponentPlanner {
                         budget
                 );
                 var stock = extra.reduce(snapshot);
-                var result = plan(
+                var result = planRoute(
                         trial,
                         selection,
-                        stock,
                         stock,
                         amount,
                         true,

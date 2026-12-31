@@ -119,7 +119,6 @@ public final class ECOCraftingPlannerService {
     public static final class Session {
         private final ICraftingService craftingService;
         private final AEKey goal;
-        private final KeyCounter inventory;
         private final PlannerInventorySnapshot inventorySnapshot;
         private final boolean cyclePlanningEnabled;
         private final boolean ignorePatternSubstitutions;
@@ -144,7 +143,6 @@ public final class ECOCraftingPlannerService {
             this.craftingService = craftingService;
             this.goal = goal;
             this.inventorySnapshot = inventory;
-            this.inventory = inventorySnapshot.toKeyCounter();
             this.cyclePlanningEnabled = cyclePlanningEnabled;
             this.ignorePatternSubstitutions = ignorePatternSubstitutions;
             this.liteCraftingMode = ignorePatternSubstitutions;
@@ -199,7 +197,7 @@ public final class ECOCraftingPlannerService {
                             solved = COMPONENT_PLANNER.planOrdinary(compiled, current.ordinaryRoute(), inventorySnapshot,
                                     amount, cancellation);
                         } else if (liteCraftingMode) {
-                            solved = COMPONENT_PLANNER.planLite(compiled, condensation, inventory, inventorySnapshot,
+                            solved = COMPONENT_PLANNER.planLite(compiled, condensation, inventorySnapshot,
                                     amount, cyclePlanningEnabled, cancellation, candidate -> {
                                         var ready = buildResult(current, candidate, amount, simulation, startedNanos, callerCancellation);
                                         if (!ready.executable() && !(simulation && ready.status() == PlanningStatus.SUCCESS))
@@ -228,7 +226,7 @@ public final class ECOCraftingPlannerService {
                             // the session allowance but must not inherit an expired improvement deadline.
                             var routeBudget = new ECOPlanningBudget(searchCancellation);
                             solved = COMPONENT_PLANNER.planWithRouteFallback(compiled, condensation, activeSelection,
-                                    inventory, inventorySnapshot, amount, cyclePlanningEnabled, ignorePatternSubstitutions, routeBudget,
+                                    inventorySnapshot, amount, cyclePlanningEnabled, ignorePatternSubstitutions, routeBudget,
                                     candidate -> {
                                         if (target == RouteTarget.AE2_LONG
                                                 && candidate.status() == PlanningStatus.PLANNED_BUT_AMOUNT_UNREPRESENTABLE)
@@ -364,12 +362,7 @@ public final class ECOCraftingPlannerService {
             long provenanceStarted = ECOPlanningStageLogger.start();
             var provenance = solved.state().executionProvenance();
             ECOPlanningStageLogger.finish("provenance_freeze", provenanceStarted, true, null);
-            var result = new ECOPlanningResult(solved.status(), plan, solved.trace().copy(), solved.cycles(),
-                solved.components(), solved.executionComponentOrder(), elapsedSince(startedNanos), provenance);
-            result.setTheoreticalBytes(solved.state().plannerBytes());
-            result.setExactPatternTimes(solved.state().plannerPatternTimes());
-            result.setExactMaterials(solved.state().usedAmounts(), solved.state().emittedAmounts(),
-                solved.state().missingAmounts());
+            var result = ECOPlanningResult.fromSolution(solved, plan, elapsedSince(startedNanos), provenance);
             result.setFuzzyPlanningItemIds(fuzzyPlanningItemIds);
             long executionStarted = ECOPlanningStageLogger.start();
             String error = result.status() == PlanningStatus.SUCCESS ? result.executionPlanError()
@@ -527,7 +520,7 @@ public final class ECOCraftingPlannerService {
         private ComponentPlanner.Outcome rejectUnclosedSuccess(ComponentPlanner.Outcome solved, long amount,
                 CompiledNetwork compiled) {
             if (solved.status() != PlanningStatus.SUCCESS && !solved.completeCandidate()) return solved;
-            var issue = ECOPlanMaterialValidator.firstDeficit(solved.state(), goal, amount, inventory, compiled,
+            var issue = ECOPlanMaterialValidator.firstDeficit(solved.state(), goal, amount, compiled,
                 liteCraftingMode);
             if (issue == null) return solved;
 

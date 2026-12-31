@@ -4,7 +4,6 @@ import appeng.api.stacks.GenericStack;
 import appeng.crafting.inv.ListCraftingInventory;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.ECOBatchCraftingHelper;
 import java.util.List;
-import java.math.BigInteger;
 import java.util.Map;
 import appeng.api.stacks.AEKey;
 import cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory;
@@ -33,10 +32,6 @@ public final class ECOBatchInputLease {
         return ECOBatchCraftingHelper.extractExact(inventory, inputs) ? new ECOBatchInputLease(inventory, inputs) : null;
     }
 
-    public static ECOBatchInputLease acquireExact(ECOExactInventory inventory, Map<AEKey, BigInteger> inputs) {
-        return acquireExactQuantities(inventory, ECOExactInventory.fromBigIntegers(inputs));
-    }
-
     public static ECOBatchInputLease acquireExactQuantities(ECOExactInventory inventory, Map<AEKey, PlannerAmount> inputs) {
         return inventory.debitQuantities(inputs) ? new ECOBatchInputLease(inventory, inputs) : null;
     }
@@ -60,10 +55,6 @@ public final class ECOBatchInputLease {
     public void commit() {
         if (settled) throw new IllegalStateException("Batch input lease already settled");
         settled = true;
-    }
-
-    public void transferOwnership() {
-        commit();
     }
 
     public void rollback() {

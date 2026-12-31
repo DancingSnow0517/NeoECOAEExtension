@@ -236,15 +236,6 @@ public final class ECOFastPathStacks {
         return tag;
     }
 
-    public static Optional<List<GenericStack>> readValidatedBatchItemStacks(
-        HolderLookup.Provider registries,
-        ListTag tag,
-        boolean requireNonEmpty
-    ) {
-        return readValidatedBatchItemStacks(
-            registries, tag, requireNonEmpty, ECOBatchCraftingHelper.MAX_BATCH_STACK_AMOUNT);
-    }
-
     public static Optional<List<GenericStack>> readValidatedBatchInputStacks(
         HolderLookup.Provider registries,
         ListTag tag,
@@ -253,15 +244,6 @@ public final class ECOFastPathStacks {
     ) {
         return readValidatedBatchStacks(
             registries, tag, requireNonEmpty, maxAmount, ItemStackValidation.PERSISTED_INPUT);
-    }
-
-    public static Optional<List<GenericStack>> readValidatedBatchInputStacks(
-        HolderLookup.Provider registries,
-        ListTag tag,
-        boolean requireNonEmpty
-    ) {
-        return readValidatedBatchInputStacks(
-            registries, tag, requireNonEmpty, ECOBatchCraftingHelper.MAX_BATCH_STACK_AMOUNT);
     }
 
     public static Optional<List<GenericStack>> readValidatedBatchItemStacks(

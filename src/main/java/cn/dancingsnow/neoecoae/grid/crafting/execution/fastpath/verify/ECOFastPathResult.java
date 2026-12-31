@@ -39,15 +39,6 @@ public final class ECOFastPathResult {
         List<GenericStack> outputEntries,
         List<GenericStack> remainingEntries,
         List<GenericStack> inputEntries,
-        long tick
-    ) {
-        return positive(outputEntries, remainingEntries, inputEntries, tick, null);
-    }
-
-    public static ECOFastPathResult positive(
-        List<GenericStack> outputEntries,
-        List<GenericStack> remainingEntries,
-        List<GenericStack> inputEntries,
         long tick,
         ECOReusableStateModel reusableStateModel
     ) {

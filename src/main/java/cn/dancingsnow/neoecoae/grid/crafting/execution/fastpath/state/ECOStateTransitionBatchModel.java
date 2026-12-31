@@ -235,18 +235,6 @@ public final class ECOStateTransitionBatchModel implements ECOReusableStateModel
         }
     }
 
-    static boolean isUnchangedState(CompoundTag before, CompoundTag after) {
-        return before.equals(after);
-    }
-
-    static Optional<CompoundTag> applyCustomDataTransition(
-        CompoundTag before,
-        CompoundTag after,
-        long crafts
-    ) {
-        return NumericCompoundDelta.analyze(before, after).map(delta -> delta.apply(crafts));
-    }
-
     private record NumericDelta(byte type, long initialLong, long deltaLong, double initialDouble, double deltaDouble) {
         private static NumericDelta of(NumericTag before, NumericTag after) {
             byte type = before.getId();

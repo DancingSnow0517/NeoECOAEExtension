@@ -21,22 +21,6 @@ public final class ECOExecutionPlanBuilder {
     private static final Logger LOGGER = LoggerFactory.getLogger(ECOExecutionPlanBuilder.class);
     private ECOExecutionPlanBuilder() { }
 
-    public static ECOExecutionPlan build(PlanIdentity.Signature signature, ExecutionMode mode,
-            List<ComponentPlanningResult> components, List<Integer> executionOrder,
-            Map<IPatternDetails, Long> patternTimes) {
-        return build(signature, mode, components, executionOrder, patternTimes, null);
-    }
-
-    public static ECOExecutionPlan build(PlanIdentity.Signature signature, ExecutionMode mode,
-            List<ComponentPlanningResult> components, List<Integer> executionOrder,
-            Map<IPatternDetails, Long> patternTimes, ExecutionProvenance provenance) {
-        Map<IPatternDetails, PlannerAmount> exact = new LinkedHashMap<>();
-        patternTimes.forEach((pattern, count) -> exact.put(pattern, PlannerAmount.of(count)));
-        Map<appeng.api.stacks.AEKey, PlannerAmount> used = new LinkedHashMap<>();
-        signature.usedItems().forEach((key, count) -> used.put(key, PlannerAmount.of(count)));
-        return buildExact(signature, mode, components, executionOrder, exact, used, provenance);
-    }
-
     public static ECOExecutionPlan buildExact(PlanIdentity.Signature signature, ExecutionMode mode,
             List<ComponentPlanningResult> components, List<Integer> executionOrder,
             Map<IPatternDetails, PlannerAmount> patternTimes, Map<appeng.api.stacks.AEKey, PlannerAmount> used,

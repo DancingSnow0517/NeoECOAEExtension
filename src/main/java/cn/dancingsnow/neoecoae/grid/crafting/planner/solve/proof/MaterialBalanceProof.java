@@ -36,27 +36,6 @@ public final class MaterialBalanceProof {
         }
     }
 
-    public static boolean infeasible(
-            CompiledNetwork network,
-            PlannerInventorySnapshot inventory,
-            long amount,
-            Map<AEKey, PlannerAmount> floors,
-            boolean ignorePatternSubstitutions,
-            ECOCancellation cancellation
-    ) throws InterruptedException {
-        return assess(
-                network,
-                inventory,
-                amount,
-                floors,
-                ignorePatternSubstitutions,
-                null,
-                inventory,
-                cancellation
-        )
-                .materialInfeasible();
-    }
-
     /** A non-null universe requests the optional byte proof. Never use a selected-route condensation here. */
     public static Result assess(
             CompiledNetwork network,

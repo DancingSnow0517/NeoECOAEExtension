@@ -688,7 +688,6 @@ public final class JointRouteOptimizer {
                         state,
                         network.goal(),
                         amount,
-                        null,
                         network
                 ) != null) {
             return null;
@@ -999,7 +998,6 @@ public final class JointRouteOptimizer {
                 state,
                 network.goal(),
                 amount,
-                null,
                 network
         ) != null) {
             return null;

@@ -9,15 +9,20 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecuti
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecutionSchedule;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ExecutionMode;
 import appeng.api.crafting.IPatternDetails;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
 import appeng.crafting.CraftingPlan;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.PlanIdentity;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.ExecutionProvenance;
 import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.report.trace.ECOPlanTrace;
-import java.util.List;
-import java.util.UUID;
-import java.util.Set;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.ComponentPlanner;
 import java.math.BigInteger;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
@@ -33,10 +38,10 @@ public final class ECOPlanningResult {
     private long calculationNanos;
     private boolean liteCraftingMode;
     private PlannerAmount theoreticalBytes = PlannerAmount.ZERO;
-    private java.util.Map<IPatternDetails, PlannerAmount> exactPatternTimes;
-    private java.util.Map<appeng.api.stacks.AEKey, PlannerAmount> exactUsedItems = java.util.Map.of();
-    private java.util.Map<appeng.api.stacks.AEKey, PlannerAmount> exactEmittedItems = java.util.Map.of();
-    private java.util.Map<appeng.api.stacks.AEKey, PlannerAmount> exactMissingItems = java.util.Map.of();
+    private Map<IPatternDetails, PlannerAmount> exactPatternTimes;
+    private Map<AEKey, PlannerAmount> exactUsedItems = Map.of();
+    private Map<AEKey, PlannerAmount> exactEmittedItems = Map.of();
+    private Map<AEKey, PlannerAmount> exactMissingItems = Map.of();
     private Set<ResourceLocation> fuzzyPlanningItemIds = Set.of();
     private final UUID planningId;
     private volatile ECOExecutionRequirement executionRequirement;
@@ -58,24 +63,65 @@ public final class ECOPlanningResult {
     private volatile @Nullable String exactPlanError;
     private volatile boolean exactPlanResolved;
 
-    public ECOPlanningResult(PlanningStatus status, @Nullable CraftingPlan plan, ECOPlanTrace trace,
+    public static ECOPlanningResult fromSolution(
+            ComponentPlanner.Outcome solved, @Nullable CraftingPlan plan,
+            long calculationNanos, ExecutionProvenance provenance
+    ) {
+        var state = solved.state();
+        var result = new ECOPlanningResult(
+                solved.status(), plan, solved.trace().copy(), solved.cycles(), solved.components(),
+                solved.executionComponentOrder(), calculationNanos, UUID.randomUUID(), provenance,
+                Map.copyOf(state.plannerPatternTimes())
+        );
+        result.setTheoreticalBytes(state.plannerBytes());
+        result.setExactMaterials(state.usedAmounts(), state.emittedAmounts(), state.missingAmounts());
+        return result;
+    }
+
+    /** Keep the exact counts and the original planning identity when interpreting a bounded AE2 projection. */
+    public ECOPlanningResult forExactExecution(CraftingPlan projection, Map<AEKey, PlannerAmount> reserved) {
+        var result = new ECOPlanningResult(
+                PlanningStatus.SUCCESS, projection, trace, cycles, components,
+                executionComponentOrder, calculationNanos, planningId, provenance, Map.copyOf(exactPatternTimes)
+        );
+        result.setExactMaterials(reserved, exactEmittedItems, Map.of());
+        return result;
+    }
+
+    /** Compatibility path for callers that only have AE2's long-valued plan. */
+    public ECOPlanningResult(
+            PlanningStatus status, @Nullable CraftingPlan plan, ECOPlanTrace trace,
             List<CycleDiagnostic> cycles, List<ComponentPlanningResult> components,
             List<Integer> executionComponentOrder, long calculationNanos, UUID planningId,
-            @Nullable ExecutionProvenance provenance) {
+            @Nullable ExecutionProvenance provenance
+    ) {
+        this(
+                status, plan, trace, cycles, components, executionComponentOrder,
+                calculationNanos, planningId, provenance, new LinkedHashMap<>()
+        );
+        if (plan != null) {
+            plan.patternTimes().forEach((pattern, count) -> exactPatternTimes.put(pattern, PlannerAmount.of(count)));
+            setExactMaterials(amounts(plan.usedItems()), amounts(plan.emittedItems()), amounts(plan.missingItems()));
+        }
+    }
+
+    private static Map<AEKey, PlannerAmount> amounts(KeyCounter counter) {
+        var amounts = new LinkedHashMap<AEKey, PlannerAmount>();
+        for (var entry : counter) {
+            amounts.put(entry.getKey(), PlannerAmount.of(entry.getLongValue()));
+        }
+        return amounts;
+    }
+
+    private ECOPlanningResult(
+            PlanningStatus status, @Nullable CraftingPlan plan, ECOPlanTrace trace,
+            List<CycleDiagnostic> cycles, List<ComponentPlanningResult> components,
+            List<Integer> executionComponentOrder, long calculationNanos, UUID planningId,
+            @Nullable ExecutionProvenance provenance, Map<IPatternDetails, PlannerAmount> exactPatternTimes
+    ) {
         this.status = status;
         this.plan = plan;
-        var firings = new java.util.LinkedHashMap<IPatternDetails, PlannerAmount>();
-        if (plan != null) plan.patternTimes().forEach((pattern, count) -> firings.put(pattern, PlannerAmount.of(count)));
-        this.exactPatternTimes = firings;
-        if (plan != null) {
-            var used = new java.util.LinkedHashMap<appeng.api.stacks.AEKey, PlannerAmount>();
-            var emitted = new java.util.LinkedHashMap<appeng.api.stacks.AEKey, PlannerAmount>();
-            var missing = new java.util.LinkedHashMap<appeng.api.stacks.AEKey, PlannerAmount>();
-            for (var entry : plan.usedItems()) used.put(entry.getKey(), PlannerAmount.of(entry.getLongValue()));
-            for (var entry : plan.emittedItems()) emitted.put(entry.getKey(), PlannerAmount.of(entry.getLongValue()));
-            for (var entry : plan.missingItems()) missing.put(entry.getKey(), PlannerAmount.of(entry.getLongValue()));
-            setExactMaterials(used, emitted, missing);
-        }
+        this.exactPatternTimes = exactPatternTimes;
         this.trace = trace;
         this.cycles = List.copyOf(cycles);
         this.components = List.copyOf(components);
@@ -166,20 +212,22 @@ public final class ECOPlanningResult {
     public void finishCalculation(long elapsedNanos) { calculationNanos = Math.max(calculationNanos, elapsedNanos); }
     public BigInteger theoreticalBytes() { return theoreticalBytes.toBigInteger(); }
     /** Final committed firing vector for reports, including counts that cannot fit an AE2 plan. */
-    public java.util.Map<IPatternDetails, PlannerAmount> exactPatternTimes() { return exactPatternTimes; }
-    public void setExactPatternTimes(java.util.Map<IPatternDetails, PlannerAmount> counts) {
-        exactPatternTimes = java.util.Map.copyOf(counts);
+    public Map<IPatternDetails, PlannerAmount> exactPatternTimes() { return exactPatternTimes; }
+    public void setExactPatternTimes(Map<IPatternDetails, PlannerAmount> counts) {
+        exactPatternTimes = Map.copyOf(counts);
     }
-    public void setExactMaterials(java.util.Map<appeng.api.stacks.AEKey, PlannerAmount> used,
-            java.util.Map<appeng.api.stacks.AEKey, PlannerAmount> emitted,
-            java.util.Map<appeng.api.stacks.AEKey, PlannerAmount> missing) {
-        exactUsedItems = java.util.Map.copyOf(used);
-        exactEmittedItems = java.util.Map.copyOf(emitted);
-        exactMissingItems = java.util.Map.copyOf(missing);
+    public void setExactMaterials(
+            Map<AEKey, PlannerAmount> used,
+            Map<AEKey, PlannerAmount> emitted,
+            Map<AEKey, PlannerAmount> missing
+    ) {
+        exactUsedItems = Map.copyOf(used);
+        exactEmittedItems = Map.copyOf(emitted);
+        exactMissingItems = Map.copyOf(missing);
     }
-    public java.util.Map<appeng.api.stacks.AEKey, PlannerAmount> exactUsedItems() { return exactUsedItems; }
-    public java.util.Map<appeng.api.stacks.AEKey, PlannerAmount> exactEmittedItems() { return exactEmittedItems; }
-    public java.util.Map<appeng.api.stacks.AEKey, PlannerAmount> exactMissingItems() { return exactMissingItems; }
+    public Map<AEKey, PlannerAmount> exactUsedItems() { return exactUsedItems; }
+    public Map<AEKey, PlannerAmount> exactEmittedItems() { return exactEmittedItems; }
+    public Map<AEKey, PlannerAmount> exactMissingItems() { return exactMissingItems; }
     public void setTheoreticalBytes(PlannerAmount bytes) {
         theoreticalBytes = bytes == null ? PlannerAmount.ZERO : bytes;
     }

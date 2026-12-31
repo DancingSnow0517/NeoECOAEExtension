@@ -38,25 +38,11 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
     }
     public enum Type { DAG, CYCLE, DYNAMIC_CYCLE }
 
-    /** Builds the final physical graph from compiler-normalized semantics. */
-    public static SelectedExecutionGraph selectedGraph(Map<IPatternDetails, PatternSemantics> selectedSemantics) {
-        return SelectedExecutionGraph.build(selectedSemantics);
-    }
-
-    public static ECOExecutionSchedule from(List<ComponentPlanningResult> components, List<Integer> executionOrder) {
-        return from(components, executionOrder, null);
-    }
-
     /**
      * Builds a runtime schedule from selected work only. Component candidates describe the structural graph,
      * but AE2 stores one aggregate counter per physical pattern; putting a candidate or the same physical
      * pattern into multiple phases can therefore gate real work at a phase whose inputs are not ready yet.
      */
-    public static ECOExecutionSchedule from(List<ComponentPlanningResult> components, List<Integer> executionOrder,
-            Map<IPatternDetails, Long> plannedTasks) {
-        return from(components, executionOrder, plannedTasks, null);
-    }
-
     public static ECOExecutionSchedule from(List<ComponentPlanningResult> components, List<Integer> executionOrder,
             Map<IPatternDetails, Long> plannedTasks, ExecutionProvenance provenance) {
         Map<Integer, ComponentPlanningResult> byId = components.stream().collect(

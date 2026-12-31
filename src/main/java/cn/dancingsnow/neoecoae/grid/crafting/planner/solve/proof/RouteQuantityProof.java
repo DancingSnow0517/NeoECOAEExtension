@@ -24,12 +24,6 @@ public final class RouteQuantityProof {
 
     private RouteQuantityProof() {}
 
-    public static @Nullable PlannerAmount insufficientOutput(CompiledNetwork network, PlannerInventorySnapshot inventory,
-            long requested, ECOCancellation cancellation) throws InterruptedException {
-        Prepared prepared = prepare(network, inventory, cancellation);
-        return prepared == null ? null : prepared.insufficientOutput(requested, Map.of(), Set.of(), cancellation);
-    }
-
     static @Nullable Prepared prepare(CompiledNetwork network, PlannerInventorySnapshot inventory,
             ECOCancellation cancellation) throws InterruptedException {
         OptimisticSupplyModel model = OptimisticSupplyModel.compile(network, cancellation);

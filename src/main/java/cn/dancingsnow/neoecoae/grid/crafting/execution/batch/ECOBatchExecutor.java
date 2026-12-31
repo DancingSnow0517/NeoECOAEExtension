@@ -5,7 +5,6 @@ import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.materialize.ECOBatc
 import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.materialize.ECOBatchMaterializer;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.plan.ECOBatchPlan;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.provider.ECOBatchAdmission;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.provider.ECOBatchDispatchRequest;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.provider.ECOBatchProvider;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.provider.ECOStatefulBatchProvider;
 import appeng.api.stacks.AEKey;
@@ -42,11 +41,12 @@ public final class ECOBatchExecutor {
         ECOBatchMaterialized batch = null;
         boolean retained = false;
         try {
-            batch = MATERIALIZER.materialize(plan, inputs, outputs, remainders, inventory, level);
-            if (batch == null) return ECOBatchAdmission.rejected(ECOBatchAdmission.StopReason.RESOURCES);
-            var request = new ECOBatchDispatchRequest(plan.identity(), batch.executionView(),
-                    batch.inputCounters(), batch.outputCounter(), batch.remainderCounter(),
-                    plan.craftCount(), level, jobId);
+            batch = MATERIALIZER.materialize(plan, inputs, outputs, remainders, inventory, level, jobId);
+            if (batch == null) {
+                return ECOBatchAdmission.rejected(ECOBatchAdmission.StopReason.RESOURCES);
+            }
+
+            var request = batch.request();
             ECOBatchAdmission admission;
             try {
                 admission = provider.eco$dispatchBatch(request);
