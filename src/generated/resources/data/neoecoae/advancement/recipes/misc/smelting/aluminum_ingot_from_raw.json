@@ -5,7 +5,7 @@
       "conditions": {
         "items": [
           {
-            "items": "neoecoae:raw_aluminum_ore"
+            "items": "#c:raw_materials/aluminum"
           }
         ]
       },

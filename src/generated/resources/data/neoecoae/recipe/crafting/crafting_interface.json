@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "A": "neoecoae:crafting_casing",
+    "B": "ae2:engineering_processor",
+    "C": "ae2:singularity",
+    "D": "ae2:interface"
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "ABA"
+  ],
+  "result": {
+    "id": "neoecoae:crafting_interface"
+  }
+}

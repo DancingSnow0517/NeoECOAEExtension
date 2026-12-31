@@ -1,15 +1,16 @@
 {
   "type": "minecraft:crafting_shaped",
   "key": {
-    "A": "ae2:fluix_pearl",
-    "B": "#c:gems/energized_crystal",
-    "C": "ae2:advanced_card",
-    "D": "ae2:engineering_processor"
+    "A": "neoecoae:aluminum_alloy_ingot",
+    "C": "ae2:wireless_receiver",
+    "P": "neoecoae:superconducting_processor",
+    "S": "ae2:singularity",
+    "W": "ae2:advanced_card"
   },
   "pattern": [
-    " A ",
-    "BCB",
-    " D "
+    "AWA",
+    "CSC",
+    "APA"
   ],
   "result": {
     "id": "neoecoae:network_pull_card"

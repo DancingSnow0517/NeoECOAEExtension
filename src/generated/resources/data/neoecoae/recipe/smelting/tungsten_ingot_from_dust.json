@@ -1,8 +1,8 @@
 {
   "type": "minecraft:smelting",
   "cookingtime": 200,
-  "experience": 0.5,
-  "ingredient": "neoecoae:tungsten_dust",
+  "experience": 1.0,
+  "ingredient": "#c:dusts/tungsten",
   "result": {
     "id": "neoecoae:tungsten_ingot"
   }

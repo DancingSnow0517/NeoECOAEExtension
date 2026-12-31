@@ -1,0 +1,25 @@
+{
+  "type": "neoecoae:large_integrated_working_station",
+  "energy": 16384000,
+  "input_items": [
+    {
+      "count": 1,
+      "ingredient": "ae2:advanced_card"
+    },
+    {
+      "count": 4,
+      "ingredient": "neoecoae:energized_superconductive_ingot"
+    },
+    {
+      "count": 2,
+      "ingredient": "neoecoae:superconducting_processor"
+    },
+    {
+      "count": 2,
+      "ingredient": "neoecoae:crystal_matrix"
+    }
+  ],
+  "item_output": {
+    "id": "neoecoae:blank_upgrade_module"
+  }
+}

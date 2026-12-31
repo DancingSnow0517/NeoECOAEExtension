@@ -1,22 +1,22 @@
 {
   "type": "neoecoae:integrated_working_station",
-  "energy": 2048000,
+  "energy": 640000,
   "input_items": [
     {
       "count": 1,
       "ingredient": "neoecoae:storage_system_l6"
     },
     {
-      "count": 4,
-      "ingredient": "neoecoae:black_tungsten_alloy_casing"
+      "count": 16,
+      "ingredient": "ae2:drive"
     },
     {
-      "count": 8,
-      "ingredient": "neoecoae:superconducting_processor"
-    },
-    {
-      "count": 8,
+      "count": 64,
       "ingredient": "neoecoae:energized_superconductive_ingot"
+    },
+    {
+      "count": 64,
+      "ingredient": "neoecoae:superconducting_processor"
     }
   ],
   "item_output": {

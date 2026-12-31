@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "A": "neoecoae:computation_casing",
+    "B": "ae2:calculation_processor",
+    "C": "ae2:singularity",
+    "D": "ae2:interface"
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "ABA"
+  ],
+  "result": {
+    "id": "neoecoae:computation_interface"
+  }
+}

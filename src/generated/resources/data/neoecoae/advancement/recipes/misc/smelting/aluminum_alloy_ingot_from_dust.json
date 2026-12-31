@@ -5,7 +5,7 @@
       "conditions": {
         "items": [
           {
-            "items": "neoecoae:aluminum_alloy_dust"
+            "items": "#c:dusts/aluminum_alloy"
           }
         ]
       },

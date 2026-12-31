@@ -5,7 +5,7 @@
       "conditions": {
         "items": [
           {
-            "items": "neoecoae:aluminum_alloy_block"
+            "items": "#c:storage_blocks/aluminum_alloy"
           }
         ]
       },

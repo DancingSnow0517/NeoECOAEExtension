@@ -2,7 +2,7 @@
   "type": "minecraft:blasting",
   "cookingtime": 100,
   "experience": 1.0,
-  "ingredient": "neoecoae:raw_tungsten_ore",
+  "ingredient": "#c:raw_materials/tungsten",
   "result": {
     "id": "neoecoae:tungsten_ingot"
   }

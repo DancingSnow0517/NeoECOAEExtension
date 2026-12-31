@@ -2,7 +2,7 @@
   "type": "minecraft:blasting",
   "cookingtime": 100,
   "experience": 0.35,
-  "ingredient": "neoecoae:iron_dust",
+  "ingredient": "#c:dusts/iron",
   "result": {
     "id": "minecraft:iron_ingot"
   }

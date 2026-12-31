@@ -1,7 +1,7 @@
 {
   "type": "minecraft:crafting_shapeless",
   "ingredients": [
-    "neoecoae:raw_aluminum_block"
+    "#c:storage_blocks/raw_aluminum"
   ],
   "result": {
     "count": 9,

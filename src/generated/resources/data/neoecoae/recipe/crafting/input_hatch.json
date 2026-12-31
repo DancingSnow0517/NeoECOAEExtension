@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "A": "neoecoae:crafting_casing",
+    "B": "ae2:import_bus",
+    "C": "ae2:interface"
+  },
+  "pattern": [
+    "ABA",
+    "ACA",
+    "ABA"
+  ],
+  "result": {
+    "id": "neoecoae:input_hatch"
+  }
+}

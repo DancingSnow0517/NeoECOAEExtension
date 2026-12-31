@@ -8,11 +8,17 @@ import cn.dancingsnow.neoecoae.api.integration.EcoIntegrationContext;
 import cn.dancingsnow.neoecoae.api.integration.IEcoIntegration;
 import cn.dancingsnow.neoecoae.content.NETags;
 import cn.dancingsnow.neoecoae.content.core.CoreItems;
+import cn.dancingsnow.neoecoae.recipe.CoolingRecipe;
 import dev.anvilcraft.lib.v2.registrum.providers.ProviderType;
 import dev.anvilcraft.lib.v2.registrum.providers.generators.RegistrumRecipeProvider;
 import mekanism.api.datagen.recipe.builder.ItemStackToItemStackRecipeBuilder;
 import mekanism.api.recipes.ingredients.ItemStackIngredient;
 import mekanism.api.recipes.ingredients.creator.IngredientCreatorAccess;
+import mekanism.common.registries.MekanismFluids;
+import mekanism.common.tags.MekanismTags;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.data.recipes.RecipeOutput;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStackTemplate;
@@ -20,8 +26,8 @@ import net.minecraft.world.level.ItemLike;
 import net.neoforged.neoforge.common.conditions.ModLoadedCondition;
 
 /**
- * Optional integration for Mekanism ({@code mekanism}), providing conditional Crusher and
- * Enrichment Chamber recipes for NeoECOAE ores, ingots, alloys, and energized crystals.
+ * Optional integration for Mekanism ({@code mekanism}), providing conditional Crusher,
+ * Enrichment Chamber, and Cooling (water->steam, sodium->superheated sodium) recipes.
  */
 @EcoIntegration("mekanism")
 public final class MekanismIntegration implements IEcoIntegration {
@@ -33,6 +39,23 @@ public final class MekanismIntegration implements IEcoIntegration {
 
     private static void generateRecipes(RegistrumRecipeProvider prov) {
         ModLoadedCondition hasMekanism = new ModLoadedCondition("mekanism");
+        RecipeOutput mekanismLoaded = prov.withConditions(hasMekanism);
+        var fluids = prov.lookup(Registries.FLUID);
+
+        // Cooling recipes with Mekanism fluids (mirrors 1.21.1 CoolingRecipes)
+        CoolingRecipe.builder()
+            .input(fluids.getOrThrow(FluidTags.WATER), 100)
+            .output(MekanismFluids.STEAM.get(), 100)
+            .coolant(1500)
+            .maxOverclock(2)
+            .save(mekanismLoaded, NeoECOAE.id("cooling/water_with_steam"));
+
+        CoolingRecipe.builder()
+            .input(fluids.getOrThrow(MekanismTags.Fluids.SODIUM), 100)
+            .output(MekanismFluids.SUPERHEATED_SODIUM.get(), 100)
+            .coolant(5000)
+            .maxOverclock(6)
+            .save(mekanismLoaded, NeoECOAE.id("cooling/sodium"));
 
         // Aluminum
         crushing(prov, hasMekanism, NETags.Items.ALUMINUM_INGOT, CoreItems.ALUMINUM_DUST, 1, "aluminum_dust");

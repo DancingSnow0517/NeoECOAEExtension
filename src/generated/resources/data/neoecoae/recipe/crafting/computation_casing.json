@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "A": "neoecoae:aluminum_alloy_casing",
+    "B": "ae2:sky_stone_block",
+    "C": "ae2:calculation_processor",
+    "D": "#c:storage_blocks/energized_fluix_crystal"
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "ABA"
+  ],
+  "result": {
+    "id": "neoecoae:computation_casing"
+  }
+}

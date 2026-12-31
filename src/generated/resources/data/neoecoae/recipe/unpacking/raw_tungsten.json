@@ -1,7 +1,7 @@
 {
   "type": "minecraft:crafting_shapeless",
   "ingredients": [
-    "neoecoae:raw_tungsten_block"
+    "#c:storage_blocks/raw_tungsten"
   ],
   "result": {
     "count": 9,

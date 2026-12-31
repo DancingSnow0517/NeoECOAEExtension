@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "A": "neoecoae:computation_casing",
+    "B": "neoecoae:energized_superconductive_ingot",
+    "C": "#ae2:covered_dense_cable",
+    "D": "ae2:interface",
+    "E": "ae2:calculation_processor"
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "result": {
+    "id": "neoecoae:computation_transmitter"
+  }
+}

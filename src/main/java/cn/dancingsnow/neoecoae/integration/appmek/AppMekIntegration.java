@@ -2,7 +2,6 @@ package cn.dancingsnow.neoecoae.integration.appmek;
 
 import static cn.dancingsnow.neoecoae.NeoECOAE.REGISTRUM;
 
-import appeng.core.definitions.AEBlocks;
 import appeng.recipes.game.StorageCellDisassemblyRecipe;
 import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.api.integration.EcoIntegration;
@@ -13,13 +12,13 @@ import cn.dancingsnow.neoecoae.api.storage.PrimaryEcoCellType;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import cn.dancingsnow.neoecoae.client.color.EcoCellStateTintSource;
 import cn.dancingsnow.neoecoae.content.NECreativeTabs;
+import cn.dancingsnow.neoecoae.content.NETags;
 import cn.dancingsnow.neoecoae.content.NETiers;
 import cn.dancingsnow.neoecoae.content.core.CoreItems;
 import cn.dancingsnow.neoecoae.content.storage.StorageContent;
 import cn.dancingsnow.neoecoae.integration.common.EcoChemicalKeyBridge;
 import cn.dancingsnow.neoecoae.integration.common.IntegrationCellHelpers;
 import cn.dancingsnow.neoecoae.integration.common.IntegrationClientCellHelpers;
-import cn.dancingsnow.neoecoae.recipe.IntegratedWorkingStationRecipe;
 import cn.dancingsnow.neoecoae.registration.EcoCellTypeEntry;
 import dev.anvilcraft.lib.v2.registrum.providers.DataGenContext;
 import dev.anvilcraft.lib.v2.registrum.providers.ProviderType;
@@ -31,7 +30,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
-import me.ramidzkh.mekae2.AMItems;
 import me.ramidzkh.mekae2.ae2.MekanismKey;
 import me.ramidzkh.mekae2.ae2.MekanismKeyType;
 import mekanism.api.chemical.ChemicalResource;
@@ -50,6 +48,7 @@ import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.ItemLike;
+import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.common.conditions.ModLoadedCondition;
 import org.jspecify.annotations.Nullable;
 
@@ -210,13 +209,15 @@ public final class AppMekIntegration implements IEcoIntegration {
         }
         RecipeOutput appmekLoaded = prov.withConditions(new ModLoadedCondition("appmek"));
 
-        IntegratedWorkingStationRecipe.builder()
-            .require(CoreItems.ALUMINUM_ALLOY_INGOT, 4)
-            .require(AMItems.CHEMICAL_CELL_HOUSING.get(), 2)
-            .require(AEBlocks.QUARTZ_GLASS, 4)
-            .itemOutput(ecoChemicalCellHousing.get())
-            .energy(32_000)
-            .save(appmekLoaded, NeoECOAE.id("compat/appmek/integrated_working_station/eco_chemical_cell_housing"));
+        prov.shaped(RecipeCategory.MISC, ecoChemicalCellHousing.get())
+            .pattern("ABA")
+            .pattern("B B")
+            .pattern("CCC")
+            .define('A', CoreItems.CRYSTAL_MATRIX)
+            .define('B', Tags.Items.DUSTS_REDSTONE)
+            .define('C', NETags.Items.BLACK_TUNGSTEN_ALLOY_INGOT)
+            .unlockedBy("has_crystal_matrix", prov.has(CoreItems.CRYSTAL_MATRIX))
+            .save(appmekLoaded, recipeKey("compat/appmek/crafting/eco_chemical_cell_housing"));
 
         cellAssemblyAndDisassembly(
             prov,

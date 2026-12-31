@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "A": "neoecoae:cryotheum_crystal",
+    "B": "neoecoae:crystal_ingot",
+    "C": "neoecoae:computation_cooling_controller_l4",
+    "D": "neoecoae:superconducting_processor"
+  },
+  "pattern": [
+    "ABA",
+    "DCD",
+    "ABA"
+  ],
+  "result": {
+    "id": "neoecoae:computation_cooling_controller_l6"
+  }
+}

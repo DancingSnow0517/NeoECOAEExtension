@@ -1,6 +1,6 @@
 {
   "type": "neoecoae:integrated_working_station",
-  "energy": 4096000,
+  "energy": 8000000,
   "input_items": [
     {
       "count": 2,
@@ -8,11 +8,31 @@
     },
     {
       "count": 8,
+      "ingredient": "ae2:singularity"
+    },
+    {
+      "count": 32,
+      "ingredient": "neoecoae:superconducting_processor"
+    },
+    {
+      "count": 64,
       "ingredient": "neoecoae:energized_superconductive_ingot"
     },
     {
-      "count": 8,
+      "count": 16,
+      "ingredient": "neoecoae:black_tungsten_alloy_block"
+    },
+    {
+      "count": 2,
+      "ingredient": "neoecoae:eco_cell_component_256m"
+    },
+    {
+      "count": 4,
       "ingredient": "neoecoae:crystal_matrix"
+    },
+    {
+      "count": 64,
+      "ingredient": "ae2:cell_component_256k"
     }
   ],
   "item_output": {

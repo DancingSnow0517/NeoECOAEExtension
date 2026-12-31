@@ -1,7 +1,7 @@
 {
   "type": "minecraft:crafting_shapeless",
   "ingredients": [
-    "neoecoae:black_tungsten_alloy_block"
+    "#c:storage_blocks/black_tungsten_alloy"
   ],
   "result": {
     "count": 9,

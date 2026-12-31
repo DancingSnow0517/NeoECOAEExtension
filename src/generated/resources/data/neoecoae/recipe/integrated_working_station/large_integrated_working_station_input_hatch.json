@@ -23,6 +23,10 @@
       "ingredient": "ae2:interface"
     },
     {
+      "count": 1,
+      "ingredient": "neoecoae:eco_fluid_cell_housing"
+    },
+    {
       "count": 2,
       "ingredient": "neoecoae:energized_superconductive_ingot"
     },

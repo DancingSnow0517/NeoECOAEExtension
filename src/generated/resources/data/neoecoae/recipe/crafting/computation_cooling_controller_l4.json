@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "A": "neoecoae:superconducting_processor",
+    "B": "neoecoae:computation_casing",
+    "C": "neoecoae:phase_change_air_cooler"
+  },
+  "pattern": [
+    "ABA",
+    "BCB",
+    "ABA"
+  ],
+  "result": {
+    "id": "neoecoae:computation_cooling_controller_l4"
+  }
+}

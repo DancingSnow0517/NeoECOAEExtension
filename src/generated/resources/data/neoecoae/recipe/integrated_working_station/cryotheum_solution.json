@@ -1,6 +1,6 @@
 {
   "type": "neoecoae:integrated_working_station",
-  "energy": 20000,
+  "energy": 1000,
   "fluid_output": {
     "amount": 1000,
     "id": "neoecoae:cryotheum_solution"
@@ -12,7 +12,15 @@
   "input_items": [
     {
       "count": 4,
-      "ingredient": "neoecoae:cryotheum"
+      "ingredient": "neoecoae:cryotheum_crystal"
+    },
+    {
+      "count": 2,
+      "ingredient": "#c:gems/energized_crystal"
+    },
+    {
+      "count": 2,
+      "ingredient": "#c:dusts/redstone"
     }
   ]
 }

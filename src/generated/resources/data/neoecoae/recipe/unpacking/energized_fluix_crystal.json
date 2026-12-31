@@ -1,7 +1,7 @@
 {
   "type": "minecraft:crafting_shapeless",
   "ingredients": [
-    "neoecoae:energized_fluix_crystal_block"
+    "#c:storage_blocks/energized_fluix_crystal"
   ],
   "result": {
     "count": 4,

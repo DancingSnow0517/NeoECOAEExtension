@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "A": "ae2:256k_crafting_storage",
+    "B": "neoecoae:superconducting_processor",
+    "C": "neoecoae:computation_casing"
+  },
+  "pattern": [
+    "ABA",
+    "ACA",
+    "ABA"
+  ],
+  "result": {
+    "id": "neoecoae:computation_threading_core_l4"
+  }
+}

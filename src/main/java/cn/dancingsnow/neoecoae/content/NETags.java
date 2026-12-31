@@ -38,11 +38,14 @@ public final class NETags {
         public static final TagKey<Item> CLUSTERS = common("clusters");
 
         public static final TagKey<Item> IRON_DUST = common("dusts/iron");
+        public static final TagKey<Item> IRON_STORAGE_BLOCK = common("storage_blocks/iron");
         public static final TagKey<Item> CERTUS_QUARTZ_DUST = common("dusts/certus_quartz");
         public static final TagKey<Item> FLUIX_DUST = common("dusts/fluix");
         public static final TagKey<Item> SKY_STONE_DUST = common("dusts/sky_stone");
         public static final TagKey<Item> FLUIX_CRYSTAL = common("gems/fluix");
         public static final TagKey<Item> SILICON = common("silicon");
+        public static final TagKey<Item> AE2_SMART_DENSE_CABLE = ItemTags.create(Identifier.fromNamespaceAndPath("ae2", "smart_dense_cable"));
+        public static final TagKey<Item> AE2_COVERED_DENSE_CABLE = ItemTags.create(Identifier.fromNamespaceAndPath("ae2", "covered_dense_cable"));
 
         public static final TagKey<Item> ALUMINUM_ORE = common("ores/aluminum");
         public static final TagKey<Item> RAW_ALUMINUM_STORAGE_BLOCK = common("storage_blocks/raw_aluminum");

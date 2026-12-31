@@ -1,22 +1,22 @@
 {
   "type": "neoecoae:integrated_working_station",
-  "energy": 512000,
+  "energy": 160000,
   "input_items": [
     {
       "count": 1,
       "ingredient": "neoecoae:crafting_system_l4"
     },
     {
-      "count": 4,
-      "ingredient": "neoecoae:cryogenic_aluminum_alloy_casing"
+      "count": 2,
+      "ingredient": "neoecoae:crafting_parallel_core_l6"
     },
     {
-      "count": 8,
-      "ingredient": "neoecoae:crystal_ingot"
+      "count": 32,
+      "ingredient": "neoecoae:energized_superconductive_ingot"
     },
     {
-      "count": 8,
-      "ingredient": "neoecoae:energized_fluix_crystal"
+      "count": 32,
+      "ingredient": "neoecoae:superconducting_processor"
     }
   ],
   "item_output": {

@@ -1,6 +1,6 @@
 {
   "type": "neoecoae:integrated_working_station",
-  "energy": 128000,
+  "energy": 16000,
   "input_items": [
     {
       "count": 4,
@@ -8,15 +8,15 @@
     },
     {
       "count": 2,
-      "ingredient": "neoecoae:crafting_worker"
+      "ingredient": "neoecoae:crafting_parallel_core_l4"
     },
     {
-      "count": 8,
-      "ingredient": "neoecoae:energized_crystal"
+      "count": 16,
+      "ingredient": "neoecoae:energized_superconductive_ingot"
     },
     {
-      "count": 8,
-      "ingredient": "neoecoae:aluminum_alloy_ingot"
+      "count": 16,
+      "ingredient": "neoecoae:superconducting_processor"
     }
   ],
   "item_output": {

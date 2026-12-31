@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "A": "neoecoae:crafting_worker",
+    "B": "ae2:storage_monitor"
+  },
+  "pattern": [
+    "AB"
+  ],
+  "result": {
+    "id": "neoecoae:fx_monitor_core"
+  }
+}

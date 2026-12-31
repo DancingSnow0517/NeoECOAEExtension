@@ -2,7 +2,7 @@
   "type": "minecraft:smelting",
   "cookingtime": 200,
   "experience": 1.0,
-  "ingredient": "neoecoae:black_tungsten_alloy_dust",
+  "ingredient": "#c:dusts/black_tungsten_alloy",
   "result": {
     "id": "neoecoae:black_tungsten_alloy_ingot"
   }

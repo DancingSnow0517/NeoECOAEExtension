@@ -2,7 +2,7 @@
   "type": "ae2:inscriber",
   "ingredients": {
     "bottom": "ae2:printed_silicon",
-    "middle": "minecraft:redstone",
+    "middle": "neoecoae:crystal_matrix",
     "top": "neoecoae:superconducting_processor_print"
   },
   "mode": "press",

@@ -1,6 +1,6 @@
 {
   "type": "neoecoae:integrated_working_station",
-  "energy": 100000,
+  "energy": 1000,
   "input_fluid": {
     "amount": 1000,
     "ingredient": "neoecoae:cryotheum_solution"

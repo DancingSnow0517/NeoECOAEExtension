@@ -13,9 +13,11 @@ import cn.dancingsnow.neoecoae.content.core.CoreBlocks;
 import cn.dancingsnow.neoecoae.content.core.CoreFluids;
 import cn.dancingsnow.neoecoae.content.core.CoreItems;
 import cn.dancingsnow.neoecoae.content.core.CoreTools;
+import cn.dancingsnow.neoecoae.content.storage.StorageContent;
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
 import cn.dancingsnow.neoecoae.recipe.IntegratedWorkingStationRecipe;
 import dev.anvilcraft.lib.v2.registrum.providers.generators.RegistrumRecipeProvider;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.data.recipes.RecipeCategory;
 import net.minecraft.data.recipes.SimpleCookingRecipeBuilder;
@@ -32,8 +34,8 @@ import net.minecraft.world.level.ItemLike;
 import net.neoforged.neoforge.common.Tags;
 
 /**
- * Generates core smelting/blasting, storage packing, tool crafting/smithing, casing, and
- * standalone workstation recipes for Phase 1A items.
+ * Generates core smelting/blasting, storage packing, tool crafting/smithing, casing, AE2
+ * inscriber/transform, and workstation recipes synchronized with 1.21.1.
  */
 final class CoreRecipeData {
     private CoreRecipeData() {
@@ -50,26 +52,26 @@ final class CoreRecipeData {
     }
 
     private static void generateSmelting(RegistrumRecipeProvider prov) {
-        smeltAndBlast(prov, CoreBlocks.ALUMINUM_ORE, CoreItems.ALUMINUM_INGOT, 0.7F, "aluminum_ingot_from_ore");
-        smeltAndBlast(prov, CoreItems.RAW_ALUMINUM_ORE, CoreItems.ALUMINUM_INGOT, 0.7F, "aluminum_ingot_from_raw");
-        smeltAndBlast(prov, CoreItems.ALUMINUM_DUST, CoreItems.ALUMINUM_INGOT, 0.35F, "aluminum_ingot_from_dust");
+        smeltAndBlastTag(prov, NETags.Items.ALUMINUM_ORE, CoreItems.ALUMINUM_INGOT, 0.8F, "aluminum_ingot_from_ore");
+        smeltAndBlastTag(prov, NETags.Items.ALUMINUM_RAW, CoreItems.ALUMINUM_INGOT, 0.8F, "aluminum_ingot_from_raw");
+        smeltAndBlastTag(prov, NETags.Items.ALUMINUM_DUST, CoreItems.ALUMINUM_INGOT, 0.8F, "aluminum_ingot_from_dust");
 
-        smeltAndBlast(prov, CoreBlocks.TUNGSTEN_ORE, CoreItems.TUNGSTEN_INGOT, 1.0F, "tungsten_ingot_from_ore");
-        smeltAndBlast(prov, CoreItems.RAW_TUNGSTEN_ORE, CoreItems.TUNGSTEN_INGOT, 1.0F, "tungsten_ingot_from_raw");
-        smeltAndBlast(prov, CoreItems.TUNGSTEN_DUST, CoreItems.TUNGSTEN_INGOT, 0.5F, "tungsten_ingot_from_dust");
+        smeltAndBlastTag(prov, NETags.Items.TUNGSTEN_ORE, CoreItems.TUNGSTEN_INGOT, 1.0F, "tungsten_ingot_from_ore");
+        smeltAndBlastTag(prov, NETags.Items.TUNGSTEN_RAW, CoreItems.TUNGSTEN_INGOT, 1.0F, "tungsten_ingot_from_raw");
+        smeltAndBlastTag(prov, NETags.Items.TUNGSTEN_DUST, CoreItems.TUNGSTEN_INGOT, 1.0F, "tungsten_ingot_from_dust");
 
-        smeltAndBlast(prov, CoreItems.ALUMINUM_ALLOY_DUST, CoreItems.ALUMINUM_ALLOY_INGOT, 0.7F, "aluminum_alloy_ingot_from_dust");
-        smeltAndBlast(prov, CoreItems.BLACK_TUNGSTEN_ALLOY_DUST, CoreItems.BLACK_TUNGSTEN_ALLOY_INGOT, 1.0F, "black_tungsten_alloy_ingot_from_dust");
-        smeltAndBlast(prov, CoreItems.IRON_DUST, Items.IRON_INGOT, 0.35F, "iron_ingot_from_dust");
+        smeltAndBlastTag(prov, NETags.Items.ALUMINUM_ALLOY_DUST, CoreItems.ALUMINUM_ALLOY_INGOT, 1.0F, "aluminum_alloy_ingot_from_dust");
+        smeltAndBlastTag(prov, NETags.Items.BLACK_TUNGSTEN_ALLOY_DUST, CoreItems.BLACK_TUNGSTEN_ALLOY_INGOT, 1.0F, "black_tungsten_alloy_ingot_from_dust");
+        smeltAndBlastTag(prov, NETags.Items.IRON_DUST, Items.IRON_INGOT, 0.35F, "iron_ingot_from_dust");
     }
 
     private static void generateStoragePacking(RegistrumRecipeProvider prov) {
-        ninePackUnpack(prov, CoreItems.RAW_ALUMINUM_ORE, NETags.Items.ALUMINUM_RAW, CoreBlocks.RAW_ALUMINUM_BLOCK, "raw_aluminum");
-        ninePackUnpack(prov, CoreItems.ALUMINUM_INGOT, NETags.Items.ALUMINUM_INGOT, CoreBlocks.ALUMINUM_BLOCK, "aluminum");
-        ninePackUnpack(prov, CoreItems.RAW_TUNGSTEN_ORE, NETags.Items.TUNGSTEN_RAW, CoreBlocks.RAW_TUNGSTEN_BLOCK, "raw_tungsten");
-        ninePackUnpack(prov, CoreItems.TUNGSTEN_INGOT, NETags.Items.TUNGSTEN_INGOT, CoreBlocks.TUNGSTEN_BLOCK, "tungsten");
-        ninePackUnpack(prov, CoreItems.ALUMINUM_ALLOY_INGOT, NETags.Items.ALUMINUM_ALLOY_INGOT, CoreBlocks.ALUMINUM_ALLOY_BLOCK, "aluminum_alloy");
-        ninePackUnpack(prov, CoreItems.BLACK_TUNGSTEN_ALLOY_INGOT, NETags.Items.BLACK_TUNGSTEN_ALLOY_INGOT, CoreBlocks.BLACK_TUNGSTEN_ALLOY_BLOCK, "black_tungsten_alloy");
+        ninePackUnpack(prov, CoreItems.RAW_ALUMINUM_ORE, NETags.Items.ALUMINUM_RAW, CoreBlocks.RAW_ALUMINUM_BLOCK, NETags.Items.RAW_ALUMINUM_STORAGE_BLOCK, "raw_aluminum");
+        ninePackUnpack(prov, CoreItems.ALUMINUM_INGOT, NETags.Items.ALUMINUM_INGOT, CoreBlocks.ALUMINUM_BLOCK, NETags.Items.ALUMINUM_STORAGE_BLOCK, "aluminum");
+        ninePackUnpack(prov, CoreItems.RAW_TUNGSTEN_ORE, NETags.Items.TUNGSTEN_RAW, CoreBlocks.RAW_TUNGSTEN_BLOCK, NETags.Items.RAW_TUNGSTEN_STORAGE_BLOCK, "raw_tungsten");
+        ninePackUnpack(prov, CoreItems.TUNGSTEN_INGOT, NETags.Items.TUNGSTEN_INGOT, CoreBlocks.TUNGSTEN_BLOCK, NETags.Items.TUNGSTEN_STORAGE_BLOCK, "tungsten");
+        ninePackUnpack(prov, CoreItems.ALUMINUM_ALLOY_INGOT, NETags.Items.ALUMINUM_ALLOY_INGOT, CoreBlocks.ALUMINUM_ALLOY_BLOCK, NETags.Items.ALUMINUM_ALLOY_STORAGE_BLOCK, "aluminum_alloy");
+        ninePackUnpack(prov, CoreItems.BLACK_TUNGSTEN_ALLOY_INGOT, NETags.Items.BLACK_TUNGSTEN_ALLOY_INGOT, CoreBlocks.BLACK_TUNGSTEN_ALLOY_BLOCK, NETags.Items.BLACK_TUNGSTEN_ALLOY_STORAGE_BLOCK, "black_tungsten_alloy");
 
         prov.shaped(RecipeCategory.BUILDING_BLOCKS, CoreBlocks.ENERGIZED_SUPERCONDUCTIVE_BLOCK)
             .pattern("AAA")
@@ -83,8 +85,8 @@ final class CoreRecipeData {
             .unlockedBy("has_superconductive_block", prov.has(CoreBlocks.ENERGIZED_SUPERCONDUCTIVE_BLOCK))
             .save(prov, recipeKey("unpacking/energized_superconductive_ingot"));
 
-        fourPackUnpack(prov, CoreItems.ENERGIZED_CRYSTAL, NETags.Items.ENERGIZED_CRYSTAL, CoreBlocks.ENERGIZED_CRYSTAL_BLOCK, "energized_crystal");
-        fourPackUnpack(prov, CoreItems.ENERGIZED_FLUIX_CRYSTAL, NETags.Items.ENERGIZED_FLUIX_CRYSTAL, CoreBlocks.ENERGIZED_FLUIX_CRYSTAL_BLOCK, "energized_fluix_crystal");
+        fourPackUnpack(prov, CoreItems.ENERGIZED_CRYSTAL, NETags.Items.ENERGIZED_CRYSTAL, CoreBlocks.ENERGIZED_CRYSTAL_BLOCK, NETags.Items.ENERGIZED_CRYSTAL_BLOCK, "energized_crystal");
+        fourPackUnpack(prov, CoreItems.ENERGIZED_FLUIX_CRYSTAL, NETags.Items.ENERGIZED_FLUIX_CRYSTAL, CoreBlocks.ENERGIZED_FLUIX_CRYSTAL_BLOCK, NETags.Items.ENERGIZED_FLUIX_CRYSTAL_BLOCK, "energized_fluix_crystal");
     }
 
     private static void generateToolsAndSmithing(RegistrumRecipeProvider prov) {
@@ -107,9 +109,6 @@ final class CoreRecipeData {
             NETags.Items.BLACK_TUNGSTEN_ALLOY_INGOT,
             "black_tungsten_alloy"
         );
-
-        templateDuplication(prov, CoreItems.ALUMINUM_ALLOY_UPGRADE_SMITHING_TEMPLATE, CoreBlocks.ALUMINUM_BLOCK, "aluminum_alloy");
-        templateDuplication(prov, CoreItems.BLACK_TUNGSTEN_ALLOY_UPGRADE_SMITHING_TEMPLATE, CoreBlocks.TUNGSTEN_BLOCK, "black_tungsten_alloy");
     }
 
     private static void generateDustsAndMaterials(RegistrumRecipeProvider prov) {
@@ -204,14 +203,15 @@ final class CoreRecipeData {
             .save(prov, recipeKey("crafting/black_tungsten_alloy_casing"));
 
         prov.shaped(RecipeCategory.MISC, CoreItems.NETWORK_PULL_CARD)
-            .pattern(" A ")
-            .pattern("BCB")
-            .pattern(" D ")
-            .define('A', AEItems.FLUIX_PEARL)
-            .define('B', NETags.Items.ENERGIZED_CRYSTAL)
-            .define('C', AEItems.ADVANCED_CARD)
-            .define('D', AEItems.ENGINEERING_PROCESSOR)
-            .unlockedBy("has_energized_crystal", prov.has(NETags.Items.ENERGIZED_CRYSTAL))
+            .pattern("AWA")
+            .pattern("CSC")
+            .pattern("APA")
+            .define('A', CoreItems.ALUMINUM_ALLOY_INGOT)
+            .define('W', AEItems.ADVANCED_CARD)
+            .define('C', AEItems.WIRELESS_RECEIVER)
+            .define('S', AEItems.SINGULARITY)
+            .define('P', CoreItems.SUPERCONDUCTING_PROCESSOR)
+            .unlockedBy("has_singularity", prov.has(AEItems.SINGULARITY))
             .save(prov, recipeKey("crafting/network_pull_card"));
 
         prov.shaped(RecipeCategory.MISC, WorkstationContent.INTEGRATED_WORKING_STATION)
@@ -304,22 +304,22 @@ final class CoreRecipeData {
         inscribeDust(prov, items, NETags.Items.ENERGIZED_CRYSTAL, CoreItems.ENERGIZED_CRYSTAL_DUST, "energized_crystal_dust");
         inscribeDust(prov, items, NETags.Items.ENERGIZED_FLUIX_CRYSTAL, CoreItems.ENERGIZED_FLUIX_CRYSTAL_DUST, "energized_fluix_crystal_dust");
 
-        // Superconducting processor inscriber chain
+        // Superconducting processor inscriber chain (matches 1.21.1)
         InscriberRecipeBuilder.inscribe(CoreItems.ENERGIZED_SUPERCONDUCTIVE_INGOT, CoreItems.SUPERCONDUCTING_PROCESSOR_PRINT, 1)
             .setTop(Ingredient.of(CoreItems.SUPERCONDUCTING_PROCESSOR_PRESS.get()))
             .setMode(InscriberProcessType.INSCRIBE)
             .save(prov, NeoECOAE.id("inscriber/superconducting_processor_print"));
 
-        InscriberRecipeBuilder.inscribe(Items.REDSTONE, CoreItems.SUPERCONDUCTING_PROCESSOR, 1)
+        InscriberRecipeBuilder.inscribe(CoreItems.CRYSTAL_MATRIX, CoreItems.SUPERCONDUCTING_PROCESSOR, 1)
             .setTop(Ingredient.of(CoreItems.SUPERCONDUCTING_PROCESSOR_PRINT.get()))
             .setBottom(Ingredient.of(AEItems.SILICON_PRINT))
             .setMode(InscriberProcessType.PRESS)
             .save(prov, NeoECOAE.id("inscriber/superconducting_processor"));
 
-        InscriberRecipeBuilder.inscribe(CoreBlocks.ENERGIZED_SUPERCONDUCTIVE_BLOCK, CoreItems.SUPERCONDUCTING_PROCESSOR_PRESS, 1)
+        InscriberRecipeBuilder.inscribe(Ingredient.of(items.getOrThrow(NETags.Items.IRON_STORAGE_BLOCK)), CoreItems.SUPERCONDUCTING_PROCESSOR_PRESS, 1)
             .setTop(Ingredient.of(CoreItems.SUPERCONDUCTING_PROCESSOR_PRESS.get()))
             .setMode(InscriberProcessType.INSCRIBE)
-            .save(prov, NeoECOAE.id("inscriber/superconducting_processor_press_copy"));
+            .save(prov, NeoECOAE.id("inscriber/superconducting_processor_press"));
     }
 
     private static void generateWorkstationRecipes(RegistrumRecipeProvider prov) {
@@ -353,7 +353,7 @@ final class CoreRecipeData {
             .require(items, NETags.Items.ENERGIZED_CRYSTAL_DUST, 8)
             .requireFluid(CoreFluids.CRYOTHEUM_SOLUTION.get(), 2000)
             .itemOutput(CoreBlocks.CRYOGENIC_ALUMINUM_ALLOY_CASING)
-            .energy(50_000)
+            .energy(1_000)
             .save(prov, NeoECOAE.id("integrated_working_station/cryogenic_aluminum_alloy_casing"));
 
         IntegratedWorkingStationRecipe.builder()
@@ -364,7 +364,7 @@ final class CoreRecipeData {
             .require(AEBlocks.SKY_STONE_TANK, 1)
             .requireFluid(CoreFluids.CRYOTHEUM_SOLUTION.get(), 1000)
             .itemOutput(CoreItems.PHASE_CHANGE_AIR_COOLER)
-            .energy(100_000)
+            .energy(1_000)
             .save(prov, NeoECOAE.id("integrated_working_station/phase_change_air_cooler"));
 
         IntegratedWorkingStationRecipe.builder()
@@ -377,17 +377,19 @@ final class CoreRecipeData {
 
         IntegratedWorkingStationRecipe.builder()
             .require(items, NETags.Items.ENERGIZED_CRYSTAL_DUST, 8)
-            .require(AEItems.FLUIX_CRYSTAL, 8)
+            .require(items, NETags.Items.FLUIX_CRYSTAL, 8)
             .requireFluid(waterTag, 250)
             .itemOutput(CoreItems.ENERGIZED_FLUIX_CRYSTAL, 8)
             .energy(62_500)
             .save(prov, NeoECOAE.id("integrated_working_station/energized_fluix_crystal"));
 
         IntegratedWorkingStationRecipe.builder()
-            .require(CoreItems.CRYOTHEUM, 4)
+            .require(CoreItems.CRYOTHEUM_CRYSTAL, 4)
+            .require(items, NETags.Items.ENERGIZED_CRYSTAL, 2)
+            .require(items, Tags.Items.DUSTS_REDSTONE, 2)
             .requireFluid(waterTag, 1000)
             .fluidOutput(CoreFluids.CRYOTHEUM_SOLUTION.get(), 1000)
-            .energy(20_000)
+            .energy(1_000)
             .save(prov, NeoECOAE.id("integrated_working_station/cryotheum_solution"));
 
         IntegratedWorkingStationRecipe.builder()
@@ -408,6 +410,7 @@ final class CoreRecipeData {
             .require(CoreBlocks.CRYOGENIC_ALUMINUM_ALLOY_CASING, 4)
             .require(AEBlocks.SKY_STONE_TANK, 1)
             .require(AEBlocks.INTERFACE, 1)
+            .require(StorageContent.ECO_FLUID_CELL_HOUSING, 1)
             .require(CoreItems.ENERGIZED_SUPERCONDUCTIVE_INGOT, 2)
             .require(CoreItems.SUPERCONDUCTING_PROCESSOR, 2)
             .itemOutput(WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_INPUT_HATCH)
@@ -420,6 +423,7 @@ final class CoreRecipeData {
             .require(CoreBlocks.CRYOGENIC_ALUMINUM_ALLOY_CASING, 4)
             .require(AEBlocks.SKY_STONE_TANK, 1)
             .require(AEBlocks.INTERFACE, 1)
+            .require(StorageContent.ECO_FLUID_CELL_HOUSING, 1)
             .require(CoreItems.ENERGIZED_SUPERCONDUCTIVE_INGOT, 2)
             .require(CoreItems.SUPERCONDUCTING_PROCESSOR, 2)
             .itemOutput(WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_OUTPUT_HATCH)
@@ -429,45 +433,56 @@ final class CoreRecipeData {
         IntegratedWorkingStationRecipe.builder()
             .require(WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_CASING, 4)
             .require(AEBlocks.INTERFACE, 1)
-            .require(AEBlocks.PATTERN_PROVIDER, 1)
             .require(AEItems.SINGULARITY, 2)
+            .require(StorageContent.ECO_CELL_COMPONENT_64M, 1)
             .require(CoreItems.ENERGIZED_SUPERCONDUCTIVE_INGOT, 4)
             .require(CoreItems.SUPERCONDUCTING_PROCESSOR, 4)
             .itemOutput(WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_INTERFACE)
             .energy(256_000)
             .save(prov, NeoECOAE.id("integrated_working_station/large_integrated_working_station_interface"));
 
+        // Large Integrated Working Station exclusive recipes (12-input / high-energy)
         IntegratedWorkingStationRecipe.builder()
-            .require(WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_CASING, 2)
-            .require(CoreItems.PHASE_CHANGE_AIR_COOLER, 4)
-            .require(CoreItems.CRYOTHEUM_CRYSTAL, 8)
-            .require(CoreItems.SUPERCONDUCTING_PROCESSOR, 4)
-            .requireFluid(CoreFluids.CRYOTHEUM_SOLUTION.get(), 4000)
+            .require(CoreBlocks.CRYOGENIC_ALUMINUM_ALLOY_CASING, 64)
+            .require(WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_INPUT_HATCH, 16)
+            .require(CoreItems.PHASE_CHANGE_AIR_COOLER, 16)
+            .require(CoreItems.SUPERCONDUCTING_PROCESSOR, 32)
+            .require(CoreBlocks.ENERGIZED_SUPERCONDUCTIVE_BLOCK, 32)
+            .require(AEBlocks.INTERFACE, 16)
+            .require(CoreItems.CRYSTAL_MATRIX, 32)
+            .require(CoreItems.NETWORK_PULL_CARD, 16)
+            .require(WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_OUTPUT_HATCH, 16)
+            .require(CoreItems.CRYOTHEUM_CRYSTAL, 64)
+            .require(AEItems.ENGINEERING_PROCESSOR, 32)
+            .require(AEItems.CALCULATION_PROCESSOR, 32)
+            .requireFluid(CoreFluids.CRYOTHEUM_SOLUTION.get(), 512_000)
             .itemOutput(WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_SMART_COOLING_MODULE)
-            .energy(256_000)
-            .save(prov, NeoECOAE.id("integrated_working_station/large_integrated_working_station_smart_cooling_module"));
+            .energy(1_000)
+            .saveLarge(prov, NeoECOAE.id("large_integrated_working_station/large_integrated_working_station_smart_cooling_module"));
 
         IntegratedWorkingStationRecipe.builder()
-            .require(CoreItems.ALUMINUM_ALLOY_INGOT, 4)
+            .require(AEItems.ADVANCED_CARD, 1)
+            .require(CoreItems.ENERGIZED_SUPERCONDUCTIVE_INGOT, 4)
             .require(CoreItems.SUPERCONDUCTING_PROCESSOR, 2)
-            .require(AEItems.BLANK_PATTERN, 4)
+            .require(CoreItems.CRYSTAL_MATRIX, 2)
             .itemOutput(WorkstationContent.BLANK_UPGRADE_MODULE)
-            .energy(64_000)
-            .save(prov, NeoECOAE.id("integrated_working_station/blank_upgrade_module"));
+            .energy(16_384_000)
+            .saveLarge(prov, NeoECOAE.id("large_integrated_working_station/blank_upgrade_module"));
     }
 
-    private static void smeltAndBlast(
+    private static void smeltAndBlastTag(
         RegistrumRecipeProvider prov,
-        ItemLike input,
+        TagKey<Item> inputTag,
         ItemLike output,
         float xp,
         String suffix
     ) {
-        SimpleCookingRecipeBuilder.smelting(Ingredient.of(input), RecipeCategory.MISC, CookingBookCategory.MISC, output, xp, 200)
-            .unlockedBy("has_input", prov.has(input))
+        Ingredient input = Ingredient.of(prov.getItems().getOrThrow(inputTag));
+        SimpleCookingRecipeBuilder.smelting(input, RecipeCategory.MISC, CookingBookCategory.MISC, output, xp, 200)
+            .unlockedBy("has_input", prov.has(inputTag))
             .save(prov, recipeKey("smelting/" + suffix));
-        SimpleCookingRecipeBuilder.blasting(Ingredient.of(input), RecipeCategory.MISC, CookingBookCategory.MISC, output, xp, 100)
-            .unlockedBy("has_input", prov.has(input))
+        SimpleCookingRecipeBuilder.blasting(input, RecipeCategory.MISC, CookingBookCategory.MISC, output, xp, 100)
+            .unlockedBy("has_input", prov.has(inputTag))
             .save(prov, recipeKey("blasting/" + suffix));
     }
 
@@ -476,6 +491,7 @@ final class CoreRecipeData {
         ItemLike item,
         TagKey<Item> itemTag,
         ItemLike block,
+        TagKey<Item> blockTag,
         String name
     ) {
         prov.shaped(RecipeCategory.BUILDING_BLOCKS, block)
@@ -486,8 +502,8 @@ final class CoreRecipeData {
             .unlockedBy("has_" + name, prov.has(itemTag))
             .save(prov, recipeKey("packing/" + name + "_block"));
         prov.shapeless(RecipeCategory.MISC, item, 9)
-            .requires(block)
-            .unlockedBy("has_" + name + "_block", prov.has(block))
+            .requires(blockTag)
+            .unlockedBy("has_" + name + "_block", prov.has(blockTag))
             .save(prov, recipeKey("unpacking/" + name));
     }
 
@@ -496,6 +512,7 @@ final class CoreRecipeData {
         ItemLike item,
         TagKey<Item> itemTag,
         ItemLike block,
+        TagKey<Item> blockTag,
         String name
     ) {
         prov.shaped(RecipeCategory.BUILDING_BLOCKS, block)
@@ -505,8 +522,8 @@ final class CoreRecipeData {
             .unlockedBy("has_" + name, prov.has(itemTag))
             .save(prov, recipeKey("packing/" + name + "_block"));
         prov.shapeless(RecipeCategory.MISC, item, 4)
-            .requires(block)
-            .unlockedBy("has_" + name + "_block", prov.has(block))
+            .requires(blockTag)
+            .unlockedBy("has_" + name + "_block", prov.has(blockTag))
             .save(prov, recipeKey("unpacking/" + name));
     }
 
@@ -592,26 +609,9 @@ final class CoreRecipeData {
             .save(prov, recipeKey("smithing/" + name));
     }
 
-    private static void templateDuplication(
-        RegistrumRecipeProvider prov,
-        ItemLike template,
-        ItemLike centerBlock,
-        String prefix
-    ) {
-        prov.shaped(RecipeCategory.MISC, template, 2)
-            .pattern("DTD")
-            .pattern("DBD")
-            .pattern("DDD")
-            .define('D', Items.DIAMOND)
-            .define('T', template)
-            .define('B', centerBlock)
-            .unlockedBy("has_template", prov.has(template))
-            .save(prov, recipeKey("crafting/" + prefix + "_smithing_template_copy"));
-    }
-
     private static void inscribeDust(
         RegistrumRecipeProvider prov,
-        net.minecraft.core.HolderGetter<Item> items,
+        HolderGetter<Item> items,
         TagKey<Item> inputTag,
         ItemLike output,
         String name

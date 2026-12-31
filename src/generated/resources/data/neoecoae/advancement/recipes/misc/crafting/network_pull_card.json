@@ -1,11 +1,11 @@
 {
   "parent": "minecraft:recipes/root",
   "criteria": {
-    "has_energized_crystal": {
+    "has_singularity": {
       "conditions": {
         "items": [
           {
-            "items": "#c:gems/energized_crystal"
+            "items": "ae2:singularity"
           }
         ]
       },
@@ -21,7 +21,7 @@
   "requirements": [
     [
       "has_the_recipe",
-      "has_energized_crystal"
+      "has_singularity"
     ]
   ],
   "rewards": {

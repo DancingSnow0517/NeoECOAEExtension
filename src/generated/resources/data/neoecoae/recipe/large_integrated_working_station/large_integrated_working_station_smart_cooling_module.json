@@ -1,0 +1,61 @@
+{
+  "type": "neoecoae:large_integrated_working_station",
+  "energy": 1000,
+  "input_fluid": {
+    "amount": 512000,
+    "ingredient": "neoecoae:cryotheum_solution"
+  },
+  "input_items": [
+    {
+      "count": 64,
+      "ingredient": "neoecoae:cryogenic_aluminum_alloy_casing"
+    },
+    {
+      "count": 16,
+      "ingredient": "neoecoae:large_integrated_working_station_input_hatch"
+    },
+    {
+      "count": 16,
+      "ingredient": "neoecoae:phase_change_air_cooler"
+    },
+    {
+      "count": 32,
+      "ingredient": "neoecoae:superconducting_processor"
+    },
+    {
+      "count": 32,
+      "ingredient": "neoecoae:energized_superconductive_block"
+    },
+    {
+      "count": 16,
+      "ingredient": "ae2:interface"
+    },
+    {
+      "count": 32,
+      "ingredient": "neoecoae:crystal_matrix"
+    },
+    {
+      "count": 16,
+      "ingredient": "neoecoae:network_pull_card"
+    },
+    {
+      "count": 16,
+      "ingredient": "neoecoae:large_integrated_working_station_output_hatch"
+    },
+    {
+      "count": 64,
+      "ingredient": "neoecoae:cryotheum_crystal"
+    },
+    {
+      "count": 32,
+      "ingredient": "ae2:engineering_processor"
+    },
+    {
+      "count": 32,
+      "ingredient": "ae2:calculation_processor"
+    }
+  ],
+  "item_output": {
+    "id": "neoecoae:large_integrated_working_station_smart_cooling_module"
+  }
+}

@@ -1,10 +1,34 @@
 {
   "type": "neoecoae:integrated_working_station",
-  "energy": 16000000,
+  "energy": 1000000,
+  "input_fluid": {
+    "amount": 64000,
+    "ingredient": "neoecoae:cryotheum_solution"
+  },
   "input_items": [
     {
       "count": 64,
       "ingredient": "neoecoae:eco_cell_component_256m"
+    },
+    {
+      "count": 64,
+      "ingredient": "neoecoae:eco_cell_component_256m"
+    },
+    {
+      "count": 64,
+      "ingredient": "neoecoae:energized_superconductive_ingot"
+    },
+    {
+      "count": 64,
+      "ingredient": "neoecoae:superconducting_processor"
+    },
+    {
+      "count": 64,
+      "ingredient": "ae2:singularity"
+    },
+    {
+      "count": 16,
+      "ingredient": "neoecoae:crystal_matrix"
     },
     {
       "count": 2,
@@ -12,11 +36,7 @@
     },
     {
       "count": 16,
-      "ingredient": "neoecoae:energized_superconductive_ingot"
-    },
-    {
-      "count": 16,
-      "ingredient": "neoecoae:crystal_matrix"
+      "ingredient": "ae2:drive"
     }
   ],
   "item_output": {

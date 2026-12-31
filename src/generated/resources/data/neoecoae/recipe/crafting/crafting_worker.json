@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "A": "ae2:256k_crafting_storage",
+    "B": "ae2:interface",
+    "C": "ae2:controller",
+    "D": "neoecoae:crafting_casing",
+    "E": "neoecoae:crafting_vent"
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "result": {
+    "id": "neoecoae:crafting_worker"
+  }
+}

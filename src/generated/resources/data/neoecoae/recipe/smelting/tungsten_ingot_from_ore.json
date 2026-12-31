@@ -2,7 +2,7 @@
   "type": "minecraft:smelting",
   "cookingtime": 200,
   "experience": 1.0,
-  "ingredient": "neoecoae:tungsten_ore",
+  "ingredient": "#c:ores/tungsten",
   "result": {
     "id": "neoecoae:tungsten_ingot"
   }

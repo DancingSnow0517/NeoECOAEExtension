@@ -1,8 +1,8 @@
 {
   "type": "minecraft:smelting",
   "cookingtime": 200,
-  "experience": 0.7,
-  "ingredient": "neoecoae:raw_aluminum_ore",
+  "experience": 0.8,
+  "ingredient": "#c:raw_materials/aluminum",
   "result": {
     "id": "neoecoae:aluminum_ingot"
   }

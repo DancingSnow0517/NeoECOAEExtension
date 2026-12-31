@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "A": "neoecoae:energy_cell_l4",
+    "B": "neoecoae:superconducting_processor"
+  },
+  "pattern": [
+    "AAA",
+    "ABA",
+    "AAA"
+  ],
+  "result": {
+    "id": "neoecoae:energy_cell_l6"
+  }
+}

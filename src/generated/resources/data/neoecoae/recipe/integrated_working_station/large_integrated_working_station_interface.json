@@ -11,12 +11,12 @@
       "ingredient": "ae2:interface"
     },
     {
-      "count": 1,
-      "ingredient": "ae2:pattern_provider"
-    },
-    {
       "count": 2,
       "ingredient": "ae2:singularity"
+    },
+    {
+      "count": 1,
+      "ingredient": "neoecoae:eco_cell_component_64m"
     },
     {
       "count": 4,

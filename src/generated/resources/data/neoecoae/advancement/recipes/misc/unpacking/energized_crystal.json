@@ -5,7 +5,7 @@
       "conditions": {
         "items": [
           {
-            "items": "neoecoae:energized_crystal_block"
+            "items": "#c:storage_blocks/energized_crystal"
           }
         ]
       },

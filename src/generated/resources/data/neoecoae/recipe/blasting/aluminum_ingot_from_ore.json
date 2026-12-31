@@ -1,8 +1,8 @@
 {
   "type": "minecraft:blasting",
   "cookingtime": 100,
-  "experience": 0.7,
-  "ingredient": "neoecoae:aluminum_ore",
+  "experience": 0.8,
+  "ingredient": "#c:ores/aluminum",
   "result": {
     "id": "neoecoae:aluminum_ingot"
   }

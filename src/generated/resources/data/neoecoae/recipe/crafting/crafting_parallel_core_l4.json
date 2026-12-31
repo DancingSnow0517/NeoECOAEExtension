@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "A": "ae2:crafting_accelerator",
+    "B": "neoecoae:crafting_casing"
+  },
+  "pattern": [
+    "AAA",
+    "ABA",
+    "AAA"
+  ],
+  "result": {
+    "id": "neoecoae:crafting_parallel_core_l4"
+  }
+}

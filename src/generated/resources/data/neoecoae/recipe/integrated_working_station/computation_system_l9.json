@@ -1,22 +1,22 @@
 {
   "type": "neoecoae:integrated_working_station",
-  "energy": 2048000,
+  "energy": 640000,
   "input_items": [
     {
       "count": 1,
       "ingredient": "neoecoae:computation_system_l6"
     },
     {
-      "count": 32,
+      "count": 2,
+      "ingredient": "neoecoae:computation_parallel_core_l9"
+    },
+    {
+      "count": 64,
+      "ingredient": "neoecoae:energized_superconductive_ingot"
+    },
+    {
+      "count": 64,
       "ingredient": "neoecoae:superconducting_processor"
-    },
-    {
-      "count": 1,
-      "ingredient": "neoecoae:eco_cell_component_256m"
-    },
-    {
-      "count": 8,
-      "ingredient": "ae2:singularity"
     }
   ],
   "item_output": {

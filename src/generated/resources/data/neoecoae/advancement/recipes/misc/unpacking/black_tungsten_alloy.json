@@ -5,7 +5,7 @@
       "conditions": {
         "items": [
           {
-            "items": "neoecoae:black_tungsten_alloy_block"
+            "items": "#c:storage_blocks/black_tungsten_alloy"
           }
         ]
       },

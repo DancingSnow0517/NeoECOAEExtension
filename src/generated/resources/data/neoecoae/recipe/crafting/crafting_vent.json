@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "A": "neoecoae:crafting_casing",
+    "B": "neoecoae:energized_superconductive_block",
+    "C": "neoecoae:phase_change_air_cooler"
+  },
+  "pattern": [
+    "ABA",
+    "BCB",
+    "ABA"
+  ],
+  "result": {
+    "id": "neoecoae:crafting_vent"
+  }
+}

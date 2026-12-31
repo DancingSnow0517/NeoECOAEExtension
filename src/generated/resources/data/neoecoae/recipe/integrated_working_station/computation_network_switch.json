@@ -1,10 +1,22 @@
 {
   "type": "neoecoae:integrated_working_station",
-  "energy": 1024000,
+  "energy": 2000000,
   "input_items": [
     {
       "count": 2,
       "ingredient": "ae2:singularity"
+    },
+    {
+      "count": 16,
+      "ingredient": "ae2:calculation_processor"
+    },
+    {
+      "count": 8,
+      "ingredient": "neoecoae:superconducting_processor"
+    },
+    {
+      "count": 16,
+      "ingredient": "neoecoae:energized_superconductive_ingot"
     },
     {
       "count": 8,
