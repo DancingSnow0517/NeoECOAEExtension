@@ -596,7 +596,7 @@ public final class ComputatioPlanner {
             Dispensatio.Process<N, SolverToken<N, P>> proc = builder.process(
                 new SolverToken.RealProcess<>(spec),
                 spec.cost()
-            );
+            ).priority(spec.priority());
             for (InputSpec<N> input : spec.inputs()) {
                 proc.input(input.multiplier(), input.options());
             }

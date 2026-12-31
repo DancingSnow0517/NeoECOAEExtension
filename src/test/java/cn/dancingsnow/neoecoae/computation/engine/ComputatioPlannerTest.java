@@ -355,4 +355,186 @@ class ComputatioPlannerTest {
         CompiledExecutionPlan<String, String> compiled = CompiledExecutionPlan.compile(result);
         assertEquals(request, compiled.finalAmount());
     }
+
+    @Test
+    void higherPriorityMultiStepRecipeStrictlyBeatsLowerPriorityBulkRecipe() {
+        // High-priority (+10) 2-step 1x recipe vs low-priority (0) 1-step 9x recipe.
+        // Without strict priority tiers, 1 run of 9x (cost ~105) would undercut 18 runs of 1x (cost 1800).
+        ProcessSpec<String, String> crushOre = new ProcessSpec<>(
+            "crush_ore", 100L,
+            List.of(new InputSpec<>(bi(1), List.of("iron_ore"))),
+            Map.of("iron_dust", bi(1)),
+            false,
+            0
+        );
+        ProcessSpec<String, String> smeltDustHigh = new ProcessSpec<>(
+            "smelt_dust_high", 100L,
+            List.of(new InputSpec<>(bi(1), List.of("iron_dust"))),
+            Map.of("iron_ingot", bi(1)),
+            false,
+            10
+        );
+        ProcessSpec<String, String> unpackBlockLow = new ProcessSpec<>(
+            "unpack_block_low", 100L,
+            List.of(new InputSpec<>(bi(1), List.of("iron_block"))),
+            Map.of("iron_ingot", bi(9)),
+            false,
+            0
+        );
+
+        PlanGraph<String, String> graph = new PlanGraph<>(
+            Map.of("iron_ore", bi(100), "iron_block", bi(100)),
+            List.of(unpackBlockLow, crushOre, smeltDustHigh),
+            Set.of(),
+            true
+        );
+
+        PlanResult<String, String> result = ComputatioPlanner.plan(
+            graph, "iron_ingot", bi(18), PlannerOptions.defaults(false, true, false)
+        );
+
+        assertEquals(PlanResult.Status.SOLVED, result.status());
+        assertFalse(result.simulation());
+        assertEquals(bi(18), result.processCounts().get("smelt_dust_high"));
+        assertEquals(bi(18), result.processCounts().get("crush_ore"));
+        assertEquals(null, result.processCounts().get("unpack_block_low"));
+    }
+
+    @Test
+    void higherPriorityExhaustedFirstThenSpillsOverToLowerPriorityTiersInOrder() {
+        // Provider A (+10) has enough stock for 60, Provider B (0) has stock for 50,
+        // Provider C (-10) has stock for 100. Requesting 90 must use 60 from A + 30 from B + 0 from C.
+        ProcessSpec<String, String> recipeA = new ProcessSpec<>(
+            "provider_a_high", 100L,
+            List.of(new InputSpec<>(bi(1), List.of("mat_a"))),
+            Map.of("target", bi(1)),
+            false,
+            10
+        );
+        ProcessSpec<String, String> recipeB = new ProcessSpec<>(
+            "provider_b_mid", 100L,
+            List.of(new InputSpec<>(bi(1), List.of("mat_b"))),
+            Map.of("target", bi(9)),
+            false,
+            0
+        );
+        ProcessSpec<String, String> recipeC = new ProcessSpec<>(
+            "provider_c_low", 100L,
+            List.of(new InputSpec<>(bi(1), List.of("mat_c"))),
+            Map.of("target", bi(64)),
+            false,
+            -10
+        );
+
+        PlanGraph<String, String> graph = new PlanGraph<>(
+            Map.of("mat_a", bi(60), "mat_b", bi(10), "mat_c", bi(10)),
+            List.of(recipeC, recipeB, recipeA),
+            Set.of(),
+            true
+        );
+
+        PlanResult<String, String> result90 = ComputatioPlanner.plan(
+            graph, "target", bi(90), PlannerOptions.defaults(false, true, false)
+        );
+
+        assertEquals(PlanResult.Status.SOLVED, result90.status());
+        assertFalse(result90.simulation());
+        // Minimum possible mid-priority B runs is ceil((90 - 60) / 9) = 4 (36 items), so A supplies
+        // the exact remaining 54 without over-crafting, and low-priority C is never touched.
+        assertEquals(bi(54), result90.processCounts().get("provider_a_high"));
+        assertEquals(bi(4), result90.processCounts().get("provider_b_mid"));
+        assertEquals(null, result90.processCounts().get("provider_c_low"));
+
+        PlanResult<String, String> result96 = ComputatioPlanner.plan(
+            graph, "target", bi(96), PlannerOptions.defaults(false, true, false)
+        );
+        assertEquals(PlanResult.Status.SOLVED, result96.status());
+        assertEquals(bi(60), result96.processCounts().get("provider_a_high"));
+        assertEquals(bi(4), result96.processCounts().get("provider_b_mid"));
+        assertEquals(null, result96.processCounts().get("provider_c_low"));
+    }
+
+    @Test
+    void lowerPriorityRecipeWithUnrequestedByproductDoesNotBypassPriority() {
+        ProcessSpec<String, String> high = new ProcessSpec<>(
+            "high_clean", 100L,
+            List.of(new InputSpec<>(bi(1), List.of("raw_a"))),
+            Map.of("ingot", bi(1)),
+            false,
+            10
+        );
+        ProcessSpec<String, String> lowWithByproduct = new ProcessSpec<>(
+            "low_byproduct", 100L,
+            List.of(new InputSpec<>(bi(1), List.of("raw_b"))),
+            Map.of("ingot", bi(9), "slag_byproduct", bi(1)),
+            false,
+            0
+        );
+
+        PlanGraph<String, String> graph = new PlanGraph<>(
+            Map.of("raw_a", bi(50), "raw_b", bi(50)),
+            List.of(lowWithByproduct, high),
+            Set.of(),
+            true
+        );
+
+        PlanResult<String, String> result = ComputatioPlanner.plan(
+            graph, "ingot", bi(18), PlannerOptions.defaults(false, true, false)
+        );
+
+        assertEquals(PlanResult.Status.SOLVED, result.status());
+        assertEquals(bi(18), result.processCounts().get("high_clean"));
+        assertEquals(null, result.processCounts().get("low_byproduct"));
+    }
+
+    @Test
+    void nestedHighPriorityRecipeUsesDeepFallbackBeforeOuterLowPriorityRecipe() {
+        // Target X: high (+10) needs Y, low (0) needs raw_low.
+        // Intermediate Y: high (+5) needs ore (0 stock), low (0) needs dust (10 stock).
+        // Vanilla AE2 tries X_high -> Y_high (fails) -> Y_low (succeeds), never touching X_low.
+        ProcessSpec<String, String> xHigh = new ProcessSpec<>(
+            "x_high", 100L,
+            List.of(new InputSpec<>(bi(1), List.of("y"))),
+            Map.of("x", bi(1)),
+            false,
+            10
+        );
+        ProcessSpec<String, String> xLow = new ProcessSpec<>(
+            "x_low", 100L,
+            List.of(new InputSpec<>(bi(1), List.of("raw_low"))),
+            Map.of("x", bi(1)),
+            false,
+            0
+        );
+        ProcessSpec<String, String> yHigh = new ProcessSpec<>(
+            "y_high", 100L,
+            List.of(new InputSpec<>(bi(1), List.of("ore"))),
+            Map.of("y", bi(1)),
+            false,
+            5
+        );
+        ProcessSpec<String, String> yLow = new ProcessSpec<>(
+            "y_low", 100L,
+            List.of(new InputSpec<>(bi(1), List.of("dust"))),
+            Map.of("y", bi(1)),
+            false,
+            0
+        );
+
+        PlanGraph<String, String> graph = new PlanGraph<>(
+            Map.of("dust", bi(10), "raw_low", bi(10)),
+            List.of(xLow, xHigh, yLow, yHigh),
+            Set.of(),
+            true
+        );
+
+        PlanResult<String, String> result = ComputatioPlanner.plan(
+            graph, "x", bi(5), PlannerOptions.defaults(false, true, false)
+        );
+
+        assertEquals(PlanResult.Status.SOLVED, result.status());
+        assertEquals(bi(5), result.processCounts().get("x_high"));
+        assertEquals(bi(5), result.processCounts().get("y_low"));
+        assertEquals(null, result.processCounts().get("x_low"));
+    }
 }

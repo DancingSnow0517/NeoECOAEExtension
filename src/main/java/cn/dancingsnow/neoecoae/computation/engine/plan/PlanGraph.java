@@ -58,14 +58,26 @@ public record PlanGraph<N, P>(
      * @param inputs        ordered input slots matching the underlying pattern's input indices
      * @param outputs       total per-execution yields including primary outputs, byproducts, and container remainders
      * @param syntheticEmit true iff this process represents an AE2 level-emitter virtual supply
+     * @param priority      provider priority for competing recipes producing the same output (higher is preferred)
      */
     public record ProcessSpec<N, P>(
         P key,
         long cost,
         List<InputSpec<N>> inputs,
         Map<N, BigInteger> outputs,
-        boolean syntheticEmit
+        boolean syntheticEmit,
+        int priority
     ) {
+        public ProcessSpec(
+            P key,
+            long cost,
+            List<InputSpec<N>> inputs,
+            Map<N, BigInteger> outputs,
+            boolean syntheticEmit
+        ) {
+            this(key, cost, inputs, outputs, syntheticEmit, 0);
+        }
+
         public ProcessSpec {
             if (cost < 0L) {
                 throw new IllegalArgumentException("Process cost cannot be negative: " + cost);

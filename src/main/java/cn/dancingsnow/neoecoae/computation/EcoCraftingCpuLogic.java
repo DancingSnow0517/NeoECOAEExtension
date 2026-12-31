@@ -1745,6 +1745,11 @@ public final class EcoCraftingCpuLogic {
         }
 
         @Override
+        public int priority() {
+            return provider.getPatternPriority();
+        }
+
+        @Override
         public boolean isBusy() {
             return provider.isBusy();
         }

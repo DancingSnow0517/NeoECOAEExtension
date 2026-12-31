@@ -50,6 +50,15 @@ public final class ExecutionEngine<N, P> {
     public interface ProviderHandle<N, P> {
         Object identity();
 
+        /**
+         * Pattern provider priority (higher is tried before lower). Providers sharing the same
+         * priority tier are load-balanced via fair-share round-robin; lower-priority tiers only
+         * receive overflow when all higher-priority ready providers are busy or full.
+         */
+        default int priority() {
+            return 0;
+        }
+
         boolean isBusy();
 
         boolean supportsBatch();
@@ -940,118 +949,155 @@ public final class ExecutionEngine<N, P> {
         int actionsUsed = 0;
         long craftsDispatched = 0L;
         int readyCount = ready.size();
-        int startIdx = Math.floorMod(rt.roundRobinCursor, readyCount);
 
-        int maxPasses = oneBatchWave ? 1 : 2;
-        for (int pass = 0; pass < maxPasses && maxAffordableRuns > 0L && actionsUsed < actionBudget; pass++) {
-            boolean anyAcceptedInPass = false;
-            long fairCap = (pass == 0 && readyCount > 1)
-                ? Math.max(1L, Math.ceilDiv(maxAffordableRuns, readyCount))
-                : maxAffordableRuns;
-
-            for (int offset = 0; offset < readyCount && maxAffordableRuns > 0L && actionsUsed < actionBudget; offset++) {
-                int idx = (startIdx + offset) % readyCount;
-                ProviderHandle<N, P> provider = ready.get(idx);
-                if (provider.isBusy()) {
-                    continue;
-                }
-                BackoffKey bk = new BackoffKey(taskId, provider.identity());
-                if (exhaustedInTick.contains(bk)) {
-                    continue;
-                }
-                if (!backoffUntilTick.isEmpty() && gameTick < backoffUntilTick.getOrDefault(bk, 0L)) {
-                    continue;
-                }
-
-                long targetRuns = Math.min(maxAffordableRuns, fairCap);
-                int actionsLeft = actionBudget - actionsUsed;
-
-                if (rt.dynamicLegacy) {
-                    long accepted = 0L;
-                    long limit = Math.min(targetRuns, actionsLeft);
-                    for (long k = 0L; k < limit && !provider.isBusy(); k++) {
-                        Map<N, Long> expectedOut = new LinkedHashMap<>();
-                        if (!dispatchPort.dispatchDynamicSingle(task.process(), provider, expectedOut)) {
-                            exhaustedInTick.add(bk);
-                            if (accepted == 0L && !acceptedInTick.contains(bk)) {
-                                applyBackoff(taskId, provider.identity(), gameTick);
-                            }
-                            break;
-                        }
-                        recordOutputsInFlight(task, 1L, expectedOut, inventory);
-                        accepted++;
-                        actionsUsed++;
-                    }
-                    if (accepted > 0L) {
-                        acceptedInTick.add(bk);
-                        clearBackoff(taskId, provider.identity());
-                        rt.remainingRuns -= accepted;
-                        rt.dispatchedRuns += accepted;
-                        maxAffordableRuns -= accepted;
-                        craftsDispatched += accepted;
-                        rt.roundRobinCursor = (idx + 1) % readyCount;
-                        anyAcceptedInPass = true;
-                    }
-                } else if (provider.supportsBatch()) {
-                    long cap = provider.maxBatchSize(task.process());
-                    long request = Math.min(targetRuns, cap);
-                    if (request <= 0L) {
-                        exhaustedInTick.add(bk);
-                        if (!acceptedInTick.contains(bk)) {
-                            applyBackoff(taskId, provider.identity(), gameTick);
-                        }
-                        continue;
-                    }
-                    long accepted = Math.min(request, Math.max(0L,
-                        provider.pushBatch(task.process(), task.unitInputs(), request)));
-                    if (accepted <= 0L) {
-                        exhaustedInTick.add(bk);
-                        if (!acceptedInTick.contains(bk)) {
-                            applyBackoff(taskId, provider.identity(), gameTick);
-                        }
-                        continue;
-                    }
-                    acceptedInTick.add(bk);
-                    clearBackoff(taskId, provider.identity());
-                    commitFixedDispatch(rt, accepted, inventory);
-                    actionsUsed++;
-                    maxAffordableRuns -= accepted;
-                    craftsDispatched += accepted;
-                    rt.roundRobinCursor = (idx + 1) % readyCount;
-                    anyAcceptedInPass = true;
-                    if (oneBatchWave) {
-                        break;
-                    }
-                } else {
-                    // Standard AE2 single-craft ICraftingProvider: push up to min(targetRuns, actionsLeft).
-                    long limit = Math.min(targetRuns, actionsLeft);
-                    long accepted = 0L;
-                    for (long k = 0L; k < limit && !provider.isBusy(); k++) {
-                        long one = provider.pushBatch(task.process(), task.unitInputs(), 1L);
-                        if (one <= 0L) {
-                            exhaustedInTick.add(bk);
-                            if (accepted == 0L && !acceptedInTick.contains(bk)) {
-                                applyBackoff(taskId, provider.identity(), gameTick);
-                            }
-                            break;
-                        }
-                        commitFixedDispatch(rt, 1L, inventory);
-                        accepted++;
-                        actionsUsed++;
-                    }
-                    if (accepted > 0L) {
-                        acceptedInTick.add(bk);
-                        clearBackoff(taskId, provider.identity());
-                        maxAffordableRuns -= accepted;
-                        craftsDispatched += accepted;
-                        rt.roundRobinCursor = (idx + 1) % readyCount;
-                        anyAcceptedInPass = true;
-                    }
+        boolean mixedPriorities = false;
+        if (readyCount > 1) {
+            int firstPriority = ready.get(0).priority();
+            for (int i = 1; i < readyCount; i++) {
+                if (ready.get(i).priority() != firstPriority) {
+                    mixedPriorities = true;
+                    break;
                 }
             }
-            if (!anyAcceptedInPass) {
+        }
+        if (mixedPriorities) {
+            ready.sort(Comparator.comparingInt(ProviderHandle<N, P>::priority).reversed());
+        }
+
+        int tierStart = 0;
+        while (tierStart < readyCount && maxAffordableRuns > 0L && actionsUsed < actionBudget) {
+            int tierEnd = readyCount;
+            if (mixedPriorities) {
+                int tierPriority = ready.get(tierStart).priority();
+                tierEnd = tierStart + 1;
+                while (tierEnd < readyCount && ready.get(tierEnd).priority() == tierPriority) {
+                    tierEnd++;
+                }
+            }
+
+            int tierSize = tierEnd - tierStart;
+            int startOffset = Math.floorMod(rt.roundRobinCursor, tierSize);
+            int maxPasses = oneBatchWave ? 1 : 2;
+            boolean tierAcceptedAny = false;
+
+            for (int pass = 0; pass < maxPasses && maxAffordableRuns > 0L && actionsUsed < actionBudget; pass++) {
+                boolean anyAcceptedInPass = false;
+                long fairCap = (pass == 0 && tierSize > 1)
+                    ? Math.max(1L, Math.ceilDiv(maxAffordableRuns, tierSize))
+                    : maxAffordableRuns;
+
+                for (int offset = 0; offset < tierSize && maxAffordableRuns > 0L && actionsUsed < actionBudget; offset++) {
+                    int relIdx = (startOffset + offset) % tierSize;
+                    ProviderHandle<N, P> provider = ready.get(tierStart + relIdx);
+                    if (provider.isBusy()) {
+                        continue;
+                    }
+                    BackoffKey bk = new BackoffKey(taskId, provider.identity());
+                    if (exhaustedInTick.contains(bk)) {
+                        continue;
+                    }
+                    if (!backoffUntilTick.isEmpty() && gameTick < backoffUntilTick.getOrDefault(bk, 0L)) {
+                        continue;
+                    }
+
+                    long targetRuns = Math.min(maxAffordableRuns, fairCap);
+                    int actionsLeft = actionBudget - actionsUsed;
+
+                    if (rt.dynamicLegacy) {
+                        long accepted = 0L;
+                        long limit = Math.min(targetRuns, actionsLeft);
+                        for (long k = 0L; k < limit && !provider.isBusy(); k++) {
+                            Map<N, Long> expectedOut = new LinkedHashMap<>();
+                            if (!dispatchPort.dispatchDynamicSingle(task.process(), provider, expectedOut)) {
+                                exhaustedInTick.add(bk);
+                                if (accepted == 0L && !acceptedInTick.contains(bk)) {
+                                    applyBackoff(taskId, provider.identity(), gameTick);
+                                }
+                                break;
+                            }
+                            recordOutputsInFlight(task, 1L, expectedOut, inventory);
+                            accepted++;
+                            actionsUsed++;
+                        }
+                        if (accepted > 0L) {
+                            acceptedInTick.add(bk);
+                            clearBackoff(taskId, provider.identity());
+                            rt.remainingRuns -= accepted;
+                            rt.dispatchedRuns += accepted;
+                            maxAffordableRuns -= accepted;
+                            craftsDispatched += accepted;
+                            rt.roundRobinCursor = (relIdx + 1) % tierSize;
+                            anyAcceptedInPass = true;
+                            tierAcceptedAny = true;
+                        }
+                    } else if (provider.supportsBatch()) {
+                        long cap = provider.maxBatchSize(task.process());
+                        long request = Math.min(targetRuns, cap);
+                        if (request <= 0L) {
+                            exhaustedInTick.add(bk);
+                            if (!acceptedInTick.contains(bk)) {
+                                applyBackoff(taskId, provider.identity(), gameTick);
+                            }
+                            continue;
+                        }
+                        long accepted = Math.min(request, Math.max(0L,
+                            provider.pushBatch(task.process(), task.unitInputs(), request)));
+                        if (accepted <= 0L) {
+                            exhaustedInTick.add(bk);
+                            if (!acceptedInTick.contains(bk)) {
+                                applyBackoff(taskId, provider.identity(), gameTick);
+                            }
+                            continue;
+                        }
+                        acceptedInTick.add(bk);
+                        clearBackoff(taskId, provider.identity());
+                        commitFixedDispatch(rt, accepted, inventory);
+                        actionsUsed++;
+                        maxAffordableRuns -= accepted;
+                        craftsDispatched += accepted;
+                        rt.roundRobinCursor = (relIdx + 1) % tierSize;
+                        anyAcceptedInPass = true;
+                        tierAcceptedAny = true;
+                        if (oneBatchWave) {
+                            break;
+                        }
+                    } else {
+                        // Standard AE2 single-craft ICraftingProvider: push up to min(targetRuns, actionsLeft).
+                        long limit = Math.min(targetRuns, actionsLeft);
+                        long accepted = 0L;
+                        for (long k = 0L; k < limit && !provider.isBusy(); k++) {
+                            long one = provider.pushBatch(task.process(), task.unitInputs(), 1L);
+                            if (one <= 0L) {
+                                exhaustedInTick.add(bk);
+                                if (accepted == 0L && !acceptedInTick.contains(bk)) {
+                                    applyBackoff(taskId, provider.identity(), gameTick);
+                                }
+                                break;
+                            }
+                            commitFixedDispatch(rt, 1L, inventory);
+                            accepted++;
+                            actionsUsed++;
+                        }
+                        if (accepted > 0L) {
+                            acceptedInTick.add(bk);
+                            clearBackoff(taskId, provider.identity());
+                            maxAffordableRuns -= accepted;
+                            craftsDispatched += accepted;
+                            rt.roundRobinCursor = (relIdx + 1) % tierSize;
+                            anyAcceptedInPass = true;
+                            tierAcceptedAny = true;
+                        }
+                    }
+                }
+                if (!anyAcceptedInPass) {
+                    break;
+                }
+            }
+
+            if (oneBatchWave && tierAcceptedAny) {
                 break;
             }
+            tierStart = tierEnd;
         }
 
         return new DispatchOutcome(actionsUsed, craftsDispatched);

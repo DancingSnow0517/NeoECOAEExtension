@@ -1229,4 +1229,111 @@ class ExecutionEngineSimulationTest {
         long calls = machines.stream().mapToLong(m -> m.pushCalls).sum();
         return new BenchRun(ticks, calls, inv.getStored("plate"));
     }
+
+    @Test
+    void samePatternDispatchPrefersHigherPriorityProvidersAndSpillsOnlyWhenFull() {
+        ProcessSpec<String, String> smelt = new ProcessSpec<>(
+            "smelt_iron", 100L,
+            List.of(new InputSpec<>(bi(1), List.of("iron_ore"))),
+            Map.of("iron_ingot", bi(1)),
+            false
+        );
+        PlanGraph<String, String> graph = new PlanGraph<>(
+            Map.of("iron_ore", bi(10)),
+            List.of(smelt),
+            Set.of(),
+            false
+        );
+        PlanResult<String, String> plan = ComputatioPlanner.plan(
+            graph, "iron_ingot", bi(10), PlannerOptions.defaults(false, true, false)
+        );
+        CompiledExecutionPlan<String, String> compiled = CompiledExecutionPlan.compile(plan);
+
+        Map<String, Integer> acceptedByProvider = new LinkedHashMap<>();
+        ProviderHandle<String, String> lowPriority = new ProviderHandle<>() {
+            @Override
+            public Object identity() {
+                return "low";
+            }
+
+            @Override
+            public int priority() {
+                return 0;
+            }
+
+            @Override
+            public boolean isBusy() {
+                return false;
+            }
+
+            @Override
+            public boolean supportsBatch() {
+                return false;
+            }
+
+            @Override
+            public long maxBatchSize(String process) {
+                return 1L;
+            }
+
+            @Override
+            public long pushBatch(String process, List<Map<String, Long>> unitInputs, long maxBatchCount) {
+                acceptedByProvider.merge("low", (int) maxBatchCount, Integer::sum);
+                return maxBatchCount;
+            }
+        };
+        ProviderHandle<String, String> highPriority = new ProviderHandle<>() {
+            private int capacity = 6;
+
+            @Override
+            public Object identity() {
+                return "high";
+            }
+
+            @Override
+            public int priority() {
+                return 10;
+            }
+
+            @Override
+            public boolean isBusy() {
+                return capacity <= 0;
+            }
+
+            @Override
+            public boolean supportsBatch() {
+                return false;
+            }
+
+            @Override
+            public long maxBatchSize(String process) {
+                return capacity > 0 ? 1L : 0L;
+            }
+
+            @Override
+            public long pushBatch(String process, List<Map<String, Long>> unitInputs, long maxBatchCount) {
+                if (capacity <= 0) {
+                    return 0L;
+                }
+                long take = Math.min(capacity, maxBatchCount);
+                capacity -= (int) take;
+                acceptedByProvider.merge("high", (int) take, Integer::sum);
+                return take;
+            }
+        };
+
+        MapInventory inv = new MapInventory();
+        inv.insertStored("iron_ore", 10L);
+        ExecutionEngine<String, String> engine = new ExecutionEngine<>(k -> 1);
+        engine.start(compiled, inv, 0L);
+
+        // Deliberately pass low-priority provider first to ensure priority sorting overrides list order.
+        DispatchPort<String, String> port = p -> List.of(lowPriority, highPriority);
+        engine.tick(0L, 0L, 64, inv, port);
+
+        assertEquals(6, acceptedByProvider.getOrDefault("high", 0),
+            "High-priority provider must be filled to capacity first");
+        assertEquals(4, acceptedByProvider.getOrDefault("low", 0),
+            "Low-priority provider must receive only the remaining overflow");
+    }
 }

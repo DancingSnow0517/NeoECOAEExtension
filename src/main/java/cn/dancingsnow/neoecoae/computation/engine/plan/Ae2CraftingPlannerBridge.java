@@ -5,6 +5,7 @@ import appeng.api.config.FuzzyMode;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.CalculationStrategy;
+import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.networking.crafting.ICraftingSimulationRequester;
 import appeng.api.networking.security.IActionSource;
@@ -12,6 +13,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
+import appeng.me.service.CraftingService;
 import cn.dancingsnow.neoecoae.block.entity.computation.EcoComputationSystemBlockEntity;
 import cn.dancingsnow.neoecoae.computation.EcoCraftingCpu;
 import cn.dancingsnow.neoecoae.computation.engine.exec.CompiledExecutionPlan;
@@ -40,7 +42,6 @@ import org.jspecify.annotations.Nullable;
  */
 public final class Ae2CraftingPlannerBridge {
     private static final long BASE_PROCESS_COST = 100L;
-    private static final long PRIORITY_RANK_STEP = 5L;
     private static final int MAX_BFS_NODES = 16_384;
     private static final int MAX_BFS_PATTERNS = 16_384;
 
@@ -111,12 +112,13 @@ public final class Ae2CraftingPlannerBridge {
                     rank++;
                     continue;
                 }
-                long cost = BASE_PROCESS_COST + (long) rank * PRIORITY_RANK_STEP;
+                int priority = resolvePatternPriority(craftingService, pattern, rank);
                 rank++;
 
                 ProcessSpec<AEKey, IPatternDetails> spec = convertPattern(
                     pattern,
-                    cost,
+                    BASE_PROCESS_COST,
+                    priority,
                     level,
                     availableStacks,
                     allowSubstitutions
@@ -326,9 +328,32 @@ public final class Ae2CraftingPlannerBridge {
         );
     }
 
+    private static int resolvePatternPriority(
+        ICraftingService craftingService,
+        IPatternDetails pattern,
+        int fallbackRank
+    ) {
+        if (craftingService instanceof CraftingService cs) {
+            int maxPriority = Integer.MIN_VALUE;
+            for (ICraftingProvider provider : cs.getProviders(pattern)) {
+                int p = provider.getPatternPriority();
+                if (p > maxPriority) {
+                    maxPriority = p;
+                }
+            }
+            if (maxPriority != Integer.MIN_VALUE) {
+                return maxPriority;
+            }
+        }
+        // Fallback when ICraftingService is a non-CraftingService implementation:
+        // getCraftingFor(key) is already sorted highest-priority first.
+        return -fallbackRank;
+    }
+
     private static @Nullable ProcessSpec<AEKey, IPatternDetails> convertPattern(
         IPatternDetails pattern,
         long cost,
+        int priority,
         Level level,
         KeyCounter availableStacks,
         boolean allowSubstitutions
@@ -401,7 +426,7 @@ public final class Ae2CraftingPlannerBridge {
             }
         }
 
-        return new ProcessSpec<>(pattern, cost, inputs, outputs, false);
+        return new ProcessSpec<>(pattern, cost, inputs, outputs, false, priority);
     }
 
     /**
