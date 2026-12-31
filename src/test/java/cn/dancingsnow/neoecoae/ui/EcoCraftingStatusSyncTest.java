@@ -13,6 +13,7 @@ import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.ClientState;
 import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.CpuEntry;
 import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.DispatchEntry;
 import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.Header;
+import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.LaneEntry;
 import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.Snapshot;
 import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.StatusDelta;
 import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.StatusEntry;
@@ -75,14 +76,49 @@ final class EcoCraftingStatusSyncTest {
         StatusEntry redstoneEntry = new StatusEntry(redstone, 20L, 0L, 50L, 0L, false, -1.0F);
         StatusEntry ironEntry = new StatusEntry(iron, 30L, 0L, 0L, 0L, false, -1.0F);
         DispatchEntry dispatch1 = new DispatchEntry(
-            gold, 1L, 4L, 4L, 12L,
+            gold,
+            1L,
+            20L,
+            6L,
+            4L,
+            10L,
+            4L,
+            12L,
+            2,
             Component.literal("Inscriber"),
             new BlockPos(30, 56, 1),
-            EcoDispatchState.STALLED,
-            -1.0F,
+            iron,
+            EcoDispatchState.RUNNING,
+            1.5F,
+            0.1F,
+            2L,
+            140,
+            2,
             1,
-            -1,
-            Component.literal("No recipe")
+            1,
+            0,
+            2,
+            Component.literal("No recipe"),
+            List.of(
+                new LaneEntry(
+                    Component.literal("Inscriber (30,56,1)"),
+                    EcoDispatchState.STALLED,
+                    -1.0F,
+                    1L,
+                    0L,
+                    -1,
+                    Component.literal("No recipe")
+                ),
+                new LaneEntry(
+                    Component.literal("Inscriber (31,56,1)"),
+                    EcoDispatchState.RUNNING,
+                    0.5F,
+                    1L,
+                    2L,
+                    10,
+                    Component.empty()
+                )
+            )
         );
 
         EcoCraftingStatusSyncPayload fullPayload = roundTrip(
@@ -102,7 +138,16 @@ final class EcoCraftingStatusSyncTest {
         assertTrue(snap1.dispatchesChanged());
         assertEquals(1, snap1.cpus().size());
         assertEquals(1, snap1.dispatches().size());
-        assertEquals(EcoDispatchState.STALLED, snap1.dispatches().getFirst().state());
+        DispatchEntry decodedDispatch = snap1.dispatches().getFirst();
+        assertEquals(EcoDispatchState.RUNNING, decodedDispatch.state());
+        assertTrue(decodedDispatch.hasPartialIssue());
+        assertEquals(20L, decodedDispatch.plannedCrafts());
+        assertEquals(6L, decodedDispatch.completedCrafts());
+        assertEquals(4L, decodedDispatch.inFlightCrafts());
+        assertEquals(10L, decodedDispatch.pendingCrafts());
+        assertEquals(2, decodedDispatch.lanes().size());
+        assertEquals(EcoDispatchState.STALLED, decodedDispatch.lanes().getFirst().state());
+        assertEquals(0.5F, decodedDispatch.lanes().get(1).progress(), 0.01F);
         // Sorted order: active (gold) -> pending (redstone) -> stored (iron)
         assertEquals(List.of(gold, redstone, iron), snap1.entries().stream().map(StatusEntry::what).toList());
 

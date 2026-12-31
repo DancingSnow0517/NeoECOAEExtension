@@ -27,6 +27,7 @@ import net.neoforged.neoforge.common.conditions.ModLoadedCondition;
 public final class MekanismIntegration implements IEcoIntegration {
     @Override
     public void registerCommon(EcoIntegrationContext context) {
+        context.modBus().addListener(MekanismCraftingProgress::onRegisterCapabilities);
         REGISTRUM.addDataGenerator(ProviderType.RECIPE, MekanismIntegration::generateRecipes);
     }
 

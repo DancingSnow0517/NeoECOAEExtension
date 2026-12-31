@@ -16,7 +16,8 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.util.AECableType;
 import appeng.blockentity.grid.AENetworkedBlockEntity;
-import cn.dancingsnow.neoecoae.api.crafting.EcoDispatchProgress;
+import cn.dancingsnow.neoecoae.api.crafting.EcoMachineProgress;
+import cn.dancingsnow.neoecoae.api.crafting.EcoProgressLane;
 import cn.dancingsnow.neoecoae.api.crafting.IEcoCraftingProgressProvider;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import cn.dancingsnow.neoecoae.block.crafting.EcoCraftingCasingBlock;
@@ -677,18 +678,27 @@ public final class EcoCraftingSystemBlockEntity extends EcoNetworkedBlockEntity
     }
 
     @Override
-    public @Nullable EcoDispatchProgress queryPatternProgress(IPatternDetails pattern) {
+    public int laneCapacity() {
+        if (!isMultiblockFormed()) {
+            return 1;
+        }
+        return Math.max(1, dispatchCandidateWorkers().size());
+    }
+
+    @Override
+    public @Nullable EcoMachineProgress queryPatternProgress(IPatternDetails pattern) {
         if (!isMultiblockFormed()) {
             return null;
         }
         CraftingCapabilitySnapshot cap = capabilitySnapshot();
         int progressPerTick = Math.max(1, CraftingCapabilitySnapshot.progressPerTick(cap.effectiveOverclock()));
-        int activeLanes = 0;
-        int waitingOutputLanes = 0;
+        long parallelCap = Math.max(1L, batchPerWorkerCapacity());
+        List<EcoCraftingWorkerBlockEntity> candidates = dispatchCandidateWorkers();
+        List<EcoProgressLane> lanes = new ArrayList<>();
         int virtualLanes = 0;
-        double progressSum = 0.0D;
-        int maxRemainingTicks = 0;
-        for (EcoCraftingWorkerBlockEntity worker : dispatchCandidateWorkers()) {
+        int laneOrdinal = 0;
+
+        for (EcoCraftingWorkerBlockEntity worker : candidates) {
             if (!worker.matchesPattern(pattern)) {
                 continue;
             }
@@ -696,41 +706,50 @@ public final class EcoCraftingSystemBlockEntity extends EcoNetworkedBlockEntity
             if (!snap.busy()) {
                 continue;
             }
-            activeLanes++;
+            laneOrdinal++;
+            long batch = Math.max(1L, snap.craftCount());
+            long laneCap = Math.max(batch, parallelCap);
+            Component laneLabel = Component.literal("#" + laneOrdinal);
             if (snap.virtualBatch()) {
                 virtualLanes++;
             }
             if (snap.outputsReady()) {
-                waitingOutputLanes++;
-                progressSum += 1.0D;
+                lanes.add(EcoProgressLane.waitingOutput(
+                    laneLabel,
+                    batch,
+                    0L,
+                    Component.translatable("gui.neoecoae.craft_status.dispatch.waiting_output")
+                ));
             } else {
-                double laneProg = snap.maxProgress() > 0
-                    ? Math.clamp((double) snap.progress() / (double) snap.maxProgress(), 0.0D, 1.0D)
-                    : 0.0D;
-                progressSum += laneProg;
+                float laneProg = snap.maxProgress() > 0
+                    ? (float) Math.clamp((double) snap.progress() / (double) snap.maxProgress(), 0.0D, 1.0D)
+                    : 0.0F;
                 int remProg = Math.max(0, snap.maxProgress() - snap.progress());
                 int laneTicks = snap.virtualBatch() ? 1 : Math.ceilDiv(remProg, progressPerTick);
-                if (laneTicks > maxRemainingTicks) {
-                    maxRemainingTicks = laneTicks;
-                }
+                float cycleTicks = snap.virtualBatch()
+                    ? 1.0F
+                    : (float) Math.max(1, Math.ceilDiv(Math.max(1, snap.maxProgress()), progressPerTick));
+                lanes.add(EcoProgressLane.running(
+                    laneLabel,
+                    laneProg,
+                    batch,
+                    laneCap,
+                    0L,
+                    laneTicks,
+                    cycleTicks,
+                    null
+                ));
             }
         }
-        if (activeLanes == 0) {
+        if (lanes.isEmpty()) {
             return null;
         }
-        if (waitingOutputLanes == activeLanes) {
-            return EcoDispatchProgress.waitingOutput(
-                activeLanes,
-                Component.translatable("gui.neoecoae.craft_status.dispatch.waiting_output")
-            );
-        }
-        float avgProgress = (float) Math.clamp(progressSum / activeLanes, 0.0D, 1.0D);
         Component detail = virtualLanes > 0
             ? Component.translatable("gui.neoecoae.craft_status.dispatch.virtual_mode")
             : (cap.effectiveOverclock() > 0
                 ? Component.translatable("gui.neoecoae.craft_status.dispatch.overclock", cap.effectiveOverclock())
                 : null);
-        return EcoDispatchProgress.running(avgProgress, activeLanes, maxRemainingTicks, detail);
+        return EcoMachineProgress.multi(Math.max(lanes.size(), candidates.size()), 0L, lanes, detail);
     }
 
     @Override

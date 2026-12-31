@@ -302,50 +302,177 @@ public record EcoCraftingStatusSyncPayload(
         }
     }
 
-    public record DispatchCounts(long unitOutputAmount, long dispatchedCrafts, long inFlightAmount, long elapsedTicks) {
-        public static final StreamCodec<RegistryFriendlyByteBuf, DispatchCounts> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.VAR_LONG, DispatchCounts::unitOutputAmount,
-            ByteBufCodecs.VAR_LONG, DispatchCounts::dispatchedCrafts,
-            ByteBufCodecs.VAR_LONG, DispatchCounts::inFlightAmount,
-            ByteBufCodecs.VAR_LONG, DispatchCounts::elapsedTicks,
-            DispatchCounts::new
+    public record DispatchPlanCounts(
+        long unitOutputAmount,
+        long plannedCrafts,
+        long completedCrafts,
+        long inFlightCrafts,
+        long pendingCrafts
+    ) {
+        public static final StreamCodec<RegistryFriendlyByteBuf, DispatchPlanCounts> STREAM_CODEC = StreamCodec.composite(
+            ByteBufCodecs.VAR_LONG, DispatchPlanCounts::unitOutputAmount,
+            ByteBufCodecs.VAR_LONG, DispatchPlanCounts::plannedCrafts,
+            ByteBufCodecs.VAR_LONG, DispatchPlanCounts::completedCrafts,
+            ByteBufCodecs.VAR_LONG, DispatchPlanCounts::inFlightCrafts,
+            ByteBufCodecs.VAR_LONG, DispatchPlanCounts::pendingCrafts,
+            DispatchPlanCounts::new
         );
     }
 
-    public record MachineRef(Component name, Optional<BlockPos> pos) {
+    public record DispatchRuntimeMeta(long inFlightAmount, long elapsedTicks, int machineCount) {
+        public static final StreamCodec<RegistryFriendlyByteBuf, DispatchRuntimeMeta> STREAM_CODEC = StreamCodec.composite(
+            ByteBufCodecs.VAR_LONG, DispatchRuntimeMeta::inFlightAmount,
+            ByteBufCodecs.VAR_LONG, DispatchRuntimeMeta::elapsedTicks,
+            ByteBufCodecs.VAR_INT, DispatchRuntimeMeta::machineCount,
+            DispatchRuntimeMeta::new
+        );
+    }
+
+    public record MachineRef(Component name, Optional<BlockPos> pos, Optional<AEKey> icon) {
         public static final StreamCodec<RegistryFriendlyByteBuf, MachineRef> STREAM_CODEC = StreamCodec.composite(
             ComponentSerialization.TRUSTED_STREAM_CODEC, MachineRef::name,
             ByteBufCodecs.optional(BlockPos.STREAM_CODEC), MachineRef::pos,
+            ByteBufCodecs.optional(AEKey.STREAM_CODEC), MachineRef::icon,
             MachineRef::new
+        );
+    }
+
+    public record LaneCounts(int active, int running, int stalled, int waitingOutput, int totalCapacity) {
+        public static final StreamCodec<RegistryFriendlyByteBuf, LaneCounts> STREAM_CODEC = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, LaneCounts::active,
+            ByteBufCodecs.VAR_INT, LaneCounts::running,
+            ByteBufCodecs.VAR_INT, LaneCounts::stalled,
+            ByteBufCodecs.VAR_INT, LaneCounts::waitingOutput,
+            ByteBufCodecs.VAR_INT, LaneCounts::totalCapacity,
+            LaneCounts::new
+        );
+    }
+
+    public record LaneTiming(int quantizedProgress, long activeBatch, long queuedCrafts, int remainingTicks) {
+        public static final StreamCodec<RegistryFriendlyByteBuf, LaneTiming> STREAM_CODEC = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, LaneTiming::quantizedProgress,
+            ByteBufCodecs.VAR_LONG, LaneTiming::activeBatch,
+            ByteBufCodecs.VAR_LONG, LaneTiming::queuedCrafts,
+            ByteBufCodecs.VAR_INT, LaneTiming::remainingTicks,
+            LaneTiming::new
+        );
+
+        public static int quantize(float progress) {
+            if (!Float.isFinite(progress) || progress < 0.0F) {
+                return -1;
+            }
+            return Math.clamp(Math.round(progress * 255.0F), 0, 255);
+        }
+
+        public float progress() {
+            return quantizedProgress < 0 ? -1.0F : Math.clamp(quantizedProgress / 255.0F, 0.0F, 1.0F);
+        }
+    }
+
+    public record LaneEntry(
+        Component label,
+        EcoDispatchState state,
+        LaneTiming timing,
+        Component detail
+    ) {
+        public static final StreamCodec<RegistryFriendlyByteBuf, LaneEntry> STREAM_CODEC = StreamCodec.composite(
+            ComponentSerialization.TRUSTED_STREAM_CODEC, LaneEntry::label,
+            NeoForgeStreamCodecs.enumCodec(EcoDispatchState.class), LaneEntry::state,
+            LaneTiming.STREAM_CODEC, LaneEntry::timing,
+            ComponentSerialization.TRUSTED_STREAM_CODEC, LaneEntry::detail,
+            LaneEntry::new
+        );
+
+        public LaneEntry(
+            Component label,
+            EcoDispatchState state,
+            float progress,
+            long activeBatch,
+            long queuedCrafts,
+            int remainingTicks,
+            Component detail
+        ) {
+            this(
+                label,
+                state,
+                new LaneTiming(
+                    LaneTiming.quantize(progress),
+                    Math.max(1L, activeBatch),
+                    queuedCrafts < 0L ? -1L : queuedCrafts,
+                    remainingTicks < 0 ? -1 : remainingTicks
+                ),
+                detail
+            );
+        }
+
+        public float progress() {
+            return timing.progress();
+        }
+
+        public boolean hasProgress() {
+            return timing.quantizedProgress() >= 0;
+        }
+
+        public long activeBatch() {
+            return timing.activeBatch();
+        }
+
+        public long queuedCrafts() {
+            return timing.queuedCrafts();
+        }
+
+        public int remainingTicks() {
+            return timing.remainingTicks();
+        }
+    }
+
+    public record DispatchMetrics(
+        float liveEquivalentCrafts,
+        float throughputPerTick,
+        long activeBatchCrafts,
+        int estimatedRemainingTicks
+    ) {
+        public static final StreamCodec<RegistryFriendlyByteBuf, DispatchMetrics> STREAM_CODEC = StreamCodec.composite(
+            ByteBufCodecs.FLOAT, DispatchMetrics::liveEquivalentCrafts,
+            ByteBufCodecs.FLOAT, DispatchMetrics::throughputPerTick,
+            ByteBufCodecs.VAR_LONG, DispatchMetrics::activeBatchCrafts,
+            ByteBufCodecs.VAR_INT, DispatchMetrics::estimatedRemainingTicks,
+            DispatchMetrics::new
         );
     }
 
     public record DispatchProgressData(
         EcoDispatchState state,
-        float progress,
-        int activeLanes,
-        int remainingTicks,
-        Component statusDetail
+        DispatchMetrics metrics,
+        LaneCounts laneCounts,
+        Component statusDetail,
+        List<LaneEntry> lanes
     ) {
         public static final StreamCodec<RegistryFriendlyByteBuf, DispatchProgressData> STREAM_CODEC = StreamCodec.composite(
             NeoForgeStreamCodecs.enumCodec(EcoDispatchState.class), DispatchProgressData::state,
-            ByteBufCodecs.FLOAT, DispatchProgressData::progress,
-            ByteBufCodecs.VAR_INT, DispatchProgressData::activeLanes,
-            ByteBufCodecs.VAR_INT, DispatchProgressData::remainingTicks,
+            DispatchMetrics.STREAM_CODEC, DispatchProgressData::metrics,
+            LaneCounts.STREAM_CODEC, DispatchProgressData::laneCounts,
             ComponentSerialization.TRUSTED_STREAM_CODEC, DispatchProgressData::statusDetail,
+            LaneEntry.STREAM_CODEC.apply(ByteBufCodecs.list()), DispatchProgressData::lanes,
             DispatchProgressData::new
         );
+
+        public DispatchProgressData {
+            lanes = List.copyOf(lanes);
+        }
     }
 
     public record DispatchEntry(
         AEKey primaryOutput,
-        DispatchCounts counts,
+        DispatchPlanCounts planCounts,
+        DispatchRuntimeMeta runtimeMeta,
         MachineRef machine,
         DispatchProgressData progressData
     ) {
         public static final StreamCodec<RegistryFriendlyByteBuf, DispatchEntry> STREAM_CODEC = StreamCodec.composite(
             AEKey.STREAM_CODEC, DispatchEntry::primaryOutput,
-            DispatchCounts.STREAM_CODEC, DispatchEntry::counts,
+            DispatchPlanCounts.STREAM_CODEC, DispatchEntry::planCounts,
+            DispatchRuntimeMeta.STREAM_CODEC, DispatchEntry::runtimeMeta,
             MachineRef.STREAM_CODEC, DispatchEntry::machine,
             DispatchProgressData.STREAM_CODEC, DispatchEntry::progressData,
             DispatchEntry::new
@@ -354,44 +481,95 @@ public record EcoCraftingStatusSyncPayload(
         public DispatchEntry(
             AEKey primaryOutput,
             long unitOutputAmount,
-            long dispatchedCrafts,
+            long plannedCrafts,
+            long completedCrafts,
+            long inFlightCrafts,
+            long pendingCrafts,
             long inFlightAmount,
             long elapsedTicks,
+            int machineCount,
             Component machineName,
             @Nullable BlockPos machinePos,
+            @Nullable AEKey machineIcon,
             EcoDispatchState state,
-            float progress,
+            float liveEquivalentCrafts,
+            float throughputPerTick,
+            long activeBatchCrafts,
+            int estimatedRemainingTicks,
             int activeLanes,
-            int remainingTicks,
-            Component statusDetail
+            int runningLanes,
+            int stalledLanes,
+            int waitingOutputLanes,
+            int totalLaneCapacity,
+            Component statusDetail,
+            List<LaneEntry> lanes
         ) {
             this(
                 primaryOutput,
-                new DispatchCounts(
+                new DispatchPlanCounts(
                     Math.max(1L, unitOutputAmount),
-                    Math.max(0L, dispatchedCrafts),
-                    Math.max(0L, inFlightAmount),
-                    Math.max(0L, elapsedTicks)
+                    Math.max(plannedCrafts, Math.max(0L, completedCrafts) + Math.max(0L, inFlightCrafts) + Math.max(0L, pendingCrafts)),
+                    Math.max(0L, completedCrafts),
+                    Math.max(0L, inFlightCrafts),
+                    Math.max(0L, pendingCrafts)
                 ),
-                new MachineRef(machineName, Optional.ofNullable(machinePos)),
-                new DispatchProgressData(state, progress, Math.max(0, activeLanes), remainingTicks, statusDetail)
+                new DispatchRuntimeMeta(
+                    Math.max(0L, inFlightAmount),
+                    Math.max(0L, elapsedTicks),
+                    Math.max(0, machineCount)
+                ),
+                new MachineRef(machineName, Optional.ofNullable(machinePos), Optional.ofNullable(machineIcon)),
+                new DispatchProgressData(
+                    state,
+                    new DispatchMetrics(
+                        Float.isFinite(liveEquivalentCrafts) && liveEquivalentCrafts > 0.0F ? liveEquivalentCrafts : 0.0F,
+                        Float.isFinite(throughputPerTick) && throughputPerTick > 0.0F ? throughputPerTick : -1.0F,
+                        Math.max(0L, activeBatchCrafts),
+                        estimatedRemainingTicks < 0 ? -1 : estimatedRemainingTicks
+                    ),
+                    new LaneCounts(
+                        Math.max(0, activeLanes),
+                        Math.max(0, runningLanes),
+                        Math.max(0, stalledLanes),
+                        Math.max(0, waitingOutputLanes),
+                        Math.max(0, totalLaneCapacity)
+                    ),
+                    statusDetail,
+                    lanes
+                )
             );
         }
 
         public long unitOutputAmount() {
-            return counts.unitOutputAmount();
+            return planCounts.unitOutputAmount();
         }
 
-        public long dispatchedCrafts() {
-            return counts.dispatchedCrafts();
+        public long plannedCrafts() {
+            return planCounts.plannedCrafts();
+        }
+
+        public long completedCrafts() {
+            return planCounts.completedCrafts();
+        }
+
+        public long inFlightCrafts() {
+            return planCounts.inFlightCrafts();
+        }
+
+        public long pendingCrafts() {
+            return planCounts.pendingCrafts();
         }
 
         public long inFlightAmount() {
-            return counts.inFlightAmount();
+            return runtimeMeta.inFlightAmount();
         }
 
         public long elapsedTicks() {
-            return counts.elapsedTicks();
+            return runtimeMeta.elapsedTicks();
+        }
+
+        public int machineCount() {
+            return runtimeMeta.machineCount();
         }
 
         public Component machineName() {
@@ -402,28 +580,87 @@ public record EcoCraftingStatusSyncPayload(
             return machine.pos().orElse(null);
         }
 
+        public @Nullable AEKey machineIcon() {
+            return machine.icon().orElse(null);
+        }
+
         public EcoDispatchState state() {
             return progressData.state();
         }
 
-        public float progress() {
-            return progressData.progress();
+        public float liveEquivalentCrafts() {
+            return progressData.metrics().liveEquivalentCrafts();
+        }
+
+        public float throughputPerTick() {
+            return progressData.metrics().throughputPerTick();
+        }
+
+        public long activeBatchCrafts() {
+            return progressData.metrics().activeBatchCrafts();
+        }
+
+        public int estimatedRemainingTicks() {
+            return progressData.metrics().estimatedRemainingTicks();
         }
 
         public int activeLanes() {
-            return progressData.activeLanes();
+            return progressData.laneCounts().active();
         }
 
-        public int remainingTicks() {
-            return progressData.remainingTicks();
+        public int runningLanes() {
+            return progressData.laneCounts().running();
+        }
+
+        public int stalledLanes() {
+            return progressData.laneCounts().stalled();
+        }
+
+        public int waitingOutputLanes() {
+            return progressData.laneCounts().waitingOutput();
+        }
+
+        public int totalLaneCapacity() {
+            return progressData.laneCounts().totalCapacity();
+        }
+
+        public int issueLanes() {
+            return stalledLanes() + waitingOutputLanes();
+        }
+
+        public boolean hasPartialIssue() {
+            return state() == EcoDispatchState.RUNNING && issueLanes() > 0;
         }
 
         public Component statusDetail() {
             return progressData.statusDetail();
         }
 
-        public boolean hasProgress() {
-            return progressData.progress() >= 0.0F;
+        public List<LaneEntry> lanes() {
+            return progressData.lanes();
+        }
+
+        public double effectiveCompletedCrafts() {
+            double live = Math.min((double) inFlightCrafts(), liveEquivalentCrafts());
+            return Math.min((double) plannedCrafts(), completedCrafts() + Math.max(0.0D, live));
+        }
+
+        public float completedRatio() {
+            if (plannedCrafts() <= 0L) {
+                return -1.0F;
+            }
+            return (float) Math.clamp(effectiveCompletedCrafts() / (double) plannedCrafts(), 0.0D, 1.0D);
+        }
+
+        public float dispatchedRatio() {
+            if (plannedCrafts() <= 0L) {
+                return 0.0F;
+            }
+            return (float) Math.clamp((completedCrafts() + inFlightCrafts()) / (double) plannedCrafts(), 0.0D, 1.0D);
+        }
+
+        public boolean hasDeterminateCompletedProgress() {
+            return plannedCrafts() > 0L && (completedCrafts() > 0L || liveEquivalentCrafts() > 0.0F);
         }
     }
 

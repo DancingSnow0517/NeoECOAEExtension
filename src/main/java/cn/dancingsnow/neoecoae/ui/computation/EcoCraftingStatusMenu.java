@@ -16,6 +16,8 @@ import appeng.menu.locator.MenuHostLocator;
 import appeng.menu.locator.MenuLocators;
 import cn.dancingsnow.neoecoae.api.crafting.EcoCraftingProgressApi;
 import cn.dancingsnow.neoecoae.api.crafting.EcoDispatchSnapshot;
+import cn.dancingsnow.neoecoae.api.crafting.EcoDispatchSummary;
+import cn.dancingsnow.neoecoae.api.crafting.EcoProgressLane;
 import cn.dancingsnow.neoecoae.block.entity.computation.EcoComputationSystemBlockEntity;
 import cn.dancingsnow.neoecoae.computation.EcoCraftingCpu;
 import cn.dancingsnow.neoecoae.computation.EcoCraftingCpuLogic;
@@ -26,6 +28,7 @@ import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.ClientState;
 import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.CpuEntry;
 import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.DispatchEntry;
 import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.Header;
+import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.LaneEntry;
 import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.Snapshot;
 import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.StatusDelta;
 import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.StatusEntry;
@@ -418,8 +421,9 @@ public final class EcoCraftingStatusMenu extends ModularUIContainerMenu implemen
             List<EcoDispatchSnapshot> activeDispatches = hasJob
                 ? EcoCraftingProgressApi.getActiveDispatches(sel)
                 : List.of();
-            Map<AEKey, Float> keyProgress = aggregateProgressByOutput(activeDispatches);
-            currentEntries = buildStatusEntryMap(sel, keyProgress);
+            Map<AEKey, Double> liveOutputByKey = aggregateLiveOutputByKey(activeDispatches);
+            Map<AEKey, Float> fallbackProgress = aggregateFallbackProgressByOutput(activeDispatches);
+            currentEntries = buildStatusEntryMap(sel, liveOutputByKey, fallbackProgress);
             currentDispatches = drawerOpen ? toDispatchEntries(activeDispatches) : List.of();
             currentHeader = EcoCraftingStatusSyncPayload.createHeader(
                 selSerial,
@@ -489,44 +493,67 @@ public final class EcoCraftingStatusMenu extends ModularUIContainerMenu implemen
         );
     }
 
-    private static Map<AEKey, Float> aggregateProgressByOutput(List<EcoDispatchSnapshot> dispatches) {
+    private static Map<AEKey, Double> aggregateLiveOutputByKey(List<EcoDispatchSnapshot> dispatches) {
         if (dispatches.isEmpty()) {
             return Map.of();
         }
-        Map<AEKey, Double> sum = new LinkedHashMap<>();
-        Map<AEKey, Integer> count = new LinkedHashMap<>();
+        Map<AEKey, Double> result = new LinkedHashMap<>();
         for (EcoDispatchSnapshot snap : dispatches) {
-            if (!snap.progress().hasDeterminateProgress()) {
-                continue;
+            float liveCrafts = snap.summary().liveEquivalentCrafts();
+            if (liveCrafts > 0.0F) {
+                double liveAmount = liveCrafts * (double) snap.unitOutputAmount();
+                result.merge(snap.primaryOutput(), liveAmount, Double::sum);
             }
-            int weight = Math.max(1, snap.progress().activeLanes());
-            sum.merge(snap.primaryOutput(), (double) snap.progress().progress() * weight, Double::sum);
-            count.merge(snap.primaryOutput(), weight, Integer::sum);
-        }
-        if (sum.isEmpty()) {
-            return Map.of();
-        }
-        Map<AEKey, Float> result = new LinkedHashMap<>(sum.size());
-        for (Map.Entry<AEKey, Double> e : sum.entrySet()) {
-            int w = count.getOrDefault(e.getKey(), 1);
-            result.put(e.getKey(), (float) Math.clamp(e.getValue() / w, 0.0D, 1.0D));
         }
         return result;
     }
 
-    private static Map<AEKey, StatusEntry> buildStatusEntryMap(ICraftingCPU cpu, Map<AEKey, Float> keyProgress) {
+    private static Map<AEKey, Float> aggregateFallbackProgressByOutput(List<EcoDispatchSnapshot> dispatches) {
+        if (dispatches.isEmpty()) {
+            return Map.of();
+        }
+        Map<AEKey, Double> completedSum = new LinkedHashMap<>();
+        Map<AEKey, Long> plannedSum = new LinkedHashMap<>();
+        for (EcoDispatchSnapshot snap : dispatches) {
+            if (snap.plannedCrafts() <= 0L) {
+                continue;
+            }
+            if (snap.completedCrafts() <= 0L && snap.summary().liveEquivalentCrafts() <= 0.0F) {
+                continue;
+            }
+            completedSum.merge(snap.primaryOutput(), snap.effectiveCompletedCrafts(), Double::sum);
+            plannedSum.merge(snap.primaryOutput(), snap.plannedCrafts(), Long::sum);
+        }
+        if (completedSum.isEmpty()) {
+            return Map.of();
+        }
+        Map<AEKey, Float> result = new LinkedHashMap<>(completedSum.size());
+        for (Map.Entry<AEKey, Double> e : completedSum.entrySet()) {
+            long total = plannedSum.getOrDefault(e.getKey(), 0L);
+            if (total > 0L) {
+                result.put(e.getKey(), (float) Math.clamp(e.getValue() / (double) total, 0.0D, 1.0D));
+            }
+        }
+        return result;
+    }
+
+    private static Map<AEKey, StatusEntry> buildStatusEntryMap(
+        ICraftingCPU cpu,
+        Map<AEKey, Double> liveOutputByKey,
+        Map<AEKey, Float> fallbackProgress
+    ) {
         if (cpu instanceof EcoCraftingCpu ecoCpu) {
-            return buildEcoStatusEntryMap(ecoCpu.logic(), keyProgress);
+            return buildEcoStatusEntryMap(ecoCpu.logic(), liveOutputByKey);
         }
         if (cpu instanceof CraftingCPUCluster cluster) {
-            return buildVanillaStatusEntryMap(cluster, keyProgress);
+            return buildVanillaStatusEntryMap(cluster, fallbackProgress);
         }
         return Map.of();
     }
 
     private static Map<AEKey, StatusEntry> buildEcoStatusEntryMap(
         EcoCraftingCpuLogic logic,
-        Map<AEKey, Float> keyProgress
+        Map<AEKey, Double> liveOutputByKey
     ) {
         KeyCounter all = new KeyCounter();
         logic.getAllItems(all);
@@ -563,7 +590,15 @@ public final class EcoCraftingStatusMenu extends ModularUIContainerMenu implemen
                 continue;
             }
             boolean inCycle = cycleKeys.contains(key);
-            float prog = active > 0L ? keyProgress.getOrDefault(key, -1.0F) : -1.0F;
+            float prog = -1.0F;
+            if (active > 0L) {
+                long planned = Math.max(logic.getPlannedOutput(key), active + pending);
+                long completed = Math.max(0L, planned - active - pending);
+                double liveFrac = Math.min((double) active, liveOutputByKey.getOrDefault(key, 0.0D));
+                if (planned > 0L && (completed > 0L || liveFrac > 0.0D)) {
+                    prog = (float) Math.clamp((completed + liveFrac) / (double) planned, 0.0D, 1.0D);
+                }
+            }
             entries.put(key, new StatusEntry(key, stored, active, pending, waitingSeed, inCycle, prog));
         }
         return entries;
@@ -599,27 +634,52 @@ public final class EcoCraftingStatusMenu extends ModularUIContainerMenu implemen
         }
         List<DispatchEntry> list = new ArrayList<>(snapshots.size());
         for (EcoDispatchSnapshot s : snapshots) {
+            EcoDispatchSummary sum = s.summary();
+            List<LaneEntry> laneEntries = new ArrayList<>(sum.lanes().size());
+            for (EcoProgressLane lane : sum.lanes()) {
+                laneEntries.add(new LaneEntry(
+                    lane.label() != null ? lane.label() : Component.empty(),
+                    lane.state(),
+                    lane.progress(),
+                    lane.activeBatch(),
+                    lane.queuedCrafts(),
+                    lane.remainingTicks(),
+                    lane.detail() != null ? lane.detail() : Component.empty()
+                ));
+            }
             list.add(new DispatchEntry(
                 s.primaryOutput(),
                 s.unitOutputAmount(),
-                s.dispatchedCrafts(),
+                s.plannedCrafts(),
+                s.completedCrafts(),
+                s.inFlightCrafts(),
+                s.pendingCrafts(),
                 s.inFlightAmount(),
                 s.elapsedTicks(),
-                s.machineName(),
-                s.machinePos() != null ? s.machinePos().pos() : null,
-                s.progress().state(),
-                s.progress().progress(),
-                s.progress().activeLanes(),
-                s.progress().remainingTicks(),
-                s.progress().statusDetail() != null ? s.progress().statusDetail() : Component.empty()
+                s.machineCount(),
+                s.machineSummaryName(),
+                s.primaryMachinePos() != null ? s.primaryMachinePos().pos() : null,
+                s.primaryMachineIcon(),
+                sum.state(),
+                sum.liveEquivalentCrafts(),
+                sum.throughputPerTick(),
+                sum.activeBatchCrafts(),
+                sum.estimatedRemainingTicks(),
+                sum.activeLanes(),
+                sum.runningLanes(),
+                sum.stalledLanes(),
+                sum.waitingOutputLanes(),
+                sum.totalLaneCapacity(),
+                sum.detail() != null ? sum.detail() : Component.empty(),
+                laneEntries
             ));
         }
         list.sort(Comparator.comparingInt(d -> switch (d.state()) {
             case STALLED -> 0;
             case WAITING_OUTPUT -> 1;
-            case QUEUED -> 2;
-            case RUNNING -> 3;
-            case UNKNOWN -> 4;
+            case RUNNING -> d.hasPartialIssue() ? 2 : 4;
+            case QUEUED -> 3;
+            case UNKNOWN -> 5;
         }));
         return List.copyOf(list);
     }

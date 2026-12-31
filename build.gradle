@@ -210,7 +210,7 @@ dependencies {
     localRuntime("maven.modrinth:bigger-ae2:${bigger_ae2_version}")
 
     // Optional Mekanism & Applied Mekanistics integration
-    compileOnly("mekanism:Mekanism:${mekanism_version}:api")
+    compileOnly("mekanism:Mekanism:${mekanism_version}")
     localRuntime("mekanism:Mekanism:${mekanism_version}")
     compileOnly("curse.maven:applied-mekanistics-updated-1908535:${appmek_file_id}")
     localRuntime("curse.maven:applied-mekanistics-updated-1908535:${appmek_file_id}")

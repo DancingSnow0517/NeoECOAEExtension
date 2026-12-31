@@ -16,7 +16,7 @@ import appeng.menu.AutoCraftingMenu;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
 import appeng.util.inv.filter.IAEItemFilter;
-import cn.dancingsnow.neoecoae.api.crafting.EcoDispatchProgress;
+import cn.dancingsnow.neoecoae.api.crafting.EcoMachineProgress;
 import cn.dancingsnow.neoecoae.api.crafting.IEcoBatchCraftingProvider;
 import cn.dancingsnow.neoecoae.api.crafting.IEcoCraftingProgressProvider;
 import cn.dancingsnow.neoecoae.api.crafting.IEcoPatternStorage;
@@ -325,15 +325,30 @@ public final class EcoCraftingPatternBusBlockEntity extends CraftingMemberBlockE
     }
 
     @Override
-    public @Nullable EcoDispatchProgress queryPatternProgress(IPatternDetails pattern) {
+    public @Nullable EcoMachineProgress queryPatternProgress(IPatternDetails pattern) {
         EcoCraftingSystemBlockEntity controller = findController();
         return controller != null ? controller.queryPatternProgress(pattern) : null;
+    }
+
+    @Override
+    public int laneCapacity() {
+        EcoCraftingSystemBlockEntity controller = findController();
+        return controller != null ? controller.laneCapacity() : 1;
     }
 
     @Override
     public @Nullable Component craftingMachineName() {
         EcoCraftingSystemBlockEntity controller = findController();
         return controller != null ? controller.craftingMachineName() : getBlockState().getBlock().getName();
+    }
+
+    @Override
+    public @Nullable ItemStack craftingMachineIcon() {
+        EcoCraftingSystemBlockEntity controller = findController();
+        if (controller != null) {
+            return new ItemStack(controller.getBlockState().getBlock().asItem());
+        }
+        return new ItemStack(getBlockState().getBlock().asItem());
     }
 
     @Override

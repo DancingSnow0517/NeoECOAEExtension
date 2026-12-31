@@ -23,7 +23,8 @@ import appeng.api.util.AECableType;
 import appeng.blockentity.grid.AENetworkedBlockEntity;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
-import cn.dancingsnow.neoecoae.api.crafting.EcoDispatchProgress;
+import cn.dancingsnow.neoecoae.api.crafting.EcoMachineProgress;
+import cn.dancingsnow.neoecoae.api.crafting.EcoProgressLane;
 import cn.dancingsnow.neoecoae.api.crafting.IEcoCraftingProgressProvider;
 import cn.dancingsnow.neoecoae.api.registry.NERegistries;
 import cn.dancingsnow.neoecoae.api.workstation.WorkstationModule;
@@ -536,7 +537,12 @@ public final class LargeIntegratedWorkingStationBlockEntity extends EcoNetworked
     }
 
     @Override
-    public @Nullable EcoDispatchProgress queryPatternProgress(IPatternDetails pattern) {
+    public int laneCapacity() {
+        return 1;
+    }
+
+    @Override
+    public @Nullable EcoMachineProgress queryPatternProgress(IPatternDetails pattern) {
         if (!multiblock.isFormed()) {
             return null;
         }
@@ -544,9 +550,13 @@ public final class LargeIntegratedWorkingStationBlockEntity extends EcoNetworked
         if (primary == null) {
             return null;
         }
-        int matched = 0;
-        double progressSum = 0.0D;
-        int remainingTicks = -1;
+        LargeWorkstationInterfaceBlockEntity iface = findInterface();
+        boolean waitingOut = iface != null && iface.hasPendingOutputs();
+        boolean overheated = thermalState.overheated();
+        long maxParallel = Math.max(1L, currentMaxParallelism());
+
+        ActiveJob runningHead = null;
+        long queuedCrafts = 0L;
         for (int i = 0; i < activeJobs.size(); i++) {
             ActiveJob job = activeJobs.get(i);
             boolean hit = false;
@@ -559,38 +569,75 @@ public final class LargeIntegratedWorkingStationBlockEntity extends EcoNetworked
             if (!hit) {
                 continue;
             }
-            matched++;
-            progressSum += Math.clamp(job.progress(), 0.0D, 1.0D);
-            if (i == 0 && job.speedMultiplier() > 1e-6) {
-                remainingTicks = Math.max(0, (int) Math.ceil((1.0D - Math.clamp(job.progress(), 0.0D, 1.0D)) / job.speedMultiplier()));
+            long crafts = Math.max(1L, job.craftCount());
+            if (i == 0) {
+                runningHead = job;
+            } else {
+                queuedCrafts += crafts;
             }
         }
-        LargeWorkstationInterfaceBlockEntity iface = findInterface();
-        boolean waitingOut = iface != null && iface.hasPendingOutputs();
-        if (matched == 0) {
+
+        if (runningHead == null && queuedCrafts == 0L) {
             if (waitingOut) {
-                return EcoDispatchProgress.waitingOutput(
-                    1,
+                return EcoMachineProgress.single(EcoProgressLane.waitingOutput(
+                    null,
+                    1L,
+                    0L,
                     Component.translatable("gui.neoecoae.craft_status.dispatch.waiting_output")
-                );
+                ));
             }
             return null;
         }
-        float avgProgress = (float) Math.clamp(progressSum / matched, 0.0D, 1.0D);
-        if (thermalState.overheated()) {
-            return EcoDispatchProgress.stalled(
-                avgProgress,
-                matched,
+
+        if (runningHead == null) {
+            EcoProgressLane lane = overheated
+                ? EcoProgressLane.stalled(
+                    null,
+                    0.0F,
+                    1L,
+                    Math.max(0L, queuedCrafts - 1L),
+                    Component.translatable("gui.neoecoae.large_workstation.status_overheated")
+                )
+                : EcoProgressLane.queued(null, 1L, Math.max(0L, queuedCrafts - 1L), null);
+            return EcoMachineProgress.single(lane);
+        }
+
+        long headBatch = Math.max(1L, runningHead.craftCount());
+        long parallelCap = Math.max(headBatch, maxParallel);
+        float prog = (float) Math.clamp(runningHead.progress(), 0.0D, 1.0D);
+        if (overheated) {
+            return EcoMachineProgress.single(EcoProgressLane.stalled(
+                null,
+                prog,
+                headBatch,
+                queuedCrafts,
                 Component.translatable("gui.neoecoae.large_workstation.status_overheated")
-            );
+            ));
         }
         if (waitingOut) {
-            return EcoDispatchProgress.waitingOutput(
-                matched,
+            return EcoMachineProgress.single(EcoProgressLane.waitingOutput(
+                null,
+                headBatch,
+                queuedCrafts,
                 Component.translatable("gui.neoecoae.craft_status.dispatch.waiting_output")
-            );
+            ));
         }
-        return EcoDispatchProgress.running(avgProgress, matched, remainingTicks, null);
+        int remTicks = runningHead.speedMultiplier() > 1e-6D
+            ? Math.max(0, (int) Math.ceil((1.0D - prog) / runningHead.speedMultiplier()))
+            : -1;
+        float cycleTicks = runningHead.speedMultiplier() > 1e-6D
+            ? (float) (1.0D / runningHead.speedMultiplier())
+            : -1.0F;
+        return EcoMachineProgress.single(EcoProgressLane.running(
+            null,
+            prog,
+            headBatch,
+            parallelCap,
+            queuedCrafts,
+            remTicks,
+            cycleTicks,
+            null
+        ));
     }
 
     @Override

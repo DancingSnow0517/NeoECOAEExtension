@@ -8,6 +8,7 @@ import cn.dancingsnow.neoecoae.api.crafting.EcoDispatchState;
 import cn.dancingsnow.neoecoae.integration.xei.EcoXeiSupport;
 import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.CpuEntry;
 import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.DispatchEntry;
+import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.LaneEntry;
 import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.Snapshot;
 import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.StatusEntry;
 import cn.dancingsnow.neoecoae.ui.computation.EcoCraftingStatusMenu.StatusUIHolder;
@@ -18,6 +19,7 @@ import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
 import cn.dancingsnow.neoecoae.ui.kit.EcoSideBar;
 import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip;
 import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.Badge;
+import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.Segment;
 import cn.dancingsnow.neoecoae.util.EcoHostFormat;
 import com.lowdragmc.lowdraglib2.gui.sync.rpc.RPCEmitter;
 import com.lowdragmc.lowdraglib2.gui.sync.rpc.RPCEventBuilder;
@@ -972,24 +974,39 @@ public final class EcoCraftingStatusPanel {
     }
 
     // -------------------------------------------------------------------------
-    // Right Drawer: Compact Merged (Pattern, Machine) Dispatch Card (74 x 22)
-    // Uses a full-height background-color progress bar behind the icon and text.
+    // Right Drawer: Pattern-Grouped Dispatch Card (74 x 22)
+    // Uses a 3-segment full-height background bar:
+    //   [Completed (green)] [In-Flight (blue / red / amber)] [Pending (warm grey)]
     // -------------------------------------------------------------------------
     private static final class DispatchCellView {
         private static final int BG_FILL_MAX_WIDTH = DISPATCH_CARD_WIDTH - 2;
         private static final int BG_FILL_HEIGHT = DISPATCH_CARD_HEIGHT - 2;
 
         final UIElement root;
-        final UIElement bgProgressFill;
+        final UIElement bgCompletedFill;
+        final UIElement bgInFlightFill;
+        final UIElement bgPendingFill;
+        final UIElement machineIconBox;
         final UIElement iconBox;
         final TextElement machineLine;
-        final TextElement batchLine;
         final TextElement detailLine;
         @Nullable DispatchEntry current;
         @Nullable AEKey cachedIconKey;
+        @Nullable AEKey cachedMachineIconKey;
 
         DispatchCellView() {
-            this.bgProgressFill = new UIElement()
+            this.bgCompletedFill = new UIElement()
+                .addClass("eco-status-dispatch-completed")
+                .layout(l -> l
+                    .positionType(TaffyPosition.ABSOLUTE)
+                    .left(1)
+                    .top(1)
+                    .width(0)
+                    .height(BG_FILL_HEIGHT)
+                    .display(TaffyDisplay.NONE));
+            this.bgCompletedFill.setAllowHitTest(false);
+
+            this.bgInFlightFill = new UIElement()
                 .addClass("eco-status-dispatch-running")
                 .layout(l -> l
                     .positionType(TaffyPosition.ABSOLUTE)
@@ -998,33 +1015,56 @@ public final class EcoCraftingStatusPanel {
                     .width(0)
                     .height(BG_FILL_HEIGHT)
                     .display(TaffyDisplay.NONE));
-            this.bgProgressFill.setAllowHitTest(false);
+            this.bgInFlightFill.setAllowHitTest(false);
+
+            this.bgPendingFill = new UIElement()
+                .addClass("eco-status-dispatch-pending")
+                .layout(l -> l
+                    .positionType(TaffyPosition.ABSOLUTE)
+                    .left(1)
+                    .top(1)
+                    .width(0)
+                    .height(BG_FILL_HEIGHT)
+                    .display(TaffyDisplay.NONE));
+            this.bgPendingFill.setAllowHitTest(false);
+
+            this.machineIconBox = new UIElement()
+                .layout(l -> l
+                    .positionType(TaffyPosition.ABSOLUTE)
+                    .left(3)
+                    .top(2)
+                    .width(8)
+                    .height(8)
+                    .display(TaffyDisplay.NONE));
+            this.machineIconBox.setAllowHitTest(false);
 
             this.iconBox = new UIElement()
-                .layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(2).top(3).width(16).height(16));
+                .layout(l -> l.positionType(TaffyPosition.ABSOLUTE).right(2).top(3).width(16).height(16));
             this.iconBox.setAllowHitTest(false);
 
             this.machineLine = new TextElement();
             this.machineLine.addClass("eco-status-dispatch-name");
-            this.machineLine.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(20).top(3).width(30).height(7));
+            this.machineLine.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(13).top(3).width(41).height(7));
             this.machineLine.setOverflowVisible(false);
             this.machineLine.setAllowHitTest(false);
 
-            this.batchLine = new TextElement();
-            this.batchLine.addClass("eco-status-right-sub");
-            this.batchLine.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).right(2).top(3).width(21).height(7));
-            this.batchLine.setOverflowVisible(false);
-            this.batchLine.setAllowHitTest(false);
-
             this.detailLine = new TextElement();
             this.detailLine.addClass("eco-status-cpu-stat");
-            this.detailLine.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(20).top(12).width(52).height(7));
+            this.detailLine.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).top(12).width(51).height(7));
             this.detailLine.setOverflowVisible(false);
             this.detailLine.setAllowHitTest(false);
 
             this.root = new UIElement()
                 .addClass("eco-plan-cell-normal")
-                .addChildren(this.bgProgressFill, this.iconBox, this.machineLine, this.batchLine, this.detailLine);
+                .addChildren(
+                    this.bgCompletedFill,
+                    this.bgInFlightFill,
+                    this.bgPendingFill,
+                    this.machineIconBox,
+                    this.iconBox,
+                    this.machineLine,
+                    this.detailLine
+                );
 
             this.root.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> {
                 DispatchEntry entry = this.current;
@@ -1051,42 +1091,90 @@ public final class EcoCraftingStatusPanel {
             }
             iconBox.layout(l -> l.display(TaffyDisplay.FLEX));
 
+            AEKey machineIcon = entry.machineIcon();
+            if (!Objects.equals(cachedMachineIconKey, machineIcon)) {
+                cachedMachineIconKey = machineIcon;
+                if (machineIcon != null) {
+                    machineIconBox.getStyle().backgroundTexture(new ItemStackTexture(EcoFilterSlot.toDisplayStack(machineIcon)));
+                } else {
+                    machineIconBox.getStyle().backgroundTexture(IGuiTexture.EMPTY);
+                }
+            }
+            if (machineIcon != null) {
+                machineIconBox.layout(l -> l.display(TaffyDisplay.FLEX));
+                machineLine.layout(l -> l.left(13).width(41));
+            } else {
+                machineIconBox.layout(l -> l.display(TaffyDisplay.NONE));
+                machineLine.layout(l -> l.left(3).width(51));
+            }
+
             machineLine.setText(entry.machineName());
             machineLine.textStyle(ts -> ts.textColor(COLOR_TEXT_NORMAL));
-            batchLine.setText(Component.literal("x" + EcoHostFormat.compactAmount(entry.dispatchedCrafts())));
 
-            bgProgressFill.removeClass("eco-status-dispatch-running");
-            bgProgressFill.removeClass("eco-status-dispatch-queued");
-            bgProgressFill.removeClass("eco-status-dispatch-waiting");
-            bgProgressFill.removeClass("eco-status-dispatch-stalled");
-            bgProgressFill.removeClass("eco-status-dispatch-unknown");
+            bgInFlightFill.removeClass("eco-status-dispatch-running");
+            bgInFlightFill.removeClass("eco-status-dispatch-queued");
+            bgInFlightFill.removeClass("eco-status-dispatch-waiting");
+            bgInFlightFill.removeClass("eco-status-dispatch-stalled");
+            bgInFlightFill.removeClass("eco-status-dispatch-unknown");
 
-            String fillClass = switch (entry.state()) {
+            String inFlightClass = switch (entry.state()) {
                 case RUNNING -> "eco-status-dispatch-running";
                 case QUEUED -> "eco-status-dispatch-queued";
                 case WAITING_OUTPUT -> "eco-status-dispatch-waiting";
                 case STALLED -> "eco-status-dispatch-stalled";
                 case UNKNOWN -> "eco-status-dispatch-unknown";
             };
-            bgProgressFill.addClass(fillClass);
+            bgInFlightFill.addClass(inFlightClass);
 
-            int fillWidth;
-            if (entry.hasProgress()) {
-                fillWidth = Math.max(entry.progress() > 0.0F ? 2 : 0, Math.round(BG_FILL_MAX_WIDTH * entry.progress()));
+            int completedPx;
+            int dispatchedEndPx;
+            if (entry.plannedCrafts() > 0L) {
+                float completedRatio = Math.clamp(entry.completedRatio(), 0.0F, 1.0F);
+                float dispatchedRatio = Math.clamp(entry.dispatchedRatio(), completedRatio, 1.0F);
+                completedPx = Math.clamp(Math.round(BG_FILL_MAX_WIDTH * completedRatio), 0, BG_FILL_MAX_WIDTH);
+                dispatchedEndPx = Math.clamp(Math.round(BG_FILL_MAX_WIDTH * dispatchedRatio), completedPx, BG_FILL_MAX_WIDTH);
+                if (entry.inFlightCrafts() > 0L && dispatchedEndPx <= completedPx) {
+                    if (completedPx < BG_FILL_MAX_WIDTH) {
+                        dispatchedEndPx = completedPx + 1;
+                    } else if (completedPx > 0) {
+                        completedPx--;
+                        dispatchedEndPx = BG_FILL_MAX_WIDTH;
+                    }
+                }
             } else {
-                // Machines without CRAFTING_PROGRESS capability (or full-card queued/warning state) fill the card width.
-                fillWidth = BG_FILL_MAX_WIDTH;
+                completedPx = 0;
+                dispatchedEndPx = BG_FILL_MAX_WIDTH;
             }
-            bgProgressFill.layout(l -> l
-                .width(fillWidth)
-                .display(fillWidth > 0 ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
+            int inFlightPx = Math.max(0, dispatchedEndPx - completedPx);
+            int pendingPx = entry.pendingCrafts() > 0L ? Math.max(0, BG_FILL_MAX_WIDTH - dispatchedEndPx) : 0;
+
+            int cPx = completedPx;
+            bgCompletedFill.layout(l -> l
+                .left(1)
+                .width(cPx)
+                .display(cPx > 0 ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
+
+            int iLeft = 1 + cPx;
+            int iPx = inFlightPx;
+            bgInFlightFill.layout(l -> l
+                .left(iLeft)
+                .width(iPx)
+                .display(iPx > 0 ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
+
+            int pLeft = 1 + dispatchedEndPx;
+            int pPx = pendingPx;
+            bgPendingFill.layout(l -> l
+                .left(pLeft)
+                .width(pPx)
+                .display(pPx > 0 ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
 
             detailLine.setText(formatDispatchDetailLine(entry));
             int detailColor = switch (entry.state()) {
                 case STALLED -> 0xFF6E1418;
                 case WAITING_OUTPUT -> 0xFF633E08;
                 case QUEUED -> 0xFF5A4A10;
-                case RUNNING, UNKNOWN -> COLOR_TEXT_SUB;
+                case RUNNING -> entry.hasPartialIssue() ? 0xFF7D2412 : COLOR_TEXT_SUB;
+                case UNKNOWN -> COLOR_TEXT_SUB;
             };
             detailLine.textStyle(ts -> ts.textColor(detailColor));
         }
@@ -1094,11 +1182,15 @@ public final class EcoCraftingStatusPanel {
         void clear() {
             this.current = null;
             this.cachedIconKey = null;
+            this.cachedMachineIconKey = null;
+            this.machineIconBox.getStyle().backgroundTexture(IGuiTexture.EMPTY);
+            this.machineIconBox.layout(l -> l.display(TaffyDisplay.NONE));
             this.iconBox.getStyle().backgroundTexture(IGuiTexture.EMPTY);
             this.iconBox.layout(l -> l.display(TaffyDisplay.NONE));
             this.machineLine.setText(Component.empty());
-            this.batchLine.setText(Component.empty());
-            this.bgProgressFill.layout(l -> l.width(0).display(TaffyDisplay.NONE));
+            this.bgCompletedFill.layout(l -> l.width(0).display(TaffyDisplay.NONE));
+            this.bgInFlightFill.layout(l -> l.width(0).display(TaffyDisplay.NONE));
+            this.bgPendingFill.layout(l -> l.width(0).display(TaffyDisplay.NONE));
             this.detailLine.setText(Component.empty());
         }
 
@@ -1114,13 +1206,26 @@ public final class EcoCraftingStatusPanel {
             if (d.state() == EcoDispatchState.QUEUED) {
                 return Component.translatable("gui.neoecoae.craft_status.dispatch.state.queued");
             }
-            if (d.hasProgress()) {
-                StringBuilder sb = new StringBuilder(EcoHostFormat.percent(d.progress()));
-                if (d.remainingTicks() >= 0) {
-                    sb.append(" · ").append(formatTicksDuration(d.remainingTicks()));
-                }
-                if (d.activeLanes() > 1) {
+            if (d.hasPartialIssue()) {
+                String pct = d.hasDeterminateCompletedProgress()
+                    ? EcoHostFormat.percent(d.completedRatio()) + " · "
+                    : "";
+                return Component.literal(pct)
+                    .append(Component.translatable("gui.neoecoae.craft_status.dispatch.partial_issue_short", d.issueLanes()));
+            }
+            if (d.hasDeterminateCompletedProgress()) {
+                StringBuilder sb = new StringBuilder(EcoHostFormat.percent(d.completedRatio()));
+                if (d.estimatedRemainingTicks() >= 0) {
+                    sb.append(" · ").append(formatTicksDuration(d.estimatedRemainingTicks()));
+                } else if (d.activeLanes() > 1) {
                     sb.append(" · ").append(d.activeLanes()).append('x');
+                }
+                return Component.literal(sb.toString());
+            }
+            if (d.estimatedRemainingTicks() >= 0) {
+                StringBuilder sb = new StringBuilder(formatTicksDuration(d.estimatedRemainingTicks()));
+                if (d.throughputPerTick() > 0.0F) {
+                    sb.append(" · ").append(formatThroughput(d.throughputPerTick()));
                 }
                 return Component.literal(sb.toString());
             }
@@ -1130,58 +1235,210 @@ public final class EcoCraftingStatusPanel {
             );
         }
 
+        private static String formatThroughput(float craftsPerTick) {
+            if (craftsPerTick >= 1.0F) {
+                if (craftsPerTick >= 100.0F) {
+                    return EcoHostFormat.compactAmount(Math.round(craftsPerTick)) + "/t";
+                }
+                return String.format(Locale.ROOT, "%.1f/t", craftsPerTick);
+            }
+            double perSec = craftsPerTick * 20.0D;
+            if (perSec >= 10.0D) {
+                return Math.round(perSec) + "/s";
+            }
+            return String.format(Locale.ROOT, "%.1f/s", perSec);
+        }
+
         private static HoverTooltips buildDispatchTooltip(DispatchEntry d) {
-            Badge badge = switch (d.state()) {
-                case RUNNING -> Badge.ok(Component.translatable("gui.neoecoae.craft_status.dispatch.state.running"));
-                case QUEUED -> Badge.warn(Component.translatable("gui.neoecoae.craft_status.dispatch.state.queued"));
-                case WAITING_OUTPUT -> Badge.warn(Component.translatable("gui.neoecoae.craft_status.dispatch.state.waiting_output"));
-                case STALLED -> Badge.danger(Component.translatable("gui.neoecoae.craft_status.dispatch.state.stalled"));
-                case UNKNOWN -> Badge.info(Component.translatable("gui.neoecoae.craft_status.dispatch.state.unknown"));
-            };
+            Badge badge;
+            if (d.hasPartialIssue()) {
+                badge = Badge.warn(Component.translatable("gui.neoecoae.craft_status.dispatch.state.partial_issue"));
+            } else {
+                badge = switch (d.state()) {
+                    case RUNNING -> Badge.ok(Component.translatable("gui.neoecoae.craft_status.dispatch.state.running"));
+                    case QUEUED -> Badge.warn(Component.translatable("gui.neoecoae.craft_status.dispatch.state.queued"));
+                    case WAITING_OUTPUT -> Badge.warn(Component.translatable("gui.neoecoae.craft_status.dispatch.state.waiting_output"));
+                    case STALLED -> Badge.danger(Component.translatable("gui.neoecoae.craft_status.dispatch.state.stalled"));
+                    case UNKNOWN -> Badge.info(Component.translatable("gui.neoecoae.craft_status.dispatch.state.unknown"));
+                };
+            }
+
             EcoTooltip.Builder b = EcoTooltip.builder()
                 .header(d.primaryOutput().getDisplayName(), badge);
-            if (d.hasProgress()) {
-                int start = d.state() == EcoDispatchState.STALLED ? 0xFFE05A63
-                    : (d.state() == EcoDispatchState.WAITING_OUTPUT ? 0xFFE6A94C : 0xFF46C2FF);
-                b.progressBar(d.progress(), start, 0xFF5EE39A);
+
+            // Three-segment bar matching the card background (Completed / In-Flight / Pending).
+            if (d.plannedCrafts() > 0L) {
+                double effCompleted = d.effectiveCompletedCrafts();
+                double inFlightRem = Math.max(0.0D, (d.completedCrafts() + d.inFlightCrafts()) - effCompleted);
+                double pending = Math.max(0.0D, (double) d.pendingCrafts());
+                int inFlightColor = switch (d.state()) {
+                    case STALLED -> EcoTooltip.COLOR_RED;
+                    case WAITING_OUTPUT -> EcoTooltip.COLOR_AMBER;
+                    case QUEUED -> 0xFFE5C453;
+                    case RUNNING, UNKNOWN -> EcoTooltip.COLOR_CYAN;
+                };
+                List<Segment> segments = new ArrayList<>(3);
+                if (effCompleted > 0.0D) {
+                    segments.add(new Segment(effCompleted, EcoTooltip.COLOR_GREEN));
+                }
+                if (inFlightRem > 0.0D) {
+                    segments.add(new Segment(inFlightRem, inFlightColor));
+                }
+                if (pending > 0.0D) {
+                    segments.add(new Segment(pending, 0xFF6B6252));
+                }
+                if (!segments.isEmpty()) {
+                    b.segmentedBar(segments);
+                }
             }
+
+            boolean isMixedLabel = d.machineName().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents tc
+                && "gui.neoecoae.craft_status.dispatch.mixed_machines".equals(tc.getKey());
+            Component machineTipName = (d.machineCount() > 1 && !isMixedLabel)
+                ? Component.translatable("gui.neoecoae.craft_status.dispatch.machine_count", d.machineName(), d.machineCount())
+                : d.machineName();
             b.divider()
                 .kv(
                     Component.translatable("gui.neoecoae.craft_status.dispatch.tip.machine"),
-                    d.machineName(),
+                    machineTipName,
                     EcoTooltip.COLOR_VALUE
-                )
-                .kv(
-                    Component.translatable("gui.neoecoae.craft_status.dispatch.tip.dispatched"),
-                    EcoHostFormat.fullNumber(d.dispatchedCrafts()),
-                    EcoTooltip.COLOR_CYAN
-                )
-                .kv(
-                    Component.translatable("gui.neoecoae.craft_status.dispatch.tip.in_flight"),
-                    fmtFull(d.primaryOutput(), d.inFlightAmount()),
-                    EcoTooltip.COLOR_BLUE
                 );
-            if (d.activeLanes() > 0) {
-                b.kv(
-                    Component.translatable("gui.neoecoae.craft_status.dispatch.tip.lanes"),
-                    Integer.toString(d.activeLanes()),
-                    EcoTooltip.COLOR_PURPLE
-                );
-            }
-            if (d.remainingTicks() >= 0) {
-                b.kv(
-                    Component.translatable("gui.neoecoae.craft_status.dispatch.tip.remaining"),
-                    formatTicksDuration(d.remainingTicks()),
+
+            if (d.plannedCrafts() > 0L) {
+                String totalStr = EcoHostFormat.fullNumber(d.completedCrafts())
+                    + " / " + EcoHostFormat.fullNumber(d.plannedCrafts())
+                    + " (" + EcoHostFormat.percent(Math.clamp(d.completedRatio(), 0.0F, 1.0F)) + ")";
+                b.swatchKv(
+                    EcoTooltip.COLOR_GREEN,
+                    Component.translatable("gui.neoecoae.craft_status.dispatch.tip.completed"),
+                    Component.literal(totalStr),
                     EcoTooltip.COLOR_GREEN
                 );
             }
-            b.kv(
-                Component.translatable("gui.neoecoae.craft_status.dispatch.tip.elapsed"),
-                formatSeconds(Math.max(0L, d.elapsedTicks() / 20L)),
-                EcoTooltip.COLOR_MUTED
-            );
+            if (d.inFlightCrafts() > 0L) {
+                int inFlightColor = d.state() == EcoDispatchState.STALLED
+                    ? EcoTooltip.COLOR_RED
+                    : (d.state() == EcoDispatchState.WAITING_OUTPUT ? EcoTooltip.COLOR_AMBER : EcoTooltip.COLOR_CYAN);
+                String formattedAmount = fmtFull(d.primaryOutput(), d.inFlightAmount());
+                String craftsStr = EcoHostFormat.fullNumber(d.inFlightCrafts());
+                String inFlightText = formattedAmount.equals(craftsStr)
+                    ? craftsStr
+                    : craftsStr + " (" + formattedAmount + ")";
+                b.swatchKv(
+                    inFlightColor,
+                    Component.translatable("gui.neoecoae.craft_status.dispatch.tip.in_flight"),
+                    Component.literal(inFlightText),
+                    inFlightColor
+                );
+            }
+            if (d.pendingCrafts() > 0L) {
+                b.swatchKv(
+                    0xFFB5A478,
+                    Component.translatable("gui.neoecoae.craft_status.dispatch.tip.pending"),
+                    Component.literal(EcoHostFormat.fullNumber(d.pendingCrafts())),
+                    EcoTooltip.COLOR_LABEL
+                );
+            }
+
+            if (d.activeLanes() > 0 || d.totalLaneCapacity() > 0) {
+                String laneText = d.totalLaneCapacity() > 0
+                    ? d.activeLanes() + " / " + d.totalLaneCapacity()
+                    : Integer.toString(d.activeLanes());
+                if (d.issueLanes() > 0) {
+                    laneText += " (" + d.issueLanes() + " !)";
+                }
+                b.kv(
+                    Component.translatable("gui.neoecoae.craft_status.dispatch.tip.lanes"),
+                    laneText,
+                    d.issueLanes() > 0 ? EcoTooltip.COLOR_AMBER : EcoTooltip.COLOR_PURPLE
+                );
+            }
+            if (d.activeBatchCrafts() > Math.max(1L, d.activeLanes())) {
+                b.kv(
+                    Component.translatable("gui.neoecoae.craft_status.dispatch.tip.parallel"),
+                    EcoHostFormat.fullNumber(d.activeBatchCrafts()),
+                    EcoTooltip.COLOR_PINK
+                );
+            }
+            if (d.estimatedRemainingTicks() >= 0) {
+                String remText = formatTicksDuration(d.estimatedRemainingTicks());
+                if (d.throughputPerTick() > 0.0F) {
+                    remText += " (" + formatThroughput(d.throughputPerTick()) + ")";
+                }
+                b.kv(
+                    Component.translatable("gui.neoecoae.craft_status.dispatch.tip.remaining"),
+                    remText,
+                    EcoTooltip.COLOR_GREEN
+                );
+            } else if (d.throughputPerTick() > 0.0F) {
+                b.kv(
+                    Component.translatable("gui.neoecoae.craft_status.dispatch.tip.throughput"),
+                    formatThroughput(d.throughputPerTick()),
+                    EcoTooltip.COLOR_CYAN
+                );
+            }
+
+            // Per-machine / per-lane progress breakdown
+            if (!d.lanes().isEmpty()) {
+                b.divider();
+                for (LaneEntry lane : d.lanes()) {
+                    Component label = !lane.label().getString().isEmpty()
+                        ? lane.label()
+                        : d.machineName();
+                    int startColor;
+                    int endColor;
+                    int rightColor;
+                    switch (lane.state()) {
+                        case STALLED -> {
+                            startColor = 0xFFD94A58;
+                            endColor = 0xFFFF7A82;
+                            rightColor = EcoTooltip.COLOR_RED;
+                        }
+                        case WAITING_OUTPUT -> {
+                            startColor = 0xFFD9923B;
+                            endColor = 0xFFFFC76B;
+                            rightColor = EcoTooltip.COLOR_AMBER;
+                        }
+                        case QUEUED -> {
+                            startColor = 0xFFC5A83A;
+                            endColor = 0xFFE6CC65;
+                            rightColor = EcoTooltip.COLOR_AMBER;
+                        }
+                        case RUNNING -> {
+                            startColor = 0xFF46C2FF;
+                            endColor = 0xFF5EE39A;
+                            rightColor = EcoTooltip.COLOR_VALUE;
+                        }
+                        case UNKNOWN -> {
+                            startColor = 0xFF4F8CE0;
+                            endColor = 0xFF7CB4FF;
+                            rightColor = EcoTooltip.COLOR_MUTED;
+                        }
+                        default -> {
+                            startColor = 0xFF46C2FF;
+                            endColor = 0xFF5EE39A;
+                            rightColor = EcoTooltip.COLOR_VALUE;
+                        }
+                    }
+                    b.laneBar(
+                        label,
+                        lane.progress(),
+                        startColor,
+                        endColor,
+                        formatLaneRightText(lane),
+                        rightColor
+                    );
+                }
+            }
+
+            b.divider()
+                .kv(
+                    Component.translatable("gui.neoecoae.craft_status.dispatch.tip.elapsed"),
+                    formatSeconds(Math.max(0L, d.elapsedTicks() / 20L)),
+                    EcoTooltip.COLOR_MUTED
+                );
             if (!d.statusDetail().getString().isEmpty()) {
-                b.divider().text(d.statusDetail(), EcoTooltip.COLOR_AMBER);
+                b.text(d.statusDetail(), d.state() == EcoDispatchState.STALLED ? EcoTooltip.COLOR_RED : EcoTooltip.COLOR_AMBER);
             }
             if (d.machinePos() != null) {
                 b.hint(Component.literal(
@@ -1189,6 +1446,42 @@ public final class EcoCraftingStatusPanel {
                 ));
             }
             return b.toHoverTooltips();
+        }
+
+        private static Component formatLaneRightText(LaneEntry lane) {
+            if (lane.state() == EcoDispatchState.STALLED || lane.state() == EcoDispatchState.WAITING_OUTPUT) {
+                if (!lane.detail().getString().isEmpty()) {
+                    return lane.detail();
+                }
+                return Component.translatable(lane.state() == EcoDispatchState.STALLED
+                    ? "gui.neoecoae.craft_status.dispatch.stalled"
+                    : "gui.neoecoae.craft_status.dispatch.waiting_output");
+            }
+            if (lane.state() == EcoDispatchState.QUEUED) {
+                return Component.translatable("gui.neoecoae.craft_status.dispatch.state.queued");
+            }
+            if (lane.hasProgress()) {
+                StringBuilder sb = new StringBuilder(EcoHostFormat.percent(lane.progress()));
+                if (lane.activeBatch() > 1L) {
+                    sb.append(" · ×").append(EcoHostFormat.compactAmount(lane.activeBatch()));
+                } else if (lane.queuedCrafts() > 0L) {
+                    sb.append(" · +").append(EcoHostFormat.compactAmount(lane.queuedCrafts()));
+                }
+                if (!lane.detail().getString().isEmpty()) {
+                    return Component.literal(sb + " · ").append(lane.detail());
+                }
+                return Component.literal(sb.toString());
+            }
+            if (!lane.detail().getString().isEmpty()) {
+                return lane.detail();
+            }
+            if (lane.activeBatch() > 1L) {
+                return Component.literal("×" + EcoHostFormat.compactAmount(lane.activeBatch()));
+            }
+            if (lane.queuedCrafts() > 0L) {
+                return Component.literal("+" + EcoHostFormat.compactAmount(lane.queuedCrafts()));
+            }
+            return Component.translatable("gui.neoecoae.craft_status.dispatch.state.unknown");
         }
     }
 }

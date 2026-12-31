@@ -185,11 +185,13 @@ public final class EcoTextures {
         new ColorRectTexture(0xFF6E738D),
         new ColorBorderTexture(-1, 0xFF4F5368)
     );
-    public static final IGuiTexture STATUS_DISPATCH_RUNNING = new ColorRectTexture(AE2_STATUS_ACTIVE_ARGB);
+    public static final IGuiTexture STATUS_DISPATCH_COMPLETED = new ColorRectTexture(0x6E2E9E63);
+    public static final IGuiTexture STATUS_DISPATCH_RUNNING = new ColorRectTexture(0x524E9CE6);
     public static final IGuiTexture STATUS_DISPATCH_QUEUED = new ColorRectTexture(AE2_STATUS_PENDING_ARGB);
-    public static final IGuiTexture STATUS_DISPATCH_WAITING = new ColorRectTexture(0x5AE6A94C);
-    public static final IGuiTexture STATUS_DISPATCH_STALLED = new ColorRectTexture(0x5AE05A63);
-    public static final IGuiTexture STATUS_DISPATCH_UNKNOWN = new ColorRectTexture(AE2_STATUS_ACTIVE_ARGB);
+    public static final IGuiTexture STATUS_DISPATCH_WAITING = new ColorRectTexture(0x66E69A3C);
+    public static final IGuiTexture STATUS_DISPATCH_STALLED = new ColorRectTexture(0x6CE0525C);
+    public static final IGuiTexture STATUS_DISPATCH_UNKNOWN = new ColorRectTexture(0x524E9CE6);
+    public static final IGuiTexture STATUS_DISPATCH_PENDING = new ColorRectTexture(0x32C8A94B);
     public static final IGuiTexture AE2_SCROLLBAR_TRACK = IGuiTexture.group(
         new ColorRectTexture(0xFF9A9FB4),
         INVENTORY_BORDER
@@ -606,11 +608,13 @@ public final class EcoTextures {
         provider.addResource("STATUS_CELL_SELECTED", STATUS_CELL_SELECTED);
         provider.addResource("STATUS_MINI_PROG_FILL", STATUS_MINI_PROG_FILL);
         provider.addResource("STATUS_DISPATCH_TRACK", STATUS_DISPATCH_TRACK);
+        provider.addResource("STATUS_DISPATCH_COMPLETED", STATUS_DISPATCH_COMPLETED);
         provider.addResource("STATUS_DISPATCH_RUNNING", STATUS_DISPATCH_RUNNING);
         provider.addResource("STATUS_DISPATCH_QUEUED", STATUS_DISPATCH_QUEUED);
         provider.addResource("STATUS_DISPATCH_WAITING", STATUS_DISPATCH_WAITING);
         provider.addResource("STATUS_DISPATCH_STALLED", STATUS_DISPATCH_STALLED);
         provider.addResource("STATUS_DISPATCH_UNKNOWN", STATUS_DISPATCH_UNKNOWN);
+        provider.addResource("STATUS_DISPATCH_PENDING", STATUS_DISPATCH_PENDING);
         provider.addResource("INFORMATION_ICON", INFORMATION_ICON);
         provider.addResource("INFORMATION_HIGHLIGHT", INFORMATION_HIGHLIGHT);
         provider.addResource("MULTIBLOCK_ICON", MULTIBLOCK_ICON);

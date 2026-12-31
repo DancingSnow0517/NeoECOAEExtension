@@ -16,6 +16,7 @@ import cn.dancingsnow.neoecoae.content.NECreativeTabs;
 import cn.dancingsnow.neoecoae.content.NETiers;
 import cn.dancingsnow.neoecoae.content.core.CoreItems;
 import cn.dancingsnow.neoecoae.content.storage.StorageContent;
+import cn.dancingsnow.neoecoae.integration.common.EcoChemicalKeyBridge;
 import cn.dancingsnow.neoecoae.integration.common.IntegrationCellHelpers;
 import cn.dancingsnow.neoecoae.integration.common.IntegrationClientCellHelpers;
 import cn.dancingsnow.neoecoae.recipe.IntegratedWorkingStationRecipe;
@@ -31,7 +32,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
 import me.ramidzkh.mekae2.AMItems;
+import me.ramidzkh.mekae2.ae2.MekanismKey;
 import me.ramidzkh.mekae2.ae2.MekanismKeyType;
+import mekanism.api.chemical.ChemicalResource;
 import net.minecraft.client.data.models.model.ItemModelUtils;
 import net.minecraft.client.data.models.model.ModelTemplates;
 import net.minecraft.client.data.models.model.TextureMapping;
@@ -135,6 +138,13 @@ public final class AppMekIntegration implements IEcoIntegration {
             List.of(cell16m, cell64m, cell256m),
             false,
             true
+        );
+
+        EcoChemicalKeyBridge.registerMatcher((aeKey, resource) ->
+            aeKey instanceof MekanismKey mekKey
+                && resource instanceof ChemicalResource chemRes
+                && !chemRes.isEmpty()
+                && mekKey.toResource().equals(chemRes)
         );
 
         REGISTRUM.addDataGenerator(ProviderType.RECIPE, AppMekIntegration::generateRecipes);

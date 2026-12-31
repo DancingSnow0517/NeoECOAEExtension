@@ -134,6 +134,7 @@ public final class ExecutionEngine<N, P> {
     private final ToIntFunction<N> amountPerUnit;
     private final NormalizedProgressTracker progressTracker = new NormalizedProgressTracker();
     private final List<TaskRuntime<N, P>> runtimes = new ArrayList<>();
+    private final Map<N, Long> plannedOutputs = new LinkedHashMap<>();
     private final Map<N, Long> inFlight = new LinkedHashMap<>();
     private final Map<N, Long> pendingOutputs = new LinkedHashMap<>();
     private final Map<N, Long> earlyReturnQuota = new LinkedHashMap<>();
@@ -167,6 +168,14 @@ public final class ExecutionEngine<N, P> {
 
     public List<TaskRuntime<N, P>> runtimes() {
         return Collections.unmodifiableList(runtimes);
+    }
+
+    public Map<N, Long> plannedOutputsView() {
+        return Collections.unmodifiableMap(plannedOutputs);
+    }
+
+    public long getPlannedOutput(N key) {
+        return plannedOutputs.getOrDefault(key, 0L);
     }
 
     public Map<N, Long> inFlightView() {
@@ -279,6 +288,7 @@ public final class ExecutionEngine<N, P> {
             for (Map.Entry<N, Long> out : task.unitOutputs().entrySet()) {
                 long totalOut = CompiledExecutionPlan.saturatingMul(out.getValue(), task.totalRuns());
                 if (totalOut > 0L) {
+                    addPositive(plannedOutputs, out.getKey(), totalOut);
                     addPositive(pendingOutputs, out.getKey(), totalOut);
                     progressTracker.addExpectedWork(totalOut, amountPerUnit.applyAsInt(out.getKey()));
                     inventory.onKeyChanged(out.getKey());
@@ -289,6 +299,7 @@ public final class ExecutionEngine<N, P> {
         for (Map.Entry<N, Long> emit : plan.emittedItems().entrySet()) {
             long amt = emit.getValue();
             if (amt > 0L) {
+                addPositive(plannedOutputs, emit.getKey(), amt);
                 addPositive(inFlight, emit.getKey(), amt);
                 progressTracker.addExpectedWork(amt, amountPerUnit.applyAsInt(emit.getKey()));
                 inventory.onKeyChanged(emit.getKey());
@@ -387,7 +398,44 @@ public final class ExecutionEngine<N, P> {
                 waitingSeeds.put(k, v);
             }
         });
+        // Reconstruct lower-bound plannedOutputs from restored tasks, pending, and in-flight maps.
+        for (TaskRuntime<N, P> rt : restoredRuntimes) {
+            long totalRuns = CompiledExecutionPlan.saturatingAdd(rt.remainingRuns(), rt.dispatchedRuns());
+            for (Map.Entry<N, Long> out : rt.task().unitOutputs().entrySet()) {
+                long totalOut = CompiledExecutionPlan.saturatingMul(out.getValue(), totalRuns);
+                if (totalOut > 0L) {
+                    addPositive(plannedOutputs, out.getKey(), totalOut);
+                }
+            }
+        }
+        restoredInFlight.forEach((k, v) -> {
+            if (v != null && v > 0L) {
+                long sum = CompiledExecutionPlan.saturatingAdd(v, pendingOutputs.getOrDefault(k, 0L));
+                plannedOutputs.merge(k, sum, Math::max);
+            }
+        });
+        restoredPending.forEach((k, v) -> {
+            if (v != null && v > 0L) {
+                long sum = CompiledExecutionPlan.saturatingAdd(v, inFlight.getOrDefault(k, 0L));
+                plannedOutputs.merge(k, sum, Math::max);
+            }
+        });
         progressTracker.restore(elapsedNanos, startedWork, completedWork, nowNanos);
+    }
+
+    /**
+     * Merges persisted per-key planned output totals (used after world reload when some tasks were
+     * already fully dispatched and pruned from {@code runtimes}).
+     */
+    public void restorePlannedOutputs(Map<N, Long> persistedPlanned) {
+        if (persistedPlanned == null || persistedPlanned.isEmpty()) {
+            return;
+        }
+        persistedPlanned.forEach((k, v) -> {
+            if (k != null && v != null && v > 0L) {
+                plannedOutputs.merge(k, v, Math::max);
+            }
+        });
     }
 
     /**
@@ -405,6 +453,7 @@ public final class ExecutionEngine<N, P> {
 
     private void clearState() {
         runtimes.clear();
+        plannedOutputs.clear();
         inFlight.clear();
         pendingOutputs.clear();
         earlyReturnQuota.clear();

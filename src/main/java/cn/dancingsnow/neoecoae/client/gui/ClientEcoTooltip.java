@@ -7,6 +7,7 @@ import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.Divider;
 import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.Header;
 import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.HintLine;
 import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.KeyValue;
+import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.LaneBar;
 import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.ProgressBar;
 import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.Section;
 import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.Segment;
@@ -28,6 +29,7 @@ public final class ClientEcoTooltip implements ClientTooltipComponent {
     private static final int DIVIDER_HEIGHT = 5;
     private static final int KV_HEIGHT = 9;
     private static final int BAR_HEIGHT = 7;
+    private static final int LANE_BAR_HEIGHT = 9;
     private static final int TEXT_HEIGHT = 9;
     private static final int HINT_HEIGHT = 8;
 
@@ -35,6 +37,8 @@ public final class ClientEcoTooltip implements ClientTooltipComponent {
     private static final int BADGE_PAD_X = 3;
     private static final int BADGE_HEIGHT = 10;
     private static final int KV_GAP = 12;
+    private static final int LANE_BAR_GAP = 5;
+    private static final int LANE_BAR_MIN_WIDTH = 34;
     private static final int SWATCH_SIZE = 5;
     private static final int SWATCH_GAP = 4;
 
@@ -55,7 +59,16 @@ public final class ClientEcoTooltip implements ClientTooltipComponent {
         Font bodyFont = EcoTooltipFont.body();
         Font smallFont = EcoTooltipFont.small();
         int width = tooltip.minWidth();
+        int maxLaneLabelW = 0;
+        int maxLaneRightW = 0;
+        boolean hasLaneBar = false;
         for (Section section : tooltip.sections()) {
+            if (section instanceof LaneBar(var label, var ignoredProg, var ignoredS, var ignoredE, var rightText, var ignoredC)) {
+                hasLaneBar = true;
+                maxLaneLabelW = Math.max(maxLaneLabelW, smallFont.width(label));
+                maxLaneRightW = Math.max(maxLaneRightW, smallFont.width(rightText));
+                continue;
+            }
             int w = switch (section) {
                 case Header(var title, var badge) -> {
                     int tw = headerFont.width(title);
@@ -71,11 +84,18 @@ public final class ClientEcoTooltip implements ClientTooltipComponent {
                     SWATCH_SIZE + SWATCH_GAP + bodyFont.width(label) + KV_GAP + bodyFont.width(value);
                 case ProgressBar ignoredBar -> 0;
                 case SegmentedBar ignoredBar -> 0;
+                case LaneBar ignoredLane -> 0;
                 case TextLine(var text, var ignoredColor) -> bodyFont.width(text);
                 case HintLine(var text) -> smallFont.width(text);
             };
             if (w > width) {
                 width = w;
+            }
+        }
+        if (hasLaneBar) {
+            int laneWidth = maxLaneLabelW + LANE_BAR_GAP + LANE_BAR_MIN_WIDTH + LANE_BAR_GAP + maxLaneRightW;
+            if (laneWidth > width) {
+                width = laneWidth;
             }
         }
         return width;
@@ -97,6 +117,14 @@ public final class ClientEcoTooltip implements ClientTooltipComponent {
         Font headerFont = EcoTooltipFont.header();
         Font bodyFont = EcoTooltipFont.body();
         Font smallFont = EcoTooltipFont.small();
+        int maxLaneLabelW = 0;
+        int maxLaneRightW = 0;
+        for (Section section : tooltip.sections()) {
+            if (section instanceof LaneBar(var label, var ignoredProg, var ignoredS, var ignoredE, var rightText, var ignoredC)) {
+                maxLaneLabelW = Math.max(maxLaneLabelW, smallFont.width(label));
+                maxLaneRightW = Math.max(maxLaneRightW, smallFont.width(rightText));
+            }
+        }
         int cursorY = y;
 
         for (Section section : tooltip.sections()) {
@@ -131,6 +159,22 @@ public final class ClientEcoTooltip implements ClientTooltipComponent {
                     drawProgressBar(graphics, x, cursorY + 1, width, ratio, startColor, endColor);
                 case SegmentedBar(var segments) ->
                     drawSegmentedBar(graphics, x, cursorY + 1, width, segments);
+                case LaneBar(var label, var progress, var startColor, var endColor, var rightText, var rightColor) ->
+                    drawLaneBar(
+                        graphics,
+                        smallFont,
+                        x,
+                        cursorY,
+                        width,
+                        maxLaneLabelW,
+                        maxLaneRightW,
+                        label,
+                        progress,
+                        startColor,
+                        endColor,
+                        rightText,
+                        rightColor
+                    );
                 case TextLine(var text, var color) ->
                     graphics.text(bodyFont, text, x, cursorY + 1, color, false);
                 case HintLine(var text) ->
@@ -148,6 +192,7 @@ public final class ClientEcoTooltip implements ClientTooltipComponent {
             case SwatchKeyValue ignored -> KV_HEIGHT;
             case ProgressBar ignored -> BAR_HEIGHT;
             case SegmentedBar ignored -> BAR_HEIGHT;
+            case LaneBar ignored -> LANE_BAR_HEIGHT;
             case TextLine ignored -> TEXT_HEIGHT;
             case HintLine ignored -> HINT_HEIGHT;
         };
@@ -181,6 +226,45 @@ public final class ClientEcoTooltip implements ClientTooltipComponent {
         fillW = Math.min(innerW, fillW);
         if (fillW > 0) {
             graphics.fillGradient(x + 1, y + 1, x + 1 + fillW, y + barH - 1, startColor, endColor);
+        }
+    }
+
+    private static void drawLaneBar(
+        GuiGraphicsExtractor graphics,
+        Font smallFont,
+        int x,
+        int y,
+        int width,
+        int maxLabelW,
+        int maxRightW,
+        net.minecraft.network.chat.Component label,
+        float progress,
+        int startColor,
+        int endColor,
+        net.minecraft.network.chat.Component rightText,
+        int rightColor
+    ) {
+        int textY = y + 1;
+        int rightW = smallFont.width(rightText);
+        graphics.text(smallFont, label, x, textY, EcoTooltip.COLOR_LABEL, false);
+        graphics.text(smallFont, rightText, x + width - rightW, textY, rightColor, false);
+
+        int barX = x + maxLabelW + LANE_BAR_GAP;
+        int barW = Math.max(8, width - maxLabelW - maxRightW - LANE_BAR_GAP * 2);
+        int barY = y + 2;
+        int barH = 5;
+        graphics.fill(barX, barY, barX + barW, barY + barH, COLOR_BAR_BORDER);
+        graphics.fill(barX + 1, barY + 1, barX + barW - 1, barY + barH - 1, COLOR_BAR_TRACK);
+        int innerW = Math.max(0, barW - 2);
+        if (innerW <= 0) {
+            return;
+        }
+        int fillW = progress < 0.0F
+            ? innerW
+            : (progress > 0.0F ? Math.max(2, Math.round(innerW * Math.clamp(progress, 0.0F, 1.0F))) : 0);
+        fillW = Math.min(innerW, fillW);
+        if (fillW > 0) {
+            graphics.fillGradient(barX + 1, barY + 1, barX + 1 + fillW, barY + barH - 1, startColor, endColor);
         }
     }
 

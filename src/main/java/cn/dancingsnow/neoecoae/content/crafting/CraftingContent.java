@@ -20,7 +20,8 @@ import appeng.recipes.handlers.ChargerRecipe;
 import appeng.recipes.handlers.InscriberRecipe;
 import cn.dancingsnow.neoecoae.NeoECOAE;
 import cn.dancingsnow.neoecoae.api.crafting.EcoCraftingCapabilities;
-import cn.dancingsnow.neoecoae.api.crafting.EcoDispatchProgress;
+import cn.dancingsnow.neoecoae.api.crafting.EcoMachineProgress;
+import cn.dancingsnow.neoecoae.api.crafting.EcoProgressLane;
 import cn.dancingsnow.neoecoae.api.crafting.IEcoPatternStorageService;
 import cn.dancingsnow.neoecoae.api.tier.EcoTierSpec;
 import cn.dancingsnow.neoecoae.block.crafting.EcoCraftingCasingBlock;
@@ -520,14 +521,16 @@ public final class CraftingContent {
                     return null;
                 }
                 if (!be.isPowered()) {
-                    return EcoDispatchProgress.stalled(
+                    return EcoMachineProgress.single(EcoProgressLane.stalled(
+                        null,
                         -1.0F,
-                        1,
+                        1L,
+                        -1L,
                         Component.translatable("gui.neoecoae.craft_status.dispatch.stalled_no_power")
-                    );
+                    ));
                 }
                 int pct = Math.clamp(be.getCraftingProgress(), 0, 100);
-                return EcoDispatchProgress.running(pct / 100.0F, 1, -1, null);
+                return EcoMachineProgress.single(EcoProgressLane.runningSingle(pct / 100.0F, -1L, -1, -1.0F, null));
             }
         );
 
@@ -539,28 +542,18 @@ public final class CraftingContent {
                 if (primary == null || !(primary.what() instanceof AEItemKey outKey)) {
                     return null;
                 }
+                var inv = be.getInternalInventory();
+                long availCrafts = estimateInscriberCrafts(pattern, inv);
+                long queuedBehind = availCrafts > 0L ? Math.max(0L, availCrafts - 1L) : -1L;
+
                 InscriberRecipe task = be.getTask();
                 if (task != null) {
                     ItemStack resultStack = task.result().create();
                     if (!outKey.matches(resultStack)) {
                         return null;
                     }
-                    if (be.isSmash()) {
-                        return EcoDispatchProgress.running(1.0F, 1, 0, null);
-                    }
-                    if (!be.getInternalInventory().insertItem(3, resultStack, true).isEmpty()) {
-                        return EcoDispatchProgress.waitingOutput(1, null);
-                    }
-                    if (!be.getMainNode().isPowered() && be.getInternalCurrentPower() < 20.0D) {
-                        return EcoDispatchProgress.stalled(
-                            -1.0F,
-                            1,
-                            Component.translatable("gui.neoecoae.craft_status.dispatch.stalled_no_power")
-                        );
-                    }
-                    int max = be.getMaxProcessingTime();
-                    int cur = be.getProcessingTime();
-                    float progress = max > 0 ? Math.clamp(cur / (float) max, 0.0F, 1.0F) : 0.0F;
+                    int max = Math.max(1, be.getMaxProcessingTime());
+                    int cur = Math.clamp(be.getProcessingTime(), 0, max);
                     int speedFactor = switch (be.getUpgrades().getInstalledUpgrades(AEItems.SPEED_CARD)) {
                         case 1 -> 3;
                         case 2 -> 5;
@@ -568,22 +561,40 @@ public final class CraftingContent {
                         case 4 -> 50;
                         default -> 2;
                     };
+                    float cycleTicks = (float) Math.ceil(max / (double) speedFactor);
+                    if (be.isSmash()) {
+                        return EcoMachineProgress.single(EcoProgressLane.runningSingle(1.0F, queuedBehind, 0, cycleTicks, null));
+                    }
+                    if (!inv.insertItem(3, resultStack, true).isEmpty()) {
+                        return EcoMachineProgress.single(EcoProgressLane.waitingOutput(null, 1L, queuedBehind, null));
+                    }
+                    if (!be.getMainNode().isPowered() && be.getInternalCurrentPower() < 20.0D) {
+                        return EcoMachineProgress.single(EcoProgressLane.stalled(
+                            null,
+                            cur / (float) max,
+                            1L,
+                            queuedBehind,
+                            Component.translatable("gui.neoecoae.craft_status.dispatch.stalled_no_power")
+                        ));
+                    }
+                    float progress = cur / (float) max;
                     int remTicks = max > cur
                         ? (int) Math.ceil((max - cur) / (double) speedFactor)
                         : 0;
-                    return EcoDispatchProgress.running(progress, 1, remTicks, null);
+                    return EcoMachineProgress.single(EcoProgressLane.runningSingle(progress, queuedBehind, remTicks, cycleTicks, null));
                 }
-                var inv = be.getInternalInventory();
                 if (outKey.matches(inv.getStackInSlot(3))) {
-                    return EcoDispatchProgress.waitingOutput(1, null);
+                    return EcoMachineProgress.single(EcoProgressLane.waitingOutput(null, 1L, queuedBehind, null));
                 }
                 for (int slot = 0; slot < 3; slot++) {
                     if (matchesAnyPatternInput(pattern, inv.getStackInSlot(slot))) {
-                        return EcoDispatchProgress.stalled(
+                        return EcoMachineProgress.single(EcoProgressLane.stalled(
+                            null,
                             -1.0F,
-                            1,
+                            1L,
+                            queuedBehind,
                             Component.translatable("gui.neoecoae.craft_status.dispatch.stalled_no_recipe")
-                        );
+                        ));
                     }
                 }
                 return null;
@@ -612,19 +623,22 @@ public final class CraftingContent {
                         return null;
                     }
                     if (cur >= max) {
-                        return EcoDispatchProgress.waitingOutput(1, null);
+                        return EcoMachineProgress.single(EcoProgressLane.waitingOutput(null, 1L, 0L, null));
                     }
                     if (!be.isWorking() && !be.getMainNode().isPowered() && be.getInternalCurrentPower() < 1.0D) {
-                        return EcoDispatchProgress.stalled(
-                            -1.0F,
-                            1,
+                        return EcoMachineProgress.single(EcoProgressLane.stalled(
+                            null,
+                            (float) Math.clamp(cur / max, 0.0D, 1.0D),
+                            1L,
+                            0L,
                             Component.translatable("gui.neoecoae.craft_status.dispatch.stalled_no_power")
-                        );
+                        ));
                     }
                     float progress = (float) Math.clamp(cur / max, 0.0D, 1.0D);
                     double ratePerTick = ps.getChargeRate(stack) * AEConfig.instance().getChargerChargeRate();
                     int remTicks = ratePerTick > 0.0D ? (int) Math.ceil((max - cur) / ratePerTick) : -1;
-                    return EcoDispatchProgress.running(progress, 1, remTicks, null);
+                    float cycleTicks = ratePerTick > 0.0D ? (float) Math.ceil(max / ratePerTick) : -1.0F;
+                    return EcoMachineProgress.single(EcoProgressLane.runningSingle(progress, 0L, remTicks, cycleTicks, null));
                 }
                 if (be.getLevel() instanceof ServerLevel serverLevel) {
                     ChargerRecipe recipe = ChargerRecipes.findRecipe(serverLevel, stack);
@@ -633,27 +647,31 @@ public final class CraftingContent {
                             return null;
                         }
                         if (!be.isWorking() && !be.getMainNode().isPowered() && be.getInternalCurrentPower() < 1599.0D) {
-                            return EcoDispatchProgress.stalled(
+                            return EcoMachineProgress.single(EcoProgressLane.stalled(
+                                null,
                                 -1.0F,
-                                1,
+                                1L,
+                                0L,
                                 Component.translatable("gui.neoecoae.craft_status.dispatch.stalled_no_power")
-                            );
+                            ));
                         }
                         double max = Math.max(1.0D, be.getInternalMaxPower());
                         double cur = be.getInternalCurrentPower();
                         float progress = (float) Math.clamp(cur / max, 0.0D, 1.0D);
-                        return EcoDispatchProgress.running(progress, 1, -1, null);
+                        return EcoMachineProgress.single(EcoProgressLane.runningSingle(progress, 0L, -1, -1.0F, null));
                     }
                 }
                 if (outKey.matches(stack)) {
-                    return EcoDispatchProgress.waitingOutput(1, null);
+                    return EcoMachineProgress.single(EcoProgressLane.waitingOutput(null, 1L, 0L, null));
                 }
                 if (matchesAnyPatternInput(pattern, stack)) {
-                    return EcoDispatchProgress.stalled(
+                    return EcoMachineProgress.single(EcoProgressLane.stalled(
+                        null,
                         -1.0F,
-                        1,
+                        1L,
+                        0L,
                         Component.translatable("gui.neoecoae.craft_status.dispatch.stalled_no_recipe")
-                    );
+                    ));
                 }
                 return null;
             }
@@ -682,12 +700,38 @@ public final class CraftingContent {
                     return null;
                 }
                 if (stored >= req) {
-                    return EcoDispatchProgress.waitingOutput(1, null);
+                    return EcoMachineProgress.single(EcoProgressLane.waitingOutput(null, 1L, -1L, null));
                 }
                 float progress = (float) Math.clamp(stored / req, 0.0D, 1.0D);
-                return EcoDispatchProgress.running(progress, 1, -1, null);
+                return EcoMachineProgress.single(EcoProgressLane.runningSingle(progress, -1L, -1, -1.0F, null));
             }
         );
+    }
+
+    private static long estimateInscriberCrafts(IPatternDetails pattern, appeng.api.inventories.InternalInventory inv) {
+        long minCrafts = Long.MAX_VALUE;
+        for (IPatternDetails.IInput input : pattern.getInputs()) {
+            long req = Math.max(1L, input.getMultiplier());
+            long avail = 0L;
+            for (GenericStack possible : input.getPossibleInputs()) {
+                if (!(possible.what() instanceof AEItemKey itemKey)) {
+                    continue;
+                }
+                long needed = req * Math.max(1L, possible.amount());
+                long found = 0L;
+                for (int slot = 0; slot < 3; slot++) {
+                    ItemStack stack = inv.getStackInSlot(slot);
+                    if (!stack.isEmpty() && itemKey.matches(stack)) {
+                        found += stack.getCount();
+                    }
+                }
+                avail += found / needed;
+            }
+            if (avail < minCrafts) {
+                minCrafts = avail;
+            }
+        }
+        return minCrafts == Long.MAX_VALUE ? 0L : minCrafts;
     }
 
     private static boolean matchesAnyPatternInput(IPatternDetails pattern, ItemStack stack) {

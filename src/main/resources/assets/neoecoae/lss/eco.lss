@@ -1515,6 +1515,10 @@ button.eco-preview-mini-btn-active:host {
   background: built-in(ui-eco:STATUS_DISPATCH_TRACK);
 }
 
+.eco-status-dispatch-completed {
+  background: built-in(ui-eco:STATUS_DISPATCH_COMPLETED);
+}
+
 .eco-status-dispatch-running {
   background: built-in(ui-eco:STATUS_DISPATCH_RUNNING);
 }
@@ -1533,6 +1537,10 @@ button.eco-preview-mini-btn-active:host {
 
 .eco-status-dispatch-unknown {
   background: built-in(ui-eco:STATUS_DISPATCH_UNKNOWN);
+}
+
+.eco-status-dispatch-pending {
+  background: built-in(ui-eco:STATUS_DISPATCH_PENDING);
 }
 
 .eco-status-left-line {

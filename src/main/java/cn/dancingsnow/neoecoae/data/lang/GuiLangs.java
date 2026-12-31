@@ -445,21 +445,34 @@ final class GuiLangs {
         provider.add("gui.neoecoae.craft_status.dispatch.stalled_no_recipe", "No recipe");
         provider.add("gui.neoecoae.craft_status.dispatch.stalled_no_power", "No power");
         provider.add("gui.neoecoae.craft_status.dispatch.stalled_blocked", "Target blocked");
+        provider.add("gui.neoecoae.craft_status.dispatch.stalled_output_conflict", "Output conflict");
+        provider.add("gui.neoecoae.craft_status.dispatch.stalled_missing_input", "Missing input");
+        provider.add("gui.neoecoae.craft_status.dispatch.reduced_power", "Low power");
+        provider.add("gui.neoecoae.craft_status.dispatch.partial_issue", "%s lane(s) blocked");
+        provider.add("gui.neoecoae.craft_status.dispatch.partial_issue_short", "!%s");
+        provider.add("gui.neoecoae.craft_status.dispatch.more_lanes", "+%s more");
+        provider.add("gui.neoecoae.craft_status.dispatch.machine_count", "%s ×%s");
+        provider.add("gui.neoecoae.craft_status.dispatch.mixed_machines", "%s Machines");
         provider.add("gui.neoecoae.craft_status.dispatch.virtual_mode", "Virtual Parallel Mode");
         provider.add("gui.neoecoae.craft_status.dispatch.overclock", "Overclock Tier %s");
         provider.add("gui.neoecoae.craft_status.dispatch.crafting_network", "%s #%s");
         provider.add("gui.neoecoae.craft_status.dispatch.unknown_machine", "Machine");
         provider.add("gui.neoecoae.craft_status.dispatch.elapsed", "Running %s");
         provider.add("gui.neoecoae.craft_status.dispatch.state.running", "Running");
+        provider.add("gui.neoecoae.craft_status.dispatch.state.partial_issue", "Partial Issue");
         provider.add("gui.neoecoae.craft_status.dispatch.state.queued", "Queued");
         provider.add("gui.neoecoae.craft_status.dispatch.state.waiting_output", "Output Blocked");
         provider.add("gui.neoecoae.craft_status.dispatch.state.stalled", "Stalled");
         provider.add("gui.neoecoae.craft_status.dispatch.state.unknown", "In Flight");
         provider.add("gui.neoecoae.craft_status.dispatch.tip.machine", "Machine");
+        provider.add("gui.neoecoae.craft_status.dispatch.tip.completed", "Completed");
         provider.add("gui.neoecoae.craft_status.dispatch.tip.dispatched", "Active Batches");
         provider.add("gui.neoecoae.craft_status.dispatch.tip.in_flight", "In Flight");
+        provider.add("gui.neoecoae.craft_status.dispatch.tip.pending", "Pending");
         provider.add("gui.neoecoae.craft_status.dispatch.tip.lanes", "Active Lanes");
+        provider.add("gui.neoecoae.craft_status.dispatch.tip.parallel", "Parallel Batch");
         provider.add("gui.neoecoae.craft_status.dispatch.tip.remaining", "Est. Remaining");
+        provider.add("gui.neoecoae.craft_status.dispatch.tip.throughput", "Throughput");
         provider.add("gui.neoecoae.craft_status.dispatch.tip.elapsed", "Elapsed");
     }
 }

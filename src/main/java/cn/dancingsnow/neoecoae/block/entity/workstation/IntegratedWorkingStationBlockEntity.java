@@ -40,7 +40,8 @@ import appeng.util.inv.CombinedInternalInventory;
 import appeng.util.inv.FilteredInternalInventory;
 import appeng.util.inv.filter.AEItemFilters;
 import cn.dancingsnow.neoecoae.api.component.AutoExportSides;
-import cn.dancingsnow.neoecoae.api.crafting.EcoDispatchProgress;
+import cn.dancingsnow.neoecoae.api.crafting.EcoMachineProgress;
+import cn.dancingsnow.neoecoae.api.crafting.EcoProgressLane;
 import cn.dancingsnow.neoecoae.api.crafting.IEcoCraftingProgressProvider;
 import cn.dancingsnow.neoecoae.block.workstation.IntegratedWorkingStationBlock;
 import cn.dancingsnow.neoecoae.content.NEDataComponents;
@@ -286,7 +287,7 @@ public final class IntegratedWorkingStationBlockEntity extends EcoNetworkedPower
     }
 
     @Override
-    public @Nullable EcoDispatchProgress queryPatternProgress(IPatternDetails pattern) {
+    public @Nullable EcoMachineProgress queryPatternProgress(IPatternDetails pattern) {
         GenericStack primary = pattern.getPrimaryOutput();
         if (primary == null) {
             return null;
@@ -300,15 +301,24 @@ public final class IntegratedWorkingStationBlockEntity extends EcoNetworkedPower
             if (!matchesRecipePrimaryOutput(task, primary)) {
                 return null;
             }
+            long availCrafts = estimateQueuedPatternCrafts(pattern);
+            long queuedBehind = availCrafts > 0L ? Math.max(0L, availCrafts - 1L) : -1L;
             if (!canFitOutputs(task)) {
-                return EcoDispatchProgress.waitingOutput(1, null);
+                return EcoMachineProgress.single(EcoProgressLane.waitingOutput(
+                    null,
+                    1L,
+                    queuedBehind,
+                    Component.translatable("gui.neoecoae.craft_status.dispatch.waiting_output")
+                ));
             }
             if (!getMainNode().isPowered() && getAECurrentPower() < 1.0D) {
-                return EcoDispatchProgress.stalled(
+                return EcoMachineProgress.single(EcoProgressLane.stalled(
+                    null,
                     -1.0F,
-                    1,
+                    1L,
+                    queuedBehind,
                     Component.translatable("gui.neoecoae.craft_status.dispatch.stalled_no_power")
-                );
+                ));
             }
             int totalSteps = Math.max(
                 1,
@@ -318,22 +328,60 @@ public final class IntegratedWorkingStationBlockEntity extends EcoNetworkedPower
             float progress = curStep / (float) totalSteps;
             int speed = Math.max(1, WorkstationSpeedCurve.stepsPerTick(upgrades.getInstalledUpgrades(AEItems.SPEED_CARD)));
             int remTicks = (int) Math.ceil((totalSteps - curStep) / (double) speed);
-            return EcoDispatchProgress.running(progress, 1, remTicks, null);
+            float cycleTicks = (float) Math.ceil(totalSteps / (double) speed);
+            return EcoMachineProgress.single(EcoProgressLane.runningSingle(
+                progress,
+                queuedBehind,
+                remTicks,
+                cycleTicks,
+                null
+            ));
         }
         if (primary.what() instanceof AEItemKey itemKey && itemKey.matches(outputInv.getStackInSlot(0))) {
-            return EcoDispatchProgress.waitingOutput(1, null);
+            return EcoMachineProgress.single(EcoProgressLane.waitingOutput(null, 1L, -1L, null));
         }
         if (primary.what() instanceof AEFluidKey fluidKey && fluidKey.matches(currentOutputFluid())) {
-            return EcoDispatchProgress.waitingOutput(1, null);
+            return EcoMachineProgress.single(EcoProgressLane.waitingOutput(null, 1L, -1L, null));
         }
         if (hasStuckPatternInput(pattern)) {
-            return EcoDispatchProgress.stalled(
+            return EcoMachineProgress.single(EcoProgressLane.stalled(
+                null,
                 -1.0F,
-                1,
+                1L,
+                -1L,
                 Component.translatable("gui.neoecoae.craft_status.dispatch.stalled_no_recipe")
-            );
+            ));
         }
         return null;
+    }
+
+    private long estimateQueuedPatternCrafts(IPatternDetails pattern) {
+        long minCrafts = Long.MAX_VALUE;
+        FluidStack inFluid = currentInputFluid();
+        for (IPatternDetails.IInput input : pattern.getInputs()) {
+            long req = Math.max(1L, input.getMultiplier());
+            long avail = 0L;
+            for (GenericStack possible : input.getPossibleInputs()) {
+                long unit = Math.max(1L, possible.amount());
+                long needed = req * unit;
+                if (possible.what() instanceof AEItemKey itemKey) {
+                    long found = 0L;
+                    for (int slot = 0; slot < INPUT_SLOTS; slot++) {
+                        ItemStack stack = inputInv.getStackInSlot(slot);
+                        if (!stack.isEmpty() && itemKey.matches(stack)) {
+                            found += stack.getCount();
+                        }
+                    }
+                    avail += found / needed;
+                } else if (possible.what() instanceof AEFluidKey fluidKey && !inFluid.isEmpty() && fluidKey.matches(inFluid)) {
+                    avail += inFluid.getAmount() / needed;
+                }
+            }
+            if (avail < minCrafts) {
+                minCrafts = avail;
+            }
+        }
+        return minCrafts == Long.MAX_VALUE ? 0L : minCrafts;
     }
 
     private boolean hasStuckPatternInput(IPatternDetails pattern) {

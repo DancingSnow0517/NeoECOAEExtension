@@ -78,6 +78,7 @@ public record EcoTooltip(List<Section> sections, int minWidth) implements Toolti
         SwatchKeyValue,
         ProgressBar,
         SegmentedBar,
+        LaneBar,
         TextLine,
         HintLine {
     }
@@ -104,6 +105,23 @@ public record EcoTooltip(List<Section> sections, int minWidth) implements Toolti
     public record SegmentedBar(List<Segment> segments) implements Section {
         public SegmentedBar {
             segments = List.copyOf(segments);
+        }
+    }
+
+    /**
+     * Compact inline lane progress row: {@code [label] [mini bar] [rightText]}.
+     * When {@code progress < 0}, the mini bar renders as a full-width indeterminate status fill.
+     */
+    public record LaneBar(
+        Component label,
+        float progress,
+        int barStartColor,
+        int barEndColor,
+        Component rightText,
+        int rightColor
+    ) implements Section {
+        public LaneBar {
+            progress = Float.isFinite(progress) && progress >= 0.0F ? Math.clamp(progress, 0.0F, 1.0F) : -1.0F;
         }
     }
 
@@ -167,6 +185,18 @@ public record EcoTooltip(List<Section> sections, int minWidth) implements Toolti
             return this;
         }
 
+        public Builder laneBar(
+            Component label,
+            float progress,
+            int barStartColor,
+            int barEndColor,
+            Component rightText,
+            int rightColor
+        ) {
+            sections.add(new LaneBar(label, progress, barStartColor, barEndColor, rightText, rightColor));
+            return this;
+        }
+
         public Builder text(Component text) {
             return text(text, COLOR_VALUE);
         }
@@ -186,7 +216,7 @@ public record EcoTooltip(List<Section> sections, int minWidth) implements Toolti
             if (resolvedMinWidth < 0) {
                 boolean hasBar = false;
                 for (Section section : sections) {
-                    if (section instanceof ProgressBar || section instanceof SegmentedBar) {
+                    if (section instanceof ProgressBar || section instanceof SegmentedBar || section instanceof LaneBar) {
                         hasBar = true;
                         break;
                     }
