@@ -20,6 +20,7 @@ import cn.dancingsnow.neoecoae.item.storage.EcoInfiniteKeyCellItem;
 import cn.dancingsnow.neoecoae.ui.kit.EcoBuildPanel;
 import cn.dancingsnow.neoecoae.ui.kit.EcoCardGrid;
 import cn.dancingsnow.neoecoae.ui.kit.EcoFilterSlot;
+import cn.dancingsnow.neoecoae.ui.kit.EcoFloatingWindow;
 import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
 import cn.dancingsnow.neoecoae.ui.kit.EcoPlayerInventory;
@@ -242,13 +243,15 @@ public final class StorageHostPanel {
             .layout(l -> l.width(40).height(58))
             .addChild(hostIconFrame);
 
-        // Floating priority windows (host + per-cell via middle-click)
+        // Floating priority windows (host + per-cell via middle-click) coordinated by a modal group
+        EcoFloatingWindow.Group modalGroup = new EcoFloatingWindow.Group();
         EcoPriorityWindow hostPriorityWindow = EcoPriorityWindow.create(
             Component.translatable("gui.ae2.Priority"),
             host::getPriority,
             host::setPriority,
             host::changePriority
         );
+        modalGroup.register(hostPriorityWindow.window());
 
         EcoPriorityWindow cellPriorityWindow = EcoPriorityWindow.create(
             Component.translatable("gui.neoecoae.storage.cell.priority.title"),
@@ -269,8 +272,10 @@ public final class StorageHostPanel {
                 }
             }
         );
+        modalGroup.register(cellPriorityWindow.window());
 
         StorageInfiniteResourcesWindow infiniteResourcesWindow = StorageInfiniteResourcesWindow.create();
+        modalGroup.register(infiniteResourcesWindow.window());
 
         // 11x3 seamless vertical drive rack columns (column-major: top-to-bottom per column, left-to-right across
         // columns, matching the physical 3-high drive slices and mountedDrives() order as well as Shift-click fill)
@@ -306,8 +311,6 @@ public final class StorageHostPanel {
                             BlockPos target = drive.getBlockPos().immutable();
                             selectedPriorityDrive.set(target);
                             selectCellPrioDriveRpc.send(target);
-                            hostPriorityWindow.close();
-                            infiniteResourcesWindow.close();
                             cellPriorityWindow.open();
                             e.hasHandler = true;
                             e.stopImmediatePropagation();
@@ -520,7 +523,6 @@ public final class StorageHostPanel {
 
         // 3-slot channel list (70x89 framed well + 6x89 scrollbar = 76x89) powered by EcoCardGrid
         // for frame-rate-independent pixel-smooth scrolling without flicker.
-        UIElement[] builderWindowRef = new UIElement[1];
         EcoCardGrid.StyleConfig channelGridStyle = new EcoCardGrid.StyleConfig(
             0,
             0,
@@ -557,11 +559,6 @@ public final class StorageHostPanel {
                         return;
                     }
                     if (ch.isInfiniteResourcesCard() && !ch.infiniteKeys().isEmpty()) {
-                        if (builderWindowRef[0] != null) {
-                            builderWindowRef[0].layout(l -> l.display(TaffyDisplay.NONE));
-                        }
-                        hostPriorityWindow.close();
-                        cellPriorityWindow.close();
                         openOverviewChannel.set(ch.channelId());
                         infiniteResourcesWindow.updateKeys(
                             channelDisplayName(ch.channelId()),
@@ -571,11 +568,6 @@ public final class StorageHostPanel {
                         e.hasHandler = true;
                         e.stopImmediatePropagation();
                     } else if (ch.isSingularityCard() && !ch.singularityEntries().isEmpty()) {
-                        if (builderWindowRef[0] != null) {
-                            builderWindowRef[0].layout(l -> l.display(TaffyDisplay.NONE));
-                        }
-                        hostPriorityWindow.close();
-                        cellPriorityWindow.close();
                         openOverviewChannel.set(ch.channelId());
                         infiniteResourcesWindow.updateSingularityEntries(
                             channelDisplayName(ch.channelId()),
@@ -656,7 +648,7 @@ public final class StorageHostPanel {
         // ---------------------------------------------------------------------
         // 4. Floating Builder Window, Sidebars & Info Tab
         // ---------------------------------------------------------------------
-        UIElement builderWindow = EcoBuildPanel.createFloatingWindow(
+        EcoFloatingWindow builderWindow = modalGroup.register(EcoBuildPanel.createWindow(
             Component.translatable("gui.neoecoae.builder.title"),
             player,
             host.getBlockPos(),
@@ -671,18 +663,16 @@ public final class StorageHostPanel {
                     host.recheckStructure(serverLevel);
                 }
             }
-        );
-        builderWindowRef[0] = builderWindow;
+        ));
         if (!host.isMultiblockFormed()) {
-            builderWindow.layout(l -> l.display(TaffyDisplay.FLEX));
+            builderWindow.open();
         }
 
         Button builderBtn = EcoSideBar.createIconButton("eco-icon-builder");
         builderBtn.setOnClick(e -> {
-            hostPriorityWindow.close();
-            cellPriorityWindow.close();
-            infiniteResourcesWindow.close();
-            builderWindow.layout(l -> l.display(TaffyDisplay.FLEX));
+            if (e.button == 0) {
+                builderWindow.toggle();
+            }
         });
         builderBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> e.hoverTooltips = HoverTooltips.create(
             Component.translatable("gui.neoecoae.builder.title").withStyle(ChatFormatting.WHITE),
@@ -691,10 +681,9 @@ public final class StorageHostPanel {
 
         Button hostPriorityBtn = EcoSideBar.createIconButton("eco-icon-priority");
         hostPriorityBtn.setOnClick(e -> {
-            builderWindow.layout(l -> l.display(TaffyDisplay.NONE));
-            cellPriorityWindow.close();
-            infiniteResourcesWindow.close();
-            hostPriorityWindow.open();
+            if (e.button == 0) {
+                hostPriorityWindow.open();
+            }
         });
         hostPriorityBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> e.hoverTooltips = HoverTooltips.create(
             Component.translatable("gui.ae2.Priority").withStyle(ChatFormatting.WHITE),
@@ -708,7 +697,7 @@ public final class StorageHostPanel {
             hostPriorityBtn
         )));
         root.addChild(EcoSideBar.rightInfoTab(() -> domainTooltipLines(host, statsRef.get())));
-        root.addChild(builderWindow);
+        root.addChild(builderWindow.element());
         root.addChild(hostPriorityWindow.element());
         root.addChild(cellPriorityWindow.element());
         root.addChild(infiniteResourcesWindow.element());

@@ -115,6 +115,42 @@ public final class EcoSideBar {
     }
 
     /**
+     * AE2-style {@code 18x20} Back button docked half-protruding across the top-right border
+     * ({@code right: 5, top: -7}) of a panel or floating modal window.
+     */
+    public static Button createBackButton(Component tooltip, Runnable onClick) {
+        Button button = createIconButton("eco-icon-back");
+        button.layout(l -> l
+            .positionType(TaffyPosition.ABSOLUTE)
+            .right(5)
+            .top(-7)
+            .width(BUTTON_WIDTH)
+            .height(BUTTON_HEIGHT)
+            .paddingAll(0));
+        button.setOnClick(e -> {
+            if (e.button == 0) {
+                onClick.run();
+            }
+        });
+        button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(tooltip));
+        return button;
+    }
+
+    /**
+     * Sidebar toggle button for collapsible side drawers, starting in the closed icon state.
+     * Pair with {@link #setDrawerToggleOpen(Button, boolean)} or {@link EcoSideDrawer}.
+     */
+    public static Button createDrawerToggleButton() {
+        return createIconButton("eco-icon-cpu-selector-closed");
+    }
+
+    public static void setDrawerToggleOpen(Button button, boolean open) {
+        UIElement icon = iconChild(button);
+        icon.removeClass(open ? "eco-icon-cpu-selector-closed" : "eco-icon-cpu-selector-open");
+        icon.addClass(open ? "eco-icon-cpu-selector-open" : "eco-icon-cpu-selector-closed");
+    }
+
+    /**
      * AE2-aligned Open Guide {@code ?} toolbar button using AE2's exact {@link ButtonToolTips#OpenGuide}
      * and {@link ButtonToolTips#OpenGuideDetail} localization keys.
      */

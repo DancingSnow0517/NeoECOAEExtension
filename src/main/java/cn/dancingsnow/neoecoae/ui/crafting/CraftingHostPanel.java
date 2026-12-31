@@ -9,6 +9,7 @@ import cn.dancingsnow.neoecoae.content.crafting.CraftingStructures;
 import cn.dancingsnow.neoecoae.crafting.CraftingCapabilitySnapshot;
 import cn.dancingsnow.neoecoae.crafting.EcoCraftingFrequency;
 import cn.dancingsnow.neoecoae.ui.kit.EcoBuildPanel;
+import cn.dancingsnow.neoecoae.ui.kit.EcoFloatingWindow;
 import cn.dancingsnow.neoecoae.ui.kit.EcoFluidTank;
 import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
@@ -609,8 +610,8 @@ public final class CraftingHostPanel {
         // ---------------------------------------------------------------------
         // Floating Multiblock Builder + Left Side Toolbar + Right Status Info Tab
         // ---------------------------------------------------------------------
-        UIElement builderWindow = (host != null && player != null)
-            ? EcoBuildPanel.createFloatingWindow(
+        EcoFloatingWindow builderWindow = (host != null && player != null)
+            ? EcoBuildPanel.createWindow(
                 Component.translatable("gui.neoecoae.builder.title"),
                 player,
                 host.getBlockPos(),
@@ -626,9 +627,8 @@ public final class CraftingHostPanel {
 
         Button builderBtn = EcoSideBar.createIconButton("eco-icon-builder");
         builderBtn.setOnClick(e -> {
-            if (builderWindow != null) {
-                boolean open = builderWindow.isDisplayed();
-                builderWindow.layout(l -> l.display(open ? TaffyDisplay.NONE : TaffyDisplay.FLEX));
+            if (builderWindow != null && e.button == 0) {
+                builderWindow.toggle();
             }
         });
         builderBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
@@ -662,7 +662,7 @@ public final class CraftingHostPanel {
             : EcoSideBar.createGuideButton();
         root.addChild(EcoSideBar.leftButtons(List.of(guideBtn, builderBtn, freqBtn)));
         if (builderWindow != null) {
-            root.addChild(builderWindow);
+            root.addChild(builderWindow.element());
         }
 
         // Right-docked information status badge (standard 23x30 tab with 18x20 blue i button)

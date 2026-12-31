@@ -3,20 +3,15 @@ package cn.dancingsnow.neoecoae.ui.storage;
 import appeng.api.stacks.AEKey;
 import cn.dancingsnow.neoecoae.api.math.ExactAmount;
 import cn.dancingsnow.neoecoae.ui.kit.EcoFilterSlot;
+import cn.dancingsnow.neoecoae.ui.kit.EcoFloatingWindow;
 import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoScrollBar;
-import cn.dancingsnow.neoecoae.ui.kit.EcoSideBar;
 import com.lowdragmc.lowdraglib2.gui.slot.LocalSlot;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ItemSlot;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
-import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.lowdraglib2.gui.util.WindowDragHelper;
 import dev.vfyjxf.taffy.style.AlignItems;
-import dev.vfyjxf.taffy.style.TaffyDisplay;
-import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -76,64 +71,37 @@ public final class StorageInfiniteResourcesWindow {
         }
     }
 
-    private final UIElement window;
-    private final TextElement titleLabel;
+    private final EcoFloatingWindow window;
     private final EcoScrollBar scrollBar;
     private final List<OverviewSlot> slots;
     private final TextElement footerLabel;
     private List<ResourceEntry> currentEntries = List.of();
     private boolean singularityMode = false;
-    private boolean open = false;
 
     private StorageInfiniteResourcesWindow(
-        UIElement window,
-        TextElement titleLabel,
+        EcoFloatingWindow window,
         EcoScrollBar scrollBar,
         List<OverviewSlot> slots,
         TextElement footerLabel
     ) {
         this.window = window;
-        this.titleLabel = titleLabel;
         this.scrollBar = scrollBar;
         this.slots = slots;
         this.footerLabel = footerLabel;
     }
 
     public static StorageInfiniteResourcesWindow create() {
-        UIElement window = EcoLayout.column()
-            .addClass("panel_bg")
-            .addClass("eco-infinite-window")
-            .layout(l -> l
-                .positionType(TaffyPosition.ABSOLUTE)
-                .left(32)
-                .top(44)
-                .width(WIDTH)
-                .height(HEIGHT)
-                .display(TaffyDisplay.NONE));
-        window.setOverflowVisible(true);
-
-        TextElement titleLabel = new TextElement();
-        titleLabel.setText(Component.translatable("gui.neoecoae.storage.host.infinite_window.title"));
-        titleLabel.addClass("eco-title");
-        titleLabel.layout(l -> l.width(INNER_WIDTH - 24).height(10));
-
-        UIElement headerBar = EcoLayout.row(titleLabel)
-            .layout(l -> l.width(INNER_WIDTH - 24).height(10).alignItems(AlignItems.CENTER));
-        window.addChild(headerBar);
-        WindowDragHelper.setDragMove(headerBar, window, null, null);
-
-        Button closeBtn = EcoSideBar.createIconButton("eco-icon-back");
-        closeBtn.layout(l -> l
-            .positionType(TaffyPosition.ABSOLUTE)
-            .right(5)
-            .top(-7)
-            .width(18)
-            .height(20)
-            .paddingAll(0));
-        closeBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> e.hoverTooltips = HoverTooltips.create(
-            Component.translatable("gui.neoecoae.storage.host.infinite_window.close").withStyle(ChatFormatting.WHITE)
-        ));
-        window.addChild(closeBtn);
+        EcoFloatingWindow window = EcoFloatingWindow.builder(
+            Component.translatable("gui.neoecoae.storage.host.infinite_window.title")
+        )
+            .windowClass("eco-infinite-window")
+            .position(32, 44)
+            .size(WIDTH, HEIGHT)
+            .titleLayout(INNER_WIDTH - 24, 0)
+            .headerSize(INNER_WIDTH - 24, 10)
+            .closeTooltip(Component.translatable("gui.neoecoae.storage.host.infinite_window.close")
+                .withStyle(ChatFormatting.WHITE))
+            .build();
 
         // Exact same slot grid construction as InventorySlots / __inventory_main__:
         // .panel_border (1px white INVENTORY_BORDER, zero padding, transparent interior) sits flush
@@ -170,24 +138,12 @@ public final class StorageInfiniteResourcesWindow {
 
         StorageInfiniteResourcesWindow handle = new StorageInfiniteResourcesWindow(
             window,
-            titleLabel,
             scrollBar,
             slots,
             footerLabel
         );
-
-        closeBtn.setOnClick(e -> {
-            if (e.button == 0) {
-                handle.close();
-            }
-        });
+        window.onOpen(handle::renderPage);
         scrollBar.onScroll(ignored -> handle.renderPage());
-
-        // Block clicks from passing through the floating window to slots underneath.
-        window.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-            e.hasHandler = true;
-            e.stopPropagation();
-        });
 
         return handle;
     }
@@ -197,7 +153,7 @@ public final class StorageInfiniteResourcesWindow {
     }
 
     public void updateKeys(Component title, List<AEKey> keys) {
-        this.titleLabel.setText(title);
+        window.setTitle(title);
         List<ResourceEntry> entries = new ArrayList<>(keys.size());
         for (AEKey key : keys) {
             entries.add(new ResourceEntry(key, null));
@@ -206,7 +162,7 @@ public final class StorageInfiniteResourcesWindow {
     }
 
     public void updateSingularityEntries(Component title, List<ResourceEntry> entries) {
-        this.titleLabel.setText(title);
+        window.setTitle(title);
         updateEntriesInternal(entries, true);
     }
 
@@ -248,22 +204,23 @@ public final class StorageInfiniteResourcesWindow {
         }
     }
 
-    public UIElement element() {
+    public EcoFloatingWindow window() {
         return window;
     }
 
+    public UIElement element() {
+        return window.element();
+    }
+
     public void open() {
-        open = true;
-        renderPage();
-        window.layout(l -> l.display(TaffyDisplay.FLEX));
+        window.open();
     }
 
     public void close() {
-        open = false;
-        window.layout(l -> l.display(TaffyDisplay.NONE));
+        window.close();
     }
 
     public boolean isOpen() {
-        return open;
+        return window.isOpen();
     }
 }

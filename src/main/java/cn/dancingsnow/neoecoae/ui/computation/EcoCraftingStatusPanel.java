@@ -17,6 +17,7 @@ import cn.dancingsnow.neoecoae.ui.kit.EcoFilterSlot;
 import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
 import cn.dancingsnow.neoecoae.ui.kit.EcoSideBar;
+import cn.dancingsnow.neoecoae.ui.kit.EcoSideDrawer;
 import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip;
 import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.Badge;
 import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.Segment;
@@ -257,15 +258,15 @@ public final class EcoCraftingStatusPanel {
         );
         cpuGrid.root().layout(l -> l.marginTop(4));
 
-        UIElement cpuDrawer = EcoLayout.column(cpuHeaderLabel, cpuGrid.root())
-            .addClass("eco-status-cpu-drawer")
-            .layout(l -> l
-                .positionType(TaffyPosition.ABSOLUTE)
-                .left(-(CPU_DRAWER_WIDTH - 2))
-                .top(0)
-                .width(CPU_DRAWER_WIDTH)
-                .height(CPU_DRAWER_HEIGHT));
-        cpuDrawer.setOverflowVisible(true);
+        EcoSideDrawer cpuDrawer = EcoSideDrawer.left(
+            "eco-status-cpu-drawer",
+            CPU_DRAWER_WIDTH,
+            CPU_DRAWER_HEIGHT,
+            true,
+            true,
+            cpuHeaderLabel,
+            cpuGrid.root()
+        );
 
         // ---------------------------------------------------------------------
         // Right-Docked Dispatch Progress Drawer (103 x 161 at left PANEL_WIDTH - 2)
@@ -314,15 +315,15 @@ public final class EcoCraftingStatusPanel {
         );
         dispatchGrid.root().layout(l -> l.marginTop(4));
 
-        UIElement dispatchDrawer = EcoLayout.column(drawerHeaderRow, dispatchGrid.root())
-            .addClass("eco-status-dispatch-drawer")
-            .layout(l -> l
-                .positionType(TaffyPosition.ABSOLUTE)
-                .left(PANEL_WIDTH - 2)
-                .top(0)
-                .width(DRAWER_WIDTH)
-                .height(DRAWER_HEIGHT)
-                .display(TaffyDisplay.NONE));
+        EcoSideDrawer dispatchDrawer = EcoSideDrawer.right(
+            "eco-status-dispatch-drawer",
+            PANEL_WIDTH,
+            DRAWER_WIDTH,
+            DRAWER_HEIGHT,
+            false,
+            drawerHeaderRow,
+            dispatchGrid.root()
+        );
 
         refreshStatusGridRef[0] = () -> statusGrid.setItems(stateRef.get().entries());
         refreshDrawerRef[0] = () -> {
@@ -354,26 +355,20 @@ public final class EcoCraftingStatusPanel {
             ? EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/computation_system.md")
             : EcoSideBar.createGuideButton();
 
-        Button drawerToggleBtn = EcoSideBar.createIconButton("eco-icon-cpu-selector-closed");
-        drawerToggleBtn.setOnClick(e -> {
-            if (e.button != 0) {
-                return;
-            }
-            boolean next = !drawerOpen.get();
-            drawerOpen.set(next);
-            if (!next) {
-                filterKeyRef.set(null);
-            }
-            dispatchDrawer.layout(l -> l.display(next ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
-            UIElement icon = EcoSideBar.iconChild(drawerToggleBtn);
-            icon.removeClass(next ? "eco-icon-cpu-selector-closed" : "eco-icon-cpu-selector-open");
-            icon.addClass(next ? "eco-icon-cpu-selector-open" : "eco-icon-cpu-selector-closed");
-            setDrawerRpc.send(next);
-            refreshStatusGridRef[0].run();
-            if (next) {
-                refreshDrawerRef[0].run();
-            }
-        });
+        Button drawerToggleBtn = EcoSideBar.createDrawerToggleButton();
+        dispatchDrawer
+            .bindToggleButton(drawerToggleBtn)
+            .onToggle(next -> {
+                drawerOpen.set(next);
+                if (!next) {
+                    filterKeyRef.set(null);
+                }
+                setDrawerRpc.send(next);
+                refreshStatusGridRef[0].run();
+                if (next) {
+                    refreshDrawerRef[0].run();
+                }
+            });
         drawerToggleBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
             Snapshot s = stateRef.get();
             event.hoverTooltips = EcoTooltip.builder()
@@ -393,27 +388,15 @@ public final class EcoCraftingStatusPanel {
                 .toHoverTooltips();
         });
 
-        Button backBtn = EcoSideBar.createIconButton("eco-icon-back");
-        backBtn.layout(l -> l
-            .positionType(TaffyPosition.ABSOLUTE)
-            .right(5)
-            .top(-7)
-            .width(18)
-            .height(20)
-            .paddingAll(0)
-            .display(TaffyDisplay.NONE));
-        backBtn.setOnClick(e -> {
-            if (e.button == 0) {
-                returnRpc.send();
-            }
-        });
-        backBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
-            Component.translatable("gui.neoecoae.craft_status.return_terminal")
-        ));
+        Button backBtn = EcoSideBar.createBackButton(
+            Component.translatable("gui.neoecoae.craft_status.return_terminal"),
+            returnRpc::send
+        );
+        backBtn.layout(l -> l.display(TaffyDisplay.NONE));
 
-        cpuDrawer.addChild(EcoSideBar.leftButtons(List.of(guideBtn, drawerToggleBtn)));
-        root.addChild(cpuDrawer);
-        root.addChild(dispatchDrawer);
+        cpuDrawer.element().addChild(EcoSideBar.leftButtons(List.of(guideBtn, drawerToggleBtn)));
+        root.addChild(cpuDrawer.element());
+        root.addChild(dispatchDrawer.element());
         root.addChild(backBtn);
 
         // ---------------------------------------------------------------------

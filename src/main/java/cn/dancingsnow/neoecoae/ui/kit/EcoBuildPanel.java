@@ -18,7 +18,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.lowdraglib2.gui.util.WindowDragHelper;
 import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
@@ -75,6 +74,17 @@ public final class EcoBuildPanel {
         List<VariantOption> variants,
         Runnable onBuildCompleted
     ) {
+        return createWindow(title, player, controllerPos, frontFacingSupplier, variants, onBuildCompleted).element();
+    }
+
+    public static EcoFloatingWindow createWindow(
+        Component title,
+        Player player,
+        BlockPos controllerPos,
+        Supplier<Direction> frontFacingSupplier,
+        List<VariantOption> variants,
+        Runnable onBuildCompleted
+    ) {
         if (variants.isEmpty()) {
             throw new IllegalArgumentException("EcoBuildPanel requires at least one VariantOption");
         }
@@ -111,16 +121,15 @@ public final class EcoBuildPanel {
         List<BlockPos> currentConflicts = new ArrayList<>();
         List<BlockPos> currentUnloaded = new ArrayList<>();
 
-        UIElement window = EcoLayout.column()
-            .addClass("panel_bg")
-            .addClass("eco-builder-window")
-            .layout(l -> l
-                .positionType(TaffyPosition.ABSOLUTE)
-                .left(0)
-                .top(-8)
-                .width(176)
-                .display(TaffyDisplay.NONE));
-        window.setOverflowVisible(true);
+        EcoFloatingWindow floatingWindow = EcoFloatingWindow.builder(title)
+            .windowClass("eco-builder-window")
+            .position(0, -8)
+            .width(176)
+            .titleLayout(136, 1)
+            .headerSize(142, 11)
+            .closeTooltip(Component.translatable("gui.neoecoae.builder.close").withStyle(ChatFormatting.WHITE))
+            .build();
+        UIElement window = floatingWindow.element();
 
         // Server-authoritative build RPC: bit-packed (variantIdx:8 | repeats:16 | mirrored:1)
         RPCEmitter buildRpc = window.addRPCEvent(RPCEventBuilder.simple(Integer.class, packed -> {
@@ -154,31 +163,6 @@ public final class EcoBuildPanel {
                 serverPlayer.closeContainer();
             }
         }));
-
-        // 1. Header bar + top-right AE2 Back button (matching AE2/legacy floating builder chrome)
-        TextElement titleLabel = new TextElement();
-        titleLabel.setText(title);
-        titleLabel.addClass("eco-title");
-        titleLabel.layout(l -> l.width(136).marginLeft(1).height(10));
-
-        UIElement titleBar = EcoLayout.row(titleLabel)
-            .layout(l -> l.width(162).height(11).alignItems(AlignItems.CENTER));
-        window.addChild(titleBar);
-        WindowDragHelper.setDragMove(titleBar, window, e -> true, e -> {});
-
-        Button closeBtn = EcoSideBar.createIconButton("eco-icon-back");
-        closeBtn.layout(l -> l
-            .positionType(TaffyPosition.ABSOLUTE)
-            .right(5)
-            .top(-7)
-            .width(18)
-            .height(20)
-            .paddingAll(0));
-        closeBtn.setOnClick(e -> window.layout(l -> l.display(TaffyDisplay.NONE)));
-        closeBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
-            Component.translatable("gui.neoecoae.builder.close").withStyle(ChatFormatting.WHITE)
-        ));
-        window.addChild(closeBtn);
 
         // 2. 3D Preview Viewport (162x92; strictly client-only TrackedDummyWorld + Scene)
         UIElement sceneHost = new UIElement().layout(l -> l.width(158).height(88));
@@ -538,7 +522,7 @@ public final class EcoBuildPanel {
         }
 
         refreshAll.run();
-        return window;
+        return floatingWindow;
     }
 
     private static @Nullable Integer detectCurrentRepeats(

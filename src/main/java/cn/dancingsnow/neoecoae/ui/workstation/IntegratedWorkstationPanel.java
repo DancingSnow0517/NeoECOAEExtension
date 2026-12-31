@@ -7,6 +7,7 @@ import cn.dancingsnow.neoecoae.block.entity.workstation.IntegratedWorkingStation
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationStructures;
 import cn.dancingsnow.neoecoae.ui.kit.EcoBuildPanel;
+import cn.dancingsnow.neoecoae.ui.kit.EcoFloatingWindow;
 import cn.dancingsnow.neoecoae.ui.kit.EcoFluidTank;
 import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
@@ -25,7 +26,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.ItemSlot;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.lowdraglib2.gui.util.WindowDragHelper;
 import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
@@ -58,8 +58,9 @@ public final class IntegratedWorkstationPanel {
             .addClass("eco-panel-root");
         root.setOverflowVisible(true);
 
-        UIElement outputSidesWindow = buildOutputSidesWindow();
-        UIElement builderWindow = EcoBuildPanel.createFloatingWindow(
+        EcoFloatingWindow.Group modalGroup = new EcoFloatingWindow.Group();
+        EcoFloatingWindow outputSidesWindow = modalGroup.register(buildOutputSidesWindow());
+        EcoFloatingWindow builderWindow = modalGroup.register(EcoBuildPanel.createWindow(
             Component.translatable("gui.neoecoae.builder.title"),
             player,
             vm.blockPosition(),
@@ -79,7 +80,7 @@ public final class IntegratedWorkstationPanel {
                 )
             ),
             vm::tryFormLargeMultiblock
-        );
+        ));
 
         // 1. Machine title
         root.addChild(new TextElement()
@@ -150,8 +151,8 @@ public final class IntegratedWorkstationPanel {
         if (networkTool != null) {
             root.addChild(EcoPlayerInventory.createNetworkToolbox(networkTool));
         }
-        root.addChild(outputSidesWindow);
-        root.addChild(builderWindow);
+        root.addChild(outputSidesWindow.element());
+        root.addChild(builderWindow.element());
         return root;
     }
 
@@ -183,9 +184,13 @@ public final class IntegratedWorkstationPanel {
         return button;
     }
 
-    private Button buildOutputPanelButton(UIElement outputWindow) {
+    private Button buildOutputPanelButton(EcoFloatingWindow outputWindow) {
         Button button = EcoSideBar.createIconButton("eco-icon-outputs");
-        button.setOnClick(e -> outputWindow.layout(layout -> layout.display(TaffyDisplay.FLEX)));
+        button.setOnClick(e -> {
+            if (e.button == 0) {
+                outputWindow.toggle();
+            }
+        });
         button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
             Component.translatable("gui.neoecoae.integrated_working_station.allow_outputs")
                 .withStyle(ChatFormatting.WHITE)
@@ -193,9 +198,13 @@ public final class IntegratedWorkstationPanel {
         return button;
     }
 
-    private Button buildAutoBuilderButton(UIElement builderWindow) {
+    private Button buildAutoBuilderButton(EcoFloatingWindow builderWindow) {
         Button button = EcoSideBar.createIconButton("eco-icon-builder");
-        button.setOnClick(e -> builderWindow.layout(layout -> layout.display(TaffyDisplay.FLEX)));
+        button.setOnClick(e -> {
+            if (e.button == 0) {
+                builderWindow.toggle();
+            }
+        });
         button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
             Component.translatable("gui.neoecoae.builder.title").withStyle(ChatFormatting.WHITE),
             Component.translatable("gui.neoecoae.builder.open_hint").withStyle(ChatFormatting.GRAY)
@@ -203,50 +212,18 @@ public final class IntegratedWorkstationPanel {
         return button;
     }
 
-    private UIElement buildOutputSidesWindow() {
-        UIElement window = EcoLayout.column()
-            .addClass("panel_bg")
-            .addClass("eco-output-sides-window")
-            .layout(layout -> layout
-                .positionType(TaffyPosition.ABSOLUTE)
-                .left(33)
-                .top(20)
-                .width(112)
-                .display(TaffyDisplay.NONE));
-        window.setOverflowVisible(true);
-
-        // Draggable title bar stopping short of the border-docked AE2 Back button
-        TextElement titleLabel = new TextElement();
-        titleLabel.setText("gui.neoecoae.integrated_working_station.allow_outputs", true);
-        titleLabel.addClass("eco-title");
-        titleLabel.layout(l -> l.width(76).height(10));
-
-        UIElement titleBar = EcoLayout.row(titleLabel)
-            .layout(layout -> layout
-                .width(76)
-                .height(10)
-                .alignItems(AlignItems.CENTER));
-        window.addChild(titleBar);
-        WindowDragHelper.setDragMove(titleBar, window, e -> true, e -> {});
-
-        // AE2-style Back button docked half-protruding across the top-right panel border
-        Button closeBtn = EcoSideBar.createIconButton("eco-icon-back");
-        closeBtn.layout(l -> l
-            .positionType(TaffyPosition.ABSOLUTE)
-            .right(5)
-            .top(-7)
-            .width(18)
-            .height(20)
-            .paddingAll(0));
-        closeBtn.setOnClick(e -> {
-            if (e.button == 0) {
-                window.layout(layout -> layout.display(TaffyDisplay.NONE));
-            }
-        });
-        closeBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
-            Component.translatable("gui.neoecoae.storage.host.infinite_window.close").withStyle(ChatFormatting.WHITE)
-        ));
-        window.addChild(closeBtn);
+    private EcoFloatingWindow buildOutputSidesWindow() {
+        EcoFloatingWindow window = EcoFloatingWindow.builder(
+            Component.translatable("gui.neoecoae.integrated_working_station.allow_outputs")
+        )
+            .windowClass("eco-output-sides-window")
+            .position(33, 20)
+            .width(112)
+            .titleLayout(76, 0)
+            .headerSize(76, 10)
+            .closeTooltip(Component.translatable("gui.neoecoae.storage.host.infinite_window.close")
+                .withStyle(ChatFormatting.WHITE))
+            .build();
 
         // Compact 3x3 relative-side grid (20px buttons + 2px gaps = 64x64)
         UIElement grid = new UIElement().layout(layout -> layout
@@ -268,11 +245,6 @@ public final class IntegratedWorkstationPanel {
         grid.addChild(sideToggleCell(RelativeSide.BACK, "3", "3", "gui.neoecoae.relative_side.back"));
         window.addChild(grid);
 
-        // Block clicks from passing through the floating window to slots underneath.
-        window.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-            e.hasHandler = true;
-            e.stopPropagation();
-        });
         return window;
     }
 

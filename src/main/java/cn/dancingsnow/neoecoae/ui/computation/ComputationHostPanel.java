@@ -16,10 +16,12 @@ import cn.dancingsnow.neoecoae.crafting.EcoCraftingFrequency;
 import cn.dancingsnow.neoecoae.integration.xei.EcoXeiSupport;
 import cn.dancingsnow.neoecoae.ui.kit.EcoBuildPanel;
 import cn.dancingsnow.neoecoae.ui.kit.EcoCardGrid;
+import cn.dancingsnow.neoecoae.ui.kit.EcoFloatingWindow;
 import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
 import cn.dancingsnow.neoecoae.ui.kit.EcoPlayerInventory;
 import cn.dancingsnow.neoecoae.ui.kit.EcoSideBar;
+import cn.dancingsnow.neoecoae.ui.kit.EcoSideDrawer;
 import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip;
 import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.Badge;
 import cn.dancingsnow.neoecoae.util.EcoHostFormat;
@@ -650,10 +652,15 @@ public final class ComputationHostPanel {
         drawerHeader.addClass("eco-title");
         drawerHeader.layout(l -> l.width(jobGrid.totalWidth()).height(10));
 
-        UIElement cpuDrawer = EcoLayout.column(drawerHeader, jobGrid.root())
-            .addClass("eco-computation-cpu-drawer")
-            .layout(l -> l.positionType(TaffyPosition.ABSOLUTE)
-                .left(PANEL_WIDTH - 2).top(0).width(DRAWER_WIDTH).height(DRAWER_HEIGHT).display(TaffyDisplay.NONE));
+        EcoSideDrawer cpuDrawer = EcoSideDrawer.right(
+            "eco-computation-cpu-drawer",
+            PANEL_WIDTH,
+            DRAWER_WIDTH,
+            DRAWER_HEIGHT,
+            false,
+            drawerHeader,
+            jobGrid.root()
+        );
 
         Runnable refreshDrawer = () -> {
             List<ActiveJobInfo> jobs = snapshotRef.get().jobs();
@@ -683,8 +690,8 @@ public final class ComputationHostPanel {
             return lines;
         });
 
-        UIElement builderWindow = (host != null && player != null)
-            ? EcoBuildPanel.createFloatingWindow(
+        EcoFloatingWindow builderWindow = (host != null && player != null)
+            ? EcoBuildPanel.createWindow(
                 Component.translatable("gui.neoecoae.builder.title"),
                 player,
                 host.getBlockPos(),
@@ -699,12 +706,11 @@ public final class ComputationHostPanel {
             : null;
 
         Button builderBtn = EcoSideBar.createIconButton("eco-icon-builder");
-        Button jobsBtn = EcoSideBar.createIconButton("eco-icon-cpu-selector-closed");
+        Button jobsBtn = EcoSideBar.createDrawerToggleButton();
 
         builderBtn.setOnClick(e -> {
-            if (builderWindow != null) {
-                boolean open = builderWindow.isDisplayed();
-                builderWindow.layout(l -> l.display(open ? TaffyDisplay.NONE : TaffyDisplay.FLEX));
+            if (builderWindow != null && e.button == 0) {
+                builderWindow.toggle();
             }
         });
         builderBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
@@ -774,21 +780,14 @@ public final class ComputationHostPanel {
             );
         });
 
-        jobsBtn.setOnClick(e -> {
-            boolean show = !cpuDrawer.isDisplayed();
-            cpuDrawer.layout(l -> l.display(show ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
-            rightInfoTab.layout(l -> l.display(show ? TaffyDisplay.NONE : TaffyDisplay.FLEX));
-            UIElement icon = EcoSideBar.iconChild(jobsBtn);
-            setClassGroup(
-                icon,
-                show ? "eco-icon-cpu-selector-open" : "eco-icon-cpu-selector-closed",
-                "eco-icon-cpu-selector-closed",
-                "eco-icon-cpu-selector-open"
-            );
-            if (show) {
-                refreshDrawer.run();
-            }
-        });
+        cpuDrawer
+            .bindToggleButton(jobsBtn)
+            .onToggle(show -> {
+                rightInfoTab.layout(l -> l.display(show ? TaffyDisplay.NONE : TaffyDisplay.FLEX));
+                if (show) {
+                    refreshDrawer.run();
+                }
+            });
         jobsBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
             Component.translatable("gui.neoecoae.computation.ui.jobs_toggle").withStyle(ChatFormatting.WHITE),
             Component.translatable("gui.neoecoae.computation.ui.jobs_toggle_hint").withStyle(ChatFormatting.GRAY)
@@ -805,10 +804,10 @@ public final class ComputationHostPanel {
             jobsBtn
         )));
         if (builderWindow != null) {
-            root.addChild(builderWindow);
+            root.addChild(builderWindow.element());
         }
         root.addChild(rightInfoTab);
-        root.addChild(cpuDrawer);
+        root.addChild(cpuDrawer.element());
 
         // ---------------------------------------------------------------------
         // Live Snapshot Refresh + Open-UI Binding
