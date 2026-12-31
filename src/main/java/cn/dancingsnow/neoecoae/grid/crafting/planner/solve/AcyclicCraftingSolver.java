@@ -98,8 +98,10 @@ public final class AcyclicCraftingSolver {
             consumeLiteStock(state, key, inputsByPattern);
             consumeLiteCredit(state, key);
             requested = state.provenance.pendingAmount(key);
-            if (requested.isZero()) continue;
-            if (pattern == null) continue;
+            // Wait for late byproducts before requesting the remaining amount from emitters.
+            if (requested.isZero() || pattern == null || network.emittable().contains(key)) {
+                continue;
+            }
             if (!pattern.fastSupported()) {
                 state.unsupported.add(key);
                 continue;
@@ -131,8 +133,7 @@ public final class AcyclicCraftingSolver {
                 pending.add(input.key());
             }
         }
-        // Late credits can close a previously missing leaf without another expansion. Demand still left after
-        // the bounded supplement remains missing; no alternative producer or unbounded fixed-point pass is tried.
+        // Settle each key once after crediting all fixed-route outputs.
         for (AEKey key : state.demand.keySet()) {
             cancellation.checkpoint();
             consumeLiteStock(state, key, inputsByPattern);
@@ -140,6 +141,9 @@ public final class AcyclicCraftingSolver {
             PlannerAmount remaining = state.provenance.pendingAmount(key);
             // Special tool acquisition also registers its leaf demand. This is the final unpaid
             // balance, not a new deficit.
+            if (remaining.signum() > 0 && emitIfAvailable(network, state, key, remaining)) {
+                remaining = PlannerAmount.ZERO;
+            }
             state.missing.set(key, remaining);
         }
         addTrace(network, state, goalAmount, trace);
@@ -155,6 +159,15 @@ public final class AcyclicCraftingSolver {
         trace.addDiagnostic(new PlannerDiagnostic(PlannerDiagnostic.Code.FAST_DAG,
             "Lite crafting: one fixed producer per material, joint-output credit, at most one supplemental expansion"));
         return new Outcome(state.missing.isEmpty() ? PlanningStatus.SUCCESS : PlanningStatus.MISSING_ITEMS, state, trace);
+    }
+
+    private static boolean emitIfAvailable(CompiledNetwork network, SolveState state, AEKey key, PlannerAmount amount) {
+        if (!network.emittable().contains(key)) {
+            return false;
+        }
+        addCounter(state.emitted, key, amount);
+        state.provenance.allocatePending(key, key, MaterialSource.Emitted.INSTANCE, amount);
+        return true;
     }
 
     private static void consumeLiteCredit(SolveState state, AEKey key) {
@@ -857,9 +870,7 @@ public final class AcyclicCraftingSolver {
                 requested = requested.subtract(crafted);
             }
             if (requested.isZero()) continue;
-            if (network.emittable().contains(key)) {
-                addCounter(state.emitted, key, requested);
-                state.provenance.allocatePending(key, key, MaterialSource.Emitted.INSTANCE, requested);
+            if (emitIfAvailable(network, state, key, requested)) {
                 continue;
             }
             List<CompiledPattern> fast = network.fastProducersOf(key);
