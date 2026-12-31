@@ -13,8 +13,9 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.SupplyAll
 import com.y271727uy.computatio.api.amount.PlannerAmount;
 import com.y271727uy.computatio.api.graph.Graphs;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -57,21 +58,22 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
         // A pattern used by a solved cycle owns its entire AE2 aggregate counter, including any additional DAG
         // demand for the same physical pattern. Once the concrete witness has run, the cycle phase deliberately
         // permits that aggregate remainder.
-        PatternIndex cycleOwnedPatterns = new PatternIndex();
-        for (ComponentPlanningResult component : components) {
-            if (component.type() != ComponentPlanningResult.Type.CYCLIC) continue;
-            if (!ECOExecutionRequirement.componentIsExecutableCycle(component)) continue;
-            for (IPatternDetails source : component.executionPatterns()) {
-                IPatternDetails executable = executableTasks.executablePattern(source);
-                if (executable != null && !cycleOwnedPatterns.containsPhysicalPattern(executable)) {
-                    cycleOwnedPatterns.add(executable);
+        int maxComponentId = components.isEmpty() ? -1 : Integer.MIN_VALUE;
+        for (var component : components) {
+            maxComponentId = Math.max(maxComponentId, component.componentId());
+            if (!ECOExecutionRequirement.componentIsExecutableCycle(component)) {
+                continue;
+            }
+            for (var source : component.executionPatterns()) {
+                var executable = executableTasks.executablePattern(source);
+                if (executable != null) {
+                    executableTasks.byInstance.get(executable).cycleOwned = true;
                 }
             }
         }
 
         var phases = new ArrayList<ComponentExecutionPhase>();
-        int syntheticId = components.stream().mapToInt(ComponentPlanningResult::componentId).max().orElse(-1) + 1;
-        PatternIndex assignedPatterns = new PatternIndex();
+        int syntheticId = maxComponentId + 1;
         for (int id : executionOrder) {
             var c = byId.get(id);
             if (c == null) continue;
@@ -79,40 +81,41 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
                     && !ECOExecutionRequirement.componentIsExecutableCycle(c)) continue;
             Type type = ECOExecutionRequirement.componentIsDynamic(c) ? Type.DYNAMIC_CYCLE
                 : c.type() == ComponentPlanningResult.Type.CYCLIC ? Type.CYCLE : Type.DAG;
-            Set<IPatternDetails> patterns = new LinkedHashSet<>();
-            for (IPatternDetails source : c.executionPatterns()) {
-                IPatternDetails executable = executableTasks.executablePattern(source);
-                if (executable == null || assignedPatterns.containsPhysicalPattern(executable)) {
+            // Attribution can order a local tool producer and its consumer independently.
+            // Solved cycles remain atomic so their witness and seed contracts stay intact.
+            boolean splitDag = type == Type.DAG && provenance != null;
+            var patterns = new LinkedHashSet<IPatternDetails>();
+            for (var source : c.executionPatterns()) {
+                var executable = executableTasks.executablePattern(source);
+                if (executable == null) {
                     continue;
                 }
-                if (type == Type.DAG && cycleOwnedPatterns.containsPhysicalPattern(executable)) {
+                var physical = executableTasks.byInstance.get(executable);
+                if (physical.assigned || type == Type.DAG && physical.cycleOwned) {
                     continue;
                 }
-                patterns.add(executable);
-                assignedPatterns.add(executable);
+                physical.assigned = true;
+                if (!patterns.add(executable)) {
+                    continue;
+                }
+                if (provenance != null || type == Type.CYCLE) {
+                    executableTasks.registerPhase(executable, phases.size());
+                }
+                if (splitDag) {
+                    int componentId = patterns.size() == 1 ? id : syntheticId++;
+                    phases.add(new ComponentExecutionPhase(componentId, type, Set.of(executable), List.of()));
+                }
             }
-            if (patterns.isEmpty()) continue;
-
-            // A structural DAG component may also own locally resolved tool/catalyst producers.
-            // With exact attribution, each physical task needs its own phase: a dependency between
-            // two such tasks is not a self-loop, and an outside task may need to run between them.
-            // Keep solved cycles atomic so their witness and seed contracts remain intact.
-            if (type == Type.DAG && provenance != null) {
-                boolean first = true;
-                for (IPatternDetails pattern : patterns) {
-                    phases.add(new ComponentExecutionPhase(first ? id : syntheticId++, type,
-                        Set.of(pattern), List.of()));
-                    first = false;
-                }
+            if (patterns.isEmpty() || splitDag) {
                 continue;
             }
 
-            List<IPatternDetails> witness = new ArrayList<>();
+            var witness = new ArrayList<IPatternDetails>();
             if (type == Type.CYCLE && c.cycleResult() != null) {
-                PatternIndex phasePatterns = PatternIndex.from(patterns);
+                Integer phaseIndex = phases.size();
                 for (var firing : c.cycleResult().executionWitness()) {
                     var executable = executableTasks.executablePattern(firing.pattern().details());
-                    if (executable == null || !phasePatterns.containsPhysicalPattern(executable)) {
+                    if (executable == null || !phaseIndex.equals(executableTasks.byInstance.get(executable).phase)) {
                         throw new IllegalStateException("Cycle witness contains a pattern absent from the executable plan");
                     }
                     witness.add(executable);
@@ -121,18 +124,24 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
             phases.add(new ComponentExecutionPhase(id, type, patterns, witness));
         }
 
-        var unassigned = executableTasks.entries.stream()
-                .filter(pattern -> !assignedPatterns.containsPhysicalPattern(pattern))
-                .toList();
-        if (!unassigned.isEmpty() && provenance == null) {
+        int missing = 0;
+        for (var pattern : executableTasks.entries) {
+            if (executableTasks.byInstance.get(pattern).assigned) {
+                continue;
+            }
+            if (provenance == null) {
+                missing++;
+            } else {
+                executableTasks.registerPhase(pattern, phases.size());
+                phases.add(new ComponentExecutionPhase(syntheticId++, Type.DAG, Set.of(pattern), List.of()));
+            }
+        }
+        if (missing > 0) {
             throw new IllegalStateException(
-                    "Execution schedule does not cover " + unassigned.size() + " planned pattern(s)"
+                    "Execution schedule does not cover " + missing + " planned pattern(s)"
             );
         }
-        for (var pattern : unassigned) {
-            phases.add(new ComponentExecutionPhase(syntheticId++, Type.DAG, Set.of(pattern), List.of()));
-        }
-        return orderByExecutableDependencies(phases, provenance);
+        return orderByExecutableDependencies(phases, provenance, executableTasks);
     }
 
     /**
@@ -142,69 +151,74 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
      */
     private static ECOExecutionSchedule orderByExecutableDependencies(
             List<ComponentExecutionPhase> phases,
-            @Nullable ExecutionProvenance provenance
+            @Nullable ExecutionProvenance provenance,
+            PatternIndex patterns
     ) {
-        List<Set<Integer>> outgoing = new ArrayList<>(phases.size());
-        for (int i = 0; i < phases.size(); i++) {
-            outgoing.add(new LinkedHashSet<>());
-        }
-        collectDependencies(phases, provenance, outgoing, null);
+        var edges = new PhaseEdges(phases.size());
+        collectDependencies(phases, provenance, patterns, edges);
 
-        // Kahn with the lowest ready phase index first; outgoing sets hold each dependency once.
-        List<Integer> phaseIndices = IntStream.range(0, phases.size()).boxed().toList();
-        Graphs.TopologicalOrder<Integer> sorted = Graphs.topologicalSort(phaseIndices, outgoing::get,
-            Comparator.naturalOrder());
-        List<Integer> orderedIndices = sorted.order();
-        List<ComponentExecutionPhase> ordered = new ArrayList<>(phases.size());
-        for (int phaseIndex : orderedIndices) ordered.add(phases.get(phaseIndex));
-        if (!sorted.acyclic()) {
-            // Only failed plans need the material and source text for each edge.
-            Map<PhaseDependency, Set<String>> edgeKeys = new LinkedHashMap<>();
-            collectDependencies(phases, provenance, outgoing, edgeKeys);
-            String cycles = describeResidualCycles(phases, outgoing, edgeKeys, orderedIndices);
-            throw new IllegalStateException(
-                "Final executable pattern dependencies contain a cycle outside a solved cycle phase: " + cycles);
-        }
-        int[] remapped = new int[phases.size()];
-        for (int i = 0; i < orderedIndices.size(); i++) remapped[orderedIndices.get(i)] = i;
-        List<PhaseDependency> dependencies = new ArrayList<>();
-        for (int producer = 0; producer < outgoing.size(); producer++) {
-            for (int consumer : outgoing.get(producer)) {
-                dependencies.add(new PhaseDependency(remapped[producer], remapped[consumer]));
+        // With only forward edges, the lowest ready index is always the next original phase.
+        int[] remapped = null;
+        var ordered = phases;
+        if (edges.needsReordering) {
+            var phaseIndices = IntStream.range(0, phases.size()).boxed().toList();
+            var sorted = Graphs.topologicalSort(phaseIndices, edges.outgoing::get, Comparator.naturalOrder());
+            if (!sorted.acyclic()) {
+                // Only failed plans need the material and source text for each edge.
+                edges.edgeKeys = new LinkedHashMap<>();
+                collectDependencies(phases, provenance, patterns, edges);
+                String cycles = describeResidualCycles(phases, edges.outgoing, edges.edgeKeys, sorted.remaining());
+                throw new IllegalStateException(
+                        "Final executable pattern dependencies contain a cycle outside a solved cycle phase: " + cycles
+                );
+            }
+
+            ordered = new ArrayList<>(phases.size());
+            remapped = new int[phases.size()];
+            for (int phaseIndex : sorted.order()) {
+                remapped[phaseIndex] = ordered.size();
+                ordered.add(phases.get(phaseIndex));
             }
         }
-        dependencies.sort(java.util.Comparator.comparingInt(PhaseDependency::consumerPhase)
-            .thenComparingInt(PhaseDependency::producerPhase));
-        validateScheduleTopology(dependencies);
+
+        var dependencies = new ArrayList<PhaseDependency>();
+        for (int producer = 0; producer < phases.size(); producer++) {
+            for (int consumer : edges.outgoing.get(producer)) {
+                var edge = remapped == null ? new PhaseDependency(producer, consumer)
+                        : new PhaseDependency(remapped[producer], remapped[consumer]);
+                if (edge.producerPhase() >= edge.consumerPhase()) {
+                    throw new IllegalStateException(
+                            "Executable dependency is not in supplier-to-consumer order: " + edge
+                    );
+                }
+                dependencies.add(edge);
+            }
+        }
+        dependencies.sort(Comparator.comparingInt(PhaseDependency::consumerPhase)
+                .thenComparingInt(PhaseDependency::producerPhase));
         return new ECOExecutionSchedule(ordered, dependencies);
     }
 
     private static void collectDependencies(
             List<ComponentExecutionPhase> phases,
             @Nullable ExecutionProvenance provenance,
-            List<Set<Integer>> outgoing,
-            @Nullable Map<PhaseDependency, Set<String>> edgeKeys
+            PatternIndex patterns,
+            PhaseEdges edges
     ) {
         if (provenance == null) {
-            collectLegacyDependencies(phases, outgoing, edgeKeys);
+            collectLegacyDependencies(phases, edges);
             return;
         }
 
-        var phaseOfPattern = new PatternIndex();
-        Map<Integer, Integer> phaseOfComponent = new LinkedHashMap<>();
-        for (int index = 0; index < phases.size(); index++) {
-            var phase = phases.get(index);
-            phaseOfComponent.put(phase.componentId(), index);
-            for (var pattern : phase.patternSet()) {
-                // Validate every executable pattern even when no allocation refers to it.
-                if (edgeKeys == null) {
+        if (edges.edgeKeys == null) {
+            for (int index = 0; index < phases.size(); index++) {
+                var phase = phases.get(index);
+                patterns.phaseByComponent.put(phase.componentId(), index);
+                for (var pattern : phase.patternSet()) {
+                    // Validate every executable pattern even when no allocation refers to it.
                     semantic(pattern);
                 }
-                phaseOfPattern.registerPhase(pattern, index);
             }
-        }
-
-        if (edgeKeys == null) {
             provenance.requireComplete();
         }
         for (var allocation : provenance.allocations()) {
@@ -215,8 +229,8 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
             var source = allocation.source();
             boolean boundary = demand.kind() == MaterialDemand.Kind.CYCLE_BOUNDARY;
             Integer consumer = boundary
-                    ? phaseOfComponent.get(demand.componentId())
-                    : phaseOfPattern.matchingPhase(demand.consumer());
+                    ? patterns.phaseByComponent.get(demand.componentId())
+                    : patterns.matchingPhase(demand.consumer());
             if (consumer == null) {
                 // A stock-satisfied cycle has no executable phase.
                 if (boundary && (source instanceof MaterialSource.Stock || source instanceof MaterialSource.Emitted)) {
@@ -227,9 +241,9 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
 
             Integer producer;
             if (source instanceof MaterialSource.PatternOutput output) {
-                producer = phaseOfPattern.matchingPhase(output.pattern());
+                producer = patterns.matchingPhase(output.pattern());
             } else if (source instanceof MaterialSource.CycleOutput output) {
-                producer = phaseOfComponent.get(output.componentId());
+                producer = patterns.phaseByComponent.get(output.componentId());
             } else {
                 continue;
             }
@@ -241,16 +255,12 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
                 throw new IllegalStateException("Unresolved selected task self-cycle: demand=" + demand
                         + " allocation=" + allocation);
             }
-            addDependency(outgoing, edgeKeys, producer, consumer, allocation.material(), allocation);
+            edges.add(producer, consumer, allocation.material(), allocation);
         }
     }
 
     /** Without numeric attribution, infer dependencies from real outputs, excluding input remainders. */
-    private static void collectLegacyDependencies(
-            List<ComponentExecutionPhase> phases,
-            List<Set<Integer>> outgoing,
-            @Nullable Map<PhaseDependency, Set<String>> edgeKeys
-    ) {
+    private static void collectLegacyDependencies(List<ComponentExecutionPhase> phases, PhaseEdges edges) {
         Map<AEKey, Set<Integer>> producers = new LinkedHashMap<>();
         Map<AEKey, Set<Integer>> primaryProducers = new LinkedHashMap<>();
         for (int index = 0; index < phases.size(); index++) {
@@ -272,7 +282,7 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
                     var key = input.key();
                     var sources = primaryProducers.getOrDefault(key, producers.getOrDefault(key, Set.of()));
                     for (int producer : sources) {
-                        addDependency(outgoing, edgeKeys, producer, consumer, key, null);
+                        edges.add(producer, consumer, key, null);
                     }
                 }
             }
@@ -280,9 +290,8 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
     }
 
     private static String describeResidualCycles(List<ComponentExecutionPhase> phases, List<Set<Integer>> outgoing,
-            Map<PhaseDependency, Set<String>> edgeKeys, List<Integer> orderedIndices) {
-        Set<Integer> remaining = new LinkedHashSet<>();
-        for (int i = 0; i < phases.size(); i++) if (!orderedIndices.contains(i)) remaining.add(i);
+            Map<PhaseDependency, Set<String>> edgeKeys, List<Integer> residual) {
+        var remaining = new LinkedHashSet<>(residual);
         List<List<Integer>> cycles = Graphs.stronglyConnectedComponents(remaining,
                 node -> outgoing.get(node).stream().filter(remaining::contains).toList()).stream()
             .filter(scc -> scc.size() > 1).toList();
@@ -315,23 +324,33 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
         return text.toString();
     }
 
-    private static void addDependency(
-            List<Set<Integer>> outgoing,
-            @Nullable Map<PhaseDependency, Set<String>> edgeKeys,
-            int producer,
-            int consumer,
-            AEKey key,
-            @Nullable SupplyAllocation allocation
-    ) {
-        if (producer == consumer) {
-            return;
+    private static final class PhaseEdges {
+        private final List<Set<Integer>> outgoing;
+        private boolean needsReordering;
+        private @Nullable Map<PhaseDependency, Set<String>> edgeKeys;
+
+        private PhaseEdges(int phases) {
+            outgoing = new ArrayList<>(Collections.nCopies(phases, Set.of()));
         }
-        if (edgeKeys == null) {
-            outgoing.get(producer).add(consumer);
-        } else {
-            String source = allocation == null ? "legacy" : allocation.toString();
-            edgeKeys.computeIfAbsent(new PhaseDependency(producer, consumer), ignored -> new LinkedHashSet<>())
-                    .add(key + " (" + source + ")");
+
+        private void add(int producer, int consumer, AEKey key, @Nullable SupplyAllocation allocation) {
+            if (producer == consumer) {
+                return;
+            }
+            if (edgeKeys != null) {
+                String source = allocation == null ? "legacy" : allocation.toString();
+                edgeKeys.computeIfAbsent(new PhaseDependency(producer, consumer), ignored -> new LinkedHashSet<>())
+                        .add(key + " (" + source + ")");
+                return;
+            }
+
+            needsReordering |= producer > consumer;
+            var consumers = outgoing.get(producer);
+            if (consumers.isEmpty()) {
+                consumers = new LinkedHashSet<>();
+                outgoing.set(producer, consumers);
+            }
+            consumers.add(consumer);
         }
     }
 
@@ -355,92 +374,74 @@ public record ECOExecutionSchedule(List<ComponentExecutionPhase> phases, List<Ph
         }
     }
 
-    private static void validateScheduleTopology(List<PhaseDependency> dependencies) {
-        for (PhaseDependency dependency : dependencies) {
-            if (dependency.producerPhase() < dependency.consumerPhase()) continue;
-            throw new IllegalStateException("Executable dependency is not in supplier-to-consumer order: "
-                + dependency);
-        }
-    }
-
     /**
-     * Local physical-pattern index used by schedule construction and ordering. Instance lookup is deliberately
-     * separate from identity lookup: AE2 can reconstruct a wrapper instance, while null or unsupported identities
-     * must retain the original instance-only matching semantics.
+     * Positive instances share ownership by physical identity. Keep the original entries in encounter order:
+     * unassigned instances must each get a phase so duplicate ownership cannot silently disappear.
      */
     private static final class PatternIndex {
         private final List<IPatternDetails> entries = new ArrayList<>();
-        private final IdentityHashMap<IPatternDetails, IPatternDetails> byInstance = new IdentityHashMap<>();
-        private final Map<PlanIdentity.PatternIdentity, IdentityBucket> byIdentity = new LinkedHashMap<>();
-        private final IdentityHashMap<IPatternDetails, PlanIdentity.PatternIdentity> identityByInstance =
-            new IdentityHashMap<>();
-        private final IdentityHashMap<IPatternDetails, Integer> phaseByInstance = new IdentityHashMap<>();
-        private final Map<PlanIdentity.PatternIdentity, Integer> phaseByIdentity = new LinkedHashMap<>();
-        private final Set<PlanIdentity.PatternIdentity> ambiguousPhaseOwnership = new HashSet<>();
-
-        private static PatternIndex from(Iterable<IPatternDetails> patterns) {
-            PatternIndex index = new PatternIndex();
-            for (IPatternDetails pattern : patterns) index.add(pattern);
-            return index;
-        }
+        private final IdentityHashMap<IPatternDetails, PhysicalPattern> byInstance = new IdentityHashMap<>();
+        private final Map<PlanIdentity.PatternIdentity, PhysicalPattern> byIdentity = new HashMap<>();
+        private final IdentityHashMap<IPatternDetails, PhysicalPattern> aliases = new IdentityHashMap<>(0);
+        private final IdentityHashMap<IPatternDetails, Integer> phaseByInstance = new IdentityHashMap<>(0);
+        private final Map<Integer, Integer> phaseByComponent = new HashMap<>();
 
         private void add(IPatternDetails pattern) {
             entries.add(pattern);
-            if (!byInstance.containsKey(pattern)) byInstance.put(pattern, pattern);
-            PlanIdentity.PatternIdentity identity = identityOf(pattern);
-            if (identity != null) byIdentity.computeIfAbsent(identity, ignored -> new IdentityBucket()).add(pattern);
-        }
-
-        private void registerPhase(IPatternDetails pattern, int phase) {
-            phaseByInstance.put(pattern, phase);
-            PlanIdentity.PatternIdentity identity = identityOf(pattern);
-            if (identity != null) {
-                Integer owner = phaseByIdentity.putIfAbsent(identity, phase);
-                if (owner != null && owner != phase) ambiguousPhaseOwnership.add(identity);
+            var identity = pattern == null ? null : PlanIdentity.patternIdentityFor(pattern);
+            var physical = identity == null ? new PhysicalPattern()
+                    : byIdentity.computeIfAbsent(identity, ignored -> new PhysicalPattern());
+            if (++physical.instances == 1) {
+                physical.first = pattern;
             }
+            byInstance.put(pattern, physical);
         }
 
-        private boolean containsPhysicalPattern(IPatternDetails candidate) {
-            if (byInstance.containsKey(candidate)) return true;
-            return lookupByIdentity(identityOf(candidate)) != null;
+        private @Nullable PhysicalPattern lookup(IPatternDetails pattern) {
+            var exact = byInstance.get(pattern);
+            if (exact != null || pattern == null) {
+                return exact;
+            }
+            return aliases.computeIfAbsent(pattern, source -> byIdentity.get(PlanIdentity.patternIdentityFor(source)));
         }
 
         private @Nullable IPatternDetails executablePattern(IPatternDetails source) {
-            if (source == null) return null;
-            if (byInstance.containsKey(source)) return byInstance.get(source);
-            IdentityBucket matches = lookupByIdentity(identityOf(source));
-            if (matches != null && matches.count == 1) return matches.first;
-            return null;
+            if (source == null || byInstance.containsKey(source)) {
+                return source;
+            }
+            var physical = lookup(source);
+            return physical != null && physical.instances == 1 ? physical.first : null;
+        }
+
+        private void registerPhase(IPatternDetails pattern, int phase) {
+            var physical = byInstance.get(pattern);
+            if (physical.instances > 1) {
+                phaseByInstance.put(pattern, phase);
+            }
+            physical.phase = physical.phase == null || physical.phase == phase ? phase : -1;
         }
 
         private @Nullable Integer matchingPhase(IPatternDetails pattern) {
-            if (phaseByInstance.containsKey(pattern)) return phaseByInstance.get(pattern);
-            PlanIdentity.PatternIdentity identity = identityOf(pattern);
-            if (identity == null) return null;
-            if (ambiguousPhaseOwnership.contains(identity)) {
+            var exact = phaseByInstance.get(pattern);
+            if (exact != null) {
+                return exact;
+            }
+            var physical = lookup(pattern);
+            if (physical == null || physical.phase == null) {
+                return null;
+            }
+            if (physical.phase < 0) {
                 throw new IllegalStateException("Attributed pattern is owned by multiple phases: " + pattern);
             }
-            return phaseByIdentity.get(identity);
+            return physical.phase;
         }
+    }
 
-        private IdentityBucket lookupByIdentity(PlanIdentity.PatternIdentity identity) {
-            return identity == null ? null : byIdentity.get(identity);
-        }
-
-        private PlanIdentity.PatternIdentity identityOf(IPatternDetails pattern) {
-            if (identityByInstance.containsKey(pattern)) return identityByInstance.get(pattern);
-            PlanIdentity.PatternIdentity identity = pattern == null ? null : PlanIdentity.patternIdentityFor(pattern);
-            identityByInstance.put(pattern, identity);
-            return identity;
-        }
-
-        private static final class IdentityBucket {
-            private IPatternDetails first;
-            private int count;
-
-            private void add(IPatternDetails pattern) {
-                if (count++ == 0) first = pattern;
-            }
-        }
+    private static final class PhysicalPattern {
+        private IPatternDetails first;
+        private int instances;
+        private boolean cycleOwned;
+        private boolean assigned;
+        private @Nullable Integer phase;
     }
 }
