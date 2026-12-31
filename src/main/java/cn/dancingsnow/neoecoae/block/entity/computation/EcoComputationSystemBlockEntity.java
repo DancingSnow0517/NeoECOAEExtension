@@ -291,6 +291,7 @@ public final class EcoComputationSystemBlockEntity extends EcoNetworkedBlockEnti
         }
         this.networkFrequency = normalized;
         saveChanges();
+        markForUpdate();
         if (level instanceof ServerLevel) {
             EcoComputationLogicalNetwork.refresh(this);
             notifyGridCpuChange();
@@ -324,6 +325,7 @@ public final class EcoComputationSystemBlockEntity extends EcoNetworkedBlockEnti
         }
         this.cpuSelectionMode = mode;
         saveChanges();
+        markForUpdate();
         notifyGridCpuChange();
     }
 
@@ -742,7 +744,27 @@ public final class EcoComputationSystemBlockEntity extends EcoNetworkedBlockEnti
 
     public HostSnapshot snapshotHost() {
         if (!isMultiblockFormed()) {
-            return HostSnapshot.EMPTY;
+            return new HostSnapshot(
+                new CoreMetrics(
+                    false,
+                    isMirrored(),
+                    false,
+                    false,
+                    allowSubstitutions,
+                    cyclePlanning,
+                    fastPlanner,
+                    networkFrequency(),
+                    1,
+                    0,
+                    0,
+                    cpuSelectionMode.ordinal(),
+                    0
+                ),
+                CapacityMetrics.EMPTY,
+                List.of("host_count"),
+                List.of(),
+                List.of()
+            );
         }
         ComputationCapabilitySnapshot cap = capabilitySnapshot();
         List<EcoCraftingCpu> cpus = pooledActiveCpus();

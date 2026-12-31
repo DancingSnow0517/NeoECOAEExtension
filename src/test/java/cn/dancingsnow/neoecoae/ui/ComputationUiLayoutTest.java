@@ -1,13 +1,18 @@
 package cn.dancingsnow.neoecoae.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import appeng.api.config.CpuSelectionMode;
+import cn.dancingsnow.neoecoae.block.entity.computation.EcoComputationSystemBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.computation.EcoComputationSystemBlockEntity.ActiveJobInfo;
 import cn.dancingsnow.neoecoae.block.entity.computation.EcoComputationSystemBlockEntity.CapacityMetrics;
 import cn.dancingsnow.neoecoae.block.entity.computation.EcoComputationSystemBlockEntity.ColumnInfo;
 import cn.dancingsnow.neoecoae.block.entity.computation.EcoComputationSystemBlockEntity.CoreMetrics;
 import cn.dancingsnow.neoecoae.block.entity.computation.EcoComputationSystemBlockEntity.HostSnapshot;
+import cn.dancingsnow.neoecoae.content.NETiers;
+import cn.dancingsnow.neoecoae.content.computation.ComputationContent;
 import cn.dancingsnow.neoecoae.ui.computation.ComputationHostPanel;
 import cn.dancingsnow.neoecoae.ui.computation.ComputationInterfacePanel;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
@@ -20,6 +25,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -147,5 +153,36 @@ final class ComputationUiLayoutTest {
             snapshot.jobs().getFirst().outputItem(),
             decoded.jobs().getFirst().outputItem()
         ));
+    }
+
+    @Test
+    void unformedHostSnapshotReflectsLiveSettings(MinecraftServer server) {
+        EcoComputationSystemBlockEntity host = new EcoComputationSystemBlockEntity(
+            ComputationContent.COMPUTATION_SYSTEM_L4_BE.get(),
+            new BlockPos(0, 64, 0),
+            ComputationContent.COMPUTATION_SYSTEM_L4.getDefaultState(),
+            NETiers.L4
+        );
+        host.setLevel(server.overworld());
+
+        assertFalse(host.isMultiblockFormed());
+        assertEquals(CpuSelectionMode.ANY.ordinal(), host.snapshotHost().core().selectionModeOrdinal());
+
+        host.cycleCpuSelectionMode();
+        host.setNetworkFrequency(3);
+        host.toggleSubstitutions();
+        host.toggleCyclePlanning();
+        host.toggleFastPlanner();
+
+        CoreMetrics core = host.snapshotHost().core();
+        assertFalse(core.formed());
+        assertEquals(CpuSelectionMode.PLAYER_ONLY.ordinal(), core.selectionModeOrdinal());
+        assertEquals(3, core.networkFrequency());
+        assertTrue(core.allowSubstitutions());
+        assertFalse(core.cyclePlanning());
+        assertFalse(core.fastPlanner());
+
+        host.cycleCpuSelectionMode();
+        assertEquals(CpuSelectionMode.MACHINE_ONLY.ordinal(), host.snapshotHost().core().selectionModeOrdinal());
     }
 }
