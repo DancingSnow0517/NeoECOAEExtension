@@ -24,10 +24,13 @@ public final class RouteQuantityProof {
 
     private RouteQuantityProof() {}
 
-    static @Nullable Prepared prepare(CompiledNetwork network, PlannerInventorySnapshot inventory,
-            ECOCancellation cancellation) throws InterruptedException {
+    public static @Nullable Prepared prepare(
+            CompiledNetwork network,
+            PlannerInventorySnapshot inventory,
+            ECOCancellation cancellation
+    ) throws InterruptedException {
         OptimisticSupplyModel model = OptimisticSupplyModel.compile(network, cancellation);
-        return model == null ? null : new Prepared(model, inventory, cancellation);
+        return model == null ? null : new Prepared(model, inventory);
     }
 
     public static @Nullable Prepared prepareBounded(CompiledNetwork network, PlannerInventorySnapshot inventory,
@@ -65,8 +68,7 @@ public final class RouteQuantityProof {
         private record Branch(long requested, Map<AEKey, Integer> choices) {}
         private final OptimisticSupplyModel model;
         private final PlannerInventorySnapshot inventory;
-        private final Map<AEKey, PlannerAmount> stock;
-        private final Map<Branch, Boolean> branchProofs = new Object2ObjectOpenHashMap<>(MAX_BRANCH_PROOFS);
+        private final Map<Branch, Boolean> branchProofs = new Object2ObjectOpenHashMap<>();
         private long proofNanos;
         private long checkpoints;
         private int calls;
@@ -81,15 +83,13 @@ public final class RouteQuantityProof {
 
         public String explanation() { return explanation; }
 
-        private Prepared(OptimisticSupplyModel model, PlannerInventorySnapshot inventory, ECOCancellation cancellation)
-                throws InterruptedException {
+        private Prepared(OptimisticSupplyModel model, PlannerInventorySnapshot inventory) {
             this.model = model;
             this.inventory = inventory;
-            this.stock = new Object2ObjectOpenHashMap<>(inventory.amounts().size());
-            for (var entry : inventory.amounts().entrySet()) {
-                cancellation.checkpoint();
-                if (entry.getValue().signum() > 0) stock.put(entry.getKey(), entry.getValue());
-            }
+        }
+
+        public boolean goalUnreachable(ECOCancellation cancellation) throws InterruptedException {
+            return RouteAvailabilityProof.goalUnreachable(model, inventory, cancellation);
         }
 
         /** Even with free inputs, each firing can supply at most the largest gross yield of the goal. */
@@ -148,7 +148,7 @@ public final class RouteQuantityProof {
                 if (demand == null || model.emitted.contains(key) || inventory.isUnbounded(key)) {
                     continue;
                 }
-                var available = stock.getOrDefault(key, PlannerAmount.ZERO);
+                var available = inventory.amountOf(key).max(PlannerAmount.ZERO);
                 if (demand.compareTo(available) <= 0) {
                     continue;
                 }
@@ -229,7 +229,7 @@ public final class RouteQuantityProof {
                 AEKey key = queue.removeFirst();
                 queued.remove(key);
                 if (model.emitted.contains(key) || inventory.isUnbounded(key)) continue;
-                PlannerAmount bound = stock.getOrDefault(key, PlannerAmount.ZERO);
+                PlannerAmount bound = inventory.amountOf(key).max(PlannerAmount.ZERO);
                 List<Limit> limits = reasons == null ? null : new ArrayList<>();
                 boolean infinite = false;
                 for (var production : model.producers.getOrDefault(key, java.util.List.of())) {
@@ -278,7 +278,7 @@ public final class RouteQuantityProof {
                 if (!visited.add(key)) continue;
                 if (visited.size() > 1) text.append("; ");
                 text.append(key).append(" <= ").append(finite.get(key))
-                    .append(" stock=").append(stock.getOrDefault(key, PlannerAmount.ZERO));
+                    .append(" stock=").append(inventory.amountOf(key).max(PlannerAmount.ZERO));
                 for (Limit limit : reasons.getOrDefault(key, List.of())) {
                     text.append(" + firings<=").append(limit.firings()).append(" * ").append(limit.output())
                         .append(" limitedBy=").append(limit.input().alternatives())
