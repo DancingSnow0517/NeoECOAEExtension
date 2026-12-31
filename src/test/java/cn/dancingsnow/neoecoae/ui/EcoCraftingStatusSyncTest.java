@@ -148,8 +148,9 @@ final class EcoCraftingStatusSyncTest {
         assertEquals(2, decodedDispatch.lanes().size());
         assertEquals(EcoDispatchState.STALLED, decodedDispatch.lanes().getFirst().state());
         assertEquals(0.5F, decodedDispatch.lanes().get(1).progress(), 0.01F);
-        // Sorted order: active (gold) -> pending (redstone) -> stored (iron)
-        assertEquals(List.of(gold, redstone, iron), snap1.entries().stream().map(StatusEntry::what).toList());
+        // Sorted by remaining craft count (active + pending + waitingSeed) desc, then stored desc:
+        // redstone (50) -> gold (14) -> iron (0, stored 30)
+        assertEquals(List.of(redstone, gold, iron), snap1.entries().stream().map(StatusEntry::what).toList());
 
         // 2. Incremental update: gold updates, iron removed, diamond added as waiting-seed; cpus & dispatches unchanged
         Header header2 = EcoCraftingStatusSyncPayload.createHeader(
@@ -177,8 +178,8 @@ final class EcoCraftingStatusSyncTest {
         // Unchanged CPUs and dispatches preserved
         assertEquals(List.of(cpu1), snap2.cpus());
         assertEquals(List.of(dispatch1), snap2.dispatches());
-        // Sorted order: waitingSeed (diamond) -> active (gold) -> pending (redstone); iron removed
-        assertEquals(List.of(diamond, gold, redstone), snap2.entries().stream().map(StatusEntry::what).toList());
+        // Sorted order: redstone (50) -> gold (10) -> diamond (1); iron removed
+        assertEquals(List.of(redstone, gold, diamond), snap2.entries().stream().map(StatusEntry::what).toList());
         assertEquals(2L, snap2.entries().get(1).activeAmount());
         assertEquals(0.75F, snap2.entries().get(1).dispatchProgress(), 1e-6F);
 
@@ -204,5 +205,36 @@ final class EcoCraftingStatusSyncTest {
         assertTrue(snap3.dispatchesChanged());
         assertTrue(snap3.dispatches().isEmpty());
         assertEquals(2, snap3.selectedCpuSerial());
+    }
+
+    @Test
+    void statusSortingMatchesVanillaAndDoesNotJumpOnDispatch(MinecraftServer server) {
+        AEKey bigScheduled = AEItemKey.of(Items.IRON_INGOT);
+        AEKey bigStoredSmallScheduled = AEItemKey.of(Items.GOLD_INGOT);
+        AEKey smallActive = AEItemKey.of(Items.DIAMOND);
+        AEKey pureStored = AEItemKey.of(Items.REDSTONE);
+
+        List<StatusEntry> beforeDispatch = List.of(
+            new StatusEntry(pureStored, 14_000L, 0L, 0L, 0L, false, -1.0F),
+            new StatusEntry(smallActive, 0L, 0L, 20L, 0L, false, -1.0F),
+            new StatusEntry(bigStoredSmallScheduled, 5_692L, 0L, 584L, 0L, false, -1.0F),
+            new StatusEntry(bigScheduled, 2L, 0L, 2_092L, 0L, false, -1.0F)
+        );
+        List<StatusEntry> afterDispatch = List.of(
+            new StatusEntry(pureStored, 14_000L, 0L, 0L, 0L, false, -1.0F),
+            new StatusEntry(smallActive, 0L, 4L, 16L, 0L, false, 0.25F),
+            new StatusEntry(bigStoredSmallScheduled, 5_692L, 0L, 584L, 0L, false, -1.0F),
+            new StatusEntry(bigScheduled, 2L, 0L, 2_092L, 0L, false, -1.0F)
+        );
+
+        List<AEKey> expected = List.of(bigScheduled, bigStoredSmallScheduled, smallActive, pureStored);
+        assertEquals(
+            expected,
+            beforeDispatch.stream().sorted(EcoCraftingStatusSyncPayload.STATUS_ENTRY_ORDER).map(StatusEntry::what).toList()
+        );
+        assertEquals(
+            expected,
+            afterDispatch.stream().sorted(EcoCraftingStatusSyncPayload.STATUS_ENTRY_ORDER).map(StatusEntry::what).toList()
+        );
     }
 }

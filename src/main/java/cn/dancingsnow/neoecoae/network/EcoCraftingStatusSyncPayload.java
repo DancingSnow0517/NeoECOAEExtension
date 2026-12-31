@@ -37,16 +37,18 @@ public record EcoCraftingStatusSyncPayload(
     public static final Type<EcoCraftingStatusSyncPayload> TYPE =
         new Type<>(NeoECOAE.id("eco_crafting_status_sync"));
 
+    /**
+     * Matches vanilla AE2 {@code CraftingStatusEntry.COMPARATOR}:
+     * sorts by remaining craft quantity ({@code waitingSeed + active + pending}) descending,
+     * then by {@code storedAmount} descending, with a deterministic key-id tie-breaker.
+     * Keeping {@code active + pending} summed ensures dispatching a wave from Scheduled to Crafting
+     * never causes cards to jump forward and back.
+     */
     public static final Comparator<StatusEntry> STATUS_ENTRY_ORDER = Comparator
-        .<StatusEntry, Integer>comparing(e -> {
-            if (e.hasWaitingSeed()) return 0;
-            if (e.hasActive()) return 1;
-            if (e.inCycle() && e.hasPending()) return 2;
-            if (e.hasPending()) return 3;
-            return 4;
-        })
-        .thenComparing(Comparator.comparingLong((StatusEntry e) ->
-            e.waitingSeedAmount() + e.activeAmount() + e.pendingAmount() + e.storedAmount()).reversed());
+        .comparingLong((StatusEntry e) -> e.waitingSeedAmount() + e.activeAmount() + e.pendingAmount())
+        .reversed()
+        .thenComparing(Comparator.comparingLong(StatusEntry::storedAmount).reversed())
+        .thenComparing(e -> e.what().getId());
 
     public record HeaderFlags(
         boolean selectedIsEco,

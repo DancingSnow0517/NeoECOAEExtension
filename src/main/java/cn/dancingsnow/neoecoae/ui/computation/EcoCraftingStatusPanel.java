@@ -768,6 +768,7 @@ public final class EcoCraftingStatusPanel {
         final UIElement iconBox;
         final TextElement line1;
         final TextElement line2;
+        final TextElement line3;
         final UIElement miniProgFill;
         @Nullable StatusEntry current;
         @Nullable AEKey cachedIconKey;
@@ -789,6 +790,12 @@ public final class EcoCraftingStatusPanel {
             this.line2.setOverflowVisible(false);
             this.line2.setAllowHitTest(false);
 
+            this.line3 = new TextElement();
+            this.line3.addClass("eco-status-cell-line");
+            this.line3.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(2).top(14).width(48).height(6).display(TaffyDisplay.NONE));
+            this.line3.setOverflowVisible(false);
+            this.line3.setAllowHitTest(false);
+
             this.miniProgFill = new UIElement()
                 .addClass("eco-status-mini-prog")
                 .layout(l -> l
@@ -802,7 +809,7 @@ public final class EcoCraftingStatusPanel {
 
             this.root = new UIElement()
                 .addClass("eco-plan-cell-normal")
-                .addChildren(this.iconBox, this.line1, this.line2, this.miniProgFill);
+                .addChildren(this.iconBox, this.line1, this.line2, this.line3, this.miniProgFill);
 
             this.root.addEventListener(UIEvents.MOUSE_DOWN, e -> {
                 StatusEntry entry = this.current;
@@ -861,17 +868,20 @@ public final class EcoCraftingStatusPanel {
             }
             iconBox.layout(l -> l.display(TaffyDisplay.FLEX));
 
-            List<Component> lines = new ArrayList<>(2);
+            List<Component> lines = new ArrayList<>(3);
             if (entry.hasWaitingSeed()) {
                 lines.add(Component.translatable(
                     "gui.neoecoae.craft_status.cell.waiting_seed",
                     fmtSlot(entry.what(), entry.waitingSeedAmount())
                 ));
             }
-            if (entry.hasActive() && lines.size() < 2) {
+            if (entry.storedAmount() > 0L && lines.size() < 3) {
+                lines.add(GuiText.FromStorage.text(fmtSlot(entry.what(), entry.storedAmount())));
+            }
+            if (entry.hasActive() && lines.size() < 3) {
                 lines.add(GuiText.Crafting.text(fmtSlot(entry.what(), entry.activeAmount())));
             }
-            if (entry.hasPending() && lines.size() < 2) {
+            if (entry.hasPending() && lines.size() < 3) {
                 lines.add(entry.inCycle()
                     ? Component.translatable(
                         "gui.neoecoae.craft_confirm.cell.cycle",
@@ -879,24 +889,41 @@ public final class EcoCraftingStatusPanel {
                     )
                     : GuiText.Scheduled.text(fmtSlot(entry.what(), entry.pendingAmount())));
             }
-            if (entry.storedAmount() > 0L && lines.size() < 2) {
-                lines.add(GuiText.FromStorage.text(fmtSlot(entry.what(), entry.storedAmount())));
-            }
 
             if (lines.size() == 1) {
-                line1.layout(l -> l.top(8));
+                line1.layout(l -> l.top(8).height(7).display(TaffyDisplay.FLEX));
                 line1.setText(lines.getFirst());
                 line1.textStyle(ts -> ts.textColor(textColor));
+                line2.layout(l -> l.display(TaffyDisplay.NONE));
                 line2.setText(Component.empty());
-            } else if (lines.size() >= 2) {
-                line1.layout(l -> l.top(4));
+                line3.layout(l -> l.display(TaffyDisplay.NONE));
+                line3.setText(Component.empty());
+            } else if (lines.size() == 2) {
+                line1.layout(l -> l.top(4).height(7).display(TaffyDisplay.FLEX));
                 line1.setText(lines.get(0));
                 line1.textStyle(ts -> ts.textColor(textColor));
+                line2.layout(l -> l.top(12).height(7).display(TaffyDisplay.FLEX));
                 line2.setText(lines.get(1));
                 line2.textStyle(ts -> ts.textColor(textColor));
+                line3.layout(l -> l.display(TaffyDisplay.NONE));
+                line3.setText(Component.empty());
+            } else if (lines.size() >= 3) {
+                line1.layout(l -> l.top(2).height(6).display(TaffyDisplay.FLEX));
+                line1.setText(lines.get(0));
+                line1.textStyle(ts -> ts.textColor(textColor));
+                line2.layout(l -> l.top(8).height(6).display(TaffyDisplay.FLEX));
+                line2.setText(lines.get(1));
+                line2.textStyle(ts -> ts.textColor(textColor));
+                line3.layout(l -> l.top(14).height(6).display(TaffyDisplay.FLEX));
+                line3.setText(lines.get(2));
+                line3.textStyle(ts -> ts.textColor(textColor));
             } else {
+                line1.layout(l -> l.display(TaffyDisplay.NONE));
                 line1.setText(Component.empty());
+                line2.layout(l -> l.display(TaffyDisplay.NONE));
                 line2.setText(Component.empty());
+                line3.layout(l -> l.display(TaffyDisplay.NONE));
+                line3.setText(Component.empty());
             }
 
             if (entry.hasActive() && entry.hasProgress()) {
@@ -918,6 +945,8 @@ public final class EcoCraftingStatusPanel {
             this.iconBox.layout(l -> l.display(TaffyDisplay.NONE));
             this.line1.setText(Component.empty());
             this.line2.setText(Component.empty());
+            this.line3.setText(Component.empty());
+            this.line3.layout(l -> l.display(TaffyDisplay.NONE));
             this.miniProgFill.layout(l -> l.width(0).display(TaffyDisplay.NONE));
         }
 
