@@ -24,6 +24,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.AcyclicCraftingSolver
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.ComponentPlanner;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.SolveState;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.BoundedCycleSolver;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleCircuitSummary;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolveRequest;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolveStatus;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleStateEquation;
@@ -35,6 +36,8 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.PlannerInvento
 import com.y271727uy.computatio.api.amount.PlannerAmount;
 import com.y271727uy.computatio.api.dispensatio.Dispensatio;
 import com.y271727uy.computatio.api.dispensatio.Limits;
+import com.y271727uy.computatio.api.dispensatio.Plan;
+import com.y271727uy.computatio.api.dispensatio.Solver;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ReferenceSet;
@@ -42,6 +45,7 @@ import java.math.BigInteger;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -55,9 +59,11 @@ import org.jetbrains.annotations.Nullable;
 
 /** Bounded joint firing optimization followed by physical, demand-attributed DAG replay. */
 public final class JointRouteOptimizer {
-    // A Dispensatio step is indivisible. Keep this recovery pass small even on a very large network.
+    // Dispensatio only checks work between steps. Bound model size even with a planning deadline.
     private static final int MAX_RECOVERY_PATTERNS = 128;
-    private static final int MAX_RECOVERY_SLOTS = 1024;
+    private static final int MAX_ALLOCATION_SLOTS = 1024;
+    // A wide first solution may be unusable by AE2. Leave room for the solver's improvement phase.
+    private static final Limits FIRST_PLAN_LIMITS = new Limits(250_000, 250_000);
     private static final Limits RECOVERY_LIMITS = new Limits(100_000, 0);
 
     private PlannerAmount minimumFirings = PlannerAmount.ZERO;
@@ -78,6 +84,71 @@ public final class JointRouteOptimizer {
     /** Proven firing lower bound for eligible replacements, or zero when the search was inconclusive. */
     public PlannerAmount minimumFirings() {
         return minimumFirings;
+    }
+
+    /** First joint solve for an ordinary fixed DAG. */
+    public @Nullable ComponentPlanner.Outcome firstPlan(
+            CompiledNetwork network,
+            PlannerInventorySnapshot inventory,
+            long amount,
+            ComponentPlanner.CandidateListener accept,
+            ECOPlanningBudget budget
+    ) throws InterruptedException {
+        if (!network.materialAlternatives().isEmpty() || network.materialRoute()
+                || !network.emittable().isEmpty() || network.reachablePatternCount() > MAX_ALLOCATION_SLOTS
+                || inventory.isUnbounded(network.goal()) || amount <= 0) {
+            return null;
+        }
+
+        var check = budget.slice(FIRST_PLAN_LIMITS.maxEffort(), 200_000_000L);
+        try {
+            var patterns = new Reference2ObjectLinkedOpenHashMap<IPatternDetails, CompiledPattern>(
+                    network.reachablePatternCount()
+            );
+            for (var producers : network.producers().values()) {
+                for (var pattern : producers) {
+                    check.checkpoint();
+                    if (pattern.priority() != producers.getFirst().priority() || !ordinaryConsumables(pattern)) {
+                        return null;
+                    }
+                    var existing = patterns.putIfAbsent(pattern.details(), pattern);
+                    if (existing == null && !MaterialBalanceProof.fixedPhysicalContract(pattern)) {
+                        return null;
+                    }
+                }
+            }
+
+            var solver = allocator(patterns.values(), inventory, network.goal(), amount, FIRST_PLAN_LIMITS, check);
+            if (solver == null) {
+                return null;
+            }
+
+            BigInteger last = null;
+            boolean searching;
+            do {
+                check.checkpoint();
+                searching = solver.step();
+                check.checkpoint();
+                if (!solver.hasPlan()) {
+                    continue;
+                }
+                var cost = solver.cost();
+                // plan() materializes a fresh schedule. The solver only publishes strictly lower costs.
+                if (last != null && cost.compareTo(last) >= 0) {
+                    continue;
+                }
+                last = cost;
+                var candidate = scheduledProposal(network, inventory, amount, solver.plan(), check);
+                if (candidate != null && accept.accept(candidate)) {
+                    minimumFirings = PlannerAmount.of(solver.lowerBound());
+                    return candidate;
+                }
+            } while (searching);
+        } catch (ECOPlanningBudget.Exhausted exhausted) {
+            // A local timeout is inconclusive. Propagate cancellation or exhaustion of the parent.
+            budget.checkpoint();
+        }
+        return null;
     }
 
     /** Only pass a plan already accepted by the target backend. A rejected preview is not an incumbent. */
@@ -425,7 +496,7 @@ public final class JointRouteOptimizer {
         }
 
         // Try allocation once on the full recovery graph. Imports and unlimited stock have no finite equivalent.
-        if (!tryAllocation || columns.size() > MAX_RECOVERY_PATTERNS || keys.size() > MAX_RECOVERY_SLOTS) {
+        if (!tryAllocation || columns.size() > MAX_RECOVERY_PATTERNS || keys.size() > MAX_ALLOCATION_SLOTS) {
             return null;
         }
         for (boolean imported : imports) {
@@ -434,8 +505,18 @@ public final class JointRouteOptimizer {
             }
         }
         var patterns = columns.values().stream().map(Column::pattern).toList();
-        var counts = allocate(patterns, keys, initial, network.goal(), amount, cancellation);
-        if (counts == null || Arrays.equals(counts, solution.counts())) {
+        var solver = allocator(patterns, inventory, network.goal(), amount, RECOVERY_LIMITS, cancellation);
+        if (solver == null) {
+            return null;
+        }
+        do {
+            cancellation.checkpoint();
+        } while (solver.step() && !solver.hasPlan());
+        if (!solver.hasPlan()) {
+            return null;
+        }
+        var counts = firingCounts(solver.plan(), columns, cancellation);
+        if (Arrays.equals(counts, solution.counts())) {
             return null;
         }
         var dag = dagProposal(network, inventory, amount, columns, counts, "DISPENSATIO", cancellation);
@@ -556,67 +637,96 @@ public final class JointRouteOptimizer {
         return best;
     }
 
-    private static @Nullable PlannerAmount[] allocate(
-            List<CompiledPattern> patterns,
-            Map<AEKey, Integer> keys,
-            PlannerAmount[] initial,
+    private static @Nullable Solver<AEKey, CompiledPattern> allocator(
+            Iterable<CompiledPattern> patterns,
+            PlannerInventorySnapshot inventory,
             AEKey goal,
             long amount,
+            Limits limits,
             ECOCancellation cancellation
     ) throws InterruptedException {
-        var problem = Dispensatio.<AEKey, Integer>problem().demand(goal, amount);
-        for (var entry : keys.entrySet()) {
-            cancellation.checkpoint();
-            PlannerAmount stock = initial[entry.getValue()];
-            if (stock.bitLength() > 128) {
-                return null;
-            }
-            if (stock.signum() > 0) {
-                problem.stock(entry.getKey(), stock.toBigInteger());
-            }
-        }
-
+        var problem = Dispensatio.<AEKey, CompiledPattern>problem().demand(goal, amount);
+        var stocked = new HashSet<AEKey>();
+        stocked.add(goal); // The order requests new production, not withdrawal of existing product.
         int slots = 0;
-        for (int index = 0; index < patterns.size(); index++) {
+        for (var pattern : patterns) {
             cancellation.checkpoint();
-            var pattern = patterns.get(index);
             var outputs = pattern.grossOutputs();
             slots += pattern.inputs().size() + outputs.size();
-            if (slots > MAX_RECOVERY_SLOTS) {
+            if (slots > MAX_ALLOCATION_SLOTS) {
                 return null;
             }
-            var process = problem.process(index, 1);
+
+            var process = problem.process(pattern, 1);
             for (var input : pattern.inputs()) {
-                process.input(input.amountPerPattern().toBigInteger(), List.of(input.key()));
+                var key = input.key();
+                if (stocked.add(key)) {
+                    var stock = inventory.amountOf(key);
+                    if (inventory.isUnbounded(key) || stock.bitLength() > 128) {
+                        return null;
+                    }
+                    if (stock.signum() > 0) {
+                        problem.stock(key, stock.toBigInteger());
+                    }
+                }
+                process.input(input.amountPerPattern().toBigInteger(), List.of(key));
             }
             for (var output : outputs) {
                 process.output(output.what(), output.amount());
             }
             process.add();
         }
-
         cancellation.checkpoint();
-        var solver = problem.build().solver(RECOVERY_LIMITS);
-        do {
-            cancellation.checkpoint();
-        } while (solver.step() && !solver.hasPlan());
-        cancellation.checkpoint();
-        if (!solver.hasPlan()) {
-            return null;
-        }
+        return problem.build().solver(limits);
+    }
 
-        // A schedule is only a source of counts. ECO must reconstruct its own activation, provenance
-        // and seed witness; repeated rounds can be far larger than a long.
-        PlannerAmount[] counts = new PlannerAmount[patterns.size()];
-        Arrays.fill(counts, PlannerAmount.ZERO);
-        for (var round : solver.plan().rounds()) {
+    private static PlannerAmount[] firingCounts(
+            Plan<AEKey, CompiledPattern> plan,
+            Map<IPatternDetails, Column> columns,
+            ECOCancellation cancellation
+    ) throws InterruptedException {
+        var counts = CycleCircuitSummary.zeroes(columns.size());
+        for (var round : plan.rounds()) {
             for (var step : round.steps()) {
                 cancellation.checkpoint();
-                int index = step.process();
+                int index = columns.get(step.process().details()).index();
                 counts[index] = counts[index].add(PlannerAmount.of(round.times().multiply(step.times())));
             }
         }
         return counts;
+    }
+
+    /** Build replay columns only for scheduled processes, preserving their first-use order. */
+    private @Nullable ComponentPlanner.Outcome scheduledProposal(
+            CompiledNetwork network,
+            PlannerInventorySnapshot inventory,
+            long amount,
+            Plan<AEKey, CompiledPattern> plan,
+            ECOCancellation cancellation
+    ) throws InterruptedException {
+        var selected = new Reference2ObjectLinkedOpenHashMap<IPatternDetails, Column>();
+        for (var round : plan.rounds()) {
+            for (var step : round.steps()) {
+                cancellation.checkpoint();
+                var pattern = step.process();
+                selected.computeIfAbsent(pattern.details(),
+                        ignored -> new Column(selected.size(), pattern, new HashSet<>(2)));
+            }
+        }
+
+        // A byproduct may cover a demand without being allowed to activate its producer.
+        for (var entry : network.producers().entrySet()) {
+            cancellation.checkpoint();
+            for (var pattern : entry.getValue()) {
+                var column = selected.get(pattern.details());
+                if (column != null) {
+                    column.advertised().add(entry.getKey());
+                }
+            }
+        }
+
+        var counts = firingCounts(plan, selected, cancellation);
+        return dagProposal(network, inventory, amount, selected, counts, "DISPENSATIO", cancellation);
     }
 
     private static @Nullable ComponentPlanner.Outcome dagProposal(
@@ -628,20 +738,8 @@ public final class JointRouteOptimizer {
             String source,
             ECOCancellation cancellation
     ) throws InterruptedException {
-        // Working stock needs ordered replay to establish how many physical copies are required.
-        for (var column : columns.values()) {
-            if (counts[column.index()].signum() > 0 && !column.pattern().semantics().returnedOutputs().isEmpty()) {
-                return null;
-            }
-        }
-        SolveState state = replay(network, inventory, amount, columns, counts, cancellation);
-        if (state == null
-                || ECOPlanMaterialValidator.firstDeficit(
-                        state,
-                        network.goal(),
-                        amount,
-                        network
-                ) != null) {
+        var state = replay(network, inventory, amount, columns, counts, cancellation);
+        if (state == null || ECOPlanMaterialValidator.firstDeficit(state, network.goal(), amount, network) != null) {
             return null;
         }
 
@@ -652,67 +750,29 @@ public final class JointRouteOptimizer {
             return null;
         }
 
-        ECOPlanTrace trace = new ECOPlanTrace();
-        trace.addDiagnostic(
-                new PlannerDiagnostic(
-                        PlannerDiagnostic.Code.JOINT_ROUTE_OPTIMIZED,
-                        "Joint exact-pattern plan verified; firings=" + cost(state)
-                                + " retained=" + columns.size() + " quantityStatus=" + source
-                )
-        );
-        List<ComponentPlanningResult> components = new ArrayList<>();
-        List<Integer> order = new ArrayList<>();
-
+        var trace = new ECOPlanTrace();
+        trace.addDiagnostic(new PlannerDiagnostic(
+                PlannerDiagnostic.Code.JOINT_ROUTE_OPTIMIZED,
+                "Joint exact-pattern plan verified; firings=" + cost(state)
+                        + " selected=" + state.patternTimes.size() + " quantityStatus=" + source
+        ));
         for (var task : state.patternTimes.entrySet()) {
             var pattern = columns.get(task.getKey()).pattern();
-            int id = components.size();
-            order.add(id);
-            components.add(
-                    new ComponentPlanningResult(
-                            id,
-                            ComponentPlanningResult.Type.ACYCLIC,
-                            ComponentPlanningResult.Status.PLANNED,
-                            Map.of(),
-                            Set.of(task.getKey()),
-                            Set.of(task.getKey()),
-                            null,
-                            null,
-                            Map.of(),
-                            "JOINT_ROUTE",
-                            null,
-                            CycleExecutionDisposition.NOT_REQUIRED,
-                            Map.of()
-                    )
-            );
-            trace.addNode(
-                    new PlanTraceNode(
-                            PlanTraceNode.Kind.PATTERN,
-                            pattern.producedKey(),
-                            task.getKey(),
-                            0,
-                            0,
-                            0,
-                            0,
-                            task.getValue().longValueSaturated(),
-                            PlanTraceNode.Selection.SELECTED,
-                            "JOINT_ROUTE"
-                    ).withExact(
-                            BigInteger.ZERO,
-                            BigInteger.ZERO,
-                            BigInteger.ZERO,
-                            BigInteger.ZERO,
-                            task.getValue().toBigInteger()
-                    )
-            );
+            trace.addNode(new PlanTraceNode(
+                    PlanTraceNode.Kind.PATTERN, pattern.producedKey(), task.getKey(),
+                    0, 0, 0, 0, task.getValue().longValueSaturated(), PlanTraceNode.Selection.SELECTED, "JOINT_ROUTE",
+                    BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO, task.getValue().toBigInteger()
+            ));
         }
 
+        // ECOExecutionSchedule splits an attributed DAG into one phase per task, in replay order.
+        var tasks = Collections.unmodifiableSet(new LinkedHashSet<>(state.patternTimes.keySet()));
+        var component = new ComponentPlanningResult(
+                Map.of(), Map.of(), 0, ComponentPlanningResult.Type.ACYCLIC, ComponentPlanningResult.Status.PLANNED,
+                tasks, tasks, null, null, Map.of(), "JOINT_ROUTE", null, CycleExecutionDisposition.NOT_REQUIRED
+        );
         return new ComponentPlanner.Outcome(
-                executionStatus(state),
-                state,
-                trace,
-                List.of(),
-                components,
-                order
+                executionStatus(state), state, trace, List.of(), List.of(component), List.of(0)
         );
     }
 
@@ -1268,6 +1328,20 @@ public final class JointRouteOptimizer {
             this(index, pattern, advertised, sumInputs(pattern), sumOutputs(pattern));
         }
 
+        boolean ready(CompiledNetwork network, SolveState state, PlannerAmount count) {
+            for (var input : inputs.entrySet()) {
+                var key = input.getKey();
+                if (state.stored.isUnbounded(key) || !key.equals(network.goal()) && network.emittable().contains(key)) {
+                    continue;
+                }
+                var available = state.stored.get(key).add(state.craftedAmount(key));
+                if (available.compareTo(input.getValue().multiply(count)) < 0) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         /** Called only for recipes with identical gross outputs, including returns. */
         boolean dominates(Column other) {
             if (pattern.priority() < other.pattern.priority() || !advertised.containsAll(other.advertised)) {
@@ -1353,14 +1427,9 @@ public final class JointRouteOptimizer {
 
     private static Map<AEKey, PlannerAmount> sumOutputs(CompiledPattern pattern) {
         Map<AEKey, PlannerAmount> result = new LinkedHashMap<>();
-        pattern.grossOutputs()
-                .forEach(
-                        output -> result.merge(
-                                output.what(),
-                                PlannerAmount.of(output.amount()),
-                                PlannerAmount::add
-                        )
-                );
+        for (var output : pattern.grossOutputs()) {
+            result.merge(output.what(), PlannerAmount.of(output.amount()), PlannerAmount::add);
+        }
         return result;
     }
 
@@ -1374,98 +1443,64 @@ public final class JointRouteOptimizer {
     ) throws InterruptedException {
         SolveState state = new SolveState(inventory);
         state.stored.set(network.goal(), PlannerAmount.ZERO);
-        boolean[] completed = new boolean[columns.size()];
-        int remaining = 0;
-
-        for (int i = 0; i < counts.length; i++) {
-            if (counts[i].signum() < 0) {
+        var pending = new ArrayDeque<Column>();
+        for (var column : columns.values()) {
+            var count = counts[column.index()];
+            if (count.isZero()) {
+                continue;
+            }
+            // Working stock needs ordered replay to establish how many physical copies are required.
+            if (count.signum() < 0 || !column.pattern().semantics().returnedOutputs().isEmpty()) {
                 return null;
             }
-
-            completed[i] = counts[i].isZero();
-            if (!completed[i]) {
-                remaining++;
-            }
+            pending.addLast(column);
         }
 
-        while (remaining > 0) {
-            boolean progress = false;
-
-            for (var column : columns.values()) {
-                cancellation.checkpoint();
-                int p = column.index();
-                if (completed[p]) {
-                    continue;
+        // Scheduled inputs are already in first-use order. Only a bare balance vector normally needs retries.
+        int blocked = 0;
+        while (!pending.isEmpty()) {
+            cancellation.checkpoint();
+            var column = pending.removeFirst();
+            var times = counts[column.index()];
+            if (!column.ready(network, state, times)) {
+                if (++blocked > pending.size()) {
+                    return null;
                 }
-
-                var pattern = column.pattern();
-                boolean ready = true;
-
-                for (var input : column.inputs().entrySet()) {
-                    PlannerAmount needed = input.getValue().multiply(counts[p]);
-                    if (state.stored.isUnbounded(input.getKey())
-                            || network.emittable().contains(input.getKey()) && !input.getKey().equals(network.goal())) {
-                        continue;
-                    }
-
-                    if (state.stored.get(input.getKey()).add(state.craftedAmount(input.getKey()))
-                            .compareTo(needed) < 0) {
-                        ready = false;
-                        break;
-                    }
-                }
-
-                if (!ready) {
-                    continue;
-                }
-
-                for (int slot = 0; slot < pattern.inputs().size(); slot++) {
-                    var input = pattern.inputs().get(slot);
-                    MaterialDemand demand = MaterialDemand.input(
-                            pattern.details(),
-                            slot,
-                            input.key(),
-                            input.amountPerPattern().multiply(counts[p])
-                    );
-                    state.provenance.register(demand);
-                    state.demand.merge(demand.key(), demand.amount(), PlannerAmount::add);
-                    PlannerAmount stored = state.stored.available(demand.key(), demand.amount());
-                    if (stored.signum() > 0) {
-                        state.stored.remove(demand.key(), stored);
-                        state.used.add(demand.key(), stored);
-                        state.provenance.allocate(demand, demand.key(), MaterialSource.Stock.INSTANCE, stored);
-                    }
-
-                    PlannerAmount crafted = state.craftedAmount(demand.key()).min(state.provenance.remaining(demand));
-                    if (crafted.signum() > 0) {
-                        state.consumeCrafted(demand, demand.key(), crafted);
-                    }
-
-                    PlannerAmount emitted = state.provenance.remaining(demand);
-                    if (emitted.signum() > 0) {
-                        if (demand.key().equals(network.goal()) || !network.emittable().contains(demand.key())) {
-                            return null;
-                        }
-
-                        state.emitted.add(demand.key(), emitted);
-                        state.provenance.allocate(demand, demand.key(), MaterialSource.Emitted.INSTANCE, emitted);
-                    }
-                }
-
-                PlannerAmount times = counts[p];
-                column.outputs().forEach((key, output) ->
-                        state.creditCrafted(key, pattern.details(), output.multiply(times))
-                );
-                state.patternTimes.put(pattern.details(), counts[p]);
-                completed[p] = true;
-                remaining--;
-                progress = true;
+                pending.addLast(column);
+                continue;
             }
 
-            // A balance vector needing repeated seed circulation belongs to the existing cycle solver.
-            if (!progress) {
-                return null;
+            blocked = 0;
+            var pattern = column.pattern();
+            for (int slot = 0; slot < pattern.inputs().size(); slot++) {
+                var input = pattern.inputs().get(slot);
+                var key = input.key();
+                var needed = input.amountPerPattern().multiply(times);
+                var demand = MaterialDemand.input(pattern.details(), slot, key, needed);
+                state.provenance.register(demand);
+                state.demand.merge(key, demand.amount(), PlannerAmount::add);
+                var stored = state.stored.available(key, demand.amount());
+                if (stored.signum() > 0) {
+                    state.stored.remove(key, stored);
+                    state.used.add(key, stored);
+                    state.provenance.allocate(demand, key, MaterialSource.Stock.INSTANCE, stored);
+                }
+
+                var crafted = state.craftedAmount(key).min(state.provenance.remaining(demand));
+                if (crafted.signum() > 0) {
+                    state.consumeCrafted(demand, key, crafted);
+                }
+                var emitted = state.provenance.remaining(demand);
+                if (emitted.signum() > 0) {
+                    if (key.equals(network.goal()) || !network.emittable().contains(key)) {
+                        return null;
+                    }
+                    state.emitted.add(key, emitted);
+                    state.provenance.allocate(demand, key, MaterialSource.Emitted.INSTANCE, emitted);
+                }
             }
+            column.outputs().forEach((key, units) -> state.creditCrafted(key, pattern.details(), units.multiply(times)));
+            state.patternTimes.put(pattern.details(), times);
         }
 
         MaterialDemand goal = MaterialDemand.goal(network.goal(), PlannerAmount.of(amount));

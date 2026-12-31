@@ -1750,10 +1750,27 @@ public final class ComponentPlanner {
         }
 
         PlannerDiagnostic byteProof = null;
-        PlannerAmount minimumFirings = PlannerAmount.ZERO;
+        var minimumFirings = PlannerAmount.ZERO;
 
         try {
             cancellation.checkpoint();
+
+            // Keep the preferred fast path and its tie order. Only recover an unaccepted route.
+            if (!executable && maxRouteAttempts == 0 && !ignorePatternSubstitutions && seeds == SeedFloors.NONE
+                    && network.multiplePaths() && universe.cycles().isEmpty()) {
+                var allocation = new JointRouteOptimizer();
+                var candidate = allocation.firstPlan(
+                        network, snapshot, amount, route -> offerCandidate(route, listener), cancellation
+                );
+                if (candidate != null) {
+                    minimumFirings = allocation.minimumFirings();
+                    preferred = candidate;
+                    executable = true;
+                    if (!improvePublishedRoute || atFiringMinimum(preferred, minimumFirings)) {
+                        return preferred;
+                    }
+                }
+            }
 
             // Preserve the completed route's material report if this proof itself exhausts the session.
             // It runs before the heavyweight joint model and whole-route alternatives.
@@ -1780,7 +1797,7 @@ public final class ComponentPlanner {
             }
 
             if (improvePublishedRoute && supply != null) {
-                minimumFirings = supply.minimumGoalFirings(amount, cancellation);
+                minimumFirings = minimumFirings.max(supply.minimumGoalFirings(amount, cancellation));
             }
 
             // A wide committed plan is only the trigger. Its bytes (including any preview) never enter the bound.
