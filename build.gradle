@@ -27,11 +27,11 @@ repositories {
     mavenCentral()
     exclusiveContent {
         forRepositories(
-                mavenLocal(),
-                maven {
-                    name = 'AnvilCraft Maven'
-                    url = uri('https://server.cjsah.net:1002/maven/releases/')
-                }
+            mavenLocal(),
+            maven {
+                name = 'AnvilCraft Maven'
+                url = uri('https://server.cjsah.net:1002/maven/releases/')
+            }
         )
         filter {
             includeGroup 'dev.anvilcraft.lib'
@@ -95,14 +95,14 @@ repositories {
     }
     exclusiveContent {
         forRepositories(
-                maven {
-                    name = 'Computatio Snapshots'
-                    url = uri('https://server.cjsah.net:1005/snapshots')
-                },
-                maven {
-                    name = 'Computatio Releases'
-                    url = uri('https://server.cjsah.net:1005/releases')
-                }
+            maven {
+                name = 'Computatio Snapshots'
+                url = uri('https://server.cjsah.net:1005/snapshots')
+            },
+            maven {
+                name = 'Computatio Releases'
+                url = uri('https://server.cjsah.net:1005/releases')
+            }
         )
         filter {
             includeGroup 'com.y271727uy'
@@ -215,6 +215,7 @@ dependencies {
     // Optional Mekanism & Applied Mekanistics integration
     compileOnly("mekanism:Mekanism:${mekanism_version}")
     localRuntime("mekanism:Mekanism:${mekanism_version}")
+    localRuntime("mekanism:Mekanism:${mekanism_version}:generators")
     compileOnly("curse.maven:applied-mekanistics-updated-1908535:${appmek_file_id}")
     localRuntime("curse.maven:applied-mekanistics-updated-1908535:${appmek_file_id}")
 
