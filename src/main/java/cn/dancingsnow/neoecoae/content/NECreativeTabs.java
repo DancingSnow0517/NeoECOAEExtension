@@ -23,8 +23,8 @@ public final class NECreativeTabs {
         ResourceKey.create(Registries.CREATIVE_MODE_TAB, NeoECOAE.id("main"));
 
     private static final int FULL_ROW_BANNER = 9;
-    private static final int BANNER_TEXT_LEFT = 10;
-    private static final int BANNER_TEXT_RIGHT = 148;
+    private static final int BANNER_TEXT_LEFT = 18;
+    private static final int BANNER_TEXT_RIGHT = 160;
 
     public static final CreativeTabSection MATERIALS = sectionBanner("materials");
     public static final CreativeTabSection WORKSTATION = sectionBanner("workstation");
