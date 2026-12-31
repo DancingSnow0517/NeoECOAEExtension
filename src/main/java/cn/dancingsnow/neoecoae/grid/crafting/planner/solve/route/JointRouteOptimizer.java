@@ -17,6 +17,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CycleDiagnosti
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CycleExecutionDisposition;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CycleExternalDemandStatus;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CyclePlanningStatus;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.ExecutionProvenance;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.MaterialDemand;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.MaterialSource;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.AcyclicCraftingSolver;
@@ -34,6 +35,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.PlannerInvento
 import com.y271727uy.computatio.api.amount.PlannerAmount;
 import com.y271727uy.computatio.api.dispensatio.Dispensatio;
 import com.y271727uy.computatio.api.dispensatio.Limits;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ReferenceSet;
 import java.math.BigInteger;
@@ -41,6 +43,9 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -169,20 +174,25 @@ public final class JointRouteOptimizer {
         }
 
         List<CompiledPattern> candidates = new ArrayList<>();
+        var advertised = new IdentityHashMap<IPatternDetails, Set<AEKey>>();
         ReferenceSet<IPatternDetails> seen = new ReferenceOpenHashSet<>();
         boolean competition = false;
         int producerViews = 0;
 
-        for (var producers : network.producers().values()) {
+        for (var entry : network.producers().entrySet()) {
             cancellation.checkpoint();
+            var producers = entry.getValue();
             producerViews += producers.size();
             competition |= producers.size() > 1;
 
             for (CompiledPattern pattern : producers) {
                 cancellation.checkpoint();
-                if (demandedPatterns.contains(pattern.details())
-                        && safe(pattern, allowOrdered)
-                        && seen.add(pattern.details())) {
+                if (!demandedPatterns.contains(pattern.details())) {
+                    continue;
+                }
+                // Every advertised view can justify a firing, even if another view supplied the recipe.
+                advertised.computeIfAbsent(pattern.details(), ignored -> new HashSet<>(2)).add(entry.getKey());
+                if (safe(pattern, allowOrdered) && seen.add(pattern.details())) {
                     candidates.add(pattern);
                     competition |= pattern.outputs().stream().map(output -> output.what()).distinct().count() > 1;
                 }
@@ -243,49 +253,21 @@ public final class JointRouteOptimizer {
             return null;
         }
 
-        // Dominance preserves all exact products and never increases consumption, at the same firing cost.
-        List<CompiledPattern> patterns = new ArrayList<>();
-
-        for (CompiledPattern candidate : candidates) {
-            cancellation.checkpoint();
-            boolean dominated = false;
-
-            for (CompiledPattern other : patterns) {
-                cancellation.checkpoint();
-                if (dominates(network, other, candidate)) {
-                    dominated = true;
-                    break;
-                }
-            }
-
-            if (!dominated) {
-                patterns.add(candidate);
-            }
-        }
-
+        var columns = selectColumns(candidates, advertised, cancellation);
         Map<AEKey, Integer> keys = new LinkedHashMap<>();
         keys.put(network.goal(), 0);
+        List<Map<Integer, PlannerAmount>> net = new ArrayList<>(columns.size());
 
-        for (CompiledPattern pattern : patterns) {
-            pattern.inputs().forEach(input -> keys.computeIfAbsent(input.key(), ignored -> keys.size()));
-            pattern.grossOutputs().forEach(output -> keys.computeIfAbsent(output.what(), ignored -> keys.size()));
-        }
-
-        List<Map<Integer, PlannerAmount>> net = new ArrayList<>();
-
-        for (CompiledPattern pattern : patterns) {
+        for (var recipe : columns.values()) {
             cancellation.checkpoint();
             Map<Integer, PlannerAmount> column = new LinkedHashMap<>();
-
-            for (var input : inputs(pattern).entrySet()) {
-                column.merge(keys.get(input.getKey()), input.getValue(), PlannerAmount::add);
-            }
-
-            for (var output : outputs(pattern).entrySet()) {
-                column.merge(keys.get(output.getKey()), output.getValue().negate(), PlannerAmount::add);
-            }
-
-            column.values().removeIf(value -> value.signum() == 0);
+            recipe.inputs().forEach((key, units) -> column.put(
+                    keys.computeIfAbsent(key, ignored -> keys.size()), units
+            ));
+            recipe.outputs().forEach((key, units) -> column.merge(
+                    keys.computeIfAbsent(key, ignored -> keys.size()), units.negate(), PlannerAmount::add
+            ));
+            column.values().removeIf(PlannerAmount::isZero);
             net.add(column);
         }
 
@@ -331,8 +313,8 @@ public final class JointRouteOptimizer {
             PlannerAmount total = Arrays.stream(solution.counts()).reduce(PlannerAmount.ZERO, PlannerAmount::add);
             // A filtered, capped or merely feasible model cannot rule out an unvisited producer route.
             if (canBound && solution.status() == CycleStateEquation.Status.OPTIMAL
-                    && patterns.size() == producerViews
-                    && (!minimumFirings.isZero() || fixedRecipes(patterns, cancellation))) {
+                    && columns.size() == producerViews
+                    && (!minimumFirings.isZero() || fixedRecipes(columns.values(), cancellation))) {
                 minimumFirings = minimumFirings.max(total);
             }
             if (total.compareTo(cost(incumbent)) >= 0) {
@@ -341,11 +323,11 @@ public final class JointRouteOptimizer {
         }
 
         if (solution.counts() != null) {
-            var dag = dagProposal(network, inventory, amount, patterns, solution.counts(),
+            var dag = dagProposal(network, inventory, amount, columns, solution.counts(),
                     solution.status().name(), cancellation);
             if (dag != null && firstFeasible) {
                 return recoverPriorities(
-                        network, inventory, amount, dag, patterns, net, imports, initial, target, cancellation
+                        network, inventory, amount, dag, columns, net, imports, initial, target, cancellation
                 );
             }
             if (dag != null) {
@@ -363,7 +345,7 @@ public final class JointRouteOptimizer {
                         network,
                         inventory,
                         amount,
-                        patterns,
+                        columns,
                         solution.counts(),
                         cancellation
                 );
@@ -389,9 +371,10 @@ public final class JointRouteOptimizer {
                         .forEach(views -> views.forEach(pattern -> allowedStartup.add(pattern.details())));
                 Map<Integer, PlannerAmount> repaired = new LinkedHashMap<>();
 
-                for (int i = 0; i < patterns.size(); i++) {
-                    if (allowedStartup.contains(patterns.get(i).details())) {
-                        repaired.put(i, prefixExecuted.getOrDefault(patterns.get(i).details(), PlannerAmount.ZERO));
+                for (var column : columns.values()) {
+                    var details = column.pattern().details();
+                    if (allowedStartup.contains(details)) {
+                        repaired.put(column.index(), prefixExecuted.getOrDefault(details, PlannerAmount.ZERO));
                     }
                 }
 
@@ -412,20 +395,11 @@ public final class JointRouteOptimizer {
 
                 for (SolveState supply : external.states()) {
                     for (var firing : supply.patternTimes.entrySet()) {
-                        int index = -1;
-
-                        for (int i = 0; i < patterns.size(); i++) {
-                            if (patterns.get(i).details() == firing.getKey()) {
-                                index = i;
-                                break;
-                            }
-                        }
-
-                        if (index < 0) {
+                        var column = columns.get(firing.getKey());
+                        if (column == null) {
                             return null;
                         }
-
-                        repaired.merge(index, firing.getValue(), PlannerAmount::add);
+                        repaired.merge(column.index(), firing.getValue(), PlannerAmount::add);
                     }
                 }
 
@@ -451,7 +425,7 @@ public final class JointRouteOptimizer {
         }
 
         // Try allocation once on the full recovery graph. Imports and unlimited stock have no finite equivalent.
-        if (!tryAllocation || patterns.size() > MAX_RECOVERY_PATTERNS || keys.size() > MAX_RECOVERY_SLOTS) {
+        if (!tryAllocation || columns.size() > MAX_RECOVERY_PATTERNS || keys.size() > MAX_RECOVERY_SLOTS) {
             return null;
         }
         for (boolean imported : imports) {
@@ -459,17 +433,18 @@ public final class JointRouteOptimizer {
                 return null;
             }
         }
+        var patterns = columns.values().stream().map(Column::pattern).toList();
         var counts = allocate(patterns, keys, initial, network.goal(), amount, cancellation);
         if (counts == null || Arrays.equals(counts, solution.counts())) {
             return null;
         }
-        var dag = dagProposal(network, inventory, amount, patterns, counts, "DISPENSATIO", cancellation);
+        var dag = dagProposal(network, inventory, amount, columns, counts, "DISPENSATIO", cancellation);
         if (dag != null) {
             return recoverPriorities(
-                    network, inventory, amount, dag, patterns, net, imports, initial, target, cancellation
+                    network, inventory, amount, dag, columns, net, imports, initial, target, cancellation
             );
         }
-        return allowOrdered ? orderedProposal(network, inventory, amount, patterns, counts, cancellation) : null;
+        return allowOrdered ? orderedProposal(network, inventory, amount, columns, counts, cancellation) : null;
     }
 
     private record Tier(AEKey key, int priority) {}
@@ -484,18 +459,19 @@ public final class JointRouteOptimizer {
             PlannerInventorySnapshot inventory,
             long amount,
             ComponentPlanner.Outcome best,
-            List<CompiledPattern> patterns,
+            Map<IPatternDetails, Column> columns,
             List<Map<Integer, PlannerAmount>> net,
             boolean[] imports,
             PlannerAmount[] initial,
             PlannerAmount[] target,
             ECOCancellation cancellation
     ) throws InterruptedException {
-        if (!network.multiplePaths() || patterns.size() > MAX_RECOVERY_PATTERNS) {
+        if (!network.multiplePaths() || columns.size() > MAX_RECOVERY_PATTERNS) {
             return best;
         }
         var tiers = new LinkedHashSet<Tier>();
-        for (var pattern : patterns) {
+        for (var column : columns.values()) {
+            var pattern = column.pattern();
             var key = pattern.producedKey();
             var producers = network.fastProducersOf(key);
             if (producers.size() > 1 && pattern.priority() > producers.getLast().priority()
@@ -530,12 +506,12 @@ public final class JointRouteOptimizer {
                 }
 
                 var lower = PlannerAmount.ZERO;
-                for (int i = 0; i < patterns.size(); i++) {
-                    var pattern = patterns.get(i);
+                for (var column : columns.values()) {
+                    var pattern = column.pattern();
                     if (!pattern.producedKey().equals(key) || pattern.priority() < tier.priority()) {
                         continue;
                     }
-                    net.get(i).put(row, pattern.outputPerPattern().negate());
+                    net.get(column.index()).put(row, pattern.outputPerPattern().negate());
                     var count = state.patternTimes.getOrDefault(pattern.details(), PlannerAmount.ZERO);
                     lower = lower.add(count.multiply(pattern.outputPerPattern()));
                 }
@@ -559,7 +535,7 @@ public final class JointRouteOptimizer {
                         return best;
                     }
                     var verified = dagProposal(
-                            network, inventory, amount, patterns, trial.counts(), "PRIORITY", budget
+                            network, inventory, amount, columns, trial.counts(), "PRIORITY", budget
                     );
                     if (verified == null || (best.status() == PlanningStatus.SUCCESS
                             && verified.status() != PlanningStatus.SUCCESS)) {
@@ -647,18 +623,18 @@ public final class JointRouteOptimizer {
             CompiledNetwork network,
             PlannerInventorySnapshot inventory,
             long amount,
-            List<CompiledPattern> patterns,
+            Map<IPatternDetails, Column> columns,
             PlannerAmount[] counts,
             String source,
             ECOCancellation cancellation
     ) throws InterruptedException {
         // Working stock needs ordered replay to establish how many physical copies are required.
-        for (int i = 0; i < patterns.size(); i++) {
-            if (counts[i].signum() > 0 && !patterns.get(i).semantics().returnedOutputs().isEmpty()) {
+        for (var column : columns.values()) {
+            if (counts[column.index()].signum() > 0 && !column.pattern().semantics().returnedOutputs().isEmpty()) {
                 return null;
             }
         }
-        SolveState state = replay(network, inventory, amount, patterns, counts, cancellation);
+        SolveState state = replay(network, inventory, amount, columns, counts, cancellation);
         if (state == null
                 || ECOPlanMaterialValidator.firstDeficit(
                         state,
@@ -669,12 +645,10 @@ public final class JointRouteOptimizer {
             return null;
         }
 
-        state.executionProvenance().requireComplete();
-        if (state.executionProvenance().hasPatternCycle(state.patternTimes.keySet(), cancellation)) {
-            return null;
-        }
-
-        if (!activatedFiringsCovered(network, state, patterns, cancellation)) {
+        var provenance = state.executionProvenance();
+        provenance.requireComplete();
+        if (provenance.hasPatternCycle(state.patternTimes.keySet(), cancellation)
+                || !activatedFiringsCovered(provenance, state.patternTimes, columns, cancellation)) {
             return null;
         }
 
@@ -683,15 +657,14 @@ public final class JointRouteOptimizer {
                 new PlannerDiagnostic(
                         PlannerDiagnostic.Code.JOINT_ROUTE_OPTIMIZED,
                         "Joint exact-pattern plan verified; firings=" + cost(state)
-                                + " retained=" + patterns.size() + " quantityStatus=" + source
+                                + " retained=" + columns.size() + " quantityStatus=" + source
                 )
         );
         List<ComponentPlanningResult> components = new ArrayList<>();
         List<Integer> order = new ArrayList<>();
 
         for (var task : state.patternTimes.entrySet()) {
-            CompiledPattern pattern = patterns.stream().filter(p -> p.details() == task.getKey()).findFirst()
-                    .orElseThrow();
+            var pattern = columns.get(task.getKey()).pattern();
             int id = components.size();
             order.add(id);
             components.add(
@@ -768,12 +741,21 @@ public final class JointRouteOptimizer {
             for (var views : network.producers().values()) {
                 for (var pattern : views) {
                     cancellation.checkpoint();
-                    if (!safe(pattern, true)
-                            || inputs(pattern).keySet().stream().anyMatch(key -> !ranks.containsKey(key))) {
+                    if (!safe(pattern, true)) {
                         continue;
                     }
-
-                    int rank = inputs(pattern).keySet().stream().mapToInt(ranks::get).max().orElse(0) + 1;
+                    int rank = 1;
+                    for (var input : pattern.inputs()) {
+                        var parent = ranks.get(input.key());
+                        if (parent == null) {
+                            rank = 0;
+                            break;
+                        }
+                        rank = Math.max(rank, parent + 1);
+                    }
+                    if (rank == 0) {
+                        continue;
+                    }
 
                     for (var output : pattern.outputs()) {
                         if (!ranks.containsKey(output.what()) || ranks.get(output.what()) > rank) {
@@ -798,15 +780,14 @@ public final class JointRouteOptimizer {
             List<CompiledPattern> views = network.producersOf(key).stream()
                     .filter(
                             pattern -> safe(pattern, true)
-                                    && inputs(pattern).keySet().stream().allMatch(
-                                            input -> ranks.containsKey(input)
-                                                    && ranks.get(input) < ranks.getOrDefault(key, 0)
+                                    && pattern.inputs().stream().allMatch(input ->
+                                            ranks.getOrDefault(input.key(), Integer.MAX_VALUE) < ranks.getOrDefault(key, 0)
                                     )
                     ).toList();
             producers.put(key, views);
 
             for (var pattern : views) {
-                pending.addAll(inputs(pattern).keySet());
+                pattern.inputs().forEach(input -> pending.addLast(input.key()));
             }
         }
 
@@ -834,7 +815,7 @@ public final class JointRouteOptimizer {
             CompiledNetwork network,
             PlannerInventorySnapshot inventory,
             long amount,
-            List<CompiledPattern> patterns,
+            Map<IPatternDetails, Column> columns,
             PlannerAmount[] counts,
             ECOCancellation cancellation
     ) throws InterruptedException {
@@ -845,8 +826,9 @@ public final class JointRouteOptimizer {
         Map<AEKey, PlannerAmount> demand = new LinkedHashMap<>();
         demand.put(network.goal(), PlannerAmount.of(amount));
 
-        for (int i = 0; i < patterns.size(); i++) {
+        for (var column : columns.values()) {
             cancellation.checkpoint();
+            int i = column.index();
             if (counts[i].isZero()) {
                 continue;
             }
@@ -855,11 +837,11 @@ public final class JointRouteOptimizer {
                 return null;
             }
 
-            CompiledPattern pattern = patterns.get(i);
+            var pattern = column.pattern();
             selected.add(pattern);
             firings.put(pattern.details(), counts[i]);
 
-            for (var input : inputs(pattern).entrySet()) {
+            for (var input : column.inputs().entrySet()) {
                 // Unlimited imports are already supported by DAG replay; this verifier requires finite marking.
                 if (inventory.isUnbounded(input.getKey()) || network.emittable().contains(input.getKey())) {
                     return null;
@@ -869,30 +851,24 @@ public final class JointRouteOptimizer {
                 demand.merge(input.getKey(), input.getValue().multiply(counts[i]), PlannerAmount::add);
             }
 
-            outputs(pattern).keySet().forEach(keys::add);
+            keys.addAll(column.outputs().keySet());
         }
 
         // CompiledNetwork contains queried views, so an unused output need not be indexed.
         // Consumed hidden coproduct feedback still needs the existing per-slot component path.
         // An unchanged input remainder is working stock, not an advertised product that activates firings.
         for (var pattern : selected) {
+            var advertised = columns.get(pattern.details()).advertised();
             if (pattern.outputs().stream().map(output -> output.what()).anyMatch(
-                    key -> demand.getOrDefault(key, PlannerAmount.ZERO).signum() > 0
-                            && network.producersOf(key).stream().noneMatch(view -> view.details() == pattern.details())
+                    key -> demand.getOrDefault(key, PlannerAmount.ZERO).signum() > 0 && !advertised.contains(key)
             )) {
                 return null;
             }
         }
 
-        if (selected.isEmpty()
-                || !orderedActivationsCovered(
-                        network,
-                        selected,
-                        firings,
-                        amount,
-                        Map.of(),
-                        cancellation
-                )) {
+        if (selected.isEmpty() || !orderedActivationsCovered(
+                network.goal(), selected, columns, firings, demand, Map.of(), cancellation
+        )) {
             return null;
         }
 
@@ -930,7 +906,7 @@ public final class JointRouteOptimizer {
 
         if (witness.status() == CycleSolveStatus.INSUFFICIENT_EXTERNAL_INPUT) {
             prefixRequired = witness.exactSeedShortfall();
-            prefixExecuted = verifiedPrefixFirings(witness.executionPlan(), initial, cancellation);
+            prefixExecuted = verifiedPrefixFirings(witness.executionPlan(), columns, initial, cancellation);
             return null;
         }
 
@@ -939,12 +915,7 @@ public final class JointRouteOptimizer {
         }
 
         if (!orderedActivationsCovered(
-                network,
-                selected,
-                firings,
-                amount,
-                witness.exactRequiredSeed(),
-                cancellation
+                network.goal(), selected, columns, firings, demand, witness.exactRequiredSeed(), cancellation
         )) {
             return null;
         }
@@ -1007,8 +978,9 @@ public final class JointRouteOptimizer {
         Map<AEKey, PlannerAmount> totalOutputs = new LinkedHashMap<>();
 
         for (var pattern : selected) {
-            var net = outputs(pattern);
-            inputs(pattern).forEach((key, used) -> net.merge(key, used.multiply(-1), PlannerAmount::add));
+            var column = columns.get(pattern.details());
+            var net = new LinkedHashMap<>(column.outputs());
+            column.inputs().forEach((key, used) -> net.merge(key, used.negate(), PlannerAmount::add));
             net.forEach((key, output) -> {
                 netOutputs.merge(key, output, PlannerAmount::add);
                 totalOutputs.merge(key, output.multiply(firings.get(pattern.details())), PlannerAmount::add);
@@ -1039,6 +1011,7 @@ public final class JointRouteOptimizer {
 
     private static Map<IPatternDetails, PlannerAmount> verifiedPrefixFirings(
             List<PatternRun> runs,
+            Map<IPatternDetails, Column> columns,
             Map<AEKey, PlannerAmount> initial,
             ECOCancellation cancellation
     ) throws InterruptedException {
@@ -1051,8 +1024,9 @@ public final class JointRouteOptimizer {
                 break;
             }
 
-            var in = inputs(run.pattern());
-            var out = outputs(run.pattern());
+            var column = columns.get(run.details());
+            var in = column.inputs();
+            var out = column.outputs();
             PlannerAmount count = run.plannerCount();
 
             for (var input : in.entrySet()) {
@@ -1089,34 +1063,20 @@ public final class JointRouteOptimizer {
     }
 
     private static boolean orderedActivationsCovered(
-            CompiledNetwork network,
+            AEKey goal,
             List<CompiledPattern> selected,
+            Map<IPatternDetails, Column> columns,
             Map<IPatternDetails, PlannerAmount> firings,
-            long amount,
+            Map<AEKey, PlannerAmount> demand,
             Map<AEKey, PlannerAmount> stockCredits,
             ECOCancellation cancellation
     ) throws InterruptedException {
-        Map<AEKey, PlannerAmount> demand = new LinkedHashMap<>();
-        demand.put(network.goal(), PlannerAmount.of(amount));
-
-        for (var pattern : selected) {
-            inputs(pattern).forEach(
-                    (key, input) -> demand.merge(
-                            key,
-                            input.multiply(firings.get(pattern.details())),
-                            PlannerAmount::add
-                    )
-            );
-        }
-
-        stockCredits.forEach(
-                (key, held) -> demand.computeIfPresent(
-                        key,
-                        (ignored, needed) -> needed.subtract(held).max(PlannerAmount.ZERO)
-                )
-        );
+        var remaining = new LinkedHashMap<>(demand);
+        stockCredits.forEach((key, held) -> remaining.computeIfPresent(
+                key, (ignored, needed) -> needed.subtract(held).max(PlannerAmount.ZERO)
+        ));
         Set<AEKey> useful = new LinkedHashSet<>();
-        useful.add(network.goal());
+        useful.add(goal);
         ReferenceSet<IPatternDetails> activated = new ReferenceOpenHashSet<>();
         boolean progress;
         do {
@@ -1128,14 +1088,13 @@ public final class JointRouteOptimizer {
                     continue;
                 }
 
-                boolean justified = useful.stream().anyMatch(
-                        key -> demand.getOrDefault(key, PlannerAmount.ZERO).signum() > 0
-                                && network.producersOf(key).stream()
-                                        .anyMatch(view -> view.details() == pattern.details())
+                var column = columns.get(pattern.details());
+                boolean justified = column.advertised().stream().anyMatch(
+                        key -> useful.contains(key) && remaining.getOrDefault(key, PlannerAmount.ZERO).signum() > 0
                 );
                 if (justified) {
                     activated.add(pattern.details());
-                    inputs(pattern).keySet().forEach(useful::add);
+                    useful.addAll(column.inputs().keySet());
                     progress = true;
                 }
             }
@@ -1144,19 +1103,18 @@ public final class JointRouteOptimizer {
             return false;
         }
 
-        Map<AEKey, PlannerAmount> remaining = new LinkedHashMap<>(demand);
-
         for (CompiledPattern pattern : selected) {
             cancellation.checkpoint();
+            var column = columns.get(pattern.details());
             AEKey activationKey = null;
             PlannerAmount allocation = null;
 
             for (AEKey key : useful) {
-                if (network.producersOf(key).stream().noneMatch(view -> view.details() == pattern.details())) {
+                if (!column.advertised().contains(key)) {
                     continue;
                 }
 
-                PlannerAmount output = outputs(pattern).getOrDefault(key, PlannerAmount.ZERO);
+                PlannerAmount output = column.outputs().getOrDefault(key, PlannerAmount.ZERO);
                 if (output.signum() <= 0) {
                     continue;
                 }
@@ -1223,15 +1181,18 @@ public final class JointRouteOptimizer {
         }
 
         // A single top-tier recipe could attain the bound. Replay it before building the balance model.
-        return dagProposal(network, inventory, amount, List.of(fastest), new PlannerAmount[] { required },
+        var direct = new Column(0, fastest, Set.of(network.goal()));
+        var columns = new Reference2ObjectLinkedOpenHashMap<IPatternDetails, Column>(1);
+        columns.put(fastest.details(), direct);
+        return dagProposal(network, inventory, amount, columns, new PlannerAmount[] { required },
                 "DIRECT_MINIMUM", cancellation);
     }
 
-    private static boolean fixedRecipes(List<CompiledPattern> patterns, ECOCancellation cancellation)
+    private static boolean fixedRecipes(Iterable<Column> columns, ECOCancellation cancellation)
             throws InterruptedException {
-        for (var pattern : patterns) {
+        for (var column : columns) {
             cancellation.checkpoint();
-            if (!MaterialBalanceProof.fixedPhysicalContract(pattern)) {
+            if (!MaterialBalanceProof.fixedPhysicalContract(column.pattern())) {
                 return false;
             }
         }
@@ -1295,59 +1256,102 @@ public final class JointRouteOptimizer {
         return expected.equals(returned) && (returned.isEmpty() || pattern.semantics().cycleSafeForStaticPlanning());
     }
 
-    /** AE2 may credit every output, but only an advertised producer view may activate physical firings. */
-    private static boolean activatedFiringsCovered(
-            CompiledNetwork network,
-            SolveState state,
-            List<CompiledPattern> patterns,
+    /** A column belongs to one physical recipe in this solve, in its original producer order. */
+    private record Column(
+            int index,
+            CompiledPattern pattern,
+            Set<AEKey> advertised,
+            Map<AEKey, PlannerAmount> inputs,
+            Map<AEKey, PlannerAmount> outputs
+    ) {
+        Column(int index, CompiledPattern pattern, Set<AEKey> advertised) {
+            this(index, pattern, advertised, sumInputs(pattern), sumOutputs(pattern));
+        }
+
+        /** Called only for recipes with identical gross outputs, including returns. */
+        boolean dominates(Column other) {
+            if (pattern.priority() < other.pattern.priority() || !advertised.containsAll(other.advertised)) {
+                return false;
+            }
+            for (var input : inputs.entrySet()) {
+                if (input.getValue().compareTo(other.inputs.getOrDefault(input.getKey(), PlannerAmount.ZERO)) > 0) {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    private static Map<IPatternDetails, Column> selectColumns(
+            List<CompiledPattern> candidates,
+            Map<IPatternDetails, Set<AEKey>> advertised,
             ECOCancellation cancellation
     ) throws InterruptedException {
-        var provenance = state.executionProvenance();
-
-        for (var task : state.patternTimes.entrySet()) {
+        // Only compare equal products. The buckets must not change solver column order or merge aliases.
+        var columns = new Reference2ObjectLinkedOpenHashMap<IPatternDetails, Column>(candidates.size());
+        var byOutput = new HashMap<Map<AEKey, PlannerAmount>, List<Column>>();
+        for (var pattern : candidates) {
             cancellation.checkpoint();
-            Map<AEKey, PlannerAmount> allocated = new LinkedHashMap<>();
-
-            for (var allocation : provenance.allocations()) {
+            var column = new Column(columns.size(), pattern, advertised.get(pattern.details()));
+            var peers = byOutput.computeIfAbsent(column.outputs(), ignored -> new ArrayList<>(1));
+            boolean dominated = false;
+            for (var peer : peers) {
                 cancellation.checkpoint();
-                if (allocation.source() instanceof MaterialSource.PatternOutput source
-                        && source.pattern() == task.getKey()) {
-                    allocated.merge(allocation.material(), allocation.amount(), PlannerAmount::add);
+                if (peer.dominates(column)) {
+                    dominated = true;
+                    break;
                 }
             }
+            if (!dominated) {
+                columns.put(pattern.details(), column);
+                peers.add(column);
+            }
+        }
+        return columns;
+    }
 
-            CompiledPattern physical = patterns.stream().filter(p -> p.details() == task.getKey()).findFirst()
-                    .orElseThrow();
-            Map<AEKey, PlannerAmount> output = outputs(physical);
-            PlannerAmount activations = PlannerAmount.ZERO;
+    /** AE2 may credit every output, but only an advertised producer view may activate physical firings. */
+    private static boolean activatedFiringsCovered(
+            ExecutionProvenance provenance,
+            Map<IPatternDetails, PlannerAmount> firings,
+            Map<IPatternDetails, Column> columns,
+            ECOCancellation cancellation
+    ) throws InterruptedException {
+        var allocated = new IdentityHashMap<IPatternDetails, Map<AEKey, PlannerAmount>>(firings.size());
+        for (var allocation : provenance.allocations()) {
+            cancellation.checkpoint();
+            if (allocation.source() instanceof MaterialSource.PatternOutput source) {
+                allocated.computeIfAbsent(source.pattern(), ignored -> new HashMap<>())
+                        .merge(allocation.material(), allocation.amount(), PlannerAmount::add);
+            }
+        }
 
-            for (var view : network.producers().entrySet()) {
-                if (view.getValue().stream().noneMatch(p -> p.details() == task.getKey())) {
-                    continue;
-                }
-
-                PlannerAmount supplied = allocated.getOrDefault(view.getKey(), PlannerAmount.ZERO);
-                PlannerAmount perFiring = output.getOrDefault(view.getKey(), PlannerAmount.ZERO);
-                if (supplied.signum() > 0 && perFiring.signum() > 0) {
-                    activations = activations.max(supplied.ceilDiv(perFiring));
+        for (var task : firings.entrySet()) {
+            cancellation.checkpoint();
+            var column = columns.get(task.getKey());
+            var supplied = allocated.getOrDefault(task.getKey(), Map.of());
+            var activations = PlannerAmount.ZERO;
+            for (var key : column.advertised()) {
+                var units = supplied.getOrDefault(key, PlannerAmount.ZERO);
+                var perFiring = column.outputs().getOrDefault(key, PlannerAmount.ZERO);
+                if (units.signum() > 0 && perFiring.signum() > 0) {
+                    activations = activations.max(units.ceilDiv(perFiring));
                 }
             }
-
             if (task.getValue().compareTo(activations) > 0) {
                 return false;
             }
         }
-
         return true;
     }
 
-    private static Map<AEKey, PlannerAmount> inputs(CompiledPattern pattern) {
+    private static Map<AEKey, PlannerAmount> sumInputs(CompiledPattern pattern) {
         Map<AEKey, PlannerAmount> result = new LinkedHashMap<>();
         pattern.inputs().forEach(input -> result.merge(input.key(), input.amountPerPattern(), PlannerAmount::add));
         return result;
     }
 
-    private static Map<AEKey, PlannerAmount> outputs(CompiledPattern pattern) {
+    private static Map<AEKey, PlannerAmount> sumOutputs(CompiledPattern pattern) {
         Map<AEKey, PlannerAmount> result = new LinkedHashMap<>();
         pattern.grossOutputs()
                 .forEach(
@@ -1360,38 +1364,17 @@ public final class JointRouteOptimizer {
         return result;
     }
 
-    private static boolean dominates(CompiledNetwork network, CompiledPattern left, CompiledPattern right) {
-        Map<AEKey, PlannerAmount> li = inputs(left), ri = inputs(right), lo = outputs(left), ro = outputs(right);
-
-        // More output is not automatically better under AE's advertised activation contract:
-        // fewer primary firings may then provide too little of an unadvertised coproduct.
-        return left.priority() >= right.priority() && lo.equals(ro)
-                && network.producers().values().stream().allMatch(
-                        views -> views.stream().noneMatch(view -> view.details() == right.details())
-                                || views.stream().anyMatch(view -> view.details() == left.details())
-                )
-                && li.entrySet().stream()
-                        .allMatch(
-                                e -> e.getValue().compareTo(
-                                        ri.getOrDefault(
-                                                e.getKey(),
-                                                PlannerAmount.ZERO
-                                        )
-                                ) <= 0
-                        );
-    }
-
     private static SolveState replay(
             CompiledNetwork network,
             PlannerInventorySnapshot inventory,
             long amount,
-            List<CompiledPattern> patterns,
+            Map<IPatternDetails, Column> columns,
             PlannerAmount[] counts,
             ECOCancellation cancellation
     ) throws InterruptedException {
         SolveState state = new SolveState(inventory);
         state.stored.set(network.goal(), PlannerAmount.ZERO);
-        boolean[] completed = new boolean[patterns.size()];
+        boolean[] completed = new boolean[columns.size()];
         int remaining = 0;
 
         for (int i = 0; i < counts.length; i++) {
@@ -1408,16 +1391,17 @@ public final class JointRouteOptimizer {
         while (remaining > 0) {
             boolean progress = false;
 
-            for (int p = 0; p < patterns.size(); p++) {
+            for (var column : columns.values()) {
                 cancellation.checkpoint();
+                int p = column.index();
                 if (completed[p]) {
                     continue;
                 }
 
-                CompiledPattern pattern = patterns.get(p);
+                var pattern = column.pattern();
                 boolean ready = true;
 
-                for (var input : inputs(pattern).entrySet()) {
+                for (var input : column.inputs().entrySet()) {
                     PlannerAmount needed = input.getValue().multiply(counts[p]);
                     if (state.stored.isUnbounded(input.getKey())
                             || network.emittable().contains(input.getKey()) && !input.getKey().equals(network.goal())) {
@@ -1469,14 +1453,9 @@ public final class JointRouteOptimizer {
                 }
 
                 PlannerAmount times = counts[p];
-                outputs(pattern)
-                        .forEach(
-                                (key, output) -> state.creditCrafted(
-                                        key,
-                                        pattern.details(),
-                                        output.multiply(times)
-                                )
-                        );
+                column.outputs().forEach((key, output) ->
+                        state.creditCrafted(key, pattern.details(), output.multiply(times))
+                );
                 state.patternTimes.put(pattern.details(), counts[p]);
                 completed[p] = true;
                 remaining--;
