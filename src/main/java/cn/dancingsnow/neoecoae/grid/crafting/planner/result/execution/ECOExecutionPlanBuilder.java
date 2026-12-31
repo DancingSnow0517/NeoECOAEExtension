@@ -73,10 +73,15 @@ public final class ECOExecutionPlanBuilder {
                     : ordered ? ECOExecutionPlan.TaskKind.CYCLE_ORDERED : ECOExecutionPlan.TaskKind.CYCLE_REMAINDER;
             task.id = tasks.size();
             taskIdsByPhase.get(task.phaseIndex).add(task.id);
+            var slots = provenance == null ? null : provenance.fixedInputs().get(task.pattern());
+            // An identity may merge physical aliases. A partial allocation cannot cover the merged task.
+            if (slots == null || !slots.isEmpty() && !slots.getFirst().plannerTotalCrafts().equals(task.count())) {
+                slots = defaultAllocations(task.pattern(), task.count());
+            }
             tasks.add(new ECOExecutionPlan.TaskSpec(
                     task.id, task.identity(), task.pattern(),
                     ECOExecutionPlan.PatternRuntimeInfo.from(task.pattern()), task.count(), task.phaseIndex, kind,
-                    defaultAllocations(task.pattern(), task.count())
+                    slots
             ));
         }
 

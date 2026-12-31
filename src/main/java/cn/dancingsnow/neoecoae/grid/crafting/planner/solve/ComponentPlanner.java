@@ -1756,11 +1756,12 @@ public final class ComponentPlanner {
             cancellation.checkpoint();
 
             // Keep the preferred fast path and its tie order. Only recover an unaccepted route.
+            boolean acyclic = universe.cycles().isEmpty();
             if (!executable && maxRouteAttempts == 0 && !ignorePatternSubstitutions && seeds == SeedFloors.NONE
-                    && network.multiplePaths() && universe.cycles().isEmpty()) {
+                    && network.multiplePaths() && (acyclic || cyclePlanningEnabled)) {
                 var allocation = new JointRouteOptimizer();
                 var candidate = allocation.firstPlan(
-                        network, snapshot, amount, route -> offerCandidate(route, listener), cancellation
+                        network, snapshot, amount, !acyclic, route -> offerCandidate(route, listener), cancellation
                 );
                 if (candidate != null) {
                     minimumFirings = allocation.minimumFirings();

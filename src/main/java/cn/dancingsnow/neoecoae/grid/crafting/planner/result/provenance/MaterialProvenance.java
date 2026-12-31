@@ -2,7 +2,9 @@ package cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.PlannedInputAllocation;
 import com.y271727uy.computatio.api.amount.PlannerAmount;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.ArrayList;
@@ -16,6 +18,7 @@ public final class MaterialProvenance {
     private final Map<AEKey, Map<IPatternDetails, PlannerAmount>> creditLedger = new LinkedHashMap<>();
     private final Map<UUID, MaterialDemand> demands = new LinkedHashMap<>();
     private final List<SupplyAllocation> allocations = new ArrayList<>();
+    private Map<IPatternDetails, List<PlannedInputAllocation>> fixedInputs = Map.of();
     private final Map<UUID, PlannerAmount> allocated = new LinkedHashMap<>();
     /** Only outstanding demands, in their original registration order, indexed by the complete AE key. */
     private final Map<AEKey, PendingDemands> pending = new LinkedHashMap<>();
@@ -348,9 +351,15 @@ public final class MaterialProvenance {
         if (bucket.amount.isZero()) pending.remove(demand.key());
     }
 
+    /** Bind only after the complete physical task vector has passed replay. */
+    public void bindFixedInputs(Map<IPatternDetails, List<PlannedInputAllocation>> inputs) {
+        requireCommittedLedger();
+        fixedInputs = Collections.unmodifiableMap(inputs);
+    }
+
     public ExecutionProvenance freeze() {
         requireCommittedLedger();
-        return new ExecutionProvenance(suppliers, demands, allocations);
+        return new ExecutionProvenance(suppliers, demands, allocations, fixedInputs);
     }
 
     private void requireCommittedLedger() {

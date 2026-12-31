@@ -17,6 +17,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CycleDiagnosti
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CycleExecutionDisposition;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CycleExternalDemandStatus;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CyclePlanningStatus;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.PlannedInputAllocation;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.ExecutionProvenance;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.MaterialDemand;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.MaterialSource;
@@ -26,6 +27,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.SolveState;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.BoundedCycleSolver;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleCircuitSummary;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolveRequest;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolveResult;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolveStatus;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleStateEquation;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.PatternRun;
@@ -86,11 +88,12 @@ public final class JointRouteOptimizer {
         return minimumFirings;
     }
 
-    /** First joint solve for an ordinary fixed DAG. */
+    /** First joint solve for a fixed DAG, or recovery after rejection of a cyclic route. */
     public @Nullable ComponentPlanner.Outcome firstPlan(
             CompiledNetwork network,
             PlannerInventorySnapshot inventory,
             long amount,
+            boolean allowOrdered,
             ComponentPlanner.CandidateListener accept,
             ECOPlanningBudget budget
     ) throws InterruptedException {
@@ -138,9 +141,11 @@ public final class JointRouteOptimizer {
                     continue;
                 }
                 last = cost;
-                var candidate = scheduledProposal(network, inventory, amount, solver.plan(), check);
+                var candidate = scheduledProposal(network, inventory, amount, solver.plan(), allowOrdered, check);
                 if (candidate != null && accept.accept(candidate)) {
-                    minimumFirings = PlannerAmount.of(solver.lowerBound());
+                    if (!allowOrdered) {
+                        minimumFirings = PlannerAmount.of(solver.lowerBound());
+                    }
                     return candidate;
                 }
             } while (searching);
@@ -418,6 +423,7 @@ public final class JointRouteOptimizer {
                         amount,
                         columns,
                         solution.counts(),
+                        null,
                         cancellation
                 );
                 if (ordered != null) {
@@ -525,7 +531,7 @@ public final class JointRouteOptimizer {
                     network, inventory, amount, dag, columns, net, imports, initial, target, cancellation
             );
         }
-        return allowOrdered ? orderedProposal(network, inventory, amount, columns, counts, cancellation) : null;
+        return allowOrdered ? orderedProposal(network, inventory, amount, columns, counts, null, cancellation) : null;
     }
 
     private record Tier(AEKey key, int priority) {}
@@ -702,6 +708,7 @@ public final class JointRouteOptimizer {
             PlannerInventorySnapshot inventory,
             long amount,
             Plan<AEKey, CompiledPattern> plan,
+            boolean allowOrdered,
             ECOCancellation cancellation
     ) throws InterruptedException {
         var selected = new Reference2ObjectLinkedOpenHashMap<IPatternDetails, Column>();
@@ -726,7 +733,55 @@ public final class JointRouteOptimizer {
         }
 
         var counts = firingCounts(plan, selected, cancellation);
-        return dagProposal(network, inventory, amount, selected, counts, "DISPENSATIO", cancellation);
+        var inputs = new IdentityHashMap<IPatternDetails, List<PlannedInputAllocation>>();
+        for (var round : plan.rounds()) {
+            for (var step : round.steps()) {
+                cancellation.checkpoint();
+                var pattern = step.process();
+                var total = counts[selected.get(pattern.details()).index()];
+                var slots = fixedSlots(step, total);
+                if (slots == null) {
+                    return null;
+                }
+                inputs.putIfAbsent(pattern.details(), slots);
+            }
+        }
+
+        var result = dagProposal(network, inventory, amount, selected, counts, "DISPENSATIO", cancellation);
+        if (result == null && allowOrdered) {
+            result = orderedProposal(network, inventory, amount, selected, counts, plan, cancellation);
+        }
+        if (result != null) {
+            result.state().provenance.bindFixedInputs(inputs);
+        }
+        return result;
+    }
+
+    /** Step.used is the total for one step, while a task run stores the amount per firing. */
+    private static @Nullable List<PlannedInputAllocation> fixedSlots(
+            Plan.Step<AEKey, CompiledPattern> step, PlannerAmount total
+    ) {
+        var inputs = step.process().inputs();
+        if (step.used().size() != inputs.size()) {
+            return null;
+        }
+        var slots = new ArrayList<PlannedInputAllocation>(inputs.size());
+        for (int i = 0; i < inputs.size(); i++) {
+            var used = step.used().get(i);
+            if (used.size() != 1) {
+                return null;
+            }
+            var part = used.entrySet().iterator().next();
+            var input = inputs.get(i);
+            var unit = input.amountPerPattern();
+            if (!input.key().equals(part.getKey())
+                    || !unit.toBigInteger().multiply(step.times()).equals(part.getValue())) {
+                return null;
+            }
+            var run = new PlannedInputAllocation.Run(part.getKey(), unit, total);
+            slots.add(new PlannedInputAllocation(i, List.of(run)));
+        }
+        return List.copyOf(slots);
     }
 
     private static @Nullable ComponentPlanner.Outcome dagProposal(
@@ -877,6 +932,7 @@ public final class JointRouteOptimizer {
             long amount,
             Map<IPatternDetails, Column> columns,
             PlannerAmount[] counts,
+            @Nullable Plan<AEKey, CompiledPattern> plan,
             ECOCancellation cancellation
     ) throws InterruptedException {
         List<CompiledPattern> selected = new ArrayList<>();
@@ -938,28 +994,18 @@ public final class JointRouteOptimizer {
             initial.put(key, inventory.amountOf(key));
         }
 
-        PlannerAmount required = PlannerAmount.of(amount).add(inventory.amountOf(network.goal()));
-        var component = new CycleComponent(
-                0,
-                List.copyOf(keys),
-                selected,
-                List.of(),
-                List.of(),
-                List.of()
-        );
-        var witness = new BoundedCycleSolver().verifyFirings(
-                new CycleSolveRequest(
-                        component,
-                        Map.of(network.goal(), required),
-                        initial,
-                        Set.of(),
-                        List.of(),
-                        new CycleSolveRequest.PlannerOptions(),
-                        Map.of()
-                ),
-                firings,
-                cancellation
-        );
+        CycleSolveResult witness;
+        if (plan != null && selected.size() > 1) {
+            witness = BoundedCycleSolver.verifySchedule(plan, network.goal(), amount, firings, keys, cancellation);
+        } else {
+            var required = PlannerAmount.of(amount).add(inventory.amountOf(network.goal()));
+            var component = new CycleComponent(0, List.copyOf(keys), selected, List.of(), List.of(), List.of());
+            var request = new CycleSolveRequest(
+                    component, Map.of(network.goal(), required), initial, Set.of(), List.of(),
+                    new CycleSolveRequest.PlannerOptions(), Map.of()
+            );
+            witness = new BoundedCycleSolver().verifyFirings(request, firings, cancellation);
+        }
         if (witness == null) {
             return null;
         }
