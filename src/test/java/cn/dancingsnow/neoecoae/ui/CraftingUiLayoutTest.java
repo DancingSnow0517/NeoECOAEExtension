@@ -119,23 +119,24 @@ final class CraftingUiLayoutTest {
         assertEquals(178.0F, hatchRoot.getSizeWidth(), 0.01F);
         assertTrue(hatchRoot.getSizeHeight() > 140.0F);
 
-        // Pattern manager 186px root width check (162px 9x6 grid + 2px gap + 6px scrollbar = 170px + 16px pad)
+        // Pattern manager 193px root width check (162px 9x6 smooth slot frame + 3px gap + 12px wide AE2 scrollbar = 177px + 16px pad)
         UIElement pmRoot = new UIElement().addClass("panel_bg").addClass("eco-panel-root");
         pmRoot.getLayout().flexDirection(FlexDirection.COLUMN).width(CraftingPatternManagerPanel.PANEL_WIDTH);
-        UIElement pmGridRow = new UIElement();
-        pmGridRow.getLayout().flexDirection(FlexDirection.ROW).width(170).height(108);
-        UIElement pmGrid = new UIElement().addClass("panel_border");
-        pmGrid.getLayout().width(162).height(108);
-        UIElement pmScroll = new UIElement().addClass("eco-scrollbar-track");
-        pmScroll.getLayout().width(6).height(108).marginLeft(2);
-        pmGridRow.addChild(pmGrid).addChild(pmScroll);
+        UIElement pmContent = new UIElement();
+        pmContent.getLayout().width(162).height(144);
+        cn.dancingsnow.neoecoae.ui.kit.EcoScrollContainer.Smooth pmScroll =
+            cn.dancingsnow.neoecoae.ui.kit.EcoScrollContainer.ae2SmoothSlots(pmContent, 162, 108, 18, 18);
         UIElement pmInv = new UIElement();
         pmInv.getLayout().width(162).height(76).marginTop(4);
-        pmRoot.addChild(pmGridRow).addChild(pmInv);
+        pmRoot.addChild(pmScroll.root()).addChild(pmInv);
         ModularUI pmMui = ModularUI.of(UI.of(pmRoot, sheet));
         pmMui.init(854, 480);
-        assertEquals(186.0F, pmRoot.getSizeWidth(), 0.01F);
-        assertEquals(pmGridRow.getPositionX() + 170.0F, pmScroll.getPositionX() + pmScroll.getSizeWidth(), 0.01F);
+        assertEquals(193.0F, pmRoot.getSizeWidth(), 0.01F);
+        assertEquals(
+            pmScroll.root().getPositionX() + 177.0F,
+            pmScroll.scrollTrack().getPositionX() + pmScroll.scrollTrack().getSizeWidth(),
+            0.01F
+        );
 
         // Pattern bus direct 9x7 (63-slot) 178px panel check (no search bar, no scrollbar)
         UIElement busRoot = new UIElement().addClass("panel_bg").addClass("eco-panel-root");

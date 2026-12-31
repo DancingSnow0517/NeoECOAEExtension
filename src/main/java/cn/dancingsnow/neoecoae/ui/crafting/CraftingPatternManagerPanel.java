@@ -10,7 +10,7 @@ import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
 import cn.dancingsnow.neoecoae.ui.kit.EcoPatternSlot;
 import cn.dancingsnow.neoecoae.ui.kit.EcoPlayerInventory;
-import cn.dancingsnow.neoecoae.ui.kit.EcoScrollBar;
+import cn.dancingsnow.neoecoae.ui.kit.EcoScrollContainer;
 import com.lowdragmc.lowdraglib2.gui.slot.ItemResourceHandlerSlot;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
 import com.lowdragmc.lowdraglib2.gui.sync.rpc.RPCEmitter;
@@ -26,11 +26,13 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -54,12 +56,15 @@ import org.jspecify.annotations.Nullable;
  * so vanilla container slot synchronization never drops server-authoritative patterns.</p>
  */
 public final class CraftingPatternManagerPanel {
-    public static final int PANEL_WIDTH = 186;
-    public static final int BUS_PANEL_WIDTH = 178;
     public static final int GRID_COLS = 9;
     public static final int GRID_ROWS = 6;
     public static final int BUS_GRID_ROWS = 7;
     public static final int VISIBLE_SLOTS = GRID_COLS * GRID_ROWS;
+    public static final int GRID_WIDTH = GRID_COLS * 18; // 162
+    public static final int SCROLL_CONTENT_WIDTH =
+        GRID_WIDTH + EcoScrollContainer.AE2_GAP + EcoScrollContainer.AE2_SCROLLBAR_WIDTH; // 177
+    public static final int PANEL_WIDTH = SCROLL_CONTENT_WIDTH + 16; // 193
+    public static final int BUS_PANEL_WIDTH = GRID_WIDTH + 16; // 178
 
     private record SlotRef(EcoCraftingPatternBusBlockEntity bus, int localSlot) {
     }
@@ -92,7 +97,7 @@ public final class CraftingPatternManagerPanel {
         int visibleSlots = GRID_COLS * BUS_GRID_ROWS;
         boolean scrollable = initialTotal > visibleSlots;
         int panelWidth = scrollable ? PANEL_WIDTH : BUS_PANEL_WIDTH;
-        int contentWidth = scrollable ? 170 : 162;
+        int contentWidth = scrollable ? SCROLL_CONTENT_WIDTH : GRID_WIDTH;
         int gridHeight = BUS_GRID_ROWS * 18;
 
         AtomicInteger scrollRow = new AtomicInteger(0);
@@ -128,24 +133,26 @@ public final class CraftingPatternManagerPanel {
             }))
             : null;
 
+        int poolSlots = scrollable ? pooledSlotCount(BUS_GRID_ROWS) : visibleSlots;
+        ItemStacksResourceHandler clientBuffer = scrollable && clientSide ? clientSlotBuffer(poolSlots) : null;
         ResourceHandler<ItemResource> slotHandler;
         if (scrollable) {
             slotHandler = clientSide
-                ? clientSlotBuffer(visibleSlots)
+                ? clientBuffer
                 : new ResourceHandler<>() {
-                    private int resolve(int visibleIndex) {
-                        return scrollRow.get() * GRID_COLS + visibleIndex;
+                    private int resolve(int slotIndex) {
+                        return resolveDataIndex(scrollRow.get(), slotIndex, BUS_GRID_ROWS);
                     }
 
                     @Override
                     public int size() {
-                        return visibleSlots;
+                        return poolSlots;
                     }
 
                     @Override
                     public ItemResource getResource(int index) {
                         int idx = resolve(index);
-                        return idx < bus.activeSlotCount()
+                        return idx >= 0 && idx < bus.activeSlotCount()
                             ? bus.patternInventory().toResourceHandler().getResource(idx)
                             : ItemResource.EMPTY;
                     }
@@ -153,7 +160,7 @@ public final class CraftingPatternManagerPanel {
                     @Override
                     public long getAmountAsLong(int index) {
                         int idx = resolve(index);
-                        return idx < bus.activeSlotCount()
+                        return idx >= 0 && idx < bus.activeSlotCount()
                             ? bus.patternInventory().toResourceHandler().getAmountAsLong(idx)
                             : 0L;
                     }
@@ -161,7 +168,7 @@ public final class CraftingPatternManagerPanel {
                     @Override
                     public long getCapacityAsLong(int index, ItemResource resource) {
                         int idx = resolve(index);
-                        return idx < bus.activeSlotCount()
+                        return idx >= 0 && idx < bus.activeSlotCount()
                             ? bus.patternInventory().toResourceHandler().getCapacityAsLong(idx, resource)
                             : 0L;
                     }
@@ -169,14 +176,14 @@ public final class CraftingPatternManagerPanel {
                     @Override
                     public boolean isValid(int index, ItemResource resource) {
                         int idx = resolve(index);
-                        return idx < bus.activeSlotCount()
+                        return idx >= 0 && idx < bus.activeSlotCount()
                             && bus.patternInventory().toResourceHandler().isValid(idx, resource);
                     }
 
                     @Override
                     public int insert(int index, ItemResource resource, int amount, TransactionContext transaction) {
                         int idx = resolve(index);
-                        return idx < bus.activeSlotCount()
+                        return idx >= 0 && idx < bus.activeSlotCount()
                             ? bus.patternInventory().toResourceHandler().insert(idx, resource, amount, transaction)
                             : 0;
                     }
@@ -184,7 +191,7 @@ public final class CraftingPatternManagerPanel {
                     @Override
                     public int extract(int index, ItemResource resource, int amount, TransactionContext transaction) {
                         int idx = resolve(index);
-                        return idx < bus.activeSlotCount()
+                        return idx >= 0 && idx < bus.activeSlotCount()
                             ? bus.patternInventory().toResourceHandler().extract(idx, resource, amount, transaction)
                             : 0;
                     }
@@ -193,64 +200,92 @@ public final class CraftingPatternManagerPanel {
             slotHandler = bus.patternInventory().toResourceHandler();
         }
 
-        List<ItemSlot> patternSlots = new ArrayList<>(visibleSlots);
-        UIElement grid = EcoLayout.column()
-            .addClass("panel_border")
-            .layout(l -> l.width(GRID_COLS * 18).height(gridHeight));
-        for (int r = 0; r < BUS_GRID_ROWS; r++) {
-            UIElement rowEl = EcoLayout.row().layout(l -> l.width(GRID_COLS * 18).height(18));
-            for (int c = 0; c < GRID_COLS; c++) {
-                int slotIdx = r * GRID_COLS + c;
-                ItemResourceHandlerSlot menuSlot = new ItemResourceHandlerSlot(slotHandler, slotIdx);
-                if (scrollable && clientSide) {
-                    menuSlot.setCanPlace(stack -> (scrollRow.get() * GRID_COLS + slotIdx) < totalState.get()
-                        && PatternDetailsHelper.isEncodedPattern(stack));
+        List<ItemSlot> patternSlots = new ArrayList<>(poolSlots);
+        float[] subOffsetRef = new float[] { 0.0F };
+        Runnable[] applyClientUiRef = new Runnable[1];
+        UIElement grid;
+        EcoScrollContainer.Smooth smoothScroll;
+
+        if (scrollable) {
+            grid = new UIElement().layout(l -> l.width(GRID_WIDTH).height((BUS_GRID_ROWS + 2) * 18));
+            for (int slotIdx = 0; slotIdx < poolSlots; slotIdx++) {
+                final int idx = slotIdx;
+                int col = idx % GRID_COLS;
+                int rowY = contentLayerRowY(idx, BUS_GRID_ROWS);
+                BooleanSupplier activeCheck = () -> !clientSide
+                    || isSlotWithinViewport(idx, BUS_GRID_ROWS, subOffsetRef[0]);
+                ItemResourceHandlerSlot menuSlot = new ViewportClippedSlot(slotHandler, idx, activeCheck);
+                if (clientSide) {
+                    menuSlot.setCanPlace(stack -> {
+                        int dataIdx = resolveDataIndex(scrollRow.get(), idx, BUS_GRID_ROWS);
+                        return dataIdx >= 0 && dataIdx < totalState.get()
+                            && PatternDetailsHelper.isEncodedPattern(stack);
+                    });
                 }
                 ItemSlot slot = new EcoPatternSlot(menuSlot);
                 slot.addClass("eco-pattern-slot");
-                slot.layout(l -> l.width(18).height(18));
+                slot.layout(l -> l
+                    .positionType(TaffyPosition.ABSOLUTE)
+                    .left(col * 18)
+                    .top(rowY)
+                    .width(18)
+                    .height(18));
                 patternSlots.add(slot);
-                rowEl.addChild(slot);
+                grid.addChild(slot);
             }
-            grid.addChild(rowEl);
-        }
-
-        Runnable[] applyClientUiRef = new Runnable[1];
-        EcoScrollBar scrollBar = scrollable
-            ? EcoScrollBar.vertical(6, gridHeight, 15)
-                .onScroll(nextRow -> {
-                    if (nextRow != scrollRow.get()) {
-                        scrollRow.set(nextRow);
-                        if (applyClientUiRef[0] != null) {
-                            applyClientUiRef[0].run();
-                        }
-                        if (scrollRpc != null) {
-                            scrollRpc.send(nextRow);
-                        }
+            smoothScroll = EcoScrollContainer.ae2SmoothSlots(grid, GRID_WIDTH, gridHeight, 18, 18)
+                .onRowChanged((prevRow, nextRow) -> {
+                    if (clientBuffer != null) {
+                        shiftClientBuffer(clientBuffer, prevRow, nextRow, BUS_GRID_ROWS);
+                    }
+                    scrollRow.set(nextRow);
+                    if (applyClientUiRef[0] != null) {
+                        applyClientUiRef[0].run();
+                    }
+                    if (scrollRpc != null) {
+                        scrollRpc.send(nextRow);
                     }
                 })
-                .bindWheelTarget(grid)
-            : null;
-        if (scrollBar != null) {
-            scrollBar.element().layout(l -> l.marginLeft(2));
+                .onFrameOffset(subOffset -> {
+                    subOffsetRef[0] = subOffset;
+                    updateSlotHitTests(patternSlots, BUS_GRID_ROWS, subOffset);
+                });
+        } else {
+            grid = EcoLayout.column()
+                .addClass("panel_border")
+                .layout(l -> l.width(GRID_WIDTH).height(gridHeight));
+            for (int r = 0; r < BUS_GRID_ROWS; r++) {
+                UIElement rowEl = EcoLayout.row().layout(l -> l.width(GRID_WIDTH).height(18));
+                for (int c = 0; c < GRID_COLS; c++) {
+                    int slotIdx = r * GRID_COLS + c;
+                    ItemResourceHandlerSlot menuSlot = new ItemResourceHandlerSlot(slotHandler, slotIdx);
+                    ItemSlot slot = new EcoPatternSlot(menuSlot);
+                    slot.addClass("eco-pattern-slot");
+                    slot.layout(l -> l.width(18).height(18));
+                    patternSlots.add(slot);
+                    rowEl.addChild(slot);
+                }
+                grid.addChild(rowEl);
+            }
+            smoothScroll = null;
         }
 
         applyClientUiRef[0] = () -> {
             int limit = totalState.get();
             countLabel.setText(Component.literal(filledState.get() + " / " + limit));
-            if (scrollBar != null) {
+            if (smoothScroll != null) {
                 int totalRows = Math.max(BUS_GRID_ROWS, Math.ceilDiv(limit, GRID_COLS));
-                int maxScroll = Math.max(0, totalRows - BUS_GRID_ROWS);
-                scrollRow.set(Math.clamp(scrollRow.get(), 0, maxScroll));
-                scrollBar.setRange(totalRows, BUS_GRID_ROWS);
-                scrollBar.setOffset(scrollRow.get());
-                int base = scrollRow.get() * GRID_COLS;
-                for (int i = 0; i < visibleSlots; i++) {
-                    boolean active = (base + i) < limit;
+                smoothScroll.setTotalRows(totalRows, BUS_GRID_ROWS);
+                int row = smoothScroll.firstRow();
+                scrollRow.set(row);
+                for (int i = 0; i < poolSlots; i++) {
+                    int dataIdx = resolveDataIndex(row, i, BUS_GRID_ROWS);
+                    boolean active = dataIdx >= 0 && dataIdx < limit;
                     ItemSlot slot = patternSlots.get(i);
                     slot.removeClass(active ? "eco-pattern-slot-locked" : "eco-pattern-slot");
                     slot.addClass(active ? "eco-pattern-slot" : "eco-pattern-slot-locked");
                 }
+                updateSlotHitTests(patternSlots, BUS_GRID_ROWS, smoothScroll.subOffsetPx());
             }
         };
 
@@ -288,10 +323,8 @@ public final class CraftingPatternManagerPanel {
         });
         root.addChild(totalBind);
 
-        if (scrollBar != null) {
-            UIElement gridRow = EcoLayout.row(grid, scrollBar.element())
-                .layout(l -> l.width(contentWidth).height(gridHeight).alignItems(AlignItems.CENTER));
-            root.addChild(gridRow);
+        if (smoothScroll != null) {
+            root.addChild(smoothScroll.root());
         } else {
             root.addChild(grid);
         }
@@ -325,24 +358,24 @@ public final class CraftingPatternManagerPanel {
             .layout(l -> l.width(PANEL_WIDTH));
         root.setOverflowVisible(true);
 
-        // Header row (170 x 10): title + pattern occupancy summary
+        // Header row (177 x 10): title + pattern occupancy summary
         TextElement title = new TextElement();
         title.setText(titleText);
         title.addClass("eco-title");
-        title.layout(l -> l.width(108).height(10));
+        title.layout(l -> l.width(SCROLL_CONTENT_WIDTH - 62).height(10));
 
         TextElement countLabel = new TextElement();
         countLabel.addClass("eco-label-xs-right");
         countLabel.layout(l -> l.width(60).height(10));
 
         UIElement headerRow = EcoLayout.row(title, countLabel)
-            .layout(l -> l.width(170).height(10).justifyContent(AlignContent.SPACE_BETWEEN).alignItems(AlignItems.CENTER));
+            .layout(l -> l.width(SCROLL_CONTENT_WIDTH).height(10).justifyContent(AlignContent.SPACE_BETWEEN).alignItems(AlignItems.CENTER));
         root.addChild(headerRow);
 
-        // Search row (170 x 16)
+        // Search row (177 x 16)
         TextField searchField = new TextField();
         searchField.addClass("eco-text-field");
-        searchField.layout(l -> l.width(162).height(14));
+        searchField.layout(l -> l.width(GRID_WIDTH).height(14));
         searchField.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
             Component.translatable("gui.neoecoae.crafting.pattern_manager.search").withStyle(ChatFormatting.WHITE)
         ));
@@ -354,7 +387,7 @@ public final class CraftingPatternManagerPanel {
             }
         });
         UIElement searchRow = EcoLayout.row(searchField)
-            .layout(l -> l.width(170).height(16).alignItems(AlignItems.CENTER));
+            .layout(l -> l.width(SCROLL_CONTENT_WIDTH).height(16).alignItems(AlignItems.CENTER));
         root.addChild(searchRow);
 
         // Server-side authoritative slot list rebuild (cluster / pooled logical network buses)
@@ -395,6 +428,7 @@ public final class CraftingPatternManagerPanel {
         };
 
         Runnable[] applyClientUiRef = new Runnable[1];
+        Runnable[] resetClientScrollRef = new Runnable[1];
 
         RPCEmitter filterRpc = root.addRPCEvent(RPCEventBuilder.simple(String.class, q -> {
             searchQuery.set(q == null ? "" : q);
@@ -413,6 +447,9 @@ public final class CraftingPatternManagerPanel {
             if (!next.equals(searchQuery.get())) {
                 searchQuery.set(next);
                 scrollRow.set(0);
+                if (resetClientScrollRef[0] != null) {
+                    resetClientScrollRef[0].run();
+                }
                 if (applyClientUiRef[0] != null) {
                     applyClientUiRef[0].run();
                 }
@@ -420,19 +457,22 @@ public final class CraftingPatternManagerPanel {
             }
         });
 
-        // Server delegates to live pooled bus slots; client uses a mutable buffer for container sync
+        // Server delegates to live pooled bus slots (6 visible rows + bottom/top pre-synced buffer rows);
+        // client uses a mutable buffer shifted immediately on row crossings so smooth scrolling never flickers.
+        int poolSlots = pooledSlotCount(GRID_ROWS);
+        ItemStacksResourceHandler clientBuffer = clientSide ? clientSlotBuffer(poolSlots) : null;
         ResourceHandler<ItemResource> pagedHandler = clientSide
-            ? clientSlotBuffer(VISIBLE_SLOTS)
+            ? clientBuffer
             : new ResourceHandler<>() {
-                private @Nullable SlotRef resolve(int visibleIndex) {
+                private @Nullable SlotRef resolve(int slotIndex) {
                     List<SlotRef> list = resolvedSlots.get();
-                    int idx = scrollRow.get() * GRID_COLS + visibleIndex;
+                    int idx = resolveDataIndex(scrollRow.get(), slotIndex, GRID_ROWS);
                     return idx >= 0 && idx < list.size() ? list.get(idx) : null;
                 }
 
                 @Override
                 public int size() {
-                    return VISIBLE_SLOTS;
+                    return poolSlots;
                 }
 
                 @Override
@@ -490,58 +530,82 @@ public final class CraftingPatternManagerPanel {
                 }
             };
 
-        // 9 x 6 Pattern Slot Grid (162 x 108)
-        List<ItemSlot> patternSlots = new ArrayList<>(VISIBLE_SLOTS);
-        UIElement grid = EcoLayout.column()
-            .addClass("panel_border")
-            .layout(l -> l.width(GRID_COLS * 18).height(GRID_ROWS * 18));
-        for (int r = 0; r < GRID_ROWS; r++) {
-            UIElement rowEl = EcoLayout.row().layout(l -> l.width(GRID_COLS * 18).height(18));
-            for (int c = 0; c < GRID_COLS; c++) {
-                int slotIdx = r * GRID_COLS + c;
-                ItemResourceHandlerSlot menuSlot = new ItemResourceHandlerSlot(pagedHandler, slotIdx);
-                if (clientSide) {
-                    menuSlot.setCanPlace(stack -> (scrollRow.get() * GRID_COLS + slotIdx) < filteredSlotCount.get()
-                        && PatternDetailsHelper.isEncodedPattern(stack));
-                }
-                ItemSlot slot = new EcoPatternSlot(menuSlot);
-                slot.addClass("eco-pattern-slot");
-                slot.layout(l -> l.width(18).height(18));
-                patternSlots.add(slot);
-                rowEl.addChild(slot);
+        // 9 x 6 visible pattern slot grid + 2 pre-synced buffer rows inside smooth scroll content layer
+        List<ItemSlot> patternSlots = new ArrayList<>(poolSlots);
+        float[] subOffsetRef = new float[] { 0.0F };
+        UIElement contentLayer = new UIElement()
+            .layout(l -> l.width(GRID_WIDTH).height((GRID_ROWS + 2) * 18));
+        for (int slotIdx = 0; slotIdx < poolSlots; slotIdx++) {
+            final int idx = slotIdx;
+            int col = idx % GRID_COLS;
+            int rowY = contentLayerRowY(idx, GRID_ROWS);
+            BooleanSupplier activeCheck = () -> !clientSide
+                || isSlotWithinViewport(idx, GRID_ROWS, subOffsetRef[0]);
+            ItemResourceHandlerSlot menuSlot = new ViewportClippedSlot(pagedHandler, idx, activeCheck);
+            if (clientSide) {
+                menuSlot.setCanPlace(stack -> {
+                    int dataIdx = resolveDataIndex(scrollRow.get(), idx, GRID_ROWS);
+                    return dataIdx >= 0 && dataIdx < filteredSlotCount.get()
+                        && PatternDetailsHelper.isEncodedPattern(stack);
+                });
             }
-            grid.addChild(rowEl);
+            ItemSlot slot = new EcoPatternSlot(menuSlot);
+            slot.addClass("eco-pattern-slot");
+            slot.layout(l -> l
+                .positionType(TaffyPosition.ABSOLUTE)
+                .left(col * 18)
+                .top(rowY)
+                .width(18)
+                .height(18));
+            patternSlots.add(slot);
+            contentLayer.addChild(slot);
         }
 
-        // Right-hand scrollbar (6 x 108)
-        EcoScrollBar scrollBar = EcoScrollBar.vertical(6, 108, 15)
-            .onScroll(nextRow -> {
-                if (nextRow != scrollRow.get()) {
-                    scrollRow.set(nextRow);
-                    if (applyClientUiRef[0] != null) {
-                        applyClientUiRef[0].run();
-                    }
-                    scrollRpc.send(nextRow);
+        // Reusable pixel-smooth AE2 wide-scrollbar scroll container (162px frame + 3px gap + 12px wide scrollbar = 177 x 108)
+        EcoScrollContainer.Smooth smoothScroll = EcoScrollContainer.ae2SmoothSlots(
+            contentLayer,
+            GRID_WIDTH,
+            GRID_ROWS * 18,
+            18,
+            18
+        ).onRowChanged((prevRow, nextRow) -> {
+            if (clientBuffer != null) {
+                shiftClientBuffer(clientBuffer, prevRow, nextRow, GRID_ROWS);
+            }
+            scrollRow.set(nextRow);
+            if (applyClientUiRef[0] != null) {
+                applyClientUiRef[0].run();
+            }
+            scrollRpc.send(nextRow);
+        }).onFrameOffset(subOffset -> {
+            subOffsetRef[0] = subOffset;
+            updateSlotHitTests(patternSlots, GRID_ROWS, subOffset);
+        });
+
+        resetClientScrollRef[0] = () -> {
+            if (clientBuffer != null) {
+                for (int i = 0; i < poolSlots; i++) {
+                    clientBuffer.set(i, ItemResource.EMPTY, 0);
                 }
-            })
-            .bindWheelTarget(grid);
-        scrollBar.element().layout(l -> l.marginLeft(2));
+            }
+            smoothScroll.resetScroll();
+        };
 
         applyClientUiRef[0] = () -> {
             int filtered = filteredSlotCount.get();
             int totalRows = Math.max(GRID_ROWS, Math.ceilDiv(filtered, GRID_COLS));
-            int maxScroll = Math.max(0, totalRows - GRID_ROWS);
-            scrollRow.set(Math.clamp(scrollRow.get(), 0, maxScroll));
-            scrollBar.setRange(totalRows, GRID_ROWS);
-            scrollBar.setOffset(scrollRow.get());
+            smoothScroll.setTotalRows(totalRows, GRID_ROWS);
+            int row = smoothScroll.firstRow();
+            scrollRow.set(row);
             countLabel.setText(Component.literal(filledCount.get() + " / " + totalSlotCount.get()));
-            int base = scrollRow.get() * GRID_COLS;
-            for (int i = 0; i < VISIBLE_SLOTS; i++) {
-                boolean active = (base + i) < filtered;
+            for (int i = 0; i < poolSlots; i++) {
+                int dataIdx = resolveDataIndex(row, i, GRID_ROWS);
+                boolean active = dataIdx >= 0 && dataIdx < filtered;
                 ItemSlot slot = patternSlots.get(i);
                 slot.removeClass(active ? "eco-pattern-slot-locked" : "eco-pattern-slot");
                 slot.addClass(active ? "eco-pattern-slot" : "eco-pattern-slot-locked");
             }
+            updateSlotHitTests(patternSlots, GRID_ROWS, smoothScroll.subOffsetPx());
         };
 
         // Initial server scan so opening bindings immediately carry live counts
@@ -583,18 +647,114 @@ public final class CraftingPatternManagerPanel {
         });
         root.addChild(filteredBind);
 
-        UIElement gridRow = EcoLayout.row(grid, scrollBar.element())
-            .layout(l -> l.width(170).height(108).alignItems(AlignItems.CENTER));
-        root.addChild(gridRow);
+        root.addChild(smoothScroll.root());
 
         InventorySlots playerInv = EcoPlayerInventory.createPlayerInventory(player.getInventory(), null);
         playerInv.hotbar.layout(l -> l.marginTop(4));
         UIElement invRow = EcoLayout.row(playerInv)
-            .layout(l -> l.width(170).height(76).marginTop(4));
+            .layout(l -> l.width(SCROLL_CONTENT_WIDTH).height(76).marginTop(4));
         root.addChild(invRow);
 
         applyClientUiRef[0].run();
         return root;
+    }
+
+    private static int pooledSlotCount(int visibleRows) {
+        return (visibleRows + 2) * GRID_COLS;
+    }
+
+    /**
+     * Maps container slot indices so visible rows occupy {@code 0..visibleRows*9-1} (ensuring
+     * Shift-click from the player inventory always fills visible slots first), followed by the
+     * bottom pre-fetch buffer row ({@code +visibleRows}) and the top pre-fetch buffer row ({@code -1}).
+     */
+    private static int dataRowOffset(int slotIdx, int visibleRows) {
+        int r = slotIdx / GRID_COLS;
+        if (r < visibleRows) {
+            return r;
+        }
+        if (r == visibleRows) {
+            return visibleRows;
+        }
+        return -1;
+    }
+
+    private static int contentLayerRowY(int slotIdx, int visibleRows) {
+        return (dataRowOffset(slotIdx, visibleRows) + 1) * 18;
+    }
+
+    private static int resolveDataIndex(int firstRow, int slotIdx, int visibleRows) {
+        int row = firstRow + dataRowOffset(slotIdx, visibleRows);
+        if (row < 0) {
+            return -1;
+        }
+        return row * GRID_COLS + (slotIdx % GRID_COLS);
+    }
+
+    private static boolean isSlotWithinViewport(int slotIdx, int visibleRows, float subOffsetPx) {
+        float slotTop = dataRowOffset(slotIdx, visibleRows) * 18.0F - subOffsetPx;
+        float slotBottom = slotTop + 18.0F;
+        return slotTop >= -1.0F && slotBottom <= visibleRows * 18.0F + 1.0F;
+    }
+
+    private static void updateSlotHitTests(List<ItemSlot> slots, int visibleRows, float subOffsetPx) {
+        for (int i = 0; i < slots.size(); i++) {
+            slots.get(i).setAllowHitTest(isSlotWithinViewport(i, visibleRows, subOffsetPx));
+        }
+    }
+
+    private static void shiftClientBuffer(
+        ItemStacksResourceHandler buffer,
+        int prevRow,
+        int nextRow,
+        int visibleRows
+    ) {
+        int count = buffer.size();
+        ItemResource[] oldRes = new ItemResource[count];
+        int[] oldAmt = new int[count];
+        for (int i = 0; i < count; i++) {
+            oldRes[i] = buffer.getResource(i);
+            oldAmt[i] = (int) Math.min(Integer.MAX_VALUE, buffer.getAmountAsLong(i));
+        }
+        for (int i = 0; i < count; i++) {
+            int col = i % GRID_COLS;
+            int targetDataRow = nextRow + dataRowOffset(i, visibleRows);
+            int oldRowOffset = targetDataRow - prevRow;
+            int oldPoolRow;
+            if (oldRowOffset >= 0 && oldRowOffset < visibleRows) {
+                oldPoolRow = oldRowOffset;
+            } else if (oldRowOffset == visibleRows) {
+                oldPoolRow = visibleRows;
+            } else if (oldRowOffset == -1) {
+                oldPoolRow = visibleRows + 1;
+            } else {
+                oldPoolRow = -1;
+            }
+            if (oldPoolRow >= 0) {
+                int oldIdx = oldPoolRow * GRID_COLS + col;
+                buffer.set(i, oldRes[oldIdx], oldAmt[oldIdx]);
+            } else {
+                buffer.set(i, ItemResource.EMPTY, 0);
+            }
+        }
+    }
+
+    private static final class ViewportClippedSlot extends ItemResourceHandlerSlot {
+        private final BooleanSupplier activeCheck;
+
+        private ViewportClippedSlot(
+            ResourceHandler<ItemResource> handler,
+            int index,
+            BooleanSupplier activeCheck
+        ) {
+            super(handler, index);
+            this.activeCheck = activeCheck;
+        }
+
+        @Override
+        public boolean isActive() {
+            return activeCheck.getAsBoolean() && super.isActive();
+        }
     }
 
     /**
@@ -602,7 +762,7 @@ public final class CraftingPatternManagerPanel {
      * {@code Slot#set} from container sync packets always succeeds regardless of binding arrival
      * order, while {@code setCanPlace} enforces active slot bounds and encoded-pattern validation.
      */
-    private static ResourceHandler<ItemResource> clientSlotBuffer(int size) {
+    private static ItemStacksResourceHandler clientSlotBuffer(int size) {
         return new ItemStacksResourceHandler(size) {
             @Override
             protected int getCapacity(int index, ItemResource resource) {
