@@ -45,6 +45,7 @@ import cn.dancingsnow.neoecoae.computation.engine.plan.EcoCraftingPlan;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -120,10 +121,16 @@ public final class EcoCraftingCpuLogic {
         long plannedRuns;
         long dispatchedRuns;
         long firstDispatchedTick = -1L;
+        long firstDispatchedSeq = Long.MAX_VALUE;
 
         PatternLedger(long plannedRuns, long dispatchedRuns) {
+            this(plannedRuns, dispatchedRuns, Long.MAX_VALUE);
+        }
+
+        PatternLedger(long plannedRuns, long dispatchedRuns, long firstDispatchedSeq) {
             this.plannedRuns = Math.max(0L, plannedRuns);
             this.dispatchedRuns = Math.max(0L, dispatchedRuns);
+            this.firstDispatchedSeq = firstDispatchedSeq > 0L ? firstDispatchedSeq : Long.MAX_VALUE;
         }
     }
 
@@ -150,6 +157,9 @@ public final class EcoCraftingCpuLogic {
     private final InventoryPort<AEKey> inventoryPort;
     private final Map<DispatchKey, TrackedDispatch> trackedDispatches = new LinkedHashMap<>();
     private final Map<AEItemKey, PatternLedger> patternLedgers = new LinkedHashMap<>();
+    private final Map<AEItemKey, Long> activePatternOrder = new LinkedHashMap<>();
+    private long nextDispatchSeq = 1L;
+    private long nextActiveOrderSeq = 1L;
 
     private @Nullable GenericStack finalOutput;
     private @Nullable CraftingLink link;
@@ -292,12 +302,14 @@ public final class EcoCraftingCpuLogic {
 
     public List<EcoDispatchSnapshot> queryActiveDispatches() {
         if (!hasJob()) {
+            activePatternOrder.clear();
             return List.of();
         }
         Level level = cpu.level();
         long nowTick = level != null ? level.getGameTime() : 0L;
         recoverUncoveredInFlightDispatches(level, nowTick);
         if (trackedDispatches.isEmpty()) {
+            activePatternOrder.clear();
             return List.of();
         }
 
@@ -379,11 +391,43 @@ public final class EcoCraftingCpuLogic {
         }
 
         if (buckets.isEmpty()) {
+            activePatternOrder.clear();
             return List.of();
         }
 
-        List<EcoDispatchSnapshot> results = new ArrayList<>(buckets.size());
+        // Maintain active-list join order: patterns that stay continuously active keep their
+        // positions, while patterns newly entering (or re-entering after finishing) append to the
+        // end so transient bursts never push long-running machines up and down.
+        activePatternOrder.keySet().retainAll(buckets.keySet());
+        List<PatternBucket> newlyActive = null;
         for (PatternBucket bucket : buckets.values()) {
+            if (!activePatternOrder.containsKey(bucket.patternDef())) {
+                if (newlyActive == null) {
+                    newlyActive = new ArrayList<>();
+                }
+                newlyActive.add(bucket);
+            }
+        }
+        if (newlyActive != null) {
+            if (newlyActive.size() > 1) {
+                newlyActive.sort(Comparator
+                    .comparingLong((PatternBucket b) -> {
+                        PatternLedger ledger = patternLedgers.get(b.patternDef());
+                        return ledger != null ? ledger.firstDispatchedSeq : Long.MAX_VALUE;
+                    })
+                    .thenComparingLong(b -> b.earliestTick()[0])
+                    .thenComparing(b -> b.primaryOutput().getId()));
+            }
+            for (PatternBucket bucket : newlyActive) {
+                activePatternOrder.put(bucket.patternDef(), nextActiveOrderSeq++);
+            }
+        }
+
+        List<PatternBucket> orderedBuckets = new ArrayList<>(buckets.values());
+        orderedBuckets.sort(Comparator.comparingLong(b -> activePatternOrder.getOrDefault(b.patternDef(), Long.MAX_VALUE)));
+
+        List<EcoDispatchSnapshot> results = new ArrayList<>(orderedBuckets.size());
+        for (PatternBucket bucket : orderedBuckets) {
             PatternLedger ledger = patternLedgers.get(bucket.patternDef());
             long pendingRuns = pendingByPattern.getOrDefault(bucket.patternDef(), 0L);
             long plannedRuns = ledger != null ? ledger.plannedRuns : 0L;
@@ -823,6 +867,9 @@ public final class EcoCraftingCpuLogic {
         if (ledger.firstDispatchedTick < 0L) {
             ledger.firstDispatchedTick = gameTick;
         }
+        if (ledger.firstDispatchedSeq == Long.MAX_VALUE) {
+            ledger.firstDispatchedSeq = nextDispatchSeq++;
+        }
 
         DispatchKey key = new DispatchKey(patternDef, machineKey);
         TrackedDispatch existing = trackedDispatches.get(key);
@@ -911,6 +958,9 @@ public final class EcoCraftingCpuLogic {
         this.cantStoreItems = false;
         this.trackedDispatches.clear();
         this.patternLedgers.clear();
+        this.activePatternOrder.clear();
+        this.nextDispatchSeq = 1L;
+        this.nextActiveOrderSeq = 1L;
         for (CompiledTask<AEKey, IPatternDetails> task : compiled.tasks()) {
             AEItemKey def = task.process().getDefinition();
             PatternLedger ledger = this.patternLedgers.computeIfAbsent(def, k -> new PatternLedger(0L, 0L));
@@ -1076,6 +1126,9 @@ public final class EcoCraftingCpuLogic {
         Set<AEKey> toNotify = engine.finishAndReset();
         trackedDispatches.clear();
         patternLedgers.clear();
+        activePatternOrder.clear();
+        nextDispatchSeq = 1L;
+        nextActiveOrderSeq = 1L;
         finalOutput = null;
 
         for (AEKey key : toNotify) {
@@ -1306,6 +1359,9 @@ public final class EcoCraftingCpuLogic {
             item.store("pattern", AEItemKey.CODEC, e.getKey());
             item.putLong("planned", e.getValue().plannedRuns);
             item.putLong("dispatched", e.getValue().dispatchedRuns);
+            if (e.getValue().firstDispatchedSeq != Long.MAX_VALUE) {
+                item.putLong("dispatchSeq", e.getValue().firstDispatchedSeq);
+            }
         }
 
         ValueOutput.ValueOutputList taskList = out.childrenList("tasks");
@@ -1343,6 +1399,9 @@ public final class EcoCraftingCpuLogic {
         inventory.clear();
         trackedDispatches.clear();
         patternLedgers.clear();
+        activePatternOrder.clear();
+        nextDispatchSeq = 1L;
+        nextActiveOrderSeq = 1L;
 
         boolean jobActive = in.getBooleanOr("jobActive", false);
         boolean suspended = in.getBooleanOr("suspended", false);
@@ -1367,7 +1426,11 @@ public final class EcoCraftingCpuLogic {
                 if (def != null) {
                     long planned = child.getLongOr("planned", 0L);
                     long dispatched = child.getLongOr("dispatched", 0L);
-                    patternLedgers.put(def, new PatternLedger(planned, dispatched));
+                    long seq = child.getLongOr("dispatchSeq", Long.MAX_VALUE);
+                    if (seq > 0L && seq != Long.MAX_VALUE && seq >= nextDispatchSeq) {
+                        nextDispatchSeq = seq + 1L;
+                    }
+                    patternLedgers.put(def, new PatternLedger(planned, dispatched, seq));
                 }
             }
         });

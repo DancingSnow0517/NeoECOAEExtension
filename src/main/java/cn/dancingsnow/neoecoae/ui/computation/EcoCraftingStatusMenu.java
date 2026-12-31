@@ -674,13 +674,6 @@ public final class EcoCraftingStatusMenu extends ModularUIContainerMenu implemen
                 laneEntries
             ));
         }
-        list.sort(Comparator.comparingInt(d -> switch (d.state()) {
-            case STALLED -> 0;
-            case WAITING_OUTPUT -> 1;
-            case RUNNING -> d.hasPartialIssue() ? 2 : 4;
-            case QUEUED -> 3;
-            case UNKNOWN -> 5;
-        }));
         return List.copyOf(list);
     }
 
