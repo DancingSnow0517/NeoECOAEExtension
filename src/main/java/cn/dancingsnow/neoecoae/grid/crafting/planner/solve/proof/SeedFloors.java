@@ -1,12 +1,13 @@
 package cn.dancingsnow.neoecoae.grid.crafting.planner.solve.proof;
 
-import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.SolveState;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.route.JointRouteOptimizer;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.PlannerInventorySnapshot;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import com.y271727uy.computatio.api.amount.PlannerAmount;
+import com.y271727uy.computatio.api.implicatio.Implicatio;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOCancellation;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOPlanningBudget;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledInput;
@@ -30,6 +31,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Strict seed retention for self-growing cycles.
@@ -61,7 +63,7 @@ public final class SeedFloors {
     private static final PlannerAmount UNKNOWN = PlannerAmount.ZERO;
     /** The probe ran out of its allowance; not cached, so a later order measures again. */
     private static final PlannerAmount BUDGET = PlannerAmount.of(-1L);
-    /** Structure-only results: whether a component needs a seed, and each member's minimal startup seed. */
+    /** Cache only the startup graph, growth verdict and per-key minima, never the stock-dependent choice. */
     private static final ConcurrentMap<CompiledNetwork, ConcurrentMap<Set<AEKey>, Profile>> PROFILES =
         new MapMaker().weakKeys().makeMap();
 
@@ -147,39 +149,57 @@ public final class SeedFloors {
             PlannerInventorySnapshot snapshot, CycleSolver solver, ECOCancellation cancellation)
             throws InterruptedException {
         if (components.isEmpty()) return NONE;
-        SolveState stock = new SolveState(snapshot);
         List<Floor> floors = new ArrayList<>();
         List<Set<AEKey>> undetermined = new ArrayList<>();
         var profiles = PROFILES.computeIfAbsent(network, ignored -> new ConcurrentHashMap<>());
         for (CycleComponent component : components) {
             cancellation.checkpoint();
-            Set<AEKey> members = new HashSet<>(component.members());
-            // An unbounded member can always restart the cycle; nothing needs protecting.
-            if (members.stream().anyMatch(snapshot::isUnbounded)) continue;
+            // Any unbounded member can restart the cycle. Stored copies of the goal are never consumed.
             boolean stocked = false;
-            for (AEKey member : members) {
-                if (!member.equals(network.goal()) && stock.stored.get(member).signum() > 0) stocked = true;
-            }
-            if (!stocked) continue;
-            Profile profile = profiles.get(members);
-            if (profile == null) {
-                Boolean seeded = needsSeedToGrow(network, component, members, cancellation);
-                // Undecided within the allowance: the probe below only floors a cycle that actually gains. Nothing is
-                // cached, so a later order decides again instead of inheriting "needs no seed".
-                profile = new Profile(seeded == null || seeded);
-                if (seeded != null) {
-                    Profile raced = profiles.putIfAbsent(members, profile);
-                    if (raced != null) profile = raced;
+            for (var member : component.members()) {
+                if (snapshot.isUnbounded(member)) {
+                    stocked = false;
+                    break;
+                }
+                if (!member.equals(network.goal()) && snapshot.amountOf(member).signum() > 0) {
+                    stocked = true;
                 }
             }
-            if (!profile.seeded()) continue;
+            if (!stocked) {
+                continue;
+            }
+
+            Set<AEKey> members = new HashSet<>(component.members());
+            Profile profile = profiles.get(members);
+            if (profile == null) {
+                profile = new Profile(startupGraph(network, component, members, cancellation));
+                Profile raced = profiles.putIfAbsent(members, profile);
+                if (raced != null) {
+                    profile = raced;
+                }
+            }
+            if (Boolean.FALSE.equals(profile.seeded)
+                    || !profile.canRestartAlone(network.goal(), members, snapshot, cancellation)) {
+                continue;
+            }
+            if (profile.seeded == null) {
+                Boolean seeded = needsSeedToGrow(network, component, members, cancellation);
+                if (seeded == null) {
+                    // Only the proven structural facts survive an inconclusive growth probe.
+                    profile = new Profile(null);
+                } else {
+                    profile.seeded = seeded;
+                    if (!seeded) {
+                        continue;
+                    }
+                }
+            }
             Floor best = null;
             boolean unknown = false;
             for (AEKey member : component.members()) {
                 // AE2 crafts the requested amount anew, so a cycle never consumes the goal's own stored copies.
                 if (member.equals(network.goal())) continue;
-                if (stock.stored.isUnbounded(member)) continue;
-                PlannerAmount held = stock.stored.get(member);
+                PlannerAmount held = snapshot.amountOf(member);
                 if (held.signum() <= 0) continue;
                 PlannerAmount seed = profile.minimum(member, network, component, solver, cancellation);
                 if (seed.equals(BUDGET)) unknown = true;
@@ -187,7 +207,7 @@ public final class SeedFloors {
                 Floor candidate = new Floor(member, seed, held.min(seed), Set.copyOf(members));
                 // Keep the form the stock can restart most often: compare held/minimum without division.
                 if (best == null || held.multiply(best.minimum()).compareTo(
-                        stock.stored.get(best.key()).multiply(seed)) > 0) {
+                        snapshot.amountOf(best.key()).multiply(seed)) > 0) {
                     best = candidate;
                 }
             }
@@ -195,6 +215,53 @@ public final class SeedFloors {
             else if (unknown) undetermined.add(Set.copyOf(members));
         }
         return floors.isEmpty() && undetermined.isEmpty() ? NONE : new SeedFloors(floors, undetermined);
+    }
+
+    /**
+     * Grant unlimited external inputs and ignore quantities. A single starting key still has to enable
+     * an actual recipe for itself. This only screens seed probes, never the multi-input cycle solve.
+     */
+    private static @Nullable Implicatio<AEKey, AEKey> startupGraph(
+            CompiledNetwork network, CycleComponent component, Set<AEKey> members, ECOCancellation cancellation
+    ) throws InterruptedException {
+        if (members.size() == 1) {
+            return null;
+        }
+
+        var graph = Implicatio.<AEKey, AEKey>builder();
+        ReferenceSet<IPatternDetails> covered = new ReferenceOpenHashSet<>();
+        for (var member : members) {
+            if (network.emittable().contains(member) || network.materialAlternatives().containsKey(member)) {
+                return null;
+            }
+            for (var pattern : network.producersOf(member)) {
+                cancellation.checkpoint();
+                if (!JointRouteOptimizer.ordinaryConsumables(pattern) || pattern.outputs().size() != 1
+                        || !member.equals(pattern.outputs().getFirst().what())
+                        || !MaterialBalanceProof.fixedPhysicalContract(pattern)) {
+                    return null;
+                }
+                var inputs = new ArrayList<List<AEKey>>();
+                for (var input : pattern.inputs()) {
+                    if (members.contains(input.key())) {
+                        inputs.add(List.of(input.key()));
+                    }
+                }
+                if (inputs.isEmpty()) {
+                    return null;
+                }
+                graph.edge(member, inputs, List.of(member));
+                covered.add(pattern.details());
+            }
+        }
+        for (var pattern : component.patterns()) {
+            cancellation.checkpoint();
+            if (!covered.contains(pattern.details())) {
+                return null;
+            }
+        }
+
+        return graph.build();
     }
 
     /**
@@ -259,12 +326,40 @@ public final class SeedFloors {
     }
 
     private static final class Profile {
-        private final boolean seeded;
+        private final @Nullable Implicatio<AEKey, AEKey> startup;
+        private volatile @Nullable Boolean seeded;
         private final Map<AEKey, PlannerAmount> minimums = new ConcurrentHashMap<>();
 
-        Profile(boolean seeded) { this.seeded = seeded; }
+        Profile(@Nullable Implicatio<AEKey, AEKey> startup) {
+            this.startup = startup;
+        }
 
-        boolean seeded() { return seeded; }
+        boolean canRestartAlone(AEKey goal, Set<AEKey> members, PlannerInventorySnapshot stock,
+                ECOCancellation cancellation) throws InterruptedException {
+            if (startup == null) {
+                return true;
+            }
+            for (var start : members) {
+                if (start.equals(goal) || stock.amountOf(start).signum() <= 0) {
+                    continue;
+                }
+                var known = minimums.get(start);
+                if (known != null) {
+                    if (known.signum() > 0) {
+                        return true;
+                    }
+                    continue;
+                }
+                cancellation.checkpoint();
+                // The start node is always present. Only a fired edge can produce it again.
+                if (startup.reach(List.of(start)).edges().contains(start)) {
+                    return true;
+                }
+                // This key alone cannot restart the cycle, regardless of how much is in stock.
+                minimums.putIfAbsent(start, UNKNOWN);
+            }
+            return false;
+        }
 
         /** Startup stock of {@code member} that the solver's lap needs to gain one more copy from that member alone. */
         PlannerAmount minimum(AEKey member, CompiledNetwork network, CycleComponent component, CycleSolver solver,
