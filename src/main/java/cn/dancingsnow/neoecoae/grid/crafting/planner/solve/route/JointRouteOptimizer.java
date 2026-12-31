@@ -28,6 +28,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolveStatu
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleStateEquation;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.PatternRun;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.proof.ECOPlanMaterialValidator;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.proof.MaterialBalanceProof;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.ExternalDemandPlanner;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.PlannerInventorySnapshot;
 import com.y271727uy.computatio.api.amount.PlannerAmount;
@@ -54,6 +55,7 @@ public final class JointRouteOptimizer {
     private static final int MAX_RECOVERY_SLOTS = 1024;
     private static final Limits RECOVERY_LIMITS = new Limits(100_000, 0);
 
+    private PlannerAmount minimumFirings = PlannerAmount.ZERO;
     private boolean budgetExhausted;
     /** Reason, work and time of the last exhausted search; empty when the last search finished. */
     private String exhaustion = "";
@@ -68,85 +70,58 @@ public final class JointRouteOptimizer {
         return exhaustion;
     }
 
-    public ComponentPlanner.Outcome optimize(
+    /** Proven firing lower bound for eligible replacements, or zero when the search was inconclusive. */
+    public PlannerAmount minimumFirings() {
+        return minimumFirings;
+    }
+
+    /** Only pass a plan already accepted by the target backend. A rejected preview is not an incumbent. */
+    public @Nullable ComponentPlanner.Outcome optimize(
             CompiledNetwork network,
             PlannerInventorySnapshot inventory,
             long amount,
-            ComponentPlanner.Outcome preferred,
+            @Nullable ComponentPlanner.Outcome incumbent,
             boolean allowOrdered,
             ECOCancellation cancellation
     ) throws InterruptedException {
+        minimumFirings = PlannerAmount.ZERO;
         budgetExhausted = false;
         exhaustion = "";
-        if (amount <= 0) {
-            return preferred;
+        boolean recovery = incumbent == null;
+        if (amount <= 0 || (!recovery && !cancellation.improveCompletedPlans())) {
+            return incumbent;
         }
 
-        boolean completed = preferred != null && preferred.completeCandidate();
-        if (completed && !cancellation.improveCompletedPlans()) {
-            return preferred;
-        }
-
-        // Feasibility recovery gets a useful share; optional improvement remains short and keeps its incumbent.
-        long work = completed ? 50_000 : 1_000_000;
-        long nanos = completed ? 100_000_000L : 3_000_000_000L;
+        long work = recovery ? 1_000_000 : 50_000;
+        long nanos = recovery ? 3_000_000_000L : 100_000_000L;
         ECOCancellation bounded = cancellation instanceof ECOPlanningBudget budget
                 ? budget.slice(work, nanos)
                 : new ECOPlanningBudget(cancellation, work, nanos, System::nanoTime);
         try {
-            ComponentPlanner.Outcome proposal = null;
-            if (!completed && allowOrdered) {
-                // Earliest startup routes are a small candidate problem, never an exclusion proof.
-                // A failed candidate still falls through to the complete advertised network.
+            if (recovery && allowOrdered) {
+                // A startup subgraph may find a candidate but cannot prove a minimum for the full network.
                 var startup = bootstrapNetwork(network, inventory, Set.of(network.goal()), bounded);
                 if (!startup.producersOf(network.goal()).isEmpty()) {
-                    proposal = propose(
-                            startup,
-                            inventory,
-                            amount,
-                            null,
-                            true,
-                            false,
-                            bounded
-                    );
+                    var first = propose(startup, inventory, amount, null, true, false, bounded);
+                    if (first != null) {
+                        return first;
+                    }
                 }
             }
 
-            if (proposal == null) {
-                proposal = propose(
-                        network,
-                        inventory,
-                        amount,
-                        completed ? preferred.state() : null,
-                        allowOrdered,
-                        !completed,
-                        bounded
-                );
+            var proposal = propose(
+                    network, inventory, amount,
+                    incumbent == null ? null : incumbent.state(),
+                    allowOrdered, recovery, bounded
+            );
+            if (proposal == null || (incumbent != null && !improves(network, incumbent.state(), proposal.state()))) {
+                return incumbent;
             }
-
-            if (proposal == null) {
-                return preferred;
-            }
-
-            if (completed && !improves(network, preferred.state(), proposal.state())) {
-                return preferred;
-            }
-
             return proposal;
         } catch (ECOPlanningBudget.Exhausted exhausted) {
             budgetExhausted = true;
             exhaustion = exhausted.getMessage();
-            if (preferred != null) {
-                preferred.trace().addDiagnostic(
-                        new PlannerDiagnostic(
-                                PlannerDiagnostic.Code.ROUTE_OPTIMIZATION_BUDGET,
-                                "Joint route search allowance exhausted; retaining the earlier result (status="
-                                        + preferred.status() + "); " + exhaustion
-                        )
-                );
-            }
-
-            return preferred;
+            return incumbent;
         }
     }
 
@@ -196,9 +171,11 @@ public final class JointRouteOptimizer {
         List<CompiledPattern> candidates = new ArrayList<>();
         ReferenceSet<IPatternDetails> seen = new ReferenceOpenHashSet<>();
         boolean competition = false;
+        int producerViews = 0;
 
         for (var producers : network.producers().values()) {
             cancellation.checkpoint();
+            producerViews += producers.size();
             competition |= producers.size() > 1;
 
             for (CompiledPattern pattern : producers) {
@@ -214,6 +191,16 @@ public final class JointRouteOptimizer {
 
         if (!competition || candidates.isEmpty()) {
             return null;
+        }
+
+        boolean canBound = incumbent != null && !allowOrdered && network.materialAlternatives().isEmpty()
+                && !network.emittable().contains(network.goal()) && !inventory.isUnbounded(network.goal())
+                && inventory.amountOf(network.goal()).isZero();
+        if (canBound && producerViews == network.producersOf(network.goal()).size()) {
+            var direct = tryDirectMinimum(network, inventory, amount, incumbent, cancellation);
+            if (direct != null || minimumFirings.equals(cost(incumbent))) {
+                return direct;
+            }
         }
 
         // Presence closure removes seed-free and unavailable branches without asserting numeric feasibility.
@@ -342,6 +329,12 @@ public final class JointRouteOptimizer {
                 return null;
             }
             PlannerAmount total = Arrays.stream(solution.counts()).reduce(PlannerAmount.ZERO, PlannerAmount::add);
+            // A filtered, capped or merely feasible model cannot rule out an unvisited producer route.
+            if (canBound && solution.status() == CycleStateEquation.Status.OPTIMAL
+                    && patterns.size() == producerViews
+                    && (!minimumFirings.isZero() || fixedRecipes(patterns, cancellation))) {
+                minimumFirings = minimumFirings.max(total);
+            }
             if (total.compareTo(cost(incumbent)) >= 0) {
                 return null;
             }
@@ -1186,6 +1179,62 @@ public final class JointRouteOptimizer {
 
         // Consumed-output advertised support was checked by orderedProposal. Hidden coproduct feedback
         // stays on the existing component path, whose input-slot attribution is more expressive.
+        return true;
+    }
+
+    /** With only direct producers, a replacement using a lower tier must preserve the top tier's output. */
+    private @Nullable ComponentPlanner.Outcome tryDirectMinimum(
+            CompiledNetwork network,
+            PlannerInventorySnapshot inventory,
+            long amount,
+            SolveState incumbent,
+            ECOCancellation cancellation
+    ) throws InterruptedException {
+        var producers = network.producersOf(network.goal());
+        var fastest = producers.getFirst();
+        var supplied = PlannerAmount.ZERO;
+        var largest = PlannerAmount.ZERO;
+        for (var pattern : producers) {
+            cancellation.checkpoint();
+            if (!ordinaryConsumables(pattern) || pattern.outputs().size() != 1
+                    || pattern.inputs().stream().anyMatch(input -> input.key().equals(network.goal()))
+                    || !MaterialBalanceProof.fixedPhysicalContract(pattern)) {
+                return null;
+            }
+            var units = pattern.outputPerPattern();
+            largest = largest.max(units);
+            if (pattern.priority() == fastest.priority()) {
+                if (units.compareTo(fastest.outputPerPattern()) > 0) {
+                    fastest = pattern;
+                }
+                var count = incumbent.patternTimes.getOrDefault(pattern.details(), PlannerAmount.ZERO);
+                supplied = supplied.add(count.multiply(units));
+            }
+        }
+
+        // Grant the largest top-tier batch every time, then the largest batch from any tier.
+        var requested = PlannerAmount.of(amount);
+        var topYield = fastest.outputPerPattern();
+        var required = requested.min(supplied).ceilDiv(topYield);
+        var remaining = requested.subtract(required.multiply(topYield)).max(PlannerAmount.ZERO);
+        minimumFirings = required.add(remaining.ceilDiv(largest));
+        if (!remaining.isZero() || minimumFirings.compareTo(cost(incumbent)) >= 0) {
+            return null;
+        }
+
+        // A single top-tier recipe could attain the bound. Replay it before building the balance model.
+        return dagProposal(network, inventory, amount, List.of(fastest), new PlannerAmount[] { required },
+                "DIRECT_MINIMUM", cancellation);
+    }
+
+    private static boolean fixedRecipes(List<CompiledPattern> patterns, ECOCancellation cancellation)
+            throws InterruptedException {
+        for (var pattern : patterns) {
+            cancellation.checkpoint();
+            if (!MaterialBalanceProof.fixedPhysicalContract(pattern)) {
+                return false;
+            }
+        }
         return true;
     }
 

@@ -79,6 +79,10 @@ public final class ComponentPlanner {
             List<ComponentPlanningResult> components,
             List<Integer> executionComponentOrder
     ) {
+        private boolean usesCycleExecution() {
+            return components.stream().anyMatch(ECOExecutionRequirement::componentIsExecutableCycle);
+        }
+
         /** Numeric completeness only. Publication must additionally validate material closure and the execution contract. */
         public boolean completeCandidate() {
             return (status == PlanningStatus.SUCCESS || status == PlanningStatus.PLANNED_BUT_AMOUNT_UNREPRESENTABLE)
@@ -1546,7 +1550,7 @@ public final class ComponentPlanner {
                 budget,
                 seeds,
                 reporting,
-                improvePublishedRoute,
+                improvePublishedRoute && budget.improveCompletedPlans(),
                 target
         );
         seeds.report(outcome.trace());
@@ -1744,12 +1748,9 @@ public final class ComponentPlanner {
         if (executable && (!improvePublishedRoute || !network.multiplePaths())) {
             return preferred;
         }
-        // An external CPU that can run the incumbent DAG may not support ordered cycles.
-        boolean improveDag = executable && preferred.components().stream()
-                .noneMatch(ECOExecutionRequirement::componentIsExecutableCycle);
 
         PlannerDiagnostic byteProof = null;
-        PlannerAmount minimumFirings = null;
+        PlannerAmount minimumFirings = PlannerAmount.ZERO;
 
         try {
             cancellation.checkpoint();
@@ -1776,6 +1777,10 @@ public final class ComponentPlanner {
                     reportQuantityBound(preferred, supply, bound, amount);
                     return preferred;
                 }
+            }
+
+            if (improvePublishedRoute && supply != null) {
+                minimumFirings = supply.minimumGoalFirings(amount, cancellation);
             }
 
             // A wide committed plan is only the trigger. Its bytes (including any preview) never enter the bound.
@@ -1816,8 +1821,11 @@ public final class ComponentPlanner {
                     return preferred;
                 }
 
+                // The byte proof counts charged firings only, even when that bound fits in an AE2 long.
+                if (proof.byteLowerBound() != null) {
+                    minimumFirings = minimumFirings.max(proof.byteLowerBound());
+                }
                 if (proof.excludesAe2Long()) {
-                    minimumFirings = proof.byteLowerBound(); // phase one counts only charged firings, not stack overhead
                     byteProof = new PlannerDiagnostic(
                             PlannerDiagnostic.Code.ALL_ROUTES_EXCEED_AE2_BYTES,
                             "Every materially executable route needs at least " + proof.byteLowerBound()
@@ -1826,25 +1834,34 @@ public final class ComponentPlanner {
                                             ? "no alternative AE2 route can fit"
                                             : "ECO exact routes are still eligible")
                     );
-                    if (target == RouteTarget.AE2_LONG || executable && atFiringMinimum(preferred, minimumFirings)) {
+                    if (target == RouteTarget.AE2_LONG) {
                         preferred.trace().addDiagnostic(byteProof);
                         return preferred;
                     }
                 }
             }
 
-            if (maxRouteAttempts == 0) {
-                Outcome optimized = new JointRouteOptimizer()
-                        .optimize(
-                                network,
-                                snapshot,
-                                amount,
-                                preferred,
-                                cyclePlanningEnabled && !improveDag,
-                                cancellation
-                        );
-                if (optimized != preferred
-                        && (!executable || betterRoute(network, optimized, preferred))
+            if (maxRouteAttempts == 0 && (!executable || !atFiringMinimum(preferred, minimumFirings))) {
+                var joint = new JointRouteOptimizer();
+                // Retain the preferred report for diagnostics. Only an accepted plan can constrain recovery.
+                var incumbent = executable ? preferred : null;
+                var optimized = joint.optimize(
+                        network, snapshot, amount, incumbent,
+                        cyclePlanningEnabled && (incumbent == null || incumbent.usesCycleExecution()),
+                        cancellation
+                );
+                if (joint.budgetExhausted()) {
+                    preferred.trace().addDiagnostic(new PlannerDiagnostic(
+                            PlannerDiagnostic.Code.ROUTE_OPTIMIZATION_BUDGET,
+                            "Joint route search allowance exhausted; retaining the earlier result (status="
+                                    + preferred.status() + "); " + joint.exhaustion()
+                    ));
+                }
+                if (seeds.isEmpty()) {
+                    minimumFirings = minimumFirings.max(joint.minimumFirings());
+                }
+                if (optimized != null && optimized != incumbent
+                        && (incumbent == null || preservesBackend(optimized, incumbent))
                         && offerCandidate(optimized, listener)) {
                     preferred = optimized;
                     executable = true;
@@ -1852,10 +1869,9 @@ public final class ComponentPlanner {
             }
 
             Outcome result = preferred;
-            // One joint solve is sufficient for an executable DAG. Exhaustive producer changes
-            // are reserved for recovery and active cycles.
-            boolean searchFurther = improvePublishedRoute && !improveDag && !atFiringMinimum(preferred, minimumFirings);
-            if (!executable || searchFurther) {
+            // A recovered DAG can still be improved. Its execution mode constrains replacements, not the search.
+            boolean canImprove = executable && improvePublishedRoute && !atFiringMinimum(preferred, minimumFirings);
+            if (network.multiplePaths() && (!executable || canImprove)) {
                 result = searchAlternativeRoutes(
                         network,
                         universe,
@@ -1909,7 +1925,7 @@ public final class ComponentPlanner {
             long amount,
             boolean cyclePlanningEnabled,
             boolean ignorePatternSubstitutions,
-            ECOCancellation cancellation,
+            ECOPlanningBudget sessionBudget,
             CycleFailureCache failures,
             Outcome preferred,
             ExternalDemandPlanner externalDemandPlanner,
@@ -1918,19 +1934,11 @@ public final class ComponentPlanner {
             @Nullable CandidateListener listener,
             boolean improvePublishedRoute,
             boolean executable,
-            @Nullable PlannerAmount minimumFirings
+            PlannerAmount minimumFirings
     ) throws InterruptedException {
-        ECOPlanningBudget sessionBudget = (ECOPlanningBudget) cancellation;
-
-        // Only a validated executable incumbent starts the short optimization window.
-        // Failed-route recovery keeps its original allowance until it finds one.
-        if (!executable || !improvePublishedRoute) {
-            cancellation = sessionBudget.slice(
-                    Math.max(1L, NEConfig.ecoPlanningMaxWork / ALTERNATIVE_ROUTE_SHARE),
-                    Math.max(1L, NEConfig.ecoPlanningMaxMillis) * 1_000_000L / ALTERNATIVE_ROUTE_SHARE
-            );
-        }
-
+        sessionBudget.checkpoint();
+        var cancellation = executable ? sessionBudget : alternativeBudget(sessionBudget);
+        boolean hasAlternatives = false;
         Map<AEKey, Integer> baseline = new Object2ObjectLinkedOpenHashMap<>();
 
         // The numeric pass can retry an acyclic producer, while cycle-owned keys are deliberately
@@ -1945,11 +1953,16 @@ public final class ComponentPlanner {
                 continue;
             }
 
+            hasAlternatives |= candidates.size() > 1;
             int routeChoice = normalizeChoice(activeSelection.choices().getOrDefault(key, 0), candidates.size());
             CompiledPattern selectedPattern = preferred.state().selected.get(key);
             int numericChoice = producerIndex(candidates, selectedPattern);
             int selected = numericChoice >= 0 ? numericChoice : routeChoice;
             baseline.put(key, selected);
+        }
+
+        if (!hasAlternatives) {
+            return preferred;
         }
 
         long startedNanos = ECOPlanningStageLogger.start();
@@ -1995,12 +2008,7 @@ public final class ComponentPlanner {
                 // An upstream change may remove or reduce a cycle demand, or free reserved seed.
                 // Deduplicate actual cycle requests after numeric planning, never just changed key names.
                 long candidateStarted = ECOPlanningStageLogger.start();
-                ECOCancellation candidateBudget = success && improvePublishedRoute
-                        ? ((ECOPlanningBudget) cancellation).slice(
-                                Math.max(1L, NEConfig.ecoPlanningMaxWork / ALTERNATIVE_ROUTE_SHARE),
-                                Math.max(1L, NEConfig.ecoPlanningMaxMillis) * 1_000_000L / ALTERNATIVE_ROUTE_SHARE
-                        )
-                        : cancellation;
+                var candidateBudget = success ? alternativeBudget(cancellation) : cancellation;
                 Outcome alternative;
                 try {
                     alternative = planRoute(
@@ -2017,7 +2025,7 @@ public final class ComponentPlanner {
                             true
                     );
                 } catch (ECOPlanningBudget.Exhausted unknown) {
-                    if (!success || !improvePublishedRoute) {
+                    if (!success) {
                         throw unknown;
                     }
 
@@ -2092,6 +2100,13 @@ public final class ComponentPlanner {
                             + " candidateLimited=" + limitedCandidates + (supply == null ? "" : " " + supply.metrics())
             );
         }
+    }
+
+    private static ECOPlanningBudget alternativeBudget(ECOPlanningBudget parent) {
+        return parent.slice(
+                Math.max(1L, NEConfig.ecoPlanningMaxWork / ALTERNATIVE_ROUTE_SHARE),
+                Math.max(1L, NEConfig.ecoPlanningMaxMillis) * 1_000_000L / ALTERNATIVE_ROUTE_SHARE
+        );
     }
 
     private static boolean hasJointCycle(CompiledNetwork network, ActiveRouteSelector.Selection selection) {
@@ -2226,10 +2241,7 @@ public final class ComponentPlanner {
             SeedFloors seeds,
             CandidateListener listener
     ) throws InterruptedException {
-        var budget = parent.slice(
-                Math.max(1L, NEConfig.ecoPlanningMaxWork / ALTERNATIVE_ROUTE_SHARE),
-                Math.max(1L, NEConfig.ecoPlanningMaxMillis) * 1_000_000L / ALTERNATIVE_ROUTE_SHARE
-        );
+        var budget = alternativeBudget(parent);
         long started = ECOPlanningStageLogger.start();
 
         try {
@@ -2307,22 +2319,25 @@ public final class ComponentPlanner {
         return listener == null ? candidate.status() == PlanningStatus.SUCCESS : listener.accept(candidate);
     }
 
-    // Only after listener validation: no long plan can fit, and no exact plan can use fewer firings.
-    private static boolean atFiringMinimum(Outcome route, @Nullable PlannerAmount minimum) {
-        return minimum != null && minimum.equals(JointRouteOptimizer.cost(route.state()));
+    // Only an accepted route can end the search at a proven bound.
+    private static boolean atFiringMinimum(Outcome route, PlannerAmount minimum) {
+        return minimum.isZero()
+                ? route.state().patternTimes.isEmpty()
+                : minimum.equals(JointRouteOptimizer.cost(route.state()));
     }
 
     private static boolean betterRoute(CompiledNetwork network, Outcome candidate, Outcome incumbent) {
-        if (!candidate.completeCandidate()) {
-            return false;
-        }
+        return candidate.completeCandidate()
+                && preservesBackend(candidate, incumbent)
+                && JointRouteOptimizer.improves(network, incumbent.state(), candidate.state());
+    }
 
-        // An improvement must not silently require a wider backend than an already executable AE2 plan.
+    /** A CPU able to run the accepted plan may lack exact counts or cycle scheduling. */
+    private static boolean preservesBackend(Outcome candidate, Outcome incumbent) {
         if (incumbent.status() == PlanningStatus.SUCCESS && candidate.status() != PlanningStatus.SUCCESS) {
             return false;
         }
-
-        return JointRouteOptimizer.improves(network, incumbent.state(), candidate.state());
+        return !candidate.usesCycleExecution() || incumbent.usesCycleExecution();
     }
 
     private static Outcome incompleteSearch(Outcome preferred) {

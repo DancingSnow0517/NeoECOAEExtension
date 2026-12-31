@@ -317,8 +317,8 @@ public final class MaterialBalanceProof {
         return true;
     }
 
-    /** The byte objective may only price a complete, fixed physical firing, not a normalized recipe guess. */
-    private static boolean fixedPhysicalContract(CompiledPattern pattern) {
+    /** A bound on bytes or firing count requires the complete, fixed physical recipe. */
+    public static boolean fixedPhysicalContract(CompiledPattern pattern) {
         var raw = PatternContractReader.read(pattern.details());
         if (!raw.wellFormed()
                 || !raw.outputs().equals(pattern.outputs())

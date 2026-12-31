@@ -92,6 +92,21 @@ public final class RouteQuantityProof {
             }
         }
 
+        /** Even with free inputs, each firing can supply at most the largest gross yield of the goal. */
+        public PlannerAmount minimumGoalFirings(long requested, ECOCancellation cancellation)
+                throws InterruptedException {
+            if (model.emitted.contains(model.goal) || inventory.isUnbounded(model.goal)) {
+                return PlannerAmount.ZERO;
+            }
+            var largest = PlannerAmount.ZERO;
+            for (var producer : model.producers.getOrDefault(model.goal, List.of())) {
+                cancellation.checkpoint();
+                largest = largest.max(producer.amount());
+            }
+            var needed = PlannerAmount.of(requested).subtract(inventory.amountOf(model.goal));
+            return largest.isZero() || needed.signum() <= 0 ? PlannerAmount.ZERO : needed.ceilDiv(largest);
+        }
+
         public boolean rejectsBranch(long requested, Map<AEKey, Integer> choices, Set<AEKey> fixed,
                 ECOCancellation cancellation) throws InterruptedException {
             cancellation.checkpoint();
