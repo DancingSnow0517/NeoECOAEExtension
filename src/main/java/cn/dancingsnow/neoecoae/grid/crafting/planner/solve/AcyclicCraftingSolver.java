@@ -366,7 +366,7 @@ public final class AcyclicCraftingSolver {
             }
             if (attempt == 0 && currentRoute != null && deferredPatterns.isEmpty() && !ignorePatternSubstitutions
                     && network.multiplePaths() && !state.missing.isEmpty()
-                    && candidates.advanceAfterFailure(network, state, new HashMap<>(choices))) {
+                    && candidates.findRetryParent(network, state, choices) != null) {
                 // This snapshot may exclude cycle seeds. ComponentPlanner checks the full inventory
                 // before ruling out other routes. The single-firing limit belongs inside the retry.
                 var supply = additionalGoal && network.fastProducersOf(network.goal()).size() <= 1

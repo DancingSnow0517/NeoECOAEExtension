@@ -80,7 +80,7 @@ public final class RouteQuantityProof {
         private record Branch(long requested, Map<AEKey, Integer> choices) {}
         private final OptimisticSupplyModel model;
         private final PlannerInventorySnapshot inventory;
-        private final Map<Branch, Boolean> branchProofs = new Object2ObjectOpenHashMap<>(MAX_BRANCH_PROOFS);
+        private final Map<Branch, Boolean> branchProofs = new Object2ObjectOpenHashMap<>();
         private long proofNanos;
         private long checkpoints;
         private int calls;
@@ -105,6 +105,25 @@ public final class RouteQuantityProof {
 
         private PlannerAmount positiveStock(AEKey key) {
             return inventory.amountOf(key).max(PlannerAmount.ZERO);
+        }
+
+        public boolean goalUnreachable(ECOCancellation cancellation) throws InterruptedException {
+            return RouteAvailabilityProof.goalUnreachable(model, inventory, cancellation);
+        }
+
+        /** Even with free inputs, each firing can supply at most the largest gross yield of the goal. */
+        public PlannerAmount minimumGoalFirings(long requested, ECOCancellation cancellation)
+                throws InterruptedException {
+            if (model.emitted.contains(model.goal) || inventory.isUnbounded(model.goal)) {
+                return PlannerAmount.ZERO;
+            }
+            var largest = PlannerAmount.ZERO;
+            for (var producer : model.producers.getOrDefault(model.goal, List.of())) {
+                cancellation.checkpoint();
+                largest = largest.max(producer.amount());
+            }
+            var needed = PlannerAmount.of(requested).subtract(inventory.amountOf(model.goal));
+            return largest.isZero() || needed.signum() <= 0 ? PlannerAmount.ZERO : needed.ceilDiv(largest);
         }
 
         public boolean rejectsBranch(long requested, Map<AEKey, Integer> choices, Set<AEKey> fixed,

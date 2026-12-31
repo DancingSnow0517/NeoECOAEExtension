@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution;
 
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ComponentPlanningResult;
 import appeng.api.crafting.IPatternDetails;
 import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.PatternRun;
@@ -11,15 +12,11 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ComponentPlanningResult;
+import org.jetbrains.annotations.Nullable;
 
 /** The only boundary that interprets planner components as an executable contract. */
 public final class ECOExecutionPlanBuilder {
-    private static final Logger LOGGER = LoggerFactory.getLogger(ECOExecutionPlanBuilder.class);
     private ECOExecutionPlanBuilder() { }
 
     public static ECOExecutionPlan build(PlanIdentity.Signature signature, ExecutionMode mode,
@@ -30,7 +27,7 @@ public final class ECOExecutionPlanBuilder {
 
     public static ECOExecutionPlan build(PlanIdentity.Signature signature, ExecutionMode mode,
             List<ComponentPlanningResult> components, List<Integer> executionOrder,
-            Map<IPatternDetails, Long> patternTimes, ExecutionProvenance provenance) {
+            Map<IPatternDetails, Long> patternTimes, @Nullable ExecutionProvenance provenance) {
         Map<IPatternDetails, PlannerAmount> exact = new LinkedHashMap<>();
         patternTimes.forEach((pattern, count) -> exact.put(pattern, PlannerAmount.of(count)));
         Map<appeng.api.stacks.AEKey, PlannerAmount> used = new LinkedHashMap<>();
@@ -41,14 +38,9 @@ public final class ECOExecutionPlanBuilder {
     public static ECOExecutionPlan buildExact(PlanIdentity.Signature signature, ExecutionMode mode,
             List<ComponentPlanningResult> components, List<Integer> executionOrder,
             Map<IPatternDetails, PlannerAmount> patternTimes, Map<appeng.api.stacks.AEKey, PlannerAmount> used,
-            ExecutionProvenance provenance) {
-        validateCycleDispositions(used, components);
-        // The schedule uses only positive task membership; all quantity accounting below stays exact.
-        Map<IPatternDetails, Long> membership = new LinkedHashMap<>();
-        patternTimes.forEach((pattern, count) -> { if (count.signum() > 0) membership.put(pattern, 1L); });
-        ECOExecutionSchedule schedule = ECOExecutionSchedule.from(components, executionOrder, membership, provenance);
-        Map<Integer, ComponentPlanningResult> componentById = new HashMap<>();
-        components.forEach(component -> componentById.put(component.componentId(), component));
+            @Nullable ExecutionProvenance provenance) {
+        var cyclesById = validatedCyclesById(used, components);
+        var schedule = ECOExecutionSchedule.fromExact(components, executionOrder, patternTimes, provenance);
 
         Map<PlanIdentity.PatternIdentity, PlannedTask> selectedByIdentity = new LinkedHashMap<>();
         for (var entry : patternTimes.entrySet()) {
@@ -62,26 +54,33 @@ public final class ECOExecutionPlanBuilder {
         List<PlannedTask> selected = new ArrayList<>(selectedByIdentity.values());
         selected.sort(Comparator.comparing(task -> stableIdentity(task.identity())));
 
-        Map<PlanIdentity.PatternIdentity, Integer> phaseByIdentity = new LinkedHashMap<>();
+        var taskIdsByPhase = new ArrayList<List<Integer>>(schedule.phases().size());
+        int assigned = 0;
         for (int phaseIndex = 0; phaseIndex < schedule.phases().size(); phaseIndex++) {
-            for (IPatternDetails pattern : schedule.phases().get(phaseIndex).patternSet()) {
+            var patterns = schedule.phases().get(phaseIndex).patternSet();
+            taskIdsByPhase.add(new ArrayList<>(patterns.size()));
+            for (var pattern : patterns) {
                 var identity = requireIdentity(pattern);
-                if (phaseByIdentity.putIfAbsent(identity, phaseIndex) != null) {
+                var task = selectedByIdentity.get(identity);
+                if (task == null) {
+                    throw new IllegalStateException("A positive task has no phase owner");
+                }
+                if (task.phaseIndex >= 0) {
                     throw new IllegalStateException("A physical pattern is owned by multiple phases: " + identity);
                 }
+                task.phaseIndex = phaseIndex;
+                assigned++;
             }
         }
-        if (phaseByIdentity.size() != selected.size()) {
+        if (assigned != selected.size()) {
             throw new IllegalStateException("Execution phases do not cover the complete positive task vector");
         }
 
-        List<ECOExecutionPlan.TaskSpec> tasks = new ArrayList<>();
-        Map<PlanIdentity.PatternIdentity, Integer> taskIdByIdentity = new HashMap<>();
-        for (PlannedTask task : selected) {
-            Integer phaseIndex = phaseByIdentity.get(task.identity());
-            if (phaseIndex == null) throw new IllegalStateException("A positive task has no phase owner");
-            var phase = schedule.phases().get(phaseIndex);
-            var component = componentById.get(phase.componentId());
+        // Assign IDs in stable identity order so each phase receives its IDs already sorted.
+        var tasks = new ArrayList<ECOExecutionPlan.TaskSpec>(selected.size());
+        for (var task : selected) {
+            var phase = schedule.phases().get(task.phaseIndex);
+            var component = cyclesById.get(phase.componentId());
             boolean ordered = phase.type() == ECOExecutionSchedule.Type.CYCLE
                 && component != null && component.cycleResult() != null
                 && !component.cycleResult().executionPlan().isEmpty();
@@ -89,57 +88,65 @@ public final class ECOExecutionPlanBuilder {
                 : phase.type() == ECOExecutionSchedule.Type.DYNAMIC_CYCLE
                     ? ECOExecutionPlan.TaskKind.CYCLE_DYNAMIC
                     : ordered ? ECOExecutionPlan.TaskKind.CYCLE_ORDERED : ECOExecutionPlan.TaskKind.CYCLE_REMAINDER;
-            int id = tasks.size();
-            taskIdByIdentity.put(task.identity(), id);
-            tasks.add(new ECOExecutionPlan.TaskSpec(id, task.identity(), task.pattern(),
-                ECOExecutionPlan.PatternRuntimeInfo.from(task.pattern()), task.count(), phaseIndex, kind,
-                defaultAllocations(task.pattern(), task.count())));
+            task.id = tasks.size();
+            taskIdsByPhase.get(task.phaseIndex).add(task.id);
+            var slots = provenance == null ? null : provenance.fixedInputs().get(task.pattern());
+            // An identity may merge physical aliases. A partial allocation cannot cover the merged task.
+            if (slots == null || !slots.isEmpty() && !slots.get(0).plannerTotalCrafts().equals(task.count())) {
+                slots = defaultAllocations(task.pattern(), task.count());
+            }
+            tasks.add(new ECOExecutionPlan.TaskSpec(
+                    task.id, task.identity(), task.pattern(),
+                    ECOExecutionPlan.PatternRuntimeInfo.from(task.pattern()), task.count(), task.phaseIndex, kind,
+                    slots
+            ));
         }
 
-        List<ECOExecutionPlan.PhaseSpec> phases = new ArrayList<>();
+        var phases = new ArrayList<ECOExecutionPlan.PhaseSpec>(schedule.phases().size());
         var dependencies = schedule.dependencies();
-        int nextDependency = 0;
+        int nextEdge = 0;
         for (int phaseIndex = 0; phaseIndex < schedule.phases().size(); phaseIndex++) {
-            int firstDependency = nextDependency;
-            while (nextDependency < dependencies.size() && dependencies.get(nextDependency).consumerPhase() == phaseIndex) {
-                nextDependency++;
-            }
             var schedulePhase = schedule.phases().get(phaseIndex);
-            List<Integer> taskIds = schedulePhase.patternSet().stream()
-                .map(ECOExecutionPlanBuilder::requireIdentity).map(taskIdByIdentity::get)
-                .sorted().toList();
-            List<ECOExecutionPlan.ExecutionStep> steps = new ArrayList<>();
-            Map<Integer, PlannerAmount> dynamicFirings = new LinkedHashMap<>();
-            ComponentPlanningResult component = componentById.get(schedulePhase.componentId());
-            if (schedulePhase.type() == ECOExecutionSchedule.Type.CYCLE && component != null
-                    && component.cycleResult() != null) {
-                for (PatternRun run : ECOOrderedCycleBatching.normalize(component.cycleResult().executionPlan())) {
+            var taskIds = List.copyOf(taskIdsByPhase.get(phaseIndex));
+            List<ECOExecutionPlan.ExecutionStep> steps = List.of();
+            Map<Integer, PlannerAmount> dynamicFirings = Map.of();
+            var component = cyclesById.get(schedulePhase.componentId());
+            var cycle = component == null || schedulePhase.type() == ECOExecutionSchedule.Type.DAG
+                    ? null : component.cycleResult();
+            if (schedulePhase.type() == ECOExecutionSchedule.Type.CYCLE && cycle != null) {
+                steps = new ArrayList<>();
+                for (PatternRun run : ECOOrderedCycleBatching.normalize(cycle.executionPlan())) {
                     if (run.plannerCount().signum() <= 0) continue;
-                    Integer taskId = taskIdByIdentity.get(requireIdentity(run.details()));
-                    if (taskId == null || !taskIds.contains(taskId)) {
+                    var task = selectedByIdentity.get(requireIdentity(run.details()));
+                    if (task == null || task.phaseIndex != phaseIndex) {
                         throw new IllegalStateException("Compact cycle trace references a task outside its phase");
                     }
-                    steps.add(new ECOExecutionPlan.ExecutionStep(taskId, run.plannerCount(), run.repeatWidth(), run.plannerRepetitions()));
+                    steps.add(new ECOExecutionPlan.ExecutionStep(
+                            task.id, run.plannerCount(), run.repeatWidth(), run.plannerRepetitions()
+                    ));
                 }
-                validateCycleCounts(component, steps, tasks, taskIdByIdentity);
-            }
-            if (schedulePhase.type() == ECOExecutionSchedule.Type.DYNAMIC_CYCLE && component != null
-                    && component.cycleResult() != null) {
-                for (var firing : component.cycleResult().exactPatternTimes().entrySet()) {
+                validateCycleCounts(component, steps, tasks, selectedByIdentity);
+            } else if (schedulePhase.type() == ECOExecutionSchedule.Type.DYNAMIC_CYCLE && cycle != null) {
+                dynamicFirings = new LinkedHashMap<>();
+                for (var firing : cycle.exactPatternTimes().entrySet()) {
                     if (firing.getValue() == null || firing.getValue().signum() <= 0) continue;
-                    Integer taskId = taskIdByIdentity.get(requireIdentity(firing.getKey()));
-                    if (taskId == null || !taskIds.contains(taskId)) {
+                    var task = selectedByIdentity.get(requireIdentity(firing.getKey()));
+                    if (task == null || task.phaseIndex != phaseIndex) {
                         throw new IllegalStateException("Dynamic firing vector references a task outside its phase");
                     }
-                    dynamicFirings.merge(taskId, firing.getValue(), PlannerAmount::add);
+                    dynamicFirings.merge(task.id, firing.getValue(), PlannerAmount::add);
                 }
                 validateDynamicCycleCounts(component, dynamicFirings, tasks);
             }
-            phases.add(new ECOExecutionPlan.PhaseSpec(dynamicFirings,
-                schedulePhase.type() != ECOExecutionSchedule.Type.DAG && component != null && component.cycleResult() != null
-                    ? component.cycleResult().exactRequiredSeed() : Map.of(), phaseIndex, schedulePhase.componentId(),
-                schedulePhase.type(), taskIds, steps, dependencies.subList(firstDependency, nextDependency).stream()
-                    .map(ECOExecutionSchedule.PhaseDependency::producerPhase).toList()));
+            List<Integer> predecessors = new ArrayList<>();
+            while (nextEdge < dependencies.size() && dependencies.get(nextEdge).consumerPhase() == phaseIndex) {
+                predecessors.add(dependencies.get(nextEdge++).producerPhase());
+            }
+            phases.add(new ECOExecutionPlan.PhaseSpec(
+                    dynamicFirings, cycle == null ? Map.of() : cycle.exactRequiredSeed(),
+                    phaseIndex, schedulePhase.componentId(), schedulePhase.type(),
+                    taskIds, steps, List.copyOf(predecessors)
+            ));
         }
         return new ECOExecutionPlan(signature, mode, tasks, phases, schedule);
     }
@@ -160,7 +167,7 @@ public final class ECOExecutionPlanBuilder {
 
     private static void validateCycleCounts(ComponentPlanningResult component,
             List<ECOExecutionPlan.ExecutionStep> steps, List<ECOExecutionPlan.TaskSpec> tasks,
-            Map<PlanIdentity.PatternIdentity, Integer> taskIdByIdentity) {
+            Map<PlanIdentity.PatternIdentity, PlannedTask> selectedByIdentity) {
         Map<PlanIdentity.PatternIdentity, PlannerAmount> signature = PlanIdentity.exactTaskSignature(
             component.cycleResult().exactPatternTimes());
         if (signature == null) throw new IllegalStateException("Cycle firing vector has no stable identity");
@@ -179,22 +186,26 @@ public final class ECOExecutionPlanBuilder {
             throw new IllegalStateException("Compact cycle trace does not equal the solved firing vector");
         }
         for (var entry : actual.entrySet()) {
-            var task = java.util.Optional.ofNullable(taskIdByIdentity.get(entry.getKey()))
-                .map(tasks::get).orElseThrow();
-            if (entry.getValue().compareTo(task.plannerTotalCount()) > 0) {
+            var task = selectedByIdentity.get(entry.getKey());
+            if (entry.getValue().compareTo(task.count()) > 0) {
                 throw new IllegalStateException("Cycle trace consumes more than the aggregate AE2 task count");
             }
         }
     }
 
-    private static void validateCycleDispositions(Map<appeng.api.stacks.AEKey, PlannerAmount> used,
-            List<ComponentPlanningResult> components) {
+    private static Map<Integer, ComponentPlanningResult> validatedCyclesById(
+            Map<appeng.api.stacks.AEKey, PlannerAmount> used,
+            List<ComponentPlanningResult> components
+    ) {
+        var cyclesById = new HashMap<Integer, ComponentPlanningResult>();
         Map<appeng.api.stacks.AEKey, PlannerAmount> reservations = new HashMap<>();
         for (ComponentPlanningResult component : components) {
             if (component.type() != ComponentPlanningResult.Type.CYCLIC) continue;
+            cyclesById.put(component.componentId(), component);
             switch (component.cycleDisposition()) {
                 case NOT_REQUIRED -> {
-                    if (hasPositiveFirings(component) || !component.stockReservations().isEmpty()) {
+                    if ((component.cycleResult() != null && component.cycleResult().hasPositiveFirings())
+                            || !component.plannerStockReservations().isEmpty()) {
                         throw componentFailure(component,
                             "NOT_REQUIRED component has positive firings or stock reservations");
                     }
@@ -222,15 +233,16 @@ public final class ECOExecutionPlanBuilder {
                     + key + " projected=" + projected + " finalUsedItems=" + finalUsed);
             }
         });
+        return cyclesById;
     }
 
     private static void validateStockSatisfied(Map<appeng.api.stacks.AEKey, PlannerAmount> used,
             ComponentPlanningResult component) {
-        if (component.requiredOutputs().isEmpty()) {
+        if (component.plannerRequiredOutputs().isEmpty()) {
             throw componentFailure(component, "STOCK_SATISFIED component has no positive demand");
         }
         if (component.cycleResult() == null || !component.cycleResult().status().solved()
-                || hasPositiveFirings(component)) {
+                || component.cycleResult().hasPositiveFirings()) {
             throw componentFailure(component, "STOCK_SATISFIED requires a solved zero-firing cycle result");
         }
         for (var requirement : component.plannerRequiredOutputs().entrySet()) {
@@ -247,7 +259,7 @@ public final class ECOExecutionPlanBuilder {
 
     private static void validateOrdered(ComponentPlanningResult component) {
         if (component.cycleResult() == null || !component.cycleResult().status().solved()
-                || !hasPositiveFirings(component) || component.cycleResult().executionPlan().isEmpty()) {
+                || !component.cycleResult().hasPositiveFirings() || component.cycleResult().executionPlan().isEmpty()) {
             throw componentFailure(component,
                 "ORDERED_EXECUTION requires solved positive firings and compact execution metadata");
         }
@@ -255,7 +267,8 @@ public final class ECOExecutionPlanBuilder {
 
     private static void validateDynamic(ComponentPlanningResult component) {
         if (component.cycleResult() == null || !component.cycleResult().status().solved()
-                || !component.cycleResult().hasExactExecutionCounts() || !hasPositiveFirings(component)) {
+                || !component.cycleResult().hasExactExecutionCounts()
+                || !component.cycleResult().hasPositiveFirings()) {
             throw componentFailure(component,
                 "DYNAMIC_EXECUTION requires solved positive exact firing metadata");
         }
@@ -282,15 +295,10 @@ public final class ECOExecutionPlanBuilder {
         });
     }
 
-    private static boolean hasPositiveFirings(ComponentPlanningResult component) {
-        return component.cycleResult() != null && component.cycleResult().patternTimes().values().stream()
-            .anyMatch(count -> count != null && count > 0L);
-    }
-
     private static IllegalStateException componentFailure(ComponentPlanningResult component, String detail) {
         return new IllegalStateException("cycleComponent=" + component.componentId() + " disposition="
-            + component.cycleDisposition() + " requiredOutputs=" + component.requiredOutputs().size()
-            + " stockReservations=" + component.stockReservations().size() + " detail=" + detail);
+            + component.cycleDisposition() + " requiredOutputs=" + component.plannerRequiredOutputs().size()
+            + " stockReservations=" + component.plannerStockReservations().size() + " detail=" + detail);
     }
 
     private static PlanIdentity.PatternIdentity requireIdentity(IPatternDetails pattern) {
@@ -307,6 +315,8 @@ public final class ECOExecutionPlanBuilder {
         private final PlanIdentity.PatternIdentity identity;
         private final IPatternDetails pattern;
         private PlannerAmount count;
+        private int phaseIndex = -1;
+        private int id;
         private PlannedTask(PlanIdentity.PatternIdentity identity, IPatternDetails pattern, PlannerAmount count) {
             this.identity = identity; this.pattern = pattern; this.count = count;
         }

@@ -7,6 +7,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.PlanIdentity;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.RepeatLayout;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 
@@ -81,14 +82,11 @@ public record ECOExecutionPlan(
             if (index < 0) throw new IllegalArgumentException("Negative phase index");
             Objects.requireNonNull(type, "type");
 
-
-
-
-
+            var members = plannerDynamicFirings.size() > 1 ? new HashSet<>(taskIds) : taskIds;
             for (var entry : plannerDynamicFirings.entrySet()) {
                 Integer taskId = entry.getKey();
                 PlannerAmount count = entry.getValue();
-                if (taskId == null || !taskIds.contains(taskId) || count == null || count.signum() <= 0) {
+                if (taskId == null || !members.contains(taskId) || count == null || count.signum() <= 0) {
                     throw new IllegalArgumentException("Invalid dynamic cycle firing vector");
                 }
             }
@@ -160,6 +158,9 @@ public record ECOExecutionPlan(
                 }
             }
         }
+        int ownedTasks = 0;
+        boolean hasOrderedTrace = false;
+        boolean hasDynamicPhase = false;
         for (int phaseIndex = 0; phaseIndex < phases.size(); phaseIndex++) {
             PhaseSpec phase = phases.get(phaseIndex);
             if (phase.index() != phaseIndex) throw new IllegalArgumentException("Phase ids must be dense");
@@ -169,6 +170,7 @@ public record ECOExecutionPlan(
                     throw new IllegalArgumentException("Every task must have exactly one runtime owner");
                 }
                 taskOwned[taskId] = true;
+                ownedTasks++;
             }
             if (phase.type() == ECOExecutionSchedule.Type.DAG && !phase.steps().isEmpty()) {
                 throw new IllegalArgumentException("A DAG phase cannot contain ordered cycle steps");
@@ -176,10 +178,10 @@ public record ECOExecutionPlan(
             if (phase.type() == ECOExecutionSchedule.Type.DYNAMIC_CYCLE && !phase.steps().isEmpty()) {
                 throw new IllegalArgumentException("A dynamic cycle phase cannot contain ordered steps");
             }
-            if (phase.type() == ECOExecutionSchedule.Type.DYNAMIC_CYCLE && phase.dynamicFirings().isEmpty()) {
+            if (phase.type() == ECOExecutionSchedule.Type.DYNAMIC_CYCLE && phase.plannerDynamicFirings().isEmpty()) {
                 throw new IllegalArgumentException("A dynamic cycle phase requires an exact firing vector");
             }
-            if (phase.type() != ECOExecutionSchedule.Type.DYNAMIC_CYCLE && !phase.dynamicFirings().isEmpty()) {
+            if (phase.type() != ECOExecutionSchedule.Type.DYNAMIC_CYCLE && !phase.plannerDynamicFirings().isEmpty()) {
                 throw new IllegalArgumentException("Only a dynamic cycle phase can contain dynamic firings");
             }
             phase.plannerDynamicFirings().forEach((taskId, count) -> {
@@ -187,26 +189,35 @@ public record ECOExecutionPlan(
                     throw new IllegalArgumentException("Dynamic firing count exceeds its task total");
                 }
             });
-            if (phase.type() == ECOExecutionSchedule.Type.DAG && !phase.initialSeed().isEmpty()) {
+            if (phase.type() == ECOExecutionSchedule.Type.DAG && !phase.plannerInitialSeed().isEmpty()) {
                 throw new IllegalArgumentException("Only a cycle phase can retain startup seed metadata");
             }
-            java.util.HashSet<Integer> uniqueDependencies = new java.util.HashSet<>();
+            var uniqueDependencies = phase.dependencies().size() > 1 ? new HashSet<Integer>() : null;
             for (int dependency : phase.dependencies()) {
                 if (dependency < 0 || dependency >= phaseIndex) {
                     throw new IllegalArgumentException("Phase dependencies must follow stable topological order");
                 }
-                if (!uniqueDependencies.add(dependency)) {
+                if (uniqueDependencies != null && !uniqueDependencies.add(dependency)) {
                     throw new IllegalArgumentException("Duplicate phase dependency");
                 }
             }
+
+            if (phase.type() == ECOExecutionSchedule.Type.DYNAMIC_CYCLE && !phase.taskIds().isEmpty()) {
+                hasDynamicPhase = true;
+            }
+            if (phase.steps().isEmpty()) {
+                continue;
+            }
+            hasOrderedTrace = true;
             PlannerAmount[] repeats = RepeatLayout.plannerMultipliers(phase.steps());
             java.util.Map<Integer, PlannerAmount> orderedCounts = new java.util.HashMap<>();
             for (int stepIndex = 0; stepIndex < phase.steps().size(); stepIndex++) {
                 ExecutionStep step = phase.steps().get(stepIndex);
-                if (!phase.taskIds().contains(step.taskId())) {
+                int taskId = step.taskId();
+                if (taskId >= tasks.size() || !taskOwned[taskId] || tasks.get(taskId).phaseIndex() != phaseIndex) {
                     throw new IllegalArgumentException("Cycle step references a task outside its phase");
                 }
-                orderedCounts.merge(step.taskId(), step.plannerCount().multiply(repeats[stepIndex]), PlannerAmount::add);
+                orderedCounts.merge(taskId, step.plannerCount().multiply(repeats[stepIndex]), PlannerAmount::add);
             }
             orderedCounts.forEach((task, count) -> {
                 if (count.compareTo(tasks.get(task).plannerTotalCount()) > 0) {
@@ -214,15 +225,13 @@ public record ECOExecutionPlan(
                 }
             });
         }
-        for (boolean owned : taskOwned) if (!owned) {
+        if (ownedTasks != tasks.size()) {
             throw new IllegalArgumentException("Execution plan contains an unowned task");
         }
-        if (mode == ExecutionMode.ORDERED_CYCLE && phases.stream()
-                .noneMatch(p -> p.type() == ECOExecutionSchedule.Type.CYCLE && !p.steps().isEmpty())) {
+        if (mode == ExecutionMode.ORDERED_CYCLE && !hasOrderedTrace) {
             throw new IllegalArgumentException("Ordered-cycle mode requires an ordered cycle trace");
         }
-        if (mode == ExecutionMode.DYNAMIC_CYCLE && phases.stream()
-                .noneMatch(p -> p.type() == ECOExecutionSchedule.Type.DYNAMIC_CYCLE && !p.taskIds().isEmpty())) {
+        if (mode == ExecutionMode.DYNAMIC_CYCLE && !hasDynamicPhase) {
             throw new IllegalArgumentException("Dynamic-cycle mode requires a dynamic cycle phase");
         }
     }

@@ -1,6 +1,5 @@
 package cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle;
 
-import cn.dancingsnow.neoecoae.config.NEConfig;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
@@ -20,6 +19,7 @@ import com.y271727uy.computatio.api.cycle.CycleBudgetExhaustedException;
 import com.y271727uy.computatio.api.cycle.CycleLimits;
 import com.y271727uy.computatio.api.cycle.CyclePlan;
 import com.y271727uy.computatio.api.cycle.CycleProblem;
+import com.y271727uy.computatio.api.dispensatio.Plan;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -27,6 +27,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,6 +60,76 @@ public final class BoundedCycleSolver implements CycleSolver {
                 request.component().patterns().size(), failure);
             throw failure;
         }
+    }
+
+    /** Verify the supplied rounds in bulk. Required stock is the worst prefix, not total consumption. */
+    public static @Nullable CycleSolveResult verifySchedule(
+            Plan<AEKey, CompiledPattern> plan,
+            AEKey goal,
+            long amount,
+            Map<IPatternDetails, PlannerAmount> firings,
+            Set<AEKey> keys,
+            ECOCancellation cancellation
+    ) throws InterruptedException {
+        var index = new LinkedHashMap<AEKey, Integer>();
+        keys.forEach(key -> index.put(key, index.size()));
+        var runs = new ArrayList<PatternRun>();
+        var produced = new LinkedHashMap<AEKey, PlannerAmount>();
+        var total = CycleCircuitSummary.empty(keys.size(), 0);
+        for (var round : plan.rounds()) {
+            var laps = PlannerAmount.of(round.times());
+            var lap = CycleCircuitSummary.empty(keys.size(), 0);
+            int width = round.steps().size();
+            for (int pos = 0; pos < width; pos++) {
+                cancellation.checkpoint();
+                var step = round.steps().get(pos);
+                var pattern = step.process();
+                // Static DAG support alone cannot authorize an execution circuit.
+                if (!pattern.semantics().cycleSafeForStaticPlanning() || unsupportedReason(pattern) != null) {
+                    return null;
+                }
+                var count = PlannerAmount.of(step.times());
+                boolean end = pos + 1 == width && !laps.equals(PlannerAmount.ONE);
+                runs.add(end ? new PatternRun(pattern, count, width, laps) : new PatternRun(pattern, count));
+
+                // Inputs of one step must all be present before any of its outputs can be credited.
+                var batch = CycleCircuitSummary.empty(keys.size(), 0);
+                for (var slot : step.used()) {
+                    for (var entry : slot.entrySet()) {
+                        int key = index.get(entry.getKey());
+                        var used = PlannerAmount.of(entry.getValue());
+                        batch.required()[key] = batch.required()[key].add(used);
+                        batch.delta()[key] = batch.delta()[key].subtract(used);
+                    }
+                }
+                for (var product : pattern.outputs()) {
+                    int id = index.get(product.what());
+                    var output = count.multiply(product.amount());
+                    batch.delta()[id] = batch.delta()[id].add(output);
+                    produced.merge(product.what(), output.multiply(laps), PlannerAmount::add);
+                }
+                lap = lap.then(batch);
+            }
+            total = total.then(laps.equals(PlannerAmount.ONE) ? lap : lap.repeated(laps));
+        }
+
+        var seed = new LinkedHashMap<AEKey, PlannerAmount>();
+        for (var key : keys) {
+            int id = index.get(key);
+            var needed = total.required()[id];
+            if (needed.signum() > 0) {
+                seed.put(key, needed);
+            }
+        }
+        var gain = total.delta()[index.get(goal)];
+        if (gain.compareTo(PlannerAmount.of(amount)) < 0) {
+            return null;
+        }
+        return new CycleSolveResult(
+                CycleSolveStatus.SUCCESS, ExecutionCountKnowledge.EXACT, firings, Map.of(), seed, Map.of(),
+                produced, Map.of(goal, gain.add(seed.getOrDefault(goal, PlannerAmount.ZERO))),
+                List.of(), List.copyOf(runs), List.of(), CycleSolveMetrics.NONE, List.of()
+        );
     }
 
     /** Verify a caller's fixed integer candidate with existing prefix/repeat algebra, without optimizing it again. */

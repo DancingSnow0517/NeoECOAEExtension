@@ -239,6 +239,10 @@ public record CycleSolveResult(
         return result;
     }
 
+    public boolean hasPositiveFirings() {
+        return exactPatternTimes.values().stream().anyMatch(count -> count.signum() > 0);
+    }
+
     public boolean hasExactExecutionCounts() {
         return executionCountKnowledge == ExecutionCountKnowledge.EXACT;
     }
