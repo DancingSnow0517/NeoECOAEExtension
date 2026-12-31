@@ -1083,6 +1083,56 @@ class ExecutionEngineSimulationTest {
         assertTrue(engine.pendingOutputsView().isEmpty());
     }
 
+    @Test
+    void returningCraftOutputImmediatelyWakesBackedOffProducerWithoutDrainingInscribers() {
+        // Reproduces a row of 4 single-craft inscribers (latency 25 ticks each) under heavy load:
+        // once all 4 inscribers are full, providers back off (up to 20 ticks). As soon as ANY
+        // single inscriber finishes and returns its printed circuit, the producer task MUST wake
+        // immediately on the very next tick and refill that slot instead of waiting for backoff
+        // expiry while all 4 inscribers drain empty.
+        List<CompiledExecutionPlan.CompiledTask<String, String>> tasks = List.of(
+            new CompiledExecutionPlan.CompiledTask<>(
+                0, 0, "inscribe_logic", 40L,
+                List.of(Map.of("gold", 1L)), Map.of("gold", 1L), Map.of("printed_logic", 1L), false, false
+            )
+        );
+        CompiledExecutionPlan<String, String> compiled = new CompiledExecutionPlan<>("printed_logic", 40L, tasks, Map.of());
+
+        AtomicLong tick = new AtomicLong(0L);
+        Map<String, Map<String, Long>> outMap = Map.of("inscribe_logic", Map.of("printed_logic", 1L));
+        List<DelayedMachine> inscribers = new ArrayList<>();
+        // 4 providers, each backing 1 inscriber slot (latency 25 ticks > max 20-tick backoff).
+        for (int i = 0; i < 4; i++) {
+            inscribers.add(new DelayedMachine("inscriber-" + i, false, 1, 25, 1, outMap, tick));
+        }
+
+        MapInventory inv = new MapInventory();
+        inv.insertStored("gold", 40L);
+        ExecutionEngine<String, String> engine = new ExecutionEngine<>(k -> 1);
+        engine.start(compiled, inv, 0L);
+
+        DispatchPort<String, String> port = p -> new ArrayList<>(inscribers);
+
+        // Tick 0 fills all 4 inscribers; ticks 1..24 keep pushing against full inscribers so backoff reaches 20 ticks.
+        long minInFlightDuringSteadyState = Long.MAX_VALUE;
+        for (long t = 0L; t < 400L && !engine.isJobComplete(); t++) {
+            tick.set(t);
+            for (DelayedMachine m : inscribers) {
+                m.deliverReady(t, engine, inv);
+            }
+            engine.tick(t, t * 50_000_000L, 64, inv, port);
+            long rem = engine.runtimes().isEmpty() ? 0L : engine.runtimes().getFirst().remainingRuns();
+            if (rem >= 4L) {
+                minInFlightDuringSteadyState = Math.min(minInFlightDuringSteadyState, engine.getInFlight("printed_logic"));
+            }
+        }
+
+        assertTrue(engine.isJobComplete(), "All 40 inscriber crafts must complete");
+        assertEquals(40L, inv.getStored("printed_logic"));
+        assertEquals(4L, minInFlightDuringSteadyState,
+            "All 4 inscribers must stay continuously saturated (0-tick refill on return) without draining empty");
+    }
+
     private record SparseBenchResult(long ticks, long getStoredCalls, long providersForCalls, long elapsedNanos) {}
 
     private static SparseBenchResult runSparseManyPatternScenario(

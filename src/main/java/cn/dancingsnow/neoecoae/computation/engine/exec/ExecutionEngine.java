@@ -510,6 +510,8 @@ public final class ExecutionEngine<N, P> {
         Map<N, Long> cycleSeedReserve = anyCycleTasks ? new HashMap<>() : Map.of();
         Map<N, Long> targetSeedReserve = anyCycleTasks ? new HashMap<>() : Map.of();
         List<ProviderHandle<N, P>> readyScratch = new ArrayList<>();
+        Set<BackoffKey> acceptedInTick = new java.util.HashSet<>();
+        Set<BackoffKey> exhaustedInTick = new java.util.HashSet<>();
 
         // Multi-round same-tick fair-share loop: each batch push allocates 1 worker lane per task
         // per round, so parallel branches (e.g., oak planks / sticks / diamond swords / netherite
@@ -537,7 +539,7 @@ public final class ExecutionEngine<N, P> {
                         ranInPassA[i] = true;
                         DispatchOutcome outcome = dispatchTask(
                             rt, gameTick, remainingActions, -1L, Map.of(), inventory, dispatchPort,
-                            providerCache, readyScratch, true
+                            providerCache, readyScratch, acceptedInTick, exhaustedInTick, true
                         );
                         remainingActions -= outcome.actionsUsed();
                         waveDispatched += outcome.craftsDispatched();
@@ -615,7 +617,7 @@ public final class ExecutionEngine<N, P> {
                     : -1L;
                 DispatchOutcome outcome = dispatchTask(
                     rt, gameTick, remainingActions, precomputedAffordable, reserve, inventory,
-                    dispatchPort, providerCache, readyScratch, true
+                    dispatchPort, providerCache, readyScratch, acceptedInTick, exhaustedInTick, true
                 );
                 if (outcome.actionsUsed() > 0 || outcome.craftsDispatched() > 0L) {
                     inventoryMayHaveChanged = true;
@@ -732,8 +734,9 @@ public final class ExecutionEngine<N, P> {
         inventoryEpoch++;
         progressTracker.recordCompletedWork(accept, amountPerUnit.applyAsInt(key));
 
-        // Instant event-driven wakeup for any task consuming this returned key.
-        wakeTasksConsuming(key);
+        // Instant event-driven wakeup for both tasks producing this key (their machine just freed
+        // a slot) and downstream tasks consuming this returned key.
+        wakeTasksForReturnedKey(key);
         return accept;
     }
 
@@ -850,6 +853,21 @@ public final class ExecutionEngine<N, P> {
         backoffDuration.clear();
     }
 
+    private void wakeTasksForReturnedKey(N key) {
+        if (backoffUntilTick.isEmpty()) {
+            return;
+        }
+        for (TaskRuntime<N, P> rt : runtimes) {
+            if (rt.task().unitInputAmount(key) > 0L
+                || rt.task().unitOutputs().containsKey(key)
+                || rt.isDynamicLegacy()) {
+                int tid = rt.task().id();
+                backoffUntilTick.keySet().removeIf(k -> k.taskId() == tid);
+                backoffDuration.keySet().removeIf(k -> k.taskId() == tid);
+            }
+        }
+    }
+
     private void wakeTasksConsuming(N key) {
         if (backoffUntilTick.isEmpty()) {
             return;
@@ -873,6 +891,8 @@ public final class ExecutionEngine<N, P> {
         DispatchPort<N, P> dispatchPort,
         Map<P, List<ProviderHandle<N, P>>> providerCache,
         List<ProviderHandle<N, P>> ready,
+        Set<BackoffKey> acceptedInTick,
+        Set<BackoffKey> exhaustedInTick,
         boolean oneBatchWave
     ) {
         CompiledTask<N, P> task = rt.task;
@@ -895,15 +915,19 @@ public final class ExecutionEngine<N, P> {
 
         ready.clear();
         boolean hasBackoffs = !backoffUntilTick.isEmpty();
+        boolean hasExhausted = !exhaustedInTick.isEmpty();
         int taskId = task.id();
         for (int i = 0; i < allProviders.size(); i++) {
             ProviderHandle<N, P> p = allProviders.get(i);
             if (p.isBusy()) {
                 continue;
             }
-            if (hasBackoffs) {
+            if (hasBackoffs || hasExhausted) {
                 BackoffKey bk = new BackoffKey(taskId, p.identity());
-                if (gameTick < backoffUntilTick.getOrDefault(bk, 0L)) {
+                if (hasExhausted && exhaustedInTick.contains(bk)) {
+                    continue;
+                }
+                if (hasBackoffs && gameTick < backoffUntilTick.getOrDefault(bk, 0L)) {
                     continue;
                 }
             }
@@ -931,11 +955,12 @@ public final class ExecutionEngine<N, P> {
                 if (provider.isBusy()) {
                     continue;
                 }
-                if (!backoffUntilTick.isEmpty()) {
-                    BackoffKey bk = new BackoffKey(taskId, provider.identity());
-                    if (gameTick < backoffUntilTick.getOrDefault(bk, 0L)) {
-                        continue;
-                    }
+                BackoffKey bk = new BackoffKey(taskId, provider.identity());
+                if (exhaustedInTick.contains(bk)) {
+                    continue;
+                }
+                if (!backoffUntilTick.isEmpty() && gameTick < backoffUntilTick.getOrDefault(bk, 0L)) {
+                    continue;
                 }
 
                 long targetRuns = Math.min(maxAffordableRuns, fairCap);
@@ -947,7 +972,8 @@ public final class ExecutionEngine<N, P> {
                     for (long k = 0L; k < limit && !provider.isBusy(); k++) {
                         Map<N, Long> expectedOut = new LinkedHashMap<>();
                         if (!dispatchPort.dispatchDynamicSingle(task.process(), provider, expectedOut)) {
-                            if (accepted == 0L) {
+                            exhaustedInTick.add(bk);
+                            if (accepted == 0L && !acceptedInTick.contains(bk)) {
                                 applyBackoff(taskId, provider.identity(), gameTick);
                             }
                             break;
@@ -957,6 +983,7 @@ public final class ExecutionEngine<N, P> {
                         actionsUsed++;
                     }
                     if (accepted > 0L) {
+                        acceptedInTick.add(bk);
                         clearBackoff(taskId, provider.identity());
                         rt.remainingRuns -= accepted;
                         rt.dispatchedRuns += accepted;
@@ -969,15 +996,22 @@ public final class ExecutionEngine<N, P> {
                     long cap = provider.maxBatchSize(task.process());
                     long request = Math.min(targetRuns, cap);
                     if (request <= 0L) {
-                        applyBackoff(taskId, provider.identity(), gameTick);
+                        exhaustedInTick.add(bk);
+                        if (!acceptedInTick.contains(bk)) {
+                            applyBackoff(taskId, provider.identity(), gameTick);
+                        }
                         continue;
                     }
                     long accepted = Math.min(request, Math.max(0L,
                         provider.pushBatch(task.process(), task.unitInputs(), request)));
                     if (accepted <= 0L) {
-                        applyBackoff(taskId, provider.identity(), gameTick);
+                        exhaustedInTick.add(bk);
+                        if (!acceptedInTick.contains(bk)) {
+                            applyBackoff(taskId, provider.identity(), gameTick);
+                        }
                         continue;
                     }
+                    acceptedInTick.add(bk);
                     clearBackoff(taskId, provider.identity());
                     commitFixedDispatch(rt, accepted, inventory);
                     actionsUsed++;
@@ -995,7 +1029,8 @@ public final class ExecutionEngine<N, P> {
                     for (long k = 0L; k < limit && !provider.isBusy(); k++) {
                         long one = provider.pushBatch(task.process(), task.unitInputs(), 1L);
                         if (one <= 0L) {
-                            if (accepted == 0L) {
+                            exhaustedInTick.add(bk);
+                            if (accepted == 0L && !acceptedInTick.contains(bk)) {
                                 applyBackoff(taskId, provider.identity(), gameTick);
                             }
                             break;
@@ -1005,6 +1040,7 @@ public final class ExecutionEngine<N, P> {
                         actionsUsed++;
                     }
                     if (accepted > 0L) {
+                        acceptedInTick.add(bk);
                         clearBackoff(taskId, provider.identity());
                         maxAffordableRuns -= accepted;
                         craftsDispatched += accepted;
