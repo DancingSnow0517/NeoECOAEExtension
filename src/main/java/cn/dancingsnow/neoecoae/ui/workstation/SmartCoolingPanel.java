@@ -361,7 +361,6 @@ public final class SmartCoolingPanel {
 
         // 4. Player inventory (162x76)
         var playerInv = EcoPlayerInventory.createPlayerInventory(player != null ? player.getInventory() : null, null);
-        playerInv.hotbar.layout(l -> l.marginTop(4));
         root.addChild(playerInv);
 
         Runnable refresh = () -> {
@@ -388,7 +387,7 @@ public final class SmartCoolingPanel {
         Button guideBtn = player != null
             ? EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/large_integrated_working_station.md")
             : EcoSideBar.createGuideButton();
-        Button tempUnitBtn = buildTempUnitButton(() -> {
+        Button tempUnitBtn = EcoSideBar.createTempUnitButton(() -> {
             targetField.setText(formatNumber(readTargetKelvin(), NEClientConfig.temperatureUnit(), diff), false);
             refresh.run();
         });
@@ -468,33 +467,6 @@ public final class SmartCoolingPanel {
         double max = WorkstationThermal.overheatTemperature(diff);
         double fraction = Math.clamp(top / SLIDER_TRAVEL, 0.0, 1.0);
         return Math.clamp(Math.round(max - fraction * (max - min)), min, max);
-    }
-
-    private static Button buildTempUnitButton(Runnable onUnitChanged) {
-        TemperatureUnit initial = NEClientConfig.temperatureUnit();
-        Button button = EcoSideBar.createIconButton(initial.iconClass());
-        UIElement icon = EcoSideBar.iconChild(button);
-        TemperatureUnit[] displayed = {initial};
-        Runnable syncIcon = () -> {
-            TemperatureUnit current = NEClientConfig.temperatureUnit();
-            if (displayed[0] != current) {
-                icon.removeClass(displayed[0].iconClass());
-                icon.addClass(current.iconClass());
-                displayed[0] = current;
-            }
-        };
-        button.setOnClick(e -> {
-            TemperatureUnit next = NEClientConfig.temperatureUnit().next();
-            NEClientConfig.setTemperatureUnit(next);
-            syncIcon.run();
-            onUnitChanged.run();
-        });
-        button.addEventListener(UIEvents.TICK, e -> syncIcon.run());
-        button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
-            Component.translatable("gui.neoecoae.large_workstation.temp_unit").withStyle(ChatFormatting.WHITE),
-            Component.literal(NEClientConfig.temperatureUnit().symbol()).withStyle(ChatFormatting.GRAY)
-        ));
-        return button;
     }
 
     private static String formatNumber(double kelvin, TemperatureUnit unit, ThermalDifficulty diff) {

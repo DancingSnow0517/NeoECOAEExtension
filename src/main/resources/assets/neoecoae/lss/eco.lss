@@ -70,10 +70,6 @@
   adaptive-height: true;
 }
 
-.eco-floating-window {
-  z-index: 20;
-}
-
 .eco-output-sides-window {
   padding-top: 6;
   padding-horizontal: 8;
@@ -426,18 +422,6 @@ button.eco-output-side-disabled:host {
   height: 20;
 }
 
-button.eco-compact-btn:host {
-  padding-horizontal: 4;
-  padding-vertical: 1;
-  height: 12;
-}
-
-button.eco-compact-btn .__button_text__ {
-  font-size: 7;
-  text-color: #403e53;
-  text-shadow: false;
-}
-
 button.eco-toggle-on:host {
   base-background: built-in(ui-eco:TOGGLE_ON);
   hover-background: built-in(ui-eco:TOGGLE_ON_HOVER);
@@ -686,7 +670,7 @@ button.eco-clear-fluid-btn:host {
   background: built-in(ui-eco:OVERCLOCK_ICON_ACTIVE);
 }
 
-.eco-scroll-viewport, .eco-task-viewport {
+.eco-scroll-viewport {
   background: built-in(ui-eco:TASK_VIEWPORT_BG);
   padding-all: 1;
 }
@@ -732,12 +716,6 @@ item-slot.eco-task-icon-slot {
 
 .eco-slider-handle-drag {
   background: built-in(ui-eco:SLIDER_HANDLE_DRAG);
-}
-
-.eco-info-box {
-  background: built-in(ui-eco:INFO_BOX_BG);
-  padding-all: 3;
-  gap-all: 2;
 }
 
 .eco-gauge-track {
@@ -1128,12 +1106,6 @@ item-slot.eco-host-infinite-slot {
 .eco-crafting-cell-bg { background: built-in(ui-eco:CRAFTING_CELL_BG); }
 .eco-crafting-cell-absent { background: built-in(ui-eco:CRAFTING_CELL_ABSENT); }
 
-item-slot.eco-crafting-output-slot {
-  background: empty;
-  hover-overlay: built-in(ui-eco:AE2_SLOT_HIGHLIGHT);
-  padding-all: 0;
-}
-
 .eco-crafting-output-count {
   font-size: 5;
   text-color: #ffffff;
@@ -1190,14 +1162,6 @@ item-slot.eco-crafting-output-slot {
 
 .eco-icon-fluid-filter {
   background: built-in(ui-eco:FLUID_FILTER_ICON);
-}
-
-.eco-info-icon {
-  background: built-in(ui-eco:INFORMATION_ICON);
-}
-
-.eco-info-icon:hover {
-  background: built-in(ui-eco:INFORMATION_HIGHLIGHT);
 }
 
 // ============================================================================
@@ -1393,18 +1357,6 @@ button.eco-preview-mini-btn-active:host {
   text-shadow: false;
   horizontal-align: center;
   vertical-align: center;
-}
-
-.eco-computation-jobs-window {
-  padding-top: 6;
-  padding-horizontal: 8;
-  padding-bottom: 8;
-  gap-all: 0;
-  z-index: 35;
-}
-
-.eco-job-row-card {
-  background: built-in(ui-eco:BUILDER_CARD_BG);
 }
 
 // ============================================================================

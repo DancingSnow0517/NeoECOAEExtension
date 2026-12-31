@@ -161,7 +161,6 @@ public final class CraftingFluidHatchPanel {
         var networkTool = NetworkToolItem.findNetworkToolInv(player);
         Integer lockedSlot = networkTool != null ? networkTool.getPlayerInventorySlot() : null;
         InventorySlots playerInv = EcoPlayerInventory.createPlayerInventory(player.getInventory(), lockedSlot);
-        playerInv.hotbar.layout(l -> l.marginTop(4));
         root.addChild(playerInv);
 
         // Right-docked Upgrade Rail (1 slot for Network Pull Card) + AE2 Network Toolbox
@@ -197,7 +196,6 @@ public final class CraftingFluidHatchPanel {
         root.addChild(workRow);
 
         InventorySlots playerInv = EcoPlayerInventory.createPlayerInventory(player.getInventory(), null);
-        playerInv.hotbar.layout(l -> l.marginTop(4));
         root.addChild(playerInv);
         return root;
     }

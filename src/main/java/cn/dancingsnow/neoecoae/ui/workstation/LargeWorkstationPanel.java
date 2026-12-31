@@ -334,7 +334,6 @@ public final class LargeWorkstationPanel {
             .layout(l -> l.width(162).height(99).gapColumn(10));
 
         var playerInv = EcoPlayerInventory.createPlayerInventory(player != null ? player.getInventory() : null, null);
-        playerInv.hotbar.layout(l -> l.marginTop(4));
 
         // 99 + 3 gap + 76 playerInv = 178px exact (matches right column 41 + 3 + 6 + 52 + 76 = 178px!)
         UIElement leftColumn = EcoLayout.column(leftUpper, playerInv)
@@ -648,7 +647,7 @@ public final class LargeWorkstationPanel {
         root.addChild(EcoSideBar.leftButtons(List.of(
             guideBtn,
             buildPowerUnitButton(energyHeaderLabel),
-            buildTempUnitButton(refreshAll)
+            EcoSideBar.createTempUnitButton(refreshAll)
         )));
         root.addChild(EcoSideBar.rightInfoTab(this::statusInfoTooltip));
         return root;
@@ -673,33 +672,6 @@ public final class LargeWorkstationPanel {
                 unit.textComponent().copy().withStyle(ChatFormatting.GRAY)
             );
         });
-        return button;
-    }
-
-    private Button buildTempUnitButton(Runnable refreshAll) {
-        TemperatureUnit initial = NEClientConfig.temperatureUnit();
-        Button button = EcoSideBar.createIconButton(initial.iconClass());
-        UIElement icon = EcoSideBar.iconChild(button);
-        TemperatureUnit[] displayed = {initial};
-        Runnable syncIcon = () -> {
-            TemperatureUnit current = NEClientConfig.temperatureUnit();
-            if (displayed[0] != current) {
-                icon.removeClass(displayed[0].iconClass());
-                icon.addClass(current.iconClass());
-                displayed[0] = current;
-            }
-        };
-        button.setOnClick(e -> {
-            TemperatureUnit next = NEClientConfig.temperatureUnit().next();
-            NEClientConfig.setTemperatureUnit(next);
-            syncIcon.run();
-            refreshAll.run();
-        });
-        button.addEventListener(UIEvents.TICK, e -> syncIcon.run());
-        button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
-            Component.translatable("gui.neoecoae.large_workstation.temp_unit").withStyle(ChatFormatting.WHITE),
-            Component.literal(NEClientConfig.temperatureUnit().symbol()).withStyle(ChatFormatting.GRAY)
-        ));
         return button;
     }
 

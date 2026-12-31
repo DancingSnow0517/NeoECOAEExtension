@@ -1,11 +1,11 @@
 package cn.dancingsnow.neoecoae.ui.computation;
 
-import appeng.api.stacks.AmountFormat;
 import cn.dancingsnow.neoecoae.integration.xei.EcoXeiSupport;
 import cn.dancingsnow.neoecoae.network.EcoCraftConfirmSyncPayload;
 import cn.dancingsnow.neoecoae.network.EcoCraftConfirmSyncPayload.PlanEntry;
 import cn.dancingsnow.neoecoae.ui.computation.EcoCraftConfirmMenu.ConfirmUIHolder;
 import cn.dancingsnow.neoecoae.ui.kit.EcoCardGrid;
+import cn.dancingsnow.neoecoae.ui.kit.EcoKeyIcon;
 import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
 import cn.dancingsnow.neoecoae.ui.kit.EcoSideBar;
@@ -14,7 +14,6 @@ import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.Badge;
 import cn.dancingsnow.neoecoae.util.EcoHostFormat;
 import com.lowdragmc.lowdraglib2.gui.sync.rpc.RPCEmitter;
 import com.lowdragmc.lowdraglib2.gui.sync.rpc.RPCEventBuilder;
-import com.lowdragmc.lowdraglib2.gui.texture.ItemStackTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -341,7 +340,7 @@ public final class EcoCraftConfirmPanel {
     private static final class PlanCellView {
         private final UIElement root;
         private final TextElement[] lines;
-        private final UIElement iconEl;
+        private final EcoKeyIcon icon;
         private @Nullable PlanEntry current;
 
         private PlanCellView() {
@@ -361,19 +360,12 @@ public final class EcoCraftConfirmPanel {
                 lines[i] = line;
             }
 
-            this.iconEl = new UIElement()
-                .layout(l -> l
-                    .positionType(TaffyPosition.ABSOLUTE)
-                    .right(3)
-                    .top(4)
-                    .width(16)
-                    .height(16)
-                    .display(TaffyDisplay.NONE));
-            this.iconEl.setAllowHitTest(false);
+            this.icon = EcoKeyIcon.create(16);
+            this.icon.element().layout(l -> l.positionType(TaffyPosition.ABSOLUTE).right(3).top(4));
 
             this.root = new UIElement()
                 .addClass("eco-plan-cell-normal")
-                .addChildren(lines[0], lines[1], lines[2], iconEl);
+                .addChildren(lines[0], lines[1], lines[2], icon.element());
 
             EcoXeiSupport.bindClickableKey(this.root, () -> {
                 PlanEntry entry = current;
@@ -411,15 +403,8 @@ public final class EcoCraftConfirmPanel {
                 bgClass = "eco-plan-cell-normal";
                 textColor = COLOR_TEXT_NORMAL;
             }
-            for (String cls : CELL_BG_CLASSES) {
-                if (!cls.equals(bgClass)) {
-                    root.removeClass(cls);
-                }
-            }
-            root.addClass(bgClass);
-
-            iconEl.getStyle().backgroundTexture(new ItemStackTexture(entry.what().wrapForDisplayOrFilter()));
-            iconEl.layout(l -> l.display(TaffyDisplay.FLEX));
+            EcoLayout.setClassGroup(root, bgClass, CELL_BG_CLASSES);
+            icon.setKey(entry.what());
 
             List<Component> textLines = buildCompactLines(entry, textColor);
             int count = textLines.size();
@@ -439,13 +424,8 @@ public final class EcoCraftConfirmPanel {
 
         private void clear() {
             this.current = null;
-            for (String cls : CELL_BG_CLASSES) {
-                if (!cls.equals("eco-plan-cell-normal")) {
-                    root.removeClass(cls);
-                }
-            }
-            root.addClass("eco-plan-cell-normal");
-            iconEl.layout(l -> l.display(TaffyDisplay.NONE));
+            EcoLayout.setClassGroup(root, "eco-plan-cell-normal", CELL_BG_CLASSES);
+            icon.clear();
             for (TextElement line : lines) {
                 line.setText(Component.empty());
                 line.layout(l -> l.display(TaffyDisplay.NONE));
@@ -567,10 +547,10 @@ public final class EcoCraftConfirmPanel {
     }
 
     private static String fmtSlot(PlanEntry entry, long amount) {
-        return entry.what().formatAmount(amount, AmountFormat.SLOT);
+        return EcoHostFormat.formatSlot(entry.what(), amount);
     }
 
     private static String fmtFull(PlanEntry entry, long amount) {
-        return entry.what().formatAmount(amount, AmountFormat.FULL);
+        return EcoHostFormat.formatFull(entry.what(), amount);
     }
 }

@@ -80,7 +80,6 @@ public final class LargeWorkstationInterfacePanel {
         var networkTool = NetworkToolItem.findNetworkToolInv(player);
         Integer lockedSlot = networkTool == null ? null : networkTool.getPlayerInventorySlot();
         var playerInv = EcoPlayerInventory.createPlayerInventory(player.getInventory(), lockedSlot);
-        playerInv.hotbar.layout(l -> l.marginTop(4));
 
         UIElement invTitle = new TextElement()
             .setText("container.inventory", true)

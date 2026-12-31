@@ -1,7 +1,6 @@
 package cn.dancingsnow.neoecoae.ui.computation;
 
 import appeng.api.stacks.AEKey;
-import appeng.api.stacks.AmountFormat;
 import appeng.api.stacks.GenericStack;
 import appeng.core.localization.GuiText;
 import cn.dancingsnow.neoecoae.api.crafting.EcoDispatchState;
@@ -13,7 +12,7 @@ import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.Snapshot;
 import cn.dancingsnow.neoecoae.network.EcoCraftingStatusSyncPayload.StatusEntry;
 import cn.dancingsnow.neoecoae.ui.computation.EcoCraftingStatusMenu.StatusUIHolder;
 import cn.dancingsnow.neoecoae.ui.kit.EcoCardGrid;
-import cn.dancingsnow.neoecoae.ui.kit.EcoFilterSlot;
+import cn.dancingsnow.neoecoae.ui.kit.EcoKeyIcon;
 import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
 import cn.dancingsnow.neoecoae.ui.kit.EcoSideBar;
@@ -24,8 +23,6 @@ import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.Segment;
 import cn.dancingsnow.neoecoae.util.EcoHostFormat;
 import com.lowdragmc.lowdraglib2.gui.sync.rpc.RPCEmitter;
 import com.lowdragmc.lowdraglib2.gui.sync.rpc.RPCEventBuilder;
-import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.ItemStackTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -497,11 +494,11 @@ public final class EcoCraftingStatusPanel {
     }
 
     private static String fmtSlot(AEKey key, long amount) {
-        return key.formatAmount(Math.max(0L, amount), AmountFormat.SLOT);
+        return EcoHostFormat.formatSlot(key, Math.max(0L, amount));
     }
 
     private static String fmtFull(AEKey key, long amount) {
-        return key.formatAmount(Math.max(0L, amount), AmountFormat.FULL);
+        return EcoHostFormat.formatFull(key, Math.max(0L, amount));
     }
 
     // -------------------------------------------------------------------------
@@ -509,7 +506,7 @@ public final class EcoCraftingStatusPanel {
     // -------------------------------------------------------------------------
     private static final class CpuCellView {
         final UIElement root;
-        final UIElement iconBox;
+        final EcoKeyIcon icon;
         final UIElement ecoBadge;
         final UIElement suspendedIcon;
         final TextElement nameLine;
@@ -518,7 +515,6 @@ public final class EcoCraftingStatusPanel {
         final UIElement procIcon;
         final TextElement procLine;
         @Nullable CpuEntry current;
-        @Nullable AEKey cachedIconKey;
 
         CpuCellView(IntConsumer onSelect) {
             this.nameLine = new TextElement();
@@ -569,15 +565,8 @@ public final class EcoCraftingStatusPanel {
             this.storageLine.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(39).top(12).width(26).height(7));
             this.storageLine.setAllowHitTest(false);
 
-            this.iconBox = new UIElement()
-                .layout(l -> l
-                    .positionType(TaffyPosition.ABSOLUTE)
-                    .right(2)
-                    .top(9)
-                    .width(11)
-                    .height(11)
-                    .display(TaffyDisplay.NONE));
-            this.iconBox.setAllowHitTest(false);
+            this.icon = EcoKeyIcon.create(11);
+            this.icon.element().layout(l -> l.positionType(TaffyPosition.ABSOLUTE).right(2).top(9));
 
             this.root = new UIElement()
                 .addClass("eco-plan-cell-normal")
@@ -589,7 +578,7 @@ public final class EcoCraftingStatusPanel {
                     this.storageLine,
                     this.procIcon,
                     this.procLine,
-                    this.iconBox
+                    this.icon.element()
                 );
 
             this.root.addEventListener(UIEvents.MOUSE_DOWN, e -> {
@@ -641,15 +630,7 @@ public final class EcoCraftingStatusPanel {
             nameLine.layout(l -> l.width(nameWidth));
 
             GenericStack out = entry.currentOutput();
-            AEKey nextIcon = out != null ? out.what() : null;
-            if (!Objects.equals(cachedIconKey, nextIcon)) {
-                cachedIconKey = nextIcon;
-                if (nextIcon != null) {
-                    iconBox.getStyle().backgroundTexture(new ItemStackTexture(EcoFilterSlot.toDisplayStack(nextIcon)));
-                } else {
-                    iconBox.getStyle().backgroundTexture(IGuiTexture.EMPTY);
-                }
-            }
+            icon.setKey(out != null ? out.what() : null);
 
             nameLine.setText(entry.name());
             boolean showProc = entry.coProcessors() > 0;
@@ -661,41 +642,29 @@ public final class EcoCraftingStatusPanel {
             }
 
             if (out != null) {
-                iconBox.layout(l -> l.display(TaffyDisplay.FLEX));
                 storageIcon.layout(l -> l.display(TaffyDisplay.NONE));
                 storageLine.layout(l -> l.left(32).width(20).display(TaffyDisplay.FLEX));
                 storageLine.setText(Component.literal(fmtSlot(out.what(), out.amount())));
                 storageLine.textStyle(ts -> ts.textColor(entry.suspended() ? COLOR_TEXT_BORROWED : COLOR_TEXT_SUB));
             } else {
-                iconBox.layout(l -> l.display(TaffyDisplay.NONE));
                 storageIcon.layout(l -> l.left(32).display(TaffyDisplay.FLEX));
                 storageLine.layout(l -> l.left(39).width(26).display(TaffyDisplay.FLEX));
-                storageLine.setText(Component.literal(compactCpuStorage(entry.availableStorage())));
+                storageLine.setText(Component.literal(EcoHostFormat.compactBinaryBytesTight(entry.availableStorage())));
                 storageLine.textStyle(ts -> ts.textColor(COLOR_TEXT_SUB));
             }
             nameLine.textStyle(ts -> ts.textColor(entry.isEco() ? COLOR_TEXT_ECO : COLOR_TEXT_NORMAL));
         }
 
-        private static String compactCpuStorage(long bytes) {
-            if (bytes == Long.MAX_VALUE) {
-                return "∞";
-            }
-            return EcoHostFormat.compactBinaryBytes(bytes).replace(" ", "");
-        }
-
         void clear() {
             this.current = null;
-            this.cachedIconKey = null;
-            this.root.removeClass("eco-status-cpu-selected");
-            this.root.addClass("eco-plan-cell-normal");
+            EcoLayout.toggleClass(this.root, false, "eco-status-cpu-selected", "eco-plan-cell-normal");
             this.ecoBadge.layout(l -> l.display(TaffyDisplay.NONE));
             this.suspendedIcon.layout(l -> l.display(TaffyDisplay.NONE));
             this.storageIcon.layout(l -> l.display(TaffyDisplay.NONE));
             this.storageLine.setText(Component.empty());
             this.procIcon.layout(l -> l.display(TaffyDisplay.NONE));
             this.procLine.setText(Component.empty());
-            this.iconBox.getStyle().backgroundTexture(IGuiTexture.EMPTY);
-            this.iconBox.layout(l -> l.display(TaffyDisplay.NONE));
+            this.icon.clear();
             this.nameLine.setText(Component.empty());
         }
 
@@ -748,18 +717,16 @@ public final class EcoCraftingStatusPanel {
     // -------------------------------------------------------------------------
     private static final class StatusCellView {
         final UIElement root;
-        final UIElement iconBox;
+        final EcoKeyIcon icon;
         final TextElement line1;
         final TextElement line2;
         final TextElement line3;
         final UIElement miniProgFill;
         @Nullable StatusEntry current;
-        @Nullable AEKey cachedIconKey;
 
         StatusCellView(Consumer<AEKey> onClickKey) {
-            this.iconBox = new UIElement()
-                .layout(l -> l.positionType(TaffyPosition.ABSOLUTE).right(2).top(4).width(16).height(16));
-            this.iconBox.setAllowHitTest(false);
+            this.icon = EcoKeyIcon.create(16);
+            this.icon.element().layout(l -> l.positionType(TaffyPosition.ABSOLUTE).right(2).top(4));
 
             this.line1 = new TextElement();
             this.line1.addClass("eco-status-cell-line");
@@ -792,7 +759,7 @@ public final class EcoCraftingStatusPanel {
 
             this.root = new UIElement()
                 .addClass("eco-plan-cell-normal")
-                .addChildren(this.iconBox, this.line1, this.line2, this.line3, this.miniProgFill);
+                .addChildren(this.icon.element(), this.line1, this.line2, this.line3, this.miniProgFill);
 
             this.root.addEventListener(UIEvents.MOUSE_DOWN, e -> {
                 StatusEntry entry = this.current;
@@ -845,11 +812,7 @@ public final class EcoCraftingStatusPanel {
                 textColor = COLOR_TEXT_NORMAL;
             }
 
-            if (!Objects.equals(cachedIconKey, entry.what())) {
-                cachedIconKey = entry.what();
-                iconBox.getStyle().backgroundTexture(new ItemStackTexture(EcoFilterSlot.toDisplayStack(entry.what())));
-            }
-            iconBox.layout(l -> l.display(TaffyDisplay.FLEX));
+            icon.setKey(entry.what());
 
             List<Component> lines = new ArrayList<>(3);
             if (entry.hasWaitingSeed()) {
@@ -919,13 +882,8 @@ public final class EcoCraftingStatusPanel {
 
         void clear() {
             this.current = null;
-            this.cachedIconKey = null;
-            for (String cls : STATUS_BG_CLASSES) {
-                this.root.removeClass(cls);
-            }
-            this.root.addClass("eco-plan-cell-normal");
-            this.iconBox.getStyle().backgroundTexture(IGuiTexture.EMPTY);
-            this.iconBox.layout(l -> l.display(TaffyDisplay.NONE));
+            EcoLayout.setClassGroup(this.root, "eco-plan-cell-normal", STATUS_BG_CLASSES);
+            this.icon.clear();
             this.line1.setText(Component.empty());
             this.line2.setText(Component.empty());
             this.line3.setText(Component.empty());
@@ -998,13 +956,11 @@ public final class EcoCraftingStatusPanel {
         final UIElement bgCompletedFill;
         final UIElement bgInFlightFill;
         final UIElement bgPendingFill;
-        final UIElement machineIconBox;
-        final UIElement iconBox;
+        final EcoKeyIcon machineIcon;
+        final EcoKeyIcon outputIcon;
         final TextElement machineLine;
         final TextElement detailLine;
         @Nullable DispatchEntry current;
-        @Nullable AEKey cachedIconKey;
-        @Nullable AEKey cachedMachineIconKey;
 
         DispatchCellView() {
             this.bgCompletedFill = new UIElement()
@@ -1040,19 +996,11 @@ public final class EcoCraftingStatusPanel {
                     .display(TaffyDisplay.NONE));
             this.bgPendingFill.setAllowHitTest(false);
 
-            this.machineIconBox = new UIElement()
-                .layout(l -> l
-                    .positionType(TaffyPosition.ABSOLUTE)
-                    .left(3)
-                    .top(2)
-                    .width(8)
-                    .height(8)
-                    .display(TaffyDisplay.NONE));
-            this.machineIconBox.setAllowHitTest(false);
+            this.machineIcon = EcoKeyIcon.create(8);
+            this.machineIcon.element().layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).top(2));
 
-            this.iconBox = new UIElement()
-                .layout(l -> l.positionType(TaffyPosition.ABSOLUTE).right(2).top(3).width(16).height(16));
-            this.iconBox.setAllowHitTest(false);
+            this.outputIcon = EcoKeyIcon.create(16);
+            this.outputIcon.element().layout(l -> l.positionType(TaffyPosition.ABSOLUTE).right(2).top(3));
 
             this.machineLine = new TextElement();
             this.machineLine.addClass("eco-status-dispatch-name");
@@ -1072,8 +1020,8 @@ public final class EcoCraftingStatusPanel {
                     this.bgCompletedFill,
                     this.bgInFlightFill,
                     this.bgPendingFill,
-                    this.machineIconBox,
-                    this.iconBox,
+                    this.machineIcon.element(),
+                    this.outputIcon.element(),
                     this.machineLine,
                     this.detailLine
                 );
@@ -1097,26 +1045,13 @@ public final class EcoCraftingStatusPanel {
 
         void show(DispatchEntry entry) {
             this.current = entry;
-            if (!Objects.equals(cachedIconKey, entry.primaryOutput())) {
-                cachedIconKey = entry.primaryOutput();
-                iconBox.getStyle().backgroundTexture(new ItemStackTexture(EcoFilterSlot.toDisplayStack(entry.primaryOutput())));
-            }
-            iconBox.layout(l -> l.display(TaffyDisplay.FLEX));
+            outputIcon.setKey(entry.primaryOutput());
 
-            AEKey machineIcon = entry.machineIcon();
-            if (!Objects.equals(cachedMachineIconKey, machineIcon)) {
-                cachedMachineIconKey = machineIcon;
-                if (machineIcon != null) {
-                    machineIconBox.getStyle().backgroundTexture(new ItemStackTexture(EcoFilterSlot.toDisplayStack(machineIcon)));
-                } else {
-                    machineIconBox.getStyle().backgroundTexture(IGuiTexture.EMPTY);
-                }
-            }
-            if (machineIcon != null) {
-                machineIconBox.layout(l -> l.display(TaffyDisplay.FLEX));
+            AEKey machineKey = entry.machineIcon();
+            machineIcon.setKey(machineKey);
+            if (machineKey != null) {
                 machineLine.layout(l -> l.left(13).width(41));
             } else {
-                machineIconBox.layout(l -> l.display(TaffyDisplay.NONE));
                 machineLine.layout(l -> l.left(3).width(51));
             }
 
@@ -1193,12 +1128,8 @@ public final class EcoCraftingStatusPanel {
 
         void clear() {
             this.current = null;
-            this.cachedIconKey = null;
-            this.cachedMachineIconKey = null;
-            this.machineIconBox.getStyle().backgroundTexture(IGuiTexture.EMPTY);
-            this.machineIconBox.layout(l -> l.display(TaffyDisplay.NONE));
-            this.iconBox.getStyle().backgroundTexture(IGuiTexture.EMPTY);
-            this.iconBox.layout(l -> l.display(TaffyDisplay.NONE));
+            this.machineIcon.clear();
+            this.outputIcon.clear();
             this.machineLine.setText(Component.empty());
             this.bgCompletedFill.layout(l -> l.width(0).display(TaffyDisplay.NONE));
             this.bgInFlightFill.layout(l -> l.width(0).display(TaffyDisplay.NONE));

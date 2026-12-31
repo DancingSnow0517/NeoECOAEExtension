@@ -4,7 +4,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import dev.vfyjxf.taffy.style.FlexDirection;
 
 /**
- * Lightweight declarative Flexbox row/column builders for ECO panels.
+ * Lightweight declarative Flexbox row/column builders and LSS class-switching helpers for ECO panels.
  */
 public final class EcoLayout {
     private EcoLayout() {
@@ -24,5 +24,19 @@ public final class EcoLayout {
             el.addChild(child);
         }
         return el;
+    }
+
+    public static void toggleClass(UIElement el, boolean active, String onClass, String offClass) {
+        el.removeClass(active ? offClass : onClass);
+        el.addClass(active ? onClass : offClass);
+    }
+
+    public static void setClassGroup(UIElement el, String active, String... all) {
+        for (String cls : all) {
+            if (!cls.equals(active)) {
+                el.removeClass(cls);
+            }
+        }
+        el.addClass(active);
     }
 }

@@ -129,7 +129,6 @@ public final class IntegratedWorkstationPanel {
         Integer lockedSlot = networkTool == null ? null : networkTool.getPlayerInventorySlot();
 
         var playerInv = EcoPlayerInventory.createPlayerInventory(player.getInventory(), lockedSlot);
-        playerInv.hotbar.layout(l -> l.marginTop(4));
 
         UIElement invTitle = new TextElement()
             .setText("container.inventory", true)
@@ -146,7 +145,10 @@ public final class IntegratedWorkstationPanel {
             EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/integrated_working_station.md"),
             buildAutoExportButton(),
             buildOutputPanelButton(outputSidesWindow),
-            buildAutoBuilderButton(builderWindow)
+            EcoSideBar.createBuilderButton(
+                builderWindow,
+                Component.translatable("gui.neoecoae.builder.open_hint")
+            )
         )));
         if (networkTool != null) {
             root.addChild(EcoPlayerInventory.createNetworkToolbox(networkTool));
@@ -194,20 +196,6 @@ public final class IntegratedWorkstationPanel {
         button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
             Component.translatable("gui.neoecoae.integrated_working_station.allow_outputs")
                 .withStyle(ChatFormatting.WHITE)
-        ));
-        return button;
-    }
-
-    private Button buildAutoBuilderButton(EcoFloatingWindow builderWindow) {
-        Button button = EcoSideBar.createIconButton("eco-icon-builder");
-        button.setOnClick(e -> {
-            if (e.button == 0) {
-                builderWindow.toggle();
-            }
-        });
-        button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
-            Component.translatable("gui.neoecoae.builder.title").withStyle(ChatFormatting.WHITE),
-            Component.translatable("gui.neoecoae.builder.open_hint").withStyle(ChatFormatting.GRAY)
         ));
         return button;
     }

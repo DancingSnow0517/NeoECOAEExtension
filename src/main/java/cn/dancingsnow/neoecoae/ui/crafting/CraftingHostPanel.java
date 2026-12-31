@@ -11,10 +11,12 @@ import cn.dancingsnow.neoecoae.crafting.EcoCraftingFrequency;
 import cn.dancingsnow.neoecoae.ui.kit.EcoBuildPanel;
 import cn.dancingsnow.neoecoae.ui.kit.EcoFloatingWindow;
 import cn.dancingsnow.neoecoae.ui.kit.EcoFluidTank;
+import cn.dancingsnow.neoecoae.ui.kit.EcoHostChrome;
 import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
 import cn.dancingsnow.neoecoae.ui.kit.EcoPlayerInventory;
 import cn.dancingsnow.neoecoae.ui.kit.EcoSideBar;
+import cn.dancingsnow.neoecoae.ui.kit.EcoToggleSwitch;
 import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip;
 import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.Badge;
 import cn.dancingsnow.neoecoae.util.EcoHostFormat;
@@ -149,61 +151,34 @@ public final class CraftingHostPanel {
             };
         }
 
-        String tierDigitClass = tierLevel >= 3 ? "eco-host-tier-9" : (tierLevel >= 2 ? "eco-host-tier-6" : "eco-host-tier-4");
-        String markerTopClass = tierLevel >= 3 ? "eco-host-marker-l9-top"
-            : (tierLevel >= 2 ? "eco-host-marker-l6-top" : "eco-host-marker-l4-top");
-        String markerBotClass = tierLevel >= 3 ? "eco-host-marker-l9-bot"
-            : (tierLevel >= 2 ? "eco-host-marker-l6-bot" : "eco-host-marker-l4-bot");
-
         // ---------------------------------------------------------------------
         // Row 1: Header (242 x 18) — F4/F6/F9 badge + 9px Title + 9px Status + Full Divider
         // ---------------------------------------------------------------------
-        UIElement tierF = new UIElement().addClass("eco-crafting-tier-f").layout(l -> l.width(13).height(18));
-        UIElement tierDigit = new UIElement().addClass(tierDigitClass).layout(l -> l.width(13).height(18));
-        UIElement tierBadge = EcoLayout.row(tierF, tierDigit)
-            .layout(l -> l.width(28).height(18).marginLeft(2).gapColumn(2));
-
-        TextElement titleLabel = new TextElement();
-        titleLabel.setText("gui.neoecoae.crafting.title", true);
-        titleLabel.addClass("eco-title");
-        titleLabel.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(2).top(2).width(136).height(10));
-
         TextElement networkBadgeLabel = new TextElement();
         networkBadgeLabel.addClass("eco-label-xs-right");
         networkBadgeLabel.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).right(2).top(2).width(64).height(10));
 
-        UIElement headerDivider = new UIElement()
-            .addClass("eco-host-header-divider")
-            .layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(0).top(8).width(204).height(10));
-        headerDivider.setAllowHitTest(false);
-
-        UIElement headerRight = new UIElement()
-            .layout(l -> l.width(204).height(18).marginLeft(6))
-            .addChildren(titleLabel, networkBadgeLabel, headerDivider);
-
-        UIElement headerRow = EcoLayout.row(tierBadge, headerRight)
-            .layout(l -> l.width(INNER_WIDTH).height(18));
-        root.addChild(headerRow);
+        root.addChild(EcoHostChrome.header(
+            "eco-crafting-tier-f",
+            tierLevel,
+            Component.translatable("gui.neoecoae.crafting.title"),
+            2,
+            136,
+            networkBadgeLabel
+        ).row());
 
         // ---------------------------------------------------------------------
         // Row 2: Machine Rack (242 x 40, marginTop 3)
         //   Outer-framed Host (22 x 40) + Seamless Conduits (18 x 34) + Outer-framed 11 FX/FT Cells (202 x 40) = 242
         // ---------------------------------------------------------------------
-        UIElement topMarker = new UIElement().addClass(markerTopClass).layout(l -> l.width(10).height(7));
-        UIElement botMarker = new UIElement().addClass(markerBotClass).layout(l -> l.width(10).height(7));
-        UIElement hostBlockIcon = new UIElement().layout(l -> l.width(16).height(16));
-        hostBlockIcon.getStyle().backgroundTexture(new ItemStackTexture(hostBlockStack));
-        hostBlockIcon.setAllowHitTest(false);
-
-        UIElement hostBadge = EcoLayout.column(topMarker, hostBlockIcon, botMarker)
-            .addClass("eco-host-icon-bg")
-            .layout(l -> l.width(16).height(34).alignItems(AlignItems.CENTER).justifyContent(AlignContent.CENTER));
-        UIElement hostWell = EcoLayout.row(hostBadge)
-            .addClass("eco-host-drive-well")
-            .layout(l -> l.width(18).height(36));
-        UIElement hostOuter = EcoLayout.row(hostWell)
-            .addClass("eco-computation-well-outer")
-            .layout(l -> l.width(22).height(RACK_HEIGHT));
+        UIElement hostOuter = EcoHostChrome.framedHostIcon(
+            hostBlockStack,
+            "eco-host-marker",
+            tierLevel,
+            10,
+            7,
+            RACK_HEIGHT
+        );
         hostOuter.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
             HostSnapshot s = snapshotRef.get();
             event.hoverTooltips = HoverTooltips.create(
@@ -277,15 +252,8 @@ public final class CraftingHostPanel {
         UIElement switchLabelRow = EcoLayout.row(coolLabel, ocLabel)
             .layout(l -> l.width(41).height(9).marginTop(7));
 
-        Button coolSwitch = new Button().noText();
-        coolSwitch.addClass("eco-toggle-off");
-        coolSwitch.layout(l -> l.width(15).height(26).paddingAll(0));
-        coolSwitch.setOnClick(e -> {
-            if (e.button == 0) {
-                onToggleCool.run();
-            }
-        });
-        coolSwitch.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
+        EcoToggleSwitch coolSwitch = EcoToggleSwitch.vertical(onToggleCool);
+        coolSwitch.button().addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
             HostSnapshot s = snapshotRef.get();
             boolean on = s.core().activeCooling();
             event.hoverTooltips = EcoTooltip.builder()
@@ -297,15 +265,9 @@ public final class CraftingHostPanel {
                 .toHoverTooltips();
         });
 
-        Button ocSwitch = new Button().noText();
-        ocSwitch.addClass("eco-toggle-off");
-        ocSwitch.layout(l -> l.width(15).height(26).marginLeft(4).paddingAll(0));
-        ocSwitch.setOnClick(e -> {
-            if (e.button == 0) {
-                onToggleOc.run();
-            }
-        });
-        ocSwitch.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
+        EcoToggleSwitch ocSwitch = EcoToggleSwitch.vertical(onToggleOc);
+        ocSwitch.button().layout(l -> l.marginLeft(4));
+        ocSwitch.button().addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
             HostSnapshot s = snapshotRef.get();
             boolean on = s.core().overclocked();
             event.hoverTooltips = EcoTooltip.builder()
@@ -317,7 +279,7 @@ public final class CraftingHostPanel {
                 .toHoverTooltips();
         });
 
-        UIElement switchRow = EcoLayout.row(coolSwitch, ocSwitch)
+        UIElement switchRow = EcoLayout.row(coolSwitch.button(), ocSwitch.button())
             .layout(l -> l.width(34).height(26).marginTop(4).alignItems(AlignItems.CENTER));
 
         UIElement controlsCard = EcoLayout.column(controlsTraces, switchLabelRow, switchRow)
@@ -497,7 +459,6 @@ public final class CraftingHostPanel {
             player != null ? player.getInventory() : null,
             null
         );
-        playerInventory.hotbar.layout(l -> l.marginTop(4));
 
         UIElement statusOcIcon = new UIElement().addClass("eco-crafting-status-oc-idle").layout(l -> l.width(12).height(12));
         UIElement statusOcSocket = EcoLayout.row(statusOcIcon)
@@ -625,37 +586,15 @@ public final class CraftingHostPanel {
             )
             : null;
 
-        Button builderBtn = EcoSideBar.createIconButton("eco-icon-builder");
-        builderBtn.setOnClick(e -> {
-            if (builderWindow != null && e.button == 0) {
-                builderWindow.toggle();
-            }
-        });
-        builderBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
-            Component.translatable("gui.neoecoae.builder.title").withStyle(ChatFormatting.WHITE),
-            Component.translatable("gui.neoecoae.crafting.builder_hint").withStyle(ChatFormatting.GRAY)
-        ));
+        Button builderBtn = EcoSideBar.createBuilderButton(
+            builderWindow,
+            Component.translatable("gui.neoecoae.crafting.builder_hint")
+        );
 
-        Button freqBtn = EcoSideBar.createIconButton("eco-icon-priority");
-        freqBtn.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-            if (e.button == 0) {
-                onAdjustFreq.accept(1);
-                e.hasHandler = true;
-                e.stopImmediatePropagation();
-            } else if (e.button == 1) {
-                onAdjustFreq.accept(-1);
-                e.hasHandler = true;
-                e.stopImmediatePropagation();
-            }
-        });
-        freqBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
-            HostSnapshot s = snapshotRef.get();
-            event.hoverTooltips = HoverTooltips.create(
-                Component.translatable("gui.neoecoae.crafting.frequency", s.core().networkFrequency())
-                    .withStyle(ChatFormatting.WHITE),
-                Component.translatable("gui.neoecoae.crafting.frequency_hint").withStyle(ChatFormatting.GRAY)
-            );
-        });
+        Button freqBtn = EcoSideBar.createFrequencyButton(
+            () -> snapshotRef.get().core().networkFrequency(),
+            onAdjustFreq::accept
+        );
 
         Button guideBtn = player != null
             ? EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/crafting_system.md")
@@ -713,8 +652,8 @@ public final class CraftingHostPanel {
             }
 
             // Toggle switches
-            setToggleClass(coolSwitch, core.activeCooling());
-            setToggleClass(ocSwitch, core.overclocked());
+            coolSwitch.setEnabled(core.activeCooling());
+            ocSwitch.setEnabled(core.overclocked());
 
             // Worker cells (respect mirrored layout)
             List<WorkerCellInfo> cells = s.cells();
@@ -993,18 +932,8 @@ public final class CraftingHostPanel {
         return label;
     }
 
-    private static void setToggleClass(Button button, boolean enabled) {
-        button.removeClass(enabled ? "eco-toggle-off" : "eco-toggle-on");
-        button.addClass(enabled ? "eco-toggle-on" : "eco-toggle-off");
-    }
-
     private static void setClassGroup(UIElement el, String active, String... all) {
-        for (String cls : all) {
-            if (!cls.equals(active)) {
-                el.removeClass(cls);
-            }
-        }
-        el.addClass(active);
+        EcoLayout.setClassGroup(el, active, all);
     }
 
     private static ResourceHandler<FluidResource> readOnlyFluidView(

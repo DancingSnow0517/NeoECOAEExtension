@@ -21,6 +21,7 @@ import cn.dancingsnow.neoecoae.ui.kit.EcoBuildPanel;
 import cn.dancingsnow.neoecoae.ui.kit.EcoCardGrid;
 import cn.dancingsnow.neoecoae.ui.kit.EcoFilterSlot;
 import cn.dancingsnow.neoecoae.ui.kit.EcoFloatingWindow;
+import cn.dancingsnow.neoecoae.ui.kit.EcoHostChrome;
 import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
 import cn.dancingsnow.neoecoae.ui.kit.EcoPlayerInventory;
@@ -176,38 +177,23 @@ public final class StorageHostPanel {
         }));
 
         int tierLevel = host.tier().level();
-        String tierDigitClass = tierLevel >= 3 ? "eco-host-tier-9" : (tierLevel >= 2 ? "eco-host-tier-6" : "eco-host-tier-4");
-        String markerTopClass = tierLevel >= 3 ? "eco-host-marker-l9-top"
-            : (tierLevel >= 2 ? "eco-host-marker-l6-top" : "eco-host-marker-l4-top");
-        String markerBotClass = tierLevel >= 3 ? "eco-host-marker-l9-bot"
-            : (tierLevel >= 2 ? "eco-host-marker-l6-bot" : "eco-host-marker-l4-bot");
+        String tierTag = EcoHostChrome.tierTag(tierLevel);
+        String markerTopClass = "eco-host-marker-" + tierTag + "-top";
+        String markerBotClass = "eco-host-marker-" + tierTag + "-bot";
 
         // ---------------------------------------------------------------------
         // 1. Header Row (y=5..22, 242 x 18): L4/L6/L9 + Storage Controller + angled tech divider
         // ---------------------------------------------------------------------
-        UIElement tierL = new UIElement().addClass("eco-host-tier-l").layout(l -> l.width(13).height(18));
-        UIElement tierDigit = new UIElement().addClass(tierDigitClass).layout(l -> l.width(13).height(18));
-        UIElement tierBadge = EcoLayout.row(tierL, tierDigit)
-            .layout(l -> l.width(28).height(18).marginLeft(2).gapColumn(2));
-
-        TextElement titleLabel = new TextElement();
-        titleLabel.setText(Component.translatable("gui.neoecoae.storage.host.title"));
-        titleLabel.addClass("eco-title");
-        titleLabel.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(2).top(4).width(140).height(10));
-        titleLabel.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> e.hoverTooltips = domainTooltip(host, statsRef.get()));
-
-        UIElement headerDivider = new UIElement()
-            .addClass("eco-host-header-divider")
-            .layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(0).top(8).width(204).height(10));
-        headerDivider.setAllowHitTest(false);
-
-        UIElement headerRight = new UIElement()
-            .layout(l -> l.width(204).height(18).marginLeft(6))
-            .addChildren(titleLabel, headerDivider);
-
-        UIElement headerRow = EcoLayout.row(tierBadge, headerRight)
-            .layout(l -> l.width(INNER_WIDTH).height(18));
-        root.addChild(headerRow);
+        EcoHostChrome.HeaderParts header = EcoHostChrome.header(
+            "eco-host-tier-l",
+            tierLevel,
+            Component.translatable("gui.neoecoae.storage.host.title"),
+            4,
+            140,
+            null
+        );
+        header.titleLabel().addEventListener(UIEvents.HOVER_TOOLTIPS, e -> e.hoverTooltips = domainTooltip(host, statsRef.get()));
+        root.addChild(header.row());
 
         // ---------------------------------------------------------------------
         // 2. Matrix Bay Row (y=28..85, 242 x 58): Host icon + 5 conduits (40x58) + framed 11x3 rack (202x58)
@@ -500,7 +486,6 @@ public final class StorageHostPanel {
         resourceBar.addChild(unknownResSeg);
 
         var playerInventory = EcoPlayerInventory.createPlayerInventory(player.getInventory(), null);
-        playerInventory.hotbar.layout(l -> l.marginTop(4));
         playerInventory.layout(l -> l.marginTop(3));
 
         UIElement leftCol = EcoLayout.column(
@@ -668,16 +653,10 @@ public final class StorageHostPanel {
             builderWindow.open();
         }
 
-        Button builderBtn = EcoSideBar.createIconButton("eco-icon-builder");
-        builderBtn.setOnClick(e -> {
-            if (e.button == 0) {
-                builderWindow.toggle();
-            }
-        });
-        builderBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> e.hoverTooltips = HoverTooltips.create(
-            Component.translatable("gui.neoecoae.builder.title").withStyle(ChatFormatting.WHITE),
-            Component.translatable("gui.neoecoae.storage.host.builder_hint").withStyle(ChatFormatting.GRAY)
-        ));
+        Button builderBtn = EcoSideBar.createBuilderButton(
+            builderWindow,
+            Component.translatable("gui.neoecoae.storage.host.builder_hint")
+        );
 
         Button hostPriorityBtn = EcoSideBar.createIconButton("eco-icon-priority");
         hostPriorityBtn.setOnClick(e -> {

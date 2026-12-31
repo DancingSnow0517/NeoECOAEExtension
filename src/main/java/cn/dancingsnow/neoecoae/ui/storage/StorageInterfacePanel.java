@@ -7,6 +7,7 @@ import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
 import cn.dancingsnow.neoecoae.ui.kit.EcoPlayerInventory;
 import cn.dancingsnow.neoecoae.ui.kit.EcoSideBar;
+import cn.dancingsnow.neoecoae.util.EcoHostFormat;
 import cn.dancingsnow.neoecoae.util.StorageFilterSlots;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
 import com.lowdragmc.lowdraglib2.gui.sync.rpc.RPCEmitter;
@@ -18,11 +19,9 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -129,7 +128,7 @@ public final class StorageInterfacePanel {
         transferStatus.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> e.hoverTooltips = HoverTooltips.create(
             Component.translatable(
                 "gui.neoecoae.storage_interface.transfer",
-                formatExpanded(syncedTransferred)
+                EcoHostFormat.fullNumber(syncedTransferred)
             ).withStyle(ChatFormatting.WHITE)
         ));
 
@@ -177,7 +176,6 @@ public final class StorageInterfacePanel {
             .addClass("eco-title")
             .layout(l -> l.marginLeft(1).height(10));
         var playerInv = EcoPlayerInventory.createPlayerInventory(player.getInventory(), null);
-        playerInv.hotbar.layout(l -> l.marginTop(4));
         root.addChild(EcoLayout.column(invTitle, playerInv).layout(l -> l.gapAll(2)));
 
         // 5. Left AE2 Toolbar (Open Guide + Ignore Creative Input + Exclude Storage Buses)
@@ -258,7 +256,7 @@ public final class StorageInterfacePanel {
 
             transferStatus.setText(Component.translatable(
                 "gui.neoecoae.storage_interface.transfer",
-                formatCompact(syncedTransferred)
+                EcoHostFormat.compactAmount(syncedTransferred)
             ));
 
             UIElement creativeIcon = EcoSideBar.iconChild(ignoreCreativeBtn);
@@ -310,22 +308,5 @@ public final class StorageInterfacePanel {
 
     private static String modeClass(EcoStorageMode mode, boolean selected) {
         return "eco-mode-" + mode.getSerializedName() + (selected ? "-selected" : "-idle");
-    }
-
-    private static String formatCompact(long amount) {
-        if (amount < 1_000L) {
-            return Long.toString(amount);
-        }
-        if (amount < 1_000_000L) {
-            return String.format(Locale.ROOT, "%.1fK", amount / 1_000.0D);
-        }
-        if (amount < 1_000_000_000L) {
-            return String.format(Locale.ROOT, "%.1fM", amount / 1_000_000.0D);
-        }
-        return String.format(Locale.ROOT, "%.1fG", amount / 1_000_000_000.0D);
-    }
-
-    private static String formatExpanded(long amount) {
-        return NumberFormat.getIntegerInstance(Locale.ROOT).format(amount);
     }
 }

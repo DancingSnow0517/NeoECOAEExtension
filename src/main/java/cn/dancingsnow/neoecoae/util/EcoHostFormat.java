@@ -2,6 +2,7 @@ package cn.dancingsnow.neoecoae.util;
 
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
+import appeng.api.stacks.AmountFormat;
 import cn.dancingsnow.neoecoae.api.math.ExactAmount;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -148,6 +149,18 @@ public final class EcoHostFormat {
             return String.format(Locale.ROOT, "%.1f %s", value, units[unitIdx]);
         }
         return String.format(Locale.ROOT, "%.2f %s", value, units[unitIdx]);
+    }
+
+    public static String compactBinaryBytesTight(long bytes) {
+        return compactBinaryBytes(bytes).replace(" ", "");
+    }
+
+    public static String formatSlot(AEKey key, long amount) {
+        return key.formatAmount(amount, AmountFormat.SLOT);
+    }
+
+    public static String formatFull(AEKey key, long amount) {
+        return key.formatAmount(amount, AmountFormat.FULL);
     }
 
     /**

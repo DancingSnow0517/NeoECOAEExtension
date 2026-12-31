@@ -196,7 +196,6 @@ public final class CraftingPatternManagerPanel {
         root.addChild(gridElement);
 
         InventorySlots playerInv = EcoPlayerInventory.createPlayerInventory(player.getInventory(), null);
-        playerInv.hotbar.layout(l -> l.marginTop(4));
         UIElement invRow = EcoLayout.row(playerInv)
             .layout(l -> l.width(contentWidth).height(76).marginTop(4));
         root.addChild(invRow);
@@ -396,7 +395,6 @@ public final class CraftingPatternManagerPanel {
         root.addChild(smoothGrid.root());
 
         InventorySlots playerInv = EcoPlayerInventory.createPlayerInventory(player.getInventory(), null);
-        playerInv.hotbar.layout(l -> l.marginTop(4));
         UIElement invRow = EcoLayout.row(playerInv)
             .layout(l -> l.width(SCROLL_CONTENT_WIDTH).height(76).marginTop(4));
         root.addChild(invRow);

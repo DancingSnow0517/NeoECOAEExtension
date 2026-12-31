@@ -4,6 +4,8 @@ import appeng.api.upgrades.Upgrades;
 import appeng.core.AppEng;
 import appeng.core.localization.ButtonToolTips;
 import appeng.core.localization.GuiText;
+import cn.dancingsnow.neoecoae.config.NEClientConfig;
+import cn.dancingsnow.neoecoae.config.NEClientConfig.TemperatureUnit;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
@@ -14,11 +16,14 @@ import guideme.GuidesCommon;
 import guideme.PageAnchor;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ItemLike;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Reusable AE2-style left button bar and right upgrade slot column styled entirely via {@code eco.lss}.
@@ -145,9 +150,80 @@ public final class EcoSideBar {
     }
 
     public static void setDrawerToggleOpen(Button button, boolean open) {
+        EcoLayout.toggleClass(iconChild(button), open, "eco-icon-cpu-selector-open", "eco-icon-cpu-selector-closed");
+    }
+
+    /**
+     * Sidebar button toggling a floating {@link EcoBuildPanel} window.
+     */
+    public static Button createBuilderButton(@Nullable EcoFloatingWindow builderWindow, Component hint) {
+        Button button = createIconButton("eco-icon-builder");
+        button.setOnClick(e -> {
+            if (builderWindow != null && e.button == 0) {
+                builderWindow.toggle();
+            }
+        });
+        button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
+            Component.translatable("gui.neoecoae.builder.title").withStyle(ChatFormatting.WHITE),
+            hint.copy().withStyle(ChatFormatting.GRAY)
+        ));
+        return button;
+    }
+
+    /**
+     * Sidebar button cycling ECO logical network frequency (LMB +1, RMB -1).
+     */
+    public static Button createFrequencyButton(IntSupplier frequencySupplier, IntConsumer onAdjust) {
+        Button button = createIconButton("eco-icon-priority");
+        button.addEventListener(UIEvents.MOUSE_DOWN, e -> {
+            if (e.button == 0) {
+                onAdjust.accept(1);
+                e.hasHandler = true;
+                e.stopImmediatePropagation();
+            } else if (e.button == 1) {
+                onAdjust.accept(-1);
+                e.hasHandler = true;
+                e.stopImmediatePropagation();
+            }
+        });
+        button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
+            Component.translatable("gui.neoecoae.crafting.frequency", frequencySupplier.getAsInt())
+                .withStyle(ChatFormatting.WHITE),
+            Component.translatable("gui.neoecoae.crafting.frequency_hint").withStyle(ChatFormatting.GRAY)
+        ));
+        return button;
+    }
+
+    /**
+     * Sidebar button cycling the client-side {@link NEClientConfig#temperatureUnit()} display unit
+     * ({@code K}, {@code °C}, {@code °F}) and keeping its icon synced across open screens.
+     */
+    public static Button createTempUnitButton(Runnable onUnitChanged) {
+        TemperatureUnit initial = NEClientConfig.temperatureUnit();
+        Button button = createIconButton(initial.iconClass());
         UIElement icon = iconChild(button);
-        icon.removeClass(open ? "eco-icon-cpu-selector-closed" : "eco-icon-cpu-selector-open");
-        icon.addClass(open ? "eco-icon-cpu-selector-open" : "eco-icon-cpu-selector-closed");
+        TemperatureUnit[] displayed = {initial};
+        Runnable syncIcon = () -> {
+            TemperatureUnit current = NEClientConfig.temperatureUnit();
+            if (displayed[0] != current) {
+                icon.removeClass(displayed[0].iconClass());
+                icon.addClass(current.iconClass());
+                displayed[0] = current;
+            }
+        };
+        button.setOnClick(e -> {
+            if (e.button == 0) {
+                NEClientConfig.setTemperatureUnit(NEClientConfig.temperatureUnit().next());
+                syncIcon.run();
+                onUnitChanged.run();
+            }
+        });
+        button.addEventListener(UIEvents.TICK, e -> syncIcon.run());
+        button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
+            Component.translatable("gui.neoecoae.large_workstation.temp_unit").withStyle(ChatFormatting.WHITE),
+            Component.literal(NEClientConfig.temperatureUnit().symbol()).withStyle(ChatFormatting.GRAY)
+        ));
+        return button;
     }
 
     /**

@@ -69,7 +69,6 @@ public final class ComputationInterfacePanel {
         root.addChild(summaryCard);
 
         InventorySlots playerInv = EcoPlayerInventory.createPlayerInventory(player.getInventory(), null);
-        playerInv.hotbar.layout(l -> l.marginTop(4));
         root.addChild(playerInv);
 
         Runnable apply = () -> {

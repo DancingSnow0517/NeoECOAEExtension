@@ -27,7 +27,7 @@ public final class EcoPlayerInventory {
     }
 
     public static InventorySlots createPlayerInventory(@Nullable Inventory inventory, @Nullable Integer lockedSlot) {
-        return new InventorySlots() {
+        InventorySlots slots = new InventorySlots() {
             @Override
             protected void onModularUIChanged(UIEvent event) {
                 var mui = getModularUI();
@@ -45,6 +45,8 @@ public final class EcoPlayerInventory {
                 }
             }
         };
+        slots.hotbar.layout(l -> l.marginTop(4));
+        return slots;
     }
 
     public static UIElement createNetworkToolbox(NetworkToolMenuHost<?> networkTool) {
