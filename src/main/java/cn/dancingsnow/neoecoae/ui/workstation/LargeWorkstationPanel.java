@@ -15,13 +15,13 @@ import cn.dancingsnow.neoecoae.config.NEClientConfig;
 import cn.dancingsnow.neoecoae.config.NEClientConfig.TemperatureUnit;
 import cn.dancingsnow.neoecoae.config.NEServerConfig.ThermalDifficulty;
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
+import cn.dancingsnow.neoecoae.ui.kit.EcoCardGrid;
 import cn.dancingsnow.neoecoae.ui.kit.EcoFilterSlot;
 import cn.dancingsnow.neoecoae.ui.kit.EcoFluidTank;
 import cn.dancingsnow.neoecoae.ui.kit.EcoGauge;
 import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
 import cn.dancingsnow.neoecoae.ui.kit.EcoPlayerInventory;
-import cn.dancingsnow.neoecoae.ui.kit.EcoScrollContainer;
 import cn.dancingsnow.neoecoae.ui.kit.EcoSideBar;
 import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip;
 import cn.dancingsnow.neoecoae.ui.kit.EcoTooltip.Badge;
@@ -33,6 +33,8 @@ import com.lowdragmc.lowdraglib2.gui.slot.ItemResourceHandlerSlot;
 import com.lowdragmc.lowdraglib2.gui.slot.LocalSlot;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.SyncStrategy;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
+import com.lowdragmc.lowdraglib2.gui.sync.rpc.RPCEmitter;
+import com.lowdragmc.lowdraglib2.gui.sync.rpc.RPCEventBuilder;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.BindableValue;
@@ -184,114 +186,55 @@ public final class LargeWorkstationPanel {
         emptyHint.setOverflowVisible(false);
 
         UIElement emptyOverlay = EcoLayout.column(emptyTitle, emptyHint)
-            .layout(l -> l.widthPercent(100).heightPercent(100).gapAll(2)
-                .justifyContent(AlignContent.CENTER).alignItems(AlignItems.CENTER));
+            .layout(l -> l
+                .positionType(TaffyPosition.ABSOLUTE)
+                .left(1)
+                .top(1)
+                .width(71)
+                .height(78)
+                .gapAll(2)
+                .justifyContent(AlignContent.CENTER)
+                .alignItems(AlignItems.CENTER));
+        emptyOverlay.setAllowHitTest(false);
 
-        List<UIElement> rowContainers = new ArrayList<>(VISIBLE_TASK_ROWS);
-        List<ItemSlot> rowIconSlots = new ArrayList<>(VISIBLE_TASK_ROWS);
-        AEKey[] rowIconKeys = new AEKey[VISIBLE_TASK_ROWS];
-        List<TextElement> rowTitles = new ArrayList<>(VISIBLE_TASK_ROWS);
-        List<TextElement> rowCounts = new ArrayList<>(VISIBLE_TASK_ROWS);
-        List<TextElement> rowPercents = new ArrayList<>(VISIBLE_TASK_ROWS);
-
-        EcoScrollContainer queueScroll = EcoScrollContainer.framed(71, 78);
-        UIElement viewport = queueScroll.viewport();
-        viewport.layout(l -> l.justifyContent(AlignContent.SPACE_BETWEEN));
-
-        for (int r = 0; r < VISIBLE_TASK_ROWS; r++) {
-            final int rowIdx = r;
-            ItemSlot iconSlot = new ItemSlot(new LocalSlot());
-            iconSlot.addClass("eco-task-icon-slot");
-            iconSlot.layout(l -> l.width(18).height(18).flexShrink(0));
-
-            TextElement rTitle = new TextElement();
-            rTitle.addClass("eco-label-xxs");
-            rTitle.layout(l -> l.width(42).height(6));
-            rTitle.setOverflowVisible(false);
-
-            TextElement rCount = new TextElement();
-            rCount.addClass("eco-label-xxs-muted");
-            rCount.layout(l -> l.width(29).height(5));
-            rCount.setOverflowVisible(false);
-
-            TextElement rPercent = new TextElement();
-            rPercent.addClass("eco-label-xxs-muted");
-            rPercent.layout(l -> l.width(29).height(5));
-            rPercent.setOverflowVisible(false);
-
-            Button cancelBtn = new Button().noText();
-            cancelBtn.addClass("eco-clear-fluid-btn");
-            cancelBtn.layout(l -> l.width(12).height(11).flexShrink(0).paddingAll(0));
-            cancelBtn.setOnServerClick(e -> {
-                if (controller != null) {
-                    controller.cancelJob(queueScroll.scrollBar().offset() + rowIdx);
-                }
-            });
-            cancelBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
-                Component.translatable("gui.neoecoae.large_workstation.return_task").withStyle(ChatFormatting.WHITE)
-            ));
-
-            UIElement metaCol = EcoLayout.column(rCount, rPercent)
-                .layout(l -> l.width(29).height(11).gapAll(1).justifyContent(AlignContent.CENTER));
-            UIElement bottomRow = EcoLayout.row(metaCol, cancelBtn)
-                .layout(l -> l.width(42).height(11).gapColumn(1).alignItems(AlignItems.CENTER));
-            UIElement rightCol = EcoLayout.column(rTitle, bottomRow)
-                .layout(l -> l.width(42).height(18).gapAll(1));
-
-            UIElement card = EcoLayout.row(iconSlot, rightCol)
-                .addClass("eco-task-card")
-                .layout(l -> l.width(69).height(24).paddingHorizontal(3).paddingVertical(3)
-                    .gapColumn(3).alignItems(AlignItems.CENTER).display(TaffyDisplay.NONE));
-            card.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
-                int idx = queueScroll.scrollBar().offset() + rowIdx;
-                List<ActiveJob> jobs = telemetry.activeJobs();
-                if (idx >= 0 && idx < jobs.size()) {
-                    ActiveJob job = jobs.get(idx);
-                    Component name = job.outputs().isEmpty()
-                        ? Component.literal("-")
-                        : job.outputs().getFirst().what().getDisplayName();
-                    double ratio = Math.clamp(job.progress(), 0.0, 1.0);
-                    PowerUnit powerUnit = selectedPowerUnit();
-                    double displayPower = PowerUnit.AE.convertTo(powerUnit, job.lockedAeCost());
-                    event.hoverTooltips = EcoTooltip.builder()
-                        .header(name, Badge.info(Component.literal(EcoHostFormat.percent(ratio))))
-                        .progressBar(ratio, 0xFF5EE39A, 0xFF289E68)
-                        .divider()
-                        .kv(
-                            Component.translatable("gui.neoecoae.tooltip.count"),
-                            "×" + EcoHostFormat.fullNumber(job.craftCount()),
-                            EcoTooltip.COLOR_CYAN
-                        )
-                        .kv(
-                            Component.translatable("gui.neoecoae.crafting.ui.energy_short"),
-                            formatEnergyCompact(displayPower) + " " + powerUnit.getSymbolName(),
-                            EcoTooltip.COLOR_PURPLE
-                        )
-                        .toHoverTooltips();
-                }
-            });
-
-            UIElement rowSlot = EcoLayout.column(card)
-                .layout(l -> l.width(69).height(24).justifyContent(AlignContent.CENTER).alignItems(AlignItems.CENTER));
-            if (r == 1) {
-                rowSlot.addChild(emptyOverlay);
+        RPCEmitter cancelJobRpc = root.addRPCEvent(RPCEventBuilder.simple(Integer.class, idx -> {
+            if (controller != null && idx != null) {
+                controller.cancelJob(idx);
             }
-            rowContainers.add(card);
-            rowIconSlots.add(iconSlot);
-            rowTitles.add(rTitle);
-            rowCounts.add(rCount);
-            rowPercents.add(rPercent);
-            viewport.addChild(rowSlot);
+        }));
 
-            if (r < VISIBLE_TASK_ROWS - 1) {
-                UIElement divider = new UIElement()
-                    .addClass("eco-task-row-divider")
-                    .layout(l -> l.width(69).height(1));
-                viewport.addChild(divider);
-            }
-        }
+        EcoCardGrid.StyleConfig taskGridStyle = new EcoCardGrid.StyleConfig(
+            0,
+            0,
+            8,
+            8,
+            6,
+            1,
+            "eco-tank-frame",
+            "eco-card-grid-viewport",
+            "eco-scrollbar-track",
+            "eco-scroll-thumb-active",
+            "eco-scroll-thumb-idle"
+        );
+        EcoCardGrid<IndexedJob, TaskCardView> taskGrid = EcoCardGrid.create(
+            1,
+            VISIBLE_TASK_ROWS,
+            71,
+            26,
+            () -> createTaskCardView(cancelJobRpc),
+            view -> view.slotContainer,
+            (view, entry) -> {
+                if (entry != null) {
+                    view.show(entry);
+                } else {
+                    view.clear();
+                }
+            },
+            taskGridStyle
+        );
+        taskGrid.frame().addChild(emptyOverlay);
 
-        UIElement queueBox = queueScroll.root();
+        UIElement queueBox = taskGrid.root();
         queueBox.layout(l -> l.marginTop(1));
 
         queueCountText.layout(l -> l.width(82).height(8).marginTop(2));
@@ -599,35 +542,12 @@ public final class LargeWorkstationPanel {
             parallelCounter.setText(Component.literal(formatCompact(parallelUsed) + " / " + formatCompact(parallelMax)));
             queueCountText.setText(Component.translatable("gui.neoecoae.large_workstation.task_count", jobs.size()));
 
-            queueScroll.scrollBar().setRange(jobs.size(), VISIBLE_TASK_ROWS);
-            int baseOffset = queueScroll.scrollBar().offset();
             emptyOverlay.layout(l -> l.display(jobs.isEmpty() ? TaffyDisplay.FLEX : TaffyDisplay.NONE));
-            for (int r = 0; r < VISIBLE_TASK_ROWS; r++) {
-                int idx = baseOffset + r;
-                UIElement card = rowContainers.get(r);
-                if (idx < jobs.size()) {
-                    ActiveJob job = jobs.get(idx);
-                    card.layout(l -> l.display(TaffyDisplay.FLEX));
-                    AEKey primaryKey = job.outputs().isEmpty() ? null : job.outputs().getFirst().what();
-                    if (!java.util.Objects.equals(rowIconKeys[r], primaryKey)) {
-                        rowIconKeys[r] = primaryKey;
-                        rowIconSlots.get(r).setItem(
-                            primaryKey == null ? ItemStack.EMPTY : EcoFilterSlot.toDisplayStack(primaryKey),
-                            false
-                        );
-                    }
-                    String name = primaryKey == null ? "-" : primaryKey.getDisplayName().getString();
-                    rowTitles.get(r).setText(Component.literal(name));
-                    rowCounts.get(r).setText(Component.literal("×" + formatCompact(job.craftCount())));
-                    int pct = (int) Math.round(Math.clamp(job.progress(), 0.0, 1.0) * 100.0);
-                    TextElement pctEl = rowPercents.get(r);
-                    pctEl.setText(Component.literal(pct + "%"));
-                    pctEl.removeClass(pct > 0 ? "eco-label-xxs-muted" : "eco-label-xxs-ok");
-                    pctEl.addClass(pct > 0 ? "eco-label-xxs-ok" : "eco-label-xxs-muted");
-                } else {
-                    card.layout(l -> l.display(TaffyDisplay.NONE));
-                }
+            List<IndexedJob> indexedJobs = new ArrayList<>(jobs.size());
+            for (int i = 0; i < jobs.size(); i++) {
+                indexedJobs.add(new IndexedJob(i, jobs.get(i)));
             }
+            taskGrid.setItems(indexedJobs);
 
             // Controls switches
             ocSwitch.removeClass(overclock ? "eco-toggle-off" : "eco-toggle-on");
@@ -699,7 +619,6 @@ public final class LargeWorkstationPanel {
         };
         refreshRef[0] = refreshAll;
         refreshAll.run();
-        queueScroll.scrollBar().onScroll(ignored -> refreshAll.run());
 
         if (controller != null && player != null) {
             // Single open-UI-only S2C binding for high-frequency runtime telemetry (zero idle network traffic when UI closed)
@@ -1101,5 +1020,142 @@ public final class LargeWorkstationPanel {
             return String.format(Locale.ROOT, "%.1fk", value / 1_000.0);
         }
         return String.format(Locale.ROOT, "%.0f", value);
+    }
+
+    private record IndexedJob(int index, ActiveJob job) {
+    }
+
+    private static final class TaskCardView {
+        final UIElement slotContainer;
+        final UIElement card;
+        final ItemSlot iconSlot;
+        final TextElement title;
+        final TextElement count;
+        final TextElement percent;
+        @org.jspecify.annotations.Nullable AEKey renderedKey;
+        @org.jspecify.annotations.Nullable IndexedJob boundEntry;
+
+        TaskCardView(
+            UIElement slotContainer,
+            UIElement card,
+            ItemSlot iconSlot,
+            TextElement title,
+            TextElement count,
+            TextElement percent
+        ) {
+            this.slotContainer = slotContainer;
+            this.card = card;
+            this.iconSlot = iconSlot;
+            this.title = title;
+            this.count = count;
+            this.percent = percent;
+        }
+
+        void show(IndexedJob entry) {
+            this.boundEntry = entry;
+            ActiveJob job = entry.job();
+            card.layout(l -> l.display(TaffyDisplay.FLEX));
+            AEKey primaryKey = job.outputs().isEmpty() ? null : job.outputs().getFirst().what();
+            if (!java.util.Objects.equals(renderedKey, primaryKey)) {
+                renderedKey = primaryKey;
+                iconSlot.setItem(
+                    primaryKey == null ? ItemStack.EMPTY : EcoFilterSlot.toDisplayStack(primaryKey),
+                    false
+                );
+            }
+            String name = primaryKey == null ? "-" : primaryKey.getDisplayName().getString();
+            title.setText(Component.literal(name));
+            count.setText(Component.literal("×" + formatCompact(job.craftCount())));
+            int pct = (int) Math.round(Math.clamp(job.progress(), 0.0, 1.0) * 100.0);
+            percent.setText(Component.literal(pct + "%"));
+            percent.removeClass(pct > 0 ? "eco-label-xxs-muted" : "eco-label-xxs-ok");
+            percent.addClass(pct > 0 ? "eco-label-xxs-ok" : "eco-label-xxs-muted");
+        }
+
+        void clear() {
+            this.boundEntry = null;
+            card.layout(l -> l.display(TaffyDisplay.NONE));
+        }
+    }
+
+    private TaskCardView createTaskCardView(RPCEmitter cancelJobRpc) {
+        ItemSlot iconSlot = new ItemSlot(new LocalSlot());
+        iconSlot.addClass("eco-task-icon-slot");
+        iconSlot.layout(l -> l.width(18).height(18).flexShrink(0));
+
+        TextElement rTitle = new TextElement();
+        rTitle.addClass("eco-label-xxs");
+        rTitle.layout(l -> l.width(42).height(6));
+        rTitle.setOverflowVisible(false);
+
+        TextElement rCount = new TextElement();
+        rCount.addClass("eco-label-xxs-muted");
+        rCount.layout(l -> l.width(29).height(5));
+        rCount.setOverflowVisible(false);
+
+        TextElement rPercent = new TextElement();
+        rPercent.addClass("eco-label-xxs-muted");
+        rPercent.layout(l -> l.width(29).height(5));
+        rPercent.setOverflowVisible(false);
+
+        TaskCardView[] viewRef = new TaskCardView[1];
+
+        Button cancelBtn = new Button().noText();
+        cancelBtn.addClass("eco-clear-fluid-btn");
+        cancelBtn.layout(l -> l.width(12).height(11).flexShrink(0).paddingAll(0));
+        cancelBtn.setOnClick(e -> {
+            if (e.button == 0 && viewRef[0] != null && viewRef[0].boundEntry != null) {
+                cancelJobRpc.send(viewRef[0].boundEntry.index());
+            }
+        });
+        cancelBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
+            Component.translatable("gui.neoecoae.large_workstation.return_task").withStyle(ChatFormatting.WHITE)
+        ));
+
+        UIElement metaCol = EcoLayout.column(rCount, rPercent)
+            .layout(l -> l.width(29).height(11).gapAll(1).justifyContent(AlignContent.CENTER));
+        UIElement bottomRow = EcoLayout.row(metaCol, cancelBtn)
+            .layout(l -> l.width(42).height(11).gapColumn(1).alignItems(AlignItems.CENTER));
+        UIElement rightCol = EcoLayout.column(rTitle, bottomRow)
+            .layout(l -> l.width(42).height(18).gapAll(1));
+
+        UIElement card = EcoLayout.row(iconSlot, rightCol)
+            .addClass("eco-task-card")
+            .layout(l -> l.width(69).height(24).paddingHorizontal(3).paddingVertical(3)
+                .gapColumn(3).alignItems(AlignItems.CENTER).display(TaffyDisplay.NONE));
+        card.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
+            IndexedJob entry = viewRef[0] == null ? null : viewRef[0].boundEntry;
+            if (entry != null) {
+                ActiveJob job = entry.job();
+                Component name = job.outputs().isEmpty()
+                    ? Component.literal("-")
+                    : job.outputs().getFirst().what().getDisplayName();
+                double ratio = Math.clamp(job.progress(), 0.0, 1.0);
+                PowerUnit powerUnit = selectedPowerUnit();
+                double displayPower = PowerUnit.AE.convertTo(powerUnit, job.lockedAeCost());
+                event.hoverTooltips = EcoTooltip.builder()
+                    .header(name, Badge.info(Component.literal(EcoHostFormat.percent(ratio))))
+                    .progressBar(ratio, 0xFF5EE39A, 0xFF289E68)
+                    .divider()
+                    .kv(
+                        Component.translatable("gui.neoecoae.tooltip.count"),
+                        "×" + EcoHostFormat.fullNumber(job.craftCount()),
+                        EcoTooltip.COLOR_CYAN
+                    )
+                    .kv(
+                        Component.translatable("gui.neoecoae.crafting.ui.energy_short"),
+                        formatEnergyCompact(displayPower) + " " + powerUnit.getSymbolName(),
+                        EcoTooltip.COLOR_PURPLE
+                    )
+                    .toHoverTooltips();
+            }
+        });
+
+        UIElement slotContainer = EcoLayout.column(card)
+            .layout(l -> l.width(71).height(26).justifyContent(AlignContent.CENTER).alignItems(AlignItems.CENTER));
+
+        TaskCardView view = new TaskCardView(slotContainer, card, iconSlot, rTitle, rCount, rPercent);
+        viewRef[0] = view;
+        return view;
     }
 }

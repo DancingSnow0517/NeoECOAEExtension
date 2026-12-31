@@ -10,7 +10,7 @@ import cn.dancingsnow.neoecoae.block.entity.workstation.LargeWorkstationInterfac
 import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
 import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
-import cn.dancingsnow.neoecoae.ui.kit.EcoPatternSlot;
+import cn.dancingsnow.neoecoae.ui.kit.EcoPatternGrid;
 import cn.dancingsnow.neoecoae.ui.kit.EcoPlayerInventory;
 import cn.dancingsnow.neoecoae.ui.kit.EcoSideBar;
 import com.lowdragmc.lowdraglib2.gui.slot.ItemResourceHandlerSlot;
@@ -62,32 +62,17 @@ public final class LargeWorkstationInterfacePanel {
         root.addChild(title);
 
         // 2. 7x9 pattern slot grid (162x126 px, matching AE2 Export/Import Bus & 7-row Pattern Provider)
-        var patternHandler = host.patternInventory().toResourceHandler();
-        List<ItemSlot> patternSlots = new ArrayList<>(LargeWorkstationInterfaceBlockEntity.MAX_PATTERN_SLOTS);
-        UIElement grid = EcoLayout.column().addClass("panel_border");
-        for (int row = 0; row < ROWS; row++) {
-            UIElement rowEl = EcoLayout.row();
-            for (int col = 0; col < COLS; col++) {
-                final int slotIndex = row * COLS + col;
-                ItemSlot slot = new EcoPatternSlot(new ItemResourceHandlerSlot(patternHandler, slotIndex)
-                    .setCanPlace(stack -> slotIndex < host.unlockedPatternSlots()
-                        && PatternDetailsHelper.isEncodedPattern(stack)));
-                slot.layout(l -> l.width(18).height(18));
-                patternSlots.add(slot);
-                rowEl.addChild(slot);
-            }
-            grid.addChild(rowEl);
-        }
-        root.addChild(grid);
+        EcoPatternGrid.StaticGrid patternGrid = EcoPatternGrid.staticGrid(
+            host.patternInventory().toResourceHandler(),
+            ROWS,
+            (slotIndex, stack) -> slotIndex < host.unlockedPatternSlots()
+                && PatternDetailsHelper.isEncodedPattern(stack)
+        );
+        root.addChild(patternGrid.root());
 
         Runnable applyUnlocked = () -> {
             int unlocked = host.unlockedPatternSlots();
-            for (int i = 0; i < patternSlots.size(); i++) {
-                ItemSlot slot = patternSlots.get(i);
-                boolean open = i < unlocked;
-                slot.removeClass(open ? "eco-pattern-slot-locked" : "eco-pattern-slot");
-                slot.addClass(open ? "eco-pattern-slot" : "eco-pattern-slot-locked");
-            }
+            patternGrid.updateLocked(i -> i < unlocked);
         };
         applyUnlocked.run();
 
