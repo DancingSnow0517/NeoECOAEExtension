@@ -9,7 +9,6 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -154,7 +153,6 @@ public final class ECOExecutionPlanNbtCodec {
         ExecutionMode mode = ExecutionMode.valueOf(data.getString("mode"));
         ListTag taskTags = data.getList("tasks", Tag.TAG_COMPOUND);
         List<ECOExecutionPlan.TaskSpec> tasks = new ArrayList<>(taskTags.size());
-        Map<Integer, IPatternDetails> patternsById = new HashMap<>();
         for (int i = 0; i < taskTags.size(); i++) {
             CompoundTag taskTag = taskTags.getCompound(i);
             int id = taskTag.getInt("id");
@@ -164,7 +162,6 @@ public final class ECOExecutionPlanNbtCodec {
             if (pattern == null) throw new IllegalArgumentException("Persisted execution pattern cannot be decoded");
             PlanIdentity.PatternIdentity identity = PlanIdentity.patternIdentityFor(pattern);
             if (identity == null) throw new IllegalArgumentException("Persisted execution pattern has no identity");
-            patternsById.put(id, pattern);
 
             List<PlannedInputAllocation> allocations = new ArrayList<>();
             ListTag allocationTags = taskTag.getList("inputAllocations", Tag.TAG_COMPOUND);
@@ -230,9 +227,10 @@ public final class ECOExecutionPlanNbtCodec {
 
             LinkedHashSet<IPatternDetails> patternSet = new LinkedHashSet<>();
             for (int taskId : taskIds) {
-                IPatternDetails pattern = patternsById.get(taskId);
-                if (pattern == null) throw new IllegalArgumentException("Persisted phase references an unknown task");
-                patternSet.add(pattern);
+                if (taskId < 0 || taskId >= tasks.size()) {
+                    throw new IllegalArgumentException("Persisted phase references an unknown task");
+                }
+                patternSet.add(tasks.get(taskId).pattern());
             }
             schedulePhases.add(new ECOExecutionSchedule.ComponentExecutionPhase(
                 phaseTag.getInt("component"), type, patternSet, List.of()));
