@@ -73,23 +73,6 @@ public final class JointRouteOptimizer {
             PlannerInventorySnapshot inventory,
             long amount,
             ComponentPlanner.Outcome preferred,
-            ECOCancellation cancellation
-    ) throws InterruptedException {
-        return optimize(
-                network,
-                inventory,
-                amount,
-                preferred,
-                false,
-                cancellation
-        );
-    }
-
-    public ComponentPlanner.Outcome optimize(
-            CompiledNetwork network,
-            PlannerInventorySnapshot inventory,
-            long amount,
-            ComponentPlanner.Outcome preferred,
             boolean allowOrdered,
             ECOCancellation cancellation
     ) throws InterruptedException {

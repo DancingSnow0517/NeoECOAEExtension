@@ -16,7 +16,6 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.semantic.PatternCon
 import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
-import it.unimi.dsi.fastutil.ints.IntList;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -66,9 +65,7 @@ public final class ECOExecutionRuntime {
     private final int[] unfinishedTasksByPhase;
     private final boolean[] unfinishedTasks;
     private final int[] activeDynamicTasksByPhase;
-    private final int[] remainingDependencies;
     private final int[] activeTaskBuffer;
-    private final List<IntList> dependentsByPhase;
     // Reused by the dispatch loop; callers consume the snapshot before requesting the next one.
     private final List<DispatchCandidate> candidateBuffer = new ArrayList<>();
     private final List<Map<AEKey, PlannerAmount>> startupSeedRemainingByPhase;
@@ -125,9 +122,7 @@ public final class ECOExecutionRuntime {
         this.unfinishedTasksByPhase = new int[plan.phases().size()];
         this.unfinishedTasks = new boolean[plan.tasks().size()];
         this.activeDynamicTasksByPhase = new int[plan.phases().size()];
-        this.remainingDependencies = new int[plan.phases().size()];
         this.activeTaskBuffer = new int[plan.tasks().size()];
-        this.dependentsByPhase = createDependents(plan);
         this.startupSeedRemainingByPhase = new ArrayList<>(plan.phases().size());
         this.protectedSeedByOwner = (Map<AEKey, PlannerAmount>[]) new Map[plan.phases().size() + 1];
 
@@ -194,7 +189,7 @@ public final class ECOExecutionRuntime {
             }
             if (included++ > 0) text.append(',');
             text.append(phaseIndex).append(':').append(phase.type())
-                .append(" dependencies=").append(remainingDependencies[phaseIndex])
+                .append(" dependencies=").append(countUnfinishedDependencies(phase))
                 .append(" unfinishedTasks=").append(unfinishedTasksByPhase[phaseIndex])
                 .append(" startupSeedKeys=").append(startupSeedRemainingByPhase.get(phaseIndex).size());
             if (phase.type() == ECOExecutionSchedule.Type.CYCLE) {
@@ -213,7 +208,7 @@ public final class ECOExecutionRuntime {
         var phase = plan.phases().get(phaseIndex);
         var text = new StringBuilder("phase=").append(phaseIndex).append(':').append(phase.type())
             .append(" completed=").append(completedPhases.get(phaseIndex))
-            .append(" dependencies=").append(remainingDependencies[phaseIndex])
+            .append(" dependencies=").append(countUnfinishedDependencies(phase))
             .append(" unfinishedTasks=").append(unfinishedTasksByPhase[phaseIndex])
             .append(" startupSeeds=").append(startupSeedRemainingByPhase.get(phaseIndex));
         if (phase.type() == ECOExecutionSchedule.Type.CYCLE) {
@@ -384,9 +379,14 @@ public final class ECOExecutionRuntime {
             // Once the exact cycle firing vector is exhausted, remaining AE2 task progress is the aggregate
             // non-cycle remainder. It is legal work, but must not be charged to the already-finished vector.
             if (before.signum() > 0) {
-                if (PlannerAmount.of(count).compareTo(before) > 0) throw new IllegalStateException("Accepted task exceeds dynamic firing vector");
-                dynamic.put(candidate.taskId(), before.subtract(count));
-                if (before.subtract(count).isZero()) activeDynamicTasksByPhase[phaseIndex]--;
+                if (PlannerAmount.of(count).compareTo(before) > 0) {
+                    throw new IllegalStateException("Accepted task exceeds dynamic firing vector");
+                }
+                PlannerAmount remaining = before.subtract(count);
+                dynamic.put(candidate.taskId(), remaining);
+                if (remaining.isZero()) {
+                    activeDynamicTasksByPhase[phaseIndex]--;
+                }
                 int taskPosition = phase.taskIds().indexOf(candidate.taskId());
                 if (taskPosition >= 0 && !phase.taskIds().isEmpty()) {
                     dynamicCursor[phaseIndex] = (taskPosition + 1) % phase.taskIds().size();
@@ -432,7 +432,7 @@ public final class ECOExecutionRuntime {
 
     public boolean isComplete() {
         requireProgressBinding();
-        refreshCompleted();
+        refreshCompleted(null);
         return completedPhases.cardinality() == plan.phases().size();
     }
 
@@ -459,7 +459,7 @@ public final class ECOExecutionRuntime {
             text.append("phase=").append(phaseIndex)
                 .append(" type=").append(phase.type())
                 .append(" ready=").append(dependenciesComplete(phaseIndex))
-                .append(" remainingDependencies=").append(remainingDependencies[phaseIndex])
+                .append(" remainingDependencies=").append(countUnfinishedDependencies(phase))
                 .append(" dependencies=").append(phase.dependencies())
                 .append(" unfinishedTasks=").append(unfinishedTasksByPhase[phaseIndex]);
 
@@ -745,17 +745,9 @@ public final class ECOExecutionRuntime {
         return runtime;
     }
 
-    private void refreshCompleted(Map<IPatternDetails, Long> remainingTasks) {
+    private void refreshCompleted(@Nullable Map<IPatternDetails, Long> remainingTasks) {
         for (int phaseIndex = 0; phaseIndex < plan.phases().size(); phaseIndex++) {
             if (!completedPhases.get(phaseIndex) && phaseComplete(phaseIndex, remainingTasks)) {
-                markPhaseCompleted(phaseIndex);
-            }
-        }
-    }
-
-    private void refreshCompleted() {
-        for (int phaseIndex = 0; phaseIndex < plan.phases().size(); phaseIndex++) {
-            if (!completedPhases.get(phaseIndex) && phaseComplete(phaseIndex, null)) {
                 markPhaseCompleted(phaseIndex);
             }
         }
@@ -1171,13 +1163,26 @@ public final class ECOExecutionRuntime {
         unfinishedTasksByPhase[phaseIndex] = unfinished;
     }
 
+    // Diagnostics include unfinished DAG producers even though they do not block dispatch.
+    private int countUnfinishedDependencies(ECOExecutionPlan.PhaseSpec phase) {
+        int count = 0;
+        for (int dependency : phase.dependencies()) {
+            if (!completedPhases.get(dependency)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     private String describeProgressCache() {
         var text = new StringBuilder("completed=")
             .append(completedPhases.cardinality()).append('/').append(plan.phases().size())
             .append(" mismatches=[");
         int mismatches = 0;
         int included = 0;
+        int[] dependencyCounts = new int[plan.phases().size()];
         for (int phaseIndex = 0; phaseIndex < plan.phases().size(); phaseIndex++) {
+            dependencyCounts[phaseIndex] = countUnfinishedDependencies(plan.phases().get(phaseIndex));
             int actual = actualUnfinishedTasks(phaseIndex);
             int cached = unfinishedTasksByPhase[phaseIndex];
             if (actual == cached) continue;
@@ -1188,7 +1193,7 @@ public final class ECOExecutionRuntime {
                 .append(" cached=").append(cached).append(" actual=").append(actual);
         }
         if (mismatches > included) text.append(",...").append(mismatches - included).append(" omitted");
-        text.append("] remainingDependencies=").append(Arrays.toString(remainingDependencies));
+        text.append("] remainingDependencies=").append(Arrays.toString(dependencyCounts));
         return text.length() <= MAX_DIAGNOSTIC_LENGTH
             ? text.toString() : text.substring(0, MAX_DIAGNOSTIC_LENGTH) + "...";
     }
@@ -1220,10 +1225,6 @@ public final class ECOExecutionRuntime {
             for (AEKey key : releasedSeeds.keySet()) incrementStartupSeedGeneration(key);
             releasedSeeds.clear();
         }
-        for (var dependents = dependentsByPhase.get(phaseIndex).iterator(); dependents.hasNext();) {
-            int dependent = dependents.nextInt();
-            if (remainingDependencies[dependent] > 0) remainingDependencies[dependent]--;
-        }
     }
 
     private void incrementStartupSeedGeneration(AEKey key) {
@@ -1242,14 +1243,8 @@ public final class ECOExecutionRuntime {
         Arrays.fill(unfinishedTasksByPhase, 0);
         Arrays.fill(unfinishedTasks, false);
         Arrays.fill(activeDynamicTasksByPhase, 0);
-        Arrays.fill(remainingDependencies, 0);
-        for (var dependents : dependentsByPhase) dependents.clear();
         for (var phase : plan.phases()) {
             int phaseIndex = phase.index();
-            for (int dependency : phase.dependencies()) {
-                dependentsByPhase.get(dependency).add(phaseIndex);
-                if (!completedPhases.get(dependency)) remainingDependencies[phaseIndex]++;
-            }
             for (var entry : remainingDynamicFirings.get(phaseIndex).int2ObjectEntrySet()) {
                 if (entry.getValue().signum() > 0) activeDynamicTasksByPhase[phaseIndex]++;
             }
@@ -1260,14 +1255,8 @@ public final class ECOExecutionRuntime {
                 unfinishedTasks[taskId] = unfinished;
                 if (unfinished) unfinishedTasksByPhase[plan.task(taskId).phaseIndex()]++;
             }
-            refreshCompleted();
+            refreshCompleted(null);
         }
-    }
-
-    private static List<IntList> createDependents(ECOExecutionPlan plan) {
-        List<IntList> result = new ArrayList<>(plan.phases().size());
-        for (int i = 0; i < plan.phases().size(); i++) result.add(new IntArrayList());
-        return result;
     }
 
     private static void validateUniqueProgress(@Nullable ExecutingCraftingJob.TaskProgress[] progressByTaskId) {

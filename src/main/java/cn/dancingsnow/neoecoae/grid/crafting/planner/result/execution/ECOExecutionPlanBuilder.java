@@ -13,12 +13,9 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /** The only boundary that interprets planner components as an executable contract. */
 public final class ECOExecutionPlanBuilder {
-    private static final Logger LOGGER = LoggerFactory.getLogger(ECOExecutionPlanBuilder.class);
     private ECOExecutionPlanBuilder() { }
 
     public static ECOExecutionPlan buildExact(PlanIdentity.Signature signature, ExecutionMode mode,
@@ -26,10 +23,7 @@ public final class ECOExecutionPlanBuilder {
             Map<IPatternDetails, PlannerAmount> patternTimes, Map<appeng.api.stacks.AEKey, PlannerAmount> used,
             ExecutionProvenance provenance) {
         validateCycleDispositions(used, components);
-        // The schedule uses only positive task membership; all quantity accounting below stays exact.
-        Map<IPatternDetails, Long> membership = new LinkedHashMap<>();
-        patternTimes.forEach((pattern, count) -> { if (count.signum() > 0) membership.put(pattern, 1L); });
-        ECOExecutionSchedule schedule = ECOExecutionSchedule.from(components, executionOrder, membership, provenance);
+        var schedule = ECOExecutionSchedule.fromExact(components, executionOrder, patternTimes, provenance);
         Map<Integer, ComponentPlanningResult> componentById = new HashMap<>();
         components.forEach(component -> componentById.put(component.componentId(), component));
 
@@ -176,7 +170,8 @@ public final class ECOExecutionPlanBuilder {
             if (component.type() != ComponentPlanningResult.Type.CYCLIC) continue;
             switch (component.cycleDisposition()) {
                 case NOT_REQUIRED -> {
-                    if (hasPositiveFirings(component) || !component.stockReservations().isEmpty()) {
+                    if ((component.cycleResult() != null && component.cycleResult().hasPositiveFirings())
+                            || !component.plannerStockReservations().isEmpty()) {
                         throw componentFailure(component,
                             "NOT_REQUIRED component has positive firings or stock reservations");
                     }
@@ -208,11 +203,11 @@ public final class ECOExecutionPlanBuilder {
 
     private static void validateStockSatisfied(Map<appeng.api.stacks.AEKey, PlannerAmount> used,
             ComponentPlanningResult component) {
-        if (component.requiredOutputs().isEmpty()) {
+        if (component.plannerRequiredOutputs().isEmpty()) {
             throw componentFailure(component, "STOCK_SATISFIED component has no positive demand");
         }
         if (component.cycleResult() == null || !component.cycleResult().status().solved()
-                || hasPositiveFirings(component)) {
+                || component.cycleResult().hasPositiveFirings()) {
             throw componentFailure(component, "STOCK_SATISFIED requires a solved zero-firing cycle result");
         }
         for (var requirement : component.plannerRequiredOutputs().entrySet()) {
@@ -229,7 +224,7 @@ public final class ECOExecutionPlanBuilder {
 
     private static void validateOrdered(ComponentPlanningResult component) {
         if (component.cycleResult() == null || !component.cycleResult().status().solved()
-                || !hasPositiveFirings(component) || component.cycleResult().executionPlan().isEmpty()) {
+                || !component.cycleResult().hasPositiveFirings() || component.cycleResult().executionPlan().isEmpty()) {
             throw componentFailure(component,
                 "ORDERED_EXECUTION requires solved positive firings and compact execution metadata");
         }
@@ -237,7 +232,7 @@ public final class ECOExecutionPlanBuilder {
 
     private static void validateDynamic(ComponentPlanningResult component) {
         if (component.cycleResult() == null || !component.cycleResult().status().solved()
-                || !component.cycleResult().hasExactExecutionCounts() || !hasPositiveFirings(component)) {
+                || !component.cycleResult().hasExactExecutionCounts() || !component.cycleResult().hasPositiveFirings()) {
             throw componentFailure(component,
                 "DYNAMIC_EXECUTION requires solved positive exact firing metadata");
         }
@@ -264,15 +259,10 @@ public final class ECOExecutionPlanBuilder {
         });
     }
 
-    private static boolean hasPositiveFirings(ComponentPlanningResult component) {
-        return component.cycleResult() != null && component.cycleResult().patternTimes().values().stream()
-            .anyMatch(count -> count != null && count > 0L);
-    }
-
     private static IllegalStateException componentFailure(ComponentPlanningResult component, String detail) {
         return new IllegalStateException("cycleComponent=" + component.componentId() + " disposition="
-            + component.cycleDisposition() + " requiredOutputs=" + component.requiredOutputs().size()
-            + " stockReservations=" + component.stockReservations().size() + " detail=" + detail);
+            + component.cycleDisposition() + " requiredOutputs=" + component.plannerRequiredOutputs().size()
+            + " stockReservations=" + component.plannerStockReservations().size() + " detail=" + detail);
     }
 
     private static PlanIdentity.PatternIdentity requireIdentity(IPatternDetails pattern) {

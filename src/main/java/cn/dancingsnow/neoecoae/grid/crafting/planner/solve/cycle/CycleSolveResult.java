@@ -53,14 +53,6 @@ public record CycleSolveResult(
         executionCountKnowledge = executionCountKnowledge == null ? ExecutionCountKnowledge.UNKNOWN
             : executionCountKnowledge;
 
-
-
-
-
-
-
-
-
         RepeatLayout.plannerMultipliers(executionPlan);
 
         exactStartupCandidates = exactStartupCandidates == null ? List.of() : exactStartupCandidates;
@@ -228,6 +220,10 @@ public record CycleSolveResult(
         Map<K, PlannerAmount> result = new LinkedHashMap<>();
         values.forEach((key, amount) -> result.put(key, PlannerAmount.of(amount)));
         return result;
+    }
+
+    public boolean hasPositiveFirings() {
+        return exactPatternTimes.values().stream().anyMatch(count -> count.signum() > 0);
     }
 
     public boolean hasExactExecutionCounts() {

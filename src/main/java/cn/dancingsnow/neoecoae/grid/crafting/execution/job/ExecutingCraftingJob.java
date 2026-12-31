@@ -198,7 +198,9 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
         }
 
         this.executionPlan = executionPlan;
-        if (executionPlan != null) executionPlan.phases().forEach(phase -> seedKeys.addAll(phase.initialSeed().keySet()));
+        if (executionPlan != null) {
+            executionPlan.phases().forEach(phase -> seedKeys.addAll(phase.plannerInitialSeed().keySet()));
+        }
         if (plan instanceof ECOExactCraftingPlan exact) {
             exactOrder = true;
             exact.exactTasks().forEach((pattern, count) -> tasks.get(pattern).setExact(count, count));
@@ -294,7 +296,9 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
         }
         this.executionPlan = restoredPlan;
         this.executionRuntime = restoredRuntime;
-        if (restoredPlan != null) restoredPlan.phases().forEach(phase -> seedKeys.addAll(phase.initialSeed().keySet()));
+        if (restoredPlan != null) {
+            restoredPlan.phases().forEach(phase -> seedKeys.addAll(phase.plannerInitialSeed().keySet()));
+        }
         for (var tag : data.getList("optimizationSeedKeys", Tag.TAG_COMPOUND)) {
             var key = ECOKeyFactory.fromTagGeneric(registries, (CompoundTag) tag);
             if (key != null) seedKeys.add(key);

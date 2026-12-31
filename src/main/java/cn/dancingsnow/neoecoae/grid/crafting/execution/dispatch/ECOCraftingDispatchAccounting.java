@@ -14,6 +14,7 @@ import cn.dancingsnow.neoecoae.integration.extendedaeplus.ECOExtendedAEPlusVirtu
 import com.y271727uy.computatio.api.amount.PlannerAmount;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -82,18 +83,10 @@ public final class ECOCraftingDispatchAccounting {
                         });
                     }
 
-                    dispatchEvent.accept(
-                            new ECOCraftingDispatchEvent(
-                                    contextFactory.apply(job),
-                                    request.pattern(),
-                                    batch.craftCount(),
-                                    provider
-                            )
+                    var event = new ECOCraftingDispatchEvent(
+                            contextFactory.apply(job), request.pattern(), batch.craftCount(), provider
                     );
-                    ECOParallelCraftingProviders.afterCpuAccounting(provider);
-                    batch.outputQuantities().keySet().forEach(postChange);
-                    batch.remainderQuantities().keySet().forEach(postChange);
-                    markDirty.run();
+                    finishDispatch(event, batch);
                 }
         );
     }
@@ -148,23 +141,29 @@ public final class ECOCraftingDispatchAccounting {
                         }
                     }
 
-                    dispatchEvent.accept(
-                            new ECOCraftingDispatchEvent(
-                                    contextFactory.apply(request.job()),
-                                    request.pattern(),
-                                    result.acceptedCrafts(),
-                                    provider
-                            )
+                    var event = new ECOCraftingDispatchEvent(
+                            contextFactory.apply(job), request.pattern(), result.acceptedCrafts(), provider
                     );
-                    ECOParallelCraftingProviders.afterCpuAccounting(provider);
-
-                    for (var output : request.pattern().getOutputs()) {
-                        postChange.accept(output.what());
-                    }
-
-                    markDirty.run();
+                    finishDispatch(event, null);
                 }
         );
+    }
+
+    private void finishDispatch(
+            ECOCraftingDispatchEvent event,
+            @Nullable ECOExactBatchPlanner.PreparedBatch exactBatch
+    ) {
+        dispatchEvent.accept(event);
+        ECOParallelCraftingProviders.afterCpuAccounting(event.provider());
+        if (exactBatch != null) {
+            exactBatch.outputQuantities().keySet().forEach(postChange);
+            exactBatch.remainderQuantities().keySet().forEach(postChange);
+        } else {
+            for (var output : event.pattern().getOutputs()) {
+                postChange.accept(output.what());
+            }
+        }
+        markDirty.run();
     }
 
     private static boolean hasTerminalVirtualOutput(ECOCraftingDispatchRequest request) {

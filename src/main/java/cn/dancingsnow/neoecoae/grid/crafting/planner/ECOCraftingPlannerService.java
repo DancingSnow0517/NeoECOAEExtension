@@ -5,7 +5,6 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOPlanningBudget;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOPlanningStageLogger;
 import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.stacks.AEKey;
-import appeng.api.stacks.KeyCounter;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.ae2.AE2CraftingPlanBridge;
 import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOCraftingPlanDiagnostics;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlanningResultRegistry;
@@ -129,13 +128,6 @@ public final class ECOCraftingPlannerService {
         private volatile CompiledStructureCache.Structure structure;
         private volatile ActiveRouteSelector.Selection activeSelection;
         private final Object initializationLock = new Object();
-
-        private Session(ICraftingService craftingService, AEKey goal, KeyCounter inventory,
-                        boolean cyclePlanningEnabled, boolean ignorePatternSubstitutions,
-                        Set<ResourceLocation> fuzzyPlanningItemIds) {
-            this(craftingService, goal, PlannerInventorySnapshot.of(inventory), cyclePlanningEnabled,
-                    ignorePatternSubstitutions, fuzzyPlanningItemIds);
-        }
 
         private Session(ICraftingService craftingService, AEKey goal, PlannerInventorySnapshot inventory,
                         boolean cyclePlanningEnabled, boolean ignorePatternSubstitutions,
@@ -559,32 +551,10 @@ public final class ECOCraftingPlannerService {
         }
     }
 
-    public Session createSession(ICraftingService service, AEKey goal, KeyCounter inventory) {
-        return new Session(service, goal, inventory, false, false, Set.of());
-    }
-
     public Session createSession(ICraftingService service, AEKey goal, PlannerInventorySnapshot inventory,
                                  boolean cyclePlanningEnabled, boolean ignorePatternSubstitutions,
                                  Set<ResourceLocation> fuzzyPlanningItemIds) {
         return new Session(service, goal, inventory, cyclePlanningEnabled, ignorePatternSubstitutions,
                 fuzzyPlanningItemIds);
     }
-
-    public Session createSession(ICraftingService service, AEKey goal, KeyCounter inventory,
-                                 boolean cyclePlanningEnabled) {
-        return new Session(service, goal, inventory, cyclePlanningEnabled, false, Set.of());
-    }
-
-    public Session createSession(ICraftingService service, AEKey goal, KeyCounter inventory,
-                                 boolean cyclePlanningEnabled, boolean ignorePatternSubstitutions) {
-        return new Session(service, goal, inventory, cyclePlanningEnabled, ignorePatternSubstitutions, Set.of());
-    }
-
-    public Session createSession(ICraftingService service, AEKey goal, KeyCounter inventory,
-                                 boolean cyclePlanningEnabled, boolean ignorePatternSubstitutions,
-                                 Set<ResourceLocation> fuzzyPlanningItemIds) {
-        return new Session(service, goal, inventory, cyclePlanningEnabled, ignorePatternSubstitutions,
-                fuzzyPlanningItemIds);
-    }
-
 }

@@ -176,10 +176,10 @@ public record ECOExecutionPlan(
             if (phase.type() == ECOExecutionSchedule.Type.DYNAMIC_CYCLE && !phase.steps().isEmpty()) {
                 throw new IllegalArgumentException("A dynamic cycle phase cannot contain ordered steps");
             }
-            if (phase.type() == ECOExecutionSchedule.Type.DYNAMIC_CYCLE && phase.dynamicFirings().isEmpty()) {
+            if (phase.type() == ECOExecutionSchedule.Type.DYNAMIC_CYCLE && phase.plannerDynamicFirings().isEmpty()) {
                 throw new IllegalArgumentException("A dynamic cycle phase requires an exact firing vector");
             }
-            if (phase.type() != ECOExecutionSchedule.Type.DYNAMIC_CYCLE && !phase.dynamicFirings().isEmpty()) {
+            if (phase.type() != ECOExecutionSchedule.Type.DYNAMIC_CYCLE && !phase.plannerDynamicFirings().isEmpty()) {
                 throw new IllegalArgumentException("Only a dynamic cycle phase can contain dynamic firings");
             }
             phase.plannerDynamicFirings().forEach((taskId, count) -> {
@@ -187,7 +187,7 @@ public record ECOExecutionPlan(
                     throw new IllegalArgumentException("Dynamic firing count exceeds its task total");
                 }
             });
-            if (phase.type() == ECOExecutionSchedule.Type.DAG && !phase.initialSeed().isEmpty()) {
+            if (phase.type() == ECOExecutionSchedule.Type.DAG && !phase.plannerInitialSeed().isEmpty()) {
                 throw new IllegalArgumentException("Only a cycle phase can retain startup seed metadata");
             }
             java.util.HashSet<Integer> uniqueDependencies = new java.util.HashSet<>();
