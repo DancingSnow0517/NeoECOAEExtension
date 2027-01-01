@@ -1099,7 +1099,8 @@ public final class ComponentPlanner {
             cancellation.checkpoint();
 
             // Keep the preferred fast path and its tie order. Only recover an unaccepted route.
-            boolean acyclic = universe.cycles().isEmpty();
+            var cycles = universe.cycles();
+            boolean acyclic = cycles.isEmpty();
             if (!executable && maxRouteAttempts == 0 && !ignorePatternSubstitutions && seeds == SeedFloors.NONE
                     && network.multiplePaths() && (acyclic || cyclePlanningEnabled)) {
                 var allocation = new JointRouteOptimizer();
@@ -1127,10 +1128,16 @@ public final class ComponentPlanner {
                 ));
                 return preferred;
             }
-            if (!executable && supply != null && assessment == null) {
-                var bound = supply.insufficientOutput(
-                        amount, Map.of(), Set.of(), acyclicOrder(universe), cancellation, captureQuantityProof
-                );
+            if (!executable && supply != null) {
+                // The early assessment propagates capacity forward. It cannot see siblings spending
+                // the same stock or a conversion loop circulating that stock indefinitely.
+                var order = acyclicOrder(universe);
+                var bound = acyclic ? null : supply.mandatoryCycleBound(amount, order, cycles, cancellation);
+                if (bound == null && assessment == null) {
+                    bound = supply.insufficientOutput(
+                            amount, Map.of(), Set.of(), acyclic ? order : null, cancellation, captureQuantityProof
+                    );
+                }
                 if (bound != null) {
                     reportQuantityBound(preferred, supply, bound, amount);
                     return preferred;
