@@ -2050,9 +2050,18 @@ public final class ComponentPlanner {
 
             if (!executable && supply == null) {
                 supply = RouteQuantityProof.prepareBounded(network, owned, cancellation);
-                var bound = supply == null
-                        ? null
-                        : supply.insufficientOutput(amount, acyclicOrder(universe), cancellation);
+            }
+            if (!executable && supply != null) {
+                // The early forward pass can spend the same stock in several branches. Check
+                // their combined demand against every conversion, including unselected routes.
+                var cycles = universe.cycles();
+                var order = acyclicOrder(universe);
+                var bound = cycles.isEmpty() ? null : supply.mandatoryCycleBound(amount, order, cycles, cancellation);
+                if (bound == null && assessment == null) {
+                    bound = cycles.isEmpty()
+                            ? supply.insufficientOutput(amount, order, cancellation)
+                            : supply.insufficientOutput(amount, Map.of(), Set.of(), cancellation);
+                }
                 if (bound != null) {
                     reportQuantityBound(preferred, supply, bound, amount);
                     return preferred;
