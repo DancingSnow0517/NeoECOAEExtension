@@ -765,7 +765,11 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
             CalculationStrategy strategy,
             @Nullable ECOCraftingNetworkSettings settings
     ) {
-        neoecoae$originalOptions = ECOPlannerOptions.from(settings);
+        // Explicit CPU selection is available on a replan. Ordinary previews precede CPU selection.
+        var controller = selectedCpu instanceof ECOCraftingCPU eco ? eco.getCluster().getController() : null;
+        neoecoae$originalOptions = settings != null && controller != null && controller.getMainNode().getGrid() == grid
+                ? ECOPlannerOptions.forFrequency(settings, controller.getNetworkFrequency())
+                : ECOPlannerOptions.from(settings, source);
         neoecoae$liteCraftingMode = neoecoae$originalOptions.ignorePatternSubstitutions();
         var menu = (CraftConfirmMenu) (Object) this;
         boolean export = menu.getPlayer() instanceof ServerPlayer player && CraftingPlanExport.isArmed(player);

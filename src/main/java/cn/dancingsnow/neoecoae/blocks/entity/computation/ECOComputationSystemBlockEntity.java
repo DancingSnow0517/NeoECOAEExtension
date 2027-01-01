@@ -26,6 +26,7 @@ import cn.dancingsnow.neoecoae.multiblock.calculator.NEComputationClusterCalcula
 import cn.dancingsnow.neoecoae.multiblock.cluster.NEComputationCluster;
 import cn.dancingsnow.neoecoae.multiblock.definition.MultiBlockDefinition;
 import cn.dancingsnow.neoecoae.multiblock.network.NEFrequencyAllocator;
+import cn.dancingsnow.neoecoae.multiblock.network.NEPlanningModes;
 import cn.dancingsnow.neoecoae.multiblock.network.NELogicalNetworkManager;
 import cn.dancingsnow.neoecoae.multiblock.placement.MultiBlockBuildController;
 import cn.dancingsnow.neoecoae.gui.common.MultiblockBuildUI;
@@ -56,7 +57,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
 public class ECOComputationSystemBlockEntity extends NEBlockEntity<NEComputationCluster, ECOComputationSystemBlockEntity>
-        implements NEManagedBlockEntity, MultiBlockBuildController.Host, BlockUIMenuType.MenuData {
+        implements NEManagedBlockEntity, MultiBlockBuildController.Host, BlockUIMenuType.MenuData, NEPlanningModes.Host {
     @Getter
     private final FieldManagedStorage syncStorage = new FieldManagedStorage(this);
 
@@ -75,8 +76,8 @@ public class ECOComputationSystemBlockEntity extends NEBlockEntity<NEComputation
     @Persisted
     @DescSynced
     private int networkFrequency = NEFrequencyAllocator.DEFAULT_FREQUENCY;
-    @Persisted
-    private boolean liteCraftingMode = true;
+    @Getter
+    private final NEPlanningModes planningModes = new NEPlanningModes();
     @Persisted
     @DescSynced
     private boolean fastCraftingPlannerEnabled = true;
@@ -312,19 +313,14 @@ public class ECOComputationSystemBlockEntity extends NEBlockEntity<NEComputation
         return cpus;
     }
 
-    public boolean isLocallyIgnoringPatternSubstitutions() {
-        return liteCraftingMode;
-    }
-
-    public void applyNetworkIgnoringPatternSubstitutions(boolean value) {
-        if (liteCraftingMode == value) return;
-        liteCraftingMode = value;
+    @Override
+    public void planningModeChanged() {
         setChanged();
         markForUpdate();
     }
 
     private boolean isIgnoringPatternSubstitutions() {
-        return ECOCraftingNetworkSettings.liteCraftingMode(getMainNode().getGrid(), liteCraftingMode);
+        return isLocallyIgnoringPatternSubstitutions();
     }
 
     private int getSubstitutionPatternCount() {
@@ -336,9 +332,7 @@ public class ECOComputationSystemBlockEntity extends NEBlockEntity<NEComputation
             return;
         }
 
-        if (!ECOCraftingNetworkSettings.tryToggleLiteCraftingMode(getMainNode().getGrid())) {
-            applyNetworkIgnoringPatternSubstitutions(!liteCraftingMode);
-        }
+        togglePlanningMode(getMainNode().getGrid());
     }
 
     public boolean isLocallyFastCraftingPlannerEnabled() {
@@ -662,12 +656,14 @@ public class ECOComputationSystemBlockEntity extends NEBlockEntity<NEComputation
     @Override
     public void saveAdditional(net.minecraft.nbt.CompoundTag data) {
         super.saveAdditional(data);
+        planningModes.save(data, getNetworkFrequency());
         buildController.writeTerminalPreview(data);
     }
 
     @Override
     public void loadTag(net.minecraft.nbt.CompoundTag data) {
         super.loadTag(data);
+        planningModes.load(data, getNetworkFrequency());
         buildController.readTerminalPreview(data);
     }
 }

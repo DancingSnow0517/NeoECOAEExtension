@@ -28,6 +28,6 @@ public final class ECOAutoCraftingPlanning {
                 || !settings.neoecoae$hasComputationHost(source)) {
             return fallback.get();
         }
-        return ECOPlanningService.begin(level, grid, source, what, amount, strategy, ECOPlannerOptions.from(settings));
+        return ECOPlanningService.begin(level, grid, source, what, amount, strategy, ECOPlannerOptions.from(settings, source));
     }
 }

@@ -262,7 +262,7 @@
   "gui.neoecoae.computation.ui.switch.smart_doubling.limit_note": "Smart doubling uses one slot per processing batch.",
   "gui.neoecoae.computation.ui.switch.smart_doubling.limit_value": "%s slots",
   "gui.neoecoae.computation.ui.switch.substitutions": "Deep",
-  "gui.neoecoae.computation.ui.switch.substitutions.desc": "Enables full planning with alternative routes, substitutions, and tool and container returns. Calculations may take longer.",
+  "gui.neoecoae.computation.ui.switch.substitutions.desc": "Searches alternative routes and accounts for substitutes, tools and container returns. May take longer. Saved separately for each frequency on this ME network.",
   "gui.neoecoae.computation.ui.take_cell": "Click to take the flash crystal matrix; Shift-click to move it to your inventory",
   "gui.neoecoae.computation.ui.threads": "Threads",
   "gui.neoecoae.computation.ui.title": "Extensible Computation Subsystem",

@@ -34,7 +34,7 @@ public abstract class CraftAmountMenuMixin extends AEBaseMenu {
         var service = node.getGrid().getCraftingService();
         if (service instanceof ECOCraftingNetworkSettings settings && settings.neoecoae$isFastPlannerEnabled()
                 && settings.neoecoae$hasComputationHost(getActionSource())) {
-            ECOCraftingPlannerService.INSTANCE.prewarm(service, goal, ECOPlannerOptions.from(settings));
+            ECOCraftingPlannerService.INSTANCE.prewarm(service, goal, ECOPlannerOptions.from(settings, getActionSource()));
         }
     }
 }

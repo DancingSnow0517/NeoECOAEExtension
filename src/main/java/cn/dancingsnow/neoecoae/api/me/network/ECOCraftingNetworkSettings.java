@@ -12,10 +12,24 @@ import org.jetbrains.annotations.Nullable;
  * ECO crafting-planning settings owned by one AE grid's crafting service.
  */
 public interface ECOCraftingNetworkSettings {
-    /** Legacy API name for lite crafting; cycles and explicit input item-ID matching stay within the lite pass. */
+    /** Legacy access uses frequency 1. Requests and hosts should use their source or explicit frequency. */
     boolean neoecoae$isIgnoringPatternSubstitutions();
 
     void neoecoae$setIgnoringPatternSubstitutions(boolean ignoringPatternSubstitutions);
+
+    /** Frequency-aware access for ECO controllers. Older implementations retain their grid-wide behavior. */
+    default boolean neoecoae$isIgnoringPatternSubstitutions(int frequency) {
+        return neoecoae$isIgnoringPatternSubstitutions();
+    }
+
+    default void neoecoae$setIgnoringPatternSubstitutions(int frequency, boolean lite) {
+        neoecoae$setIgnoringPatternSubstitutions(lite);
+    }
+
+    /** Resolve a request before its plan and final CPU reservation are available. */
+    default boolean neoecoae$isIgnoringPatternSubstitutionsFor(IActionSource source) {
+        return neoecoae$isIgnoringPatternSubstitutions();
+    }
 
     int neoecoae$getSubstitutionPatternCount();
 
@@ -101,7 +115,7 @@ public interface ECOCraftingNetworkSettings {
         return settings == null ? 0L : settings.neoecoae$getNetworkId();
     }
 
-    /** Returns the grid's lite crafting mode or the host's saved value when grid settings are unavailable. */
+    /** Compatibility lookup for callers without a frequency. */
     static boolean liteCraftingMode(@Nullable IGrid grid, boolean localValue) {
         var settings = of(grid);
         return settings == null ? localValue : settings.neoecoae$isIgnoringPatternSubstitutions();
@@ -114,7 +128,7 @@ public interface ECOCraftingNetworkSettings {
     }
 
     /**
-     * Toggles the grid's lite crafting mode after the caller has checked interaction permissions.
+     * Toggles the default frequency after the caller has checked interaction permissions.
      *
      * @return true if the grid handled the toggle, false if the caller should toggle its local value
      */

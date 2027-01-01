@@ -574,7 +574,7 @@ public class GuiLangs {
         provider.add("gui.neoecoae.computation.ui.stat.offline", "Off");
         provider.add("gui.neoecoae.computation.ui.switch.on", "Enabled");
         provider.add("gui.neoecoae.computation.ui.switch.off", "Disabled");
-        provider.add("gui.neoecoae.computation.ui.switch.substitutions.desc", "Enables full planning with alternative routes, substitutions, and tool and container returns. Calculations may take longer.");
+        provider.add("gui.neoecoae.computation.ui.switch.substitutions.desc", "Searches alternative routes and accounts for substitutes, tools and container returns. May take longer. Saved separately for each frequency on this ME network.");
         provider.add("gui.neoecoae.computation.ui.switch.cycle_planning.desc", "Lets planning solve recipe routes that contain cycles.");
         provider.add("gui.neoecoae.computation.ui.switch.fast_planner.desc", "Handles crafting requests with the ECO fast planner.");
         provider.add("gui.neoecoae.computation.ui.switch.smart_doubling.limit", "Per thread per tick");

@@ -41,6 +41,7 @@ import cn.dancingsnow.neoecoae.multiblock.cluster.NECraftingCluster;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NECraftingNetworkCluster;
 import cn.dancingsnow.neoecoae.multiblock.definition.MultiBlockDefinition;
 import cn.dancingsnow.neoecoae.multiblock.network.NEFrequencyAllocator;
+import cn.dancingsnow.neoecoae.multiblock.network.NEPlanningModes;
 import cn.dancingsnow.neoecoae.multiblock.network.NELogicalNetworkManager;
 import cn.dancingsnow.neoecoae.multiblock.placement.MultiBlockBuildController;
 import cn.dancingsnow.neoecoae.gui.common.MultiblockBuildUI;
@@ -82,7 +83,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluster, ECOCraftingSystemBlockEntity>
-    implements NEManagedBlockEntity, IGridTickable, MultiBlockBuildController.Host, BlockUIMenuType.MenuData {
+    implements NEManagedBlockEntity, IGridTickable, MultiBlockBuildController.Host, BlockUIMenuType.MenuData, NEPlanningModes.Host {
     private static final Logger LOGGER = LoggerFactory.getLogger(NeoECOAE.MOD_ID);
 
     public static final String REMOTE_MENU = NeoECOAE.MOD_ID + ":remote_crafting_host";
@@ -110,8 +111,8 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
     @Persisted
     private boolean activeCooling = false;
 
-    @Persisted
-    private boolean liteCraftingMode = true;
+    @Getter
+    private final NEPlanningModes planningModes = new NEPlanningModes();
 
     @Getter
     @Persisted
@@ -823,13 +824,8 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
         return activeCooling;
     }
 
-    public boolean isLocallyIgnoringPatternSubstitutions() {
-        return liteCraftingMode;
-    }
-
-    public void applyNetworkIgnoringPatternSubstitutions(boolean value) {
-        if (liteCraftingMode == value) return;
-        liteCraftingMode = value;
+    @Override
+    public void planningModeChanged() {
         setChanged();
         markForUpdate();
     }
@@ -1053,7 +1049,7 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
     }
 
     private boolean isIgnoringPatternSubstitutions() {
-        return ECOCraftingNetworkSettings.liteCraftingMode(getMainNode().getGrid(), liteCraftingMode);
+        return isLocallyIgnoringPatternSubstitutions();
     }
 
     private int getSubstitutionPatternCount() {
@@ -1065,9 +1061,7 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
             return;
         }
 
-        if (!ECOCraftingNetworkSettings.tryToggleLiteCraftingMode(getMainNode().getGrid())) {
-            applyNetworkIgnoringPatternSubstitutions(!liteCraftingMode);
-        }
+        togglePlanningMode(getMainNode().getGrid());
     }
 
     private boolean hasRunningCrafting() {
@@ -1314,12 +1308,14 @@ public class ECOCraftingSystemBlockEntity extends NEBlockEntity<NECraftingCluste
     @Override
     public void saveAdditional(net.minecraft.nbt.CompoundTag data) {
         super.saveAdditional(data);
+        planningModes.save(data, getNetworkFrequency());
         buildController.writeTerminalPreview(data);
     }
 
     @Override
     public void loadTag(net.minecraft.nbt.CompoundTag data) {
         super.loadTag(data);
+        planningModes.load(data, getNetworkFrequency());
         buildController.readTerminalPreview(data);
     }
 

@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.api.me.planning;
 
+import appeng.api.networking.security.IActionSource;
 import cn.dancingsnow.neoecoae.api.me.network.ECOCraftingNetworkSettings;
 
 import java.util.Set;
@@ -32,10 +33,26 @@ public record ECOPlannerOptions(boolean cyclePlanningEnabled, boolean ignorePatt
     }
 
     public static ECOPlannerOptions from(@Nullable ECOCraftingNetworkSettings settings) {
+        return from(settings, null);
+    }
+
+    public static ECOPlannerOptions from(@Nullable ECOCraftingNetworkSettings settings, @Nullable IActionSource source) {
         if (settings == null) {
             return new ECOPlannerOptions(false, true, Set.of());
         }
-        return new ECOPlannerOptions(settings.neoecoae$isCyclePlanningEnabled(),
-                settings.neoecoae$isIgnoringPatternSubstitutions(), settings.neoecoae$getFuzzyPlanningItemIds());
+        boolean lite = source == null
+                ? settings.neoecoae$isIgnoringPatternSubstitutions()
+                : settings.neoecoae$isIgnoringPatternSubstitutionsFor(source);
+        return capture(settings, lite);
+    }
+
+    public static ECOPlannerOptions forFrequency(ECOCraftingNetworkSettings settings, int frequency) {
+        return capture(settings, settings.neoecoae$isIgnoringPatternSubstitutions(frequency));
+    }
+
+    private static ECOPlannerOptions capture(ECOCraftingNetworkSettings settings, boolean lite) {
+        return new ECOPlannerOptions(
+                settings.neoecoae$isCyclePlanningEnabled(), lite, settings.neoecoae$getFuzzyPlanningItemIds()
+        );
     }
 }

@@ -408,7 +408,7 @@
   "gui.neoecoae.computation.ui.stat.offline": "离线",
   "gui.neoecoae.computation.ui.switch.on": "已启用",
   "gui.neoecoae.computation.ui.switch.off": "已禁用",
-  "gui.neoecoae.computation.ui.switch.substitutions.desc": "启用完整规划，搜索替代路线并考虑替代输入及工具、容器返还，计算可能耗时更长。",
+  "gui.neoecoae.computation.ui.switch.substitutions.desc": "搜索替代路线，考虑替代输入及工具、容器返还，计算可能耗时更长。同一 ME 网络内按频率分别记忆。",
   "gui.neoecoae.computation.ui.switch.cycle_planning.desc": "允许规划含有循环的配方路线。",
   "gui.neoecoae.computation.ui.switch.fast_planner.desc": "使用 ECO 快速规划器处理合成请求。",
   "gui.neoecoae.computation.ui.parallel_full": "满配进度",

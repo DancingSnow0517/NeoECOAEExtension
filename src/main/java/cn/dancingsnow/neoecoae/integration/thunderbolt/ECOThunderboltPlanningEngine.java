@@ -48,8 +48,8 @@ final class ECOThunderboltPlanningEngine implements CraftingPlanningEngine {
 
     @Override
     public Object capture(IGrid grid, PlanningRequest request) {
-        var options = ECOPlannerOptions.from(request.craftingService() instanceof ECOCraftingNetworkSettings settings
-            ? settings : null);
+        var settings = request.craftingService() instanceof ECOCraftingNetworkSettings network ? network : null;
+        var options = ECOPlannerOptions.from(settings, request.requester().getActionSource());
         return new Captured(ECOPlannerInventory.capture(grid), options);
     }
 

@@ -33,8 +33,10 @@ import cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.ECOMachineInterfaceBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationSystemBlockEntity;
 import cn.dancingsnow.neoecoae.config.NEConfig;
-import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingSystemBlockEntity;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NEComputationCluster;
+import cn.dancingsnow.neoecoae.multiblock.cluster.NECraftingCluster;
+import cn.dancingsnow.neoecoae.multiblock.network.NEFrequencyAllocator;
+import cn.dancingsnow.neoecoae.multiblock.network.NEPlanningModes;
 import com.google.common.collect.ImmutableSet;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -269,9 +271,7 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
     @Unique
     private final long neoecoae$networkId = NEOECOAE_NEXT_NETWORK_ID.getAndIncrement();
     @Unique
-    private boolean neoecoae$liteCraftingMode = true;
-    @Unique
-    private boolean neoecoae$planningModeInitialized;
+    private final NEPlanningModes neoecoae$planningModes = new NEPlanningModes();
     @Unique
     private boolean neoecoae$fastPlannerEnabled = true;
     @Unique
@@ -359,15 +359,10 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
             this.updateList = true;
         }
 
-        // Only hosts persist planner settings. A node loaded first may carry an older snapshot.
-        if (owner instanceof ECOCraftingSystemBlockEntity craftingHost) {
-            neoecoae$initializeOrSyncPlanningMode(
-                    craftingHost.isLocallyIgnoringPatternSubstitutions(),
-                    craftingHost::applyNetworkIgnoringPatternSubstitutions);
-        } else if (owner instanceof ECOComputationSystemBlockEntity computationHost) {
-            neoecoae$initializeOrSyncPlanningMode(
-                    computationHost.isLocallyIgnoringPatternSubstitutions(),
-                    computationHost::applyNetworkIgnoringPatternSubstitutions);
+        if (owner instanceof NEPlanningModes.Host host) {
+            neoecoae$planningModes.attach(grid, host);
+        }
+        if (owner instanceof ECOComputationSystemBlockEntity computationHost) {
             neoecoae$initializeOrSyncFastPlanner(
                     computationHost.isLocallyFastCraftingPlannerEnabled(),
                     computationHost::applyNetworkFastCraftingPlannerEnabled);
@@ -380,16 +375,6 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
             } else {
                 computationHost.applyNetworkSmartDoublingEnabled(neoecoae$smartDoublingEnabled);
             }
-        }
-    }
-
-    @Unique
-    private void neoecoae$initializeOrSyncPlanningMode(boolean persistedValue, java.util.function.Consumer<Boolean> apply) {
-        if (!neoecoae$planningModeInitialized) {
-            neoecoae$liteCraftingMode = persistedValue;
-            neoecoae$planningModeInitialized = true;
-        } else {
-            apply.accept(neoecoae$liteCraftingMode);
         }
     }
 
@@ -416,19 +401,84 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
 
     @Override
     public boolean neoecoae$isIgnoringPatternSubstitutions() {
-        return neoecoae$liteCraftingMode;
+        return neoecoae$isIgnoringPatternSubstitutions(NEFrequencyAllocator.DEFAULT_FREQUENCY);
     }
 
     @Override
     public void neoecoae$setIgnoringPatternSubstitutions(boolean ignoringPatternSubstitutions) {
-        neoecoae$planningModeInitialized = true;
-        neoecoae$liteCraftingMode = ignoringPatternSubstitutions;
-        for (ECOCraftingSystemBlockEntity host : NEMachineLookup.getMachines(grid, ECOCraftingSystemBlockEntity.class)) {
-            host.applyNetworkIgnoringPatternSubstitutions(ignoringPatternSubstitutions);
+        neoecoae$setIgnoringPatternSubstitutions(NEFrequencyAllocator.DEFAULT_FREQUENCY, ignoringPatternSubstitutions);
+    }
+
+    @Override
+    public boolean neoecoae$isIgnoringPatternSubstitutions(int frequency) {
+        return neoecoae$planningModes.lite(frequency);
+    }
+
+    @Override
+    public void neoecoae$setIgnoringPatternSubstitutions(int frequency, boolean lite) {
+        neoecoae$planningModes.edit(frequency, lite);
+        neoecoae$planningModes.publish(grid);
+    }
+
+    @Override
+    public boolean neoecoae$isIgnoringPatternSubstitutionsFor(IActionSource source) {
+        var machine = source.machine().orElse(null);
+        if (machine instanceof NEPlanningModes.Host host) {
+            return neoecoae$planningModes.lite(host.getNetworkFrequency());
         }
-        for (ECOComputationSystemBlockEntity host : NEMachineLookup.getMachines(grid, ECOComputationSystemBlockEntity.class)) {
-            host.applyNetworkIgnoringPatternSubstitutions(ignoringPatternSubstitutions);
+        if (machine instanceof NEBlockEntity<?, ?> part) {
+            var cluster = part.getCluster();
+            if (cluster instanceof NEComputationCluster computation && computation.getController() != null) {
+                return neoecoae$planningModes.lite(computation.getController().getNetworkFrequency());
+            }
+            if (cluster instanceof NECraftingCluster crafting && crafting.getController() != null) {
+                return neoecoae$planningModes.lite(crafting.getController().getNetworkFrequency());
+            }
         }
+
+        // A terminal has no ECO frequency. Prefer the same eligible pool as automatic CPU selection.
+        NEComputationCluster best = null;
+        boolean bestBusy = true;
+        for (var host : NEMachineLookup.getMachines(grid, ECOComputationSystemBlockEntity.class)) {
+            var cluster = host.getCluster();
+            if (cluster == null || !cluster.isNetworkRepresentative() || !neoecoae$acceptsSource(host, cluster, source)) {
+                continue;
+            }
+            boolean busy = cluster.getActiveCPUCount() >= cluster.getMaxThreads();
+            if (best == null || (bestBusy && !busy)
+                    || (busy == bestBusy && neoecoae$compareClusters(cluster, best, source) < 0)) {
+                best = cluster;
+                bestBusy = busy;
+            }
+        }
+        return best == null ? neoecoae$isIgnoringPatternSubstitutions()
+                : neoecoae$planningModes.lite(neoecoae$clusterFrequency(best));
+    }
+
+    @Unique
+    private static boolean neoecoae$acceptsSource(
+            ECOComputationSystemBlockEntity host,
+            NEComputationCluster cluster,
+            IActionSource source
+    ) {
+        return host.isFormed() && host.getMainNode().isOnline()
+                && cluster.isActive() && cluster.canBeAutoSelectedFor(source);
+    }
+
+    @Unique
+    private static int neoecoae$clusterFrequency(NEComputationCluster cluster) {
+        var controller = cluster.getController();
+        return controller == null ? NEFrequencyAllocator.DEFAULT_FREQUENCY : controller.getNetworkFrequency();
+    }
+
+    @Unique
+    private static int neoecoae$compareClusters(NEComputationCluster a, NEComputationCluster b, IActionSource source) {
+        int preference = Boolean.compare(b.isPreferredFor(source), a.isPreferredFor(source));
+        if (preference != 0) {
+            return preference;
+        }
+        int capacity = NE_FAST_FIRST_COMPARATOR.compare(a, b);
+        return capacity != 0 ? capacity : Integer.compare(neoecoae$clusterFrequency(a), neoecoae$clusterFrequency(b));
     }
 
     @Override
@@ -512,9 +562,7 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
     public boolean neoecoae$hasComputationHost(IActionSource actionSource) {
         for (ECOComputationSystemBlockEntity host : NEMachineLookup.getMachines(grid, ECOComputationSystemBlockEntity.class)) {
             NEComputationCluster cluster = host.getCluster();
-            if (host.isFormed() && host.getMainNode().isOnline()
-                    && cluster != null && cluster.isActive()
-                    && cluster.canBeAutoSelectedFor(actionSource)) {
+            if (cluster != null && neoecoae$acceptsSource(host, cluster, actionSource)) {
                 return true;
             }
         }
@@ -886,17 +934,7 @@ public abstract class CraftingServiceMixin implements ECOCraftingNetworkSettings
             return null;
         }
 
-        validCpusClusters.sort((a, b) -> {
-            // Prioritize sorting by selected mode
-            var firstPreferred = a.isPreferredFor(src);
-            var secondPreferred = b.isPreferredFor(src);
-            if (firstPreferred != secondPreferred) {
-                // Sort such that preferred comes first, not preferred second
-                return Boolean.compare(secondPreferred, firstPreferred);
-            }
-
-            return NE_FAST_FIRST_COMPARATOR.compare(a, b);
-        });
+        validCpusClusters.sort((a, b) -> neoecoae$compareClusters(a, b, src));
 
         return cn.dancingsnow.neoecoae.platform.JdkCompat.first(validCpusClusters);
     }

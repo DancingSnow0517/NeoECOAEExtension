@@ -177,6 +177,10 @@ When all of the following conditions are met, the whole computation cluster gain
 - **Default (fast planning)**: each material always follows one fixed pattern route, without backtracking to other recipes or using substitute inputs, matching base AE2
 - **Deep Planning Mode**: enabled manually on the controller screen. It can search alternative routes, consider substitute inputs plus container and tool returns, and shows full diagnostics and estimates; suited to complex recipes, but may take longer
 
+Crafting and computation controllers on the same ME network share the Deep Planning switch within each frequency. Each frequency remembers its last manual setting when you switch frequencies or reload the world.
+
+When a terminal starts planning before a CPU is selected, it uses the request source and automatic CPU priorities to choose a frequency. Set one frequency to Players Only and another to Machines Only to use different modes for manual and automated orders.
+
 ## Cycle Planning
 
 For seed self-multiplication recipes, **Cycle Planning** solves the loop and retains the startup seeds needed for the next craft.

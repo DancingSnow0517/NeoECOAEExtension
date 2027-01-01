@@ -37,7 +37,7 @@ public class MERequesterPlanningMixin {
                     // Preserve CRAFT_LESS and the machine source. Submission and delivery still use
                     // ME Requester's original ICraftingRequester/CraftingLink lifecycle.
                     return ECOPlanningService.begin(level, grid, source, what, amount, strategy,
-                        ECOPlannerOptions.from(settings));
+                        ECOPlannerOptions.from(settings, source));
                 }
             }
         }
