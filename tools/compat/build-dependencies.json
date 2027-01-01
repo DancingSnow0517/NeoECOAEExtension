@@ -42,19 +42,19 @@
     },
     {
       "mod_id": "ae2lt",
-      "version": "2.2.0-alpha-forge.1.20.1",
-      "filename": "ae2lt-forge-1.20.1-2.2.0-alpha.jar",
-      "url": "https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/releases/download/1.20.1-2.2.0-alpha/ae2lt-forge-1.20.1-2.2.0-alpha.jar",
-      "sha512": "81623bd1f84ee62c90ad4908f877dd823a56f88bbe546de4e7242c27820cfae12055080049929203d62a3ce7424671def4997b65ed9c07c8c97889cfc585486a",
-      "sha256": "ed8726acc8ad72af622e0f506bc94bfb5b988b866e0b29dc15f04fc0442198dc"
+      "version": "3.0.0-pre-alpha.1-forge.1.20.1",
+      "filename": "ae2lt-forge-1.20.1-3.0.0-pre-alpha.1.jar",
+      "url": "https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/releases/download/1.20.1-3.0.0-pre-alpha.1/ae2lt-forge-1.20.1-3.0.0-pre-alpha.1.jar",
+      "sha512": "15166cbcfbd842dba200536b785a0d1568c9f666919b1c1911be3c055e66a31b922fd4c4401b2f811f181547055aafc56b756748393b4fbf3c730779ffca533e",
+      "sha256": "14e8b95fe91f1d4de78adbdfc6db1b99075bdcfd55a4ed3b6b23c3e50125747d"
     },
     {
       "mod_id": "thunderbolt",
-      "version": "2.1.0-alpha-forge.1.20.1",
-      "filename": "thunderbolt-forge-1.20.1-2.1.0-alpha.jar",
-      "url": "https://github.com/AE2-Lightning-Tech-Reborn/Thunderbolt-Core-Reborn/releases/download/1.20.1-2.1.0-alpha/thunderbolt-forge-1.20.1-2.1.0-alpha.jar",
-      "sha512": "56714397782f8ab0bda99c2b7cf000bc227322ad9b49f634e987e86882d0c6f953a92feded3729839797e78970b477e21ef52b3eba442a97162a1771672deb5e",
-      "sha256": "c0bfc18f5684d46b9f6aeba48f243e916a7fc533737eadf13c1033426605ac95"
+      "version": "2.1.0-forge.1.20.1",
+      "filename": "thunderbolt-forge-1.20.1-2.1.0.jar",
+      "url": "https://github.com/AE2-Lightning-Tech-Reborn/Thunderbolt-Core-Reborn/releases/download/1.20.1-2.1.0/thunderbolt-forge-1.20.1-2.1.0.jar",
+      "sha512": "2915a6004460b90547bb0e4e0ceca2d7810cb0daca297b00ad10ba81aee44c32c725470a84b6f6ac4adc2e8fcc8bb415b8f30090c4ebbd3944209a949e3be2fd",
+      "sha256": "910f38af976eaddcca001763e2955581a434c9e71048dfa68b177d2ca31b9ae2"
     },
     {
       "mod_id": "glodium",

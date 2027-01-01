@@ -23,6 +23,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.display.terminal.CombinedExactAmoun
 import cn.dancingsnow.neoecoae.grid.crafting.display.terminal.ExactAmountCollector;
 import cn.dancingsnow.neoecoae.grid.storage.listing.SaturatingStackAccumulator;
 import cn.dancingsnow.neoecoae.grid.storage.listing.NetworkInventoryCache;
+import cn.dancingsnow.neoecoae.grid.storage.listing.StorageListingVersion;
 import cn.dancingsnow.neoecoae.grid.storage.cell.ECOStorageCell;
 import cn.dancingsnow.neoecoae.grid.storage.infinite.ECOInfiniteStorageEngine;
 import cn.dancingsnow.neoecoae.grid.storage.transfer.ECOIOPortTransfer;
@@ -197,14 +198,16 @@ final class ECOStorageInterfaceTransfer {
             return true;
         }
 
-        @Override public long neoecoae$listingVersion() {
-            if (!allowAccess.getAsBoolean()) return -1;
-            return inventories.size() == 1 && inventories.get(0) instanceof cn.dancingsnow.neoecoae.grid.storage.listing.StorageListingVersion source
-                ? source.neoecoae$listingVersion() : UNKNOWN;
+        @Override
+        public long neoecoae$listingVersion() {
+            if (!allowAccess.getAsBoolean()) {
+                return -1;
+            }
+            return inventories.size() == 1 ? StorageListingVersion.current(inventories.get(0)) : UNKNOWN;
         }
 
         @Override public Object neoecoae$listingIdentity() {
-            return inventories.size() == 1 && inventories.get(0) instanceof cn.dancingsnow.neoecoae.grid.storage.listing.StorageListingVersion source
+            return inventories.size() == 1 && inventories.get(0) instanceof StorageListingVersion source
                 ? source.neoecoae$listingIdentity() : this;
         }
 

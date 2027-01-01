@@ -8,6 +8,7 @@ import cn.dancingsnow.neoecoae.grid.crafting.execution.external.ECOExternalCpuSu
 import cn.dancingsnow.neoecoae.grid.crafting.execution.worker.lifecycle.ECOCraftingJobLifecycle;
 import cn.dancingsnow.neoecoae.grid.storage.listing.StorageListingVersion;
 import com.moakiee.ae2lt.integration.neoeco.NeoEcoIntegration;
+import com.moakiee.thunderbolt.core.storage.cell.IndexedStorageCellInventory;
 import java.util.function.ToLongFunction;
 
 public final class ECOAe2LtCallbacks {
@@ -36,9 +37,13 @@ public final class ECOAe2LtCallbacks {
                     return null;
                 }
         );
-        revisions = NeoEcoIntegration.registerStorage(
+        var lightningRevisions = NeoEcoIntegration.registerStorage(
                 ECOStorageCells::isCellHandled, ECOStorageCells::getCellInventory
         );
+        // AE2LT's indexed cells use Thunderbolt's backing storage, outside the lightning cell callback.
+        revisions = storage -> storage instanceof IndexedStorageCellInventory indexed
+                ? indexed.storage().getModCount()
+                : lightningRevisions.applyAsLong(storage);
         NeoEcoIntegration.registerWireless(owner ->
                 owner instanceof ECOLargeIntegratedWorkingStationBlockEntity station ? !station.isFormed() : null
         );
