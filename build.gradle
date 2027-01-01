@@ -233,8 +233,8 @@ dependencies {
     // provider and batch assembler classes of this build, so the coordinates below follow the current release.
     //
     // Modrinth's maven used to answer 404 for this project, which is why it was sourced from CurseForge; it now
-    // serves both the pom and the jar. ZvovALLD is the 0.9.13 NeoForge 1.21.1 release.
-    implementation("maven.modrinth:ae2-pattern-disk:ZvovALLD") { transitive = false }
+    // serves both the pom and the jar. 0.9.24 accepts AE2LT 3.0.0 previews in the dev runtime.
+    implementation("maven.modrinth:ae2-pattern-disk:nc7tdZ2l") { transitive = false }
     runtimeOnly("maven.modrinth:applied-energistics-2-wireless-terminals:19.5.1") { transitive = false }
 
     // Optional integration target. 4.11.0 is the verified 1.21.1 build (AE2 >= 19.2.15).
