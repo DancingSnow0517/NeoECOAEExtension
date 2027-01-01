@@ -362,7 +362,7 @@ public final class ExternalDemandPlanner {
         // producer filter depends on the component alone, so only the goal-reachable graph is rebuilt per root.
         CompiledNetwork base = filteredNetworks.computeIfAbsent(
             new FilteredNetworkKey(key.members(), key.excluded()),
-            ignored -> filterNetwork(network, goal, forbiddenMembers, forbiddenPatterns));
+            ignored -> filterNetwork(network, goal, forbiddenPatterns));
         CompiledNetwork filtered = base.withGoal(goal);
         var graph = graphBuilder.build(filtered, cancellation);
         var selection = filtered.materialRoute() ? routeSelector.selectMaterialRoute(graph, cancellation)
@@ -385,8 +385,11 @@ public final class ExternalDemandPlanner {
         return result;
     }
 
-    private static CompiledNetwork filterNetwork(CompiledNetwork network, AEKey goal, Set<AEKey> forbiddenMembers,
-            Set<IPatternDetails> forbiddenPatterns) {
+    private static CompiledNetwork filterNetwork(
+            CompiledNetwork network,
+            AEKey goal,
+            Set<IPatternDetails> forbiddenPatterns
+    ) {
         Map<AEKey, List<cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledPattern>> producers =
             new LinkedHashMap<>();
         // Exclude only physical patterns owned by this component, retaining independent seed producers.
@@ -394,9 +397,11 @@ public final class ExternalDemandPlanner {
             .filter(pattern -> !forbiddenPatterns.contains(pattern.details())).toList()));
         int patterns = producers.values().stream().mapToInt(List::size).sum();
         int edges = producers.values().stream().flatMap(List::stream).mapToInt(p -> p.inputs().size()).sum();
-        return new CompiledNetwork(goal, producers,
-            network.emittable().stream().filter(material -> !forbiddenMembers.contains(material))
-                .collect(java.util.stream.Collectors.toSet()), patterns, edges, Map.of(), false, network.materialRoute(), Map.of());
+        // An emitter can supply a startup deficit without running any of the excluded cycle patterns.
+        return new CompiledNetwork(
+                goal, producers, network.emittable(), patterns, edges,
+                Map.of(), false, network.materialRoute(), Map.of()
+        );
     }
 
     private static Outcome failure(CycleExternalDemandStatus status, Map<AEKey, PlannerAmount> missing, String diagnostic) {

@@ -692,6 +692,31 @@ public final class ComponentPlanner {
             }
         }
 
+        // The startup witness may ask for C when an emitter supplies B and B -> C is inside
+        // the blocked cycle. Retry once from the original stock, keeping successful loops intact.
+        if (unresolvedCycle && attempt == RouteAttempt.FULL_REPORT && !network.emittable().isEmpty()
+                && cancellation instanceof ECOPlanningBudget parent) {
+            var budget = alternativeBudget(parent);
+            try {
+                var trial = withEmitterLeaves(network, activeCondensation, componentResults, budget);
+                if (trial != null) {
+                    var graph = new CraftingGraphBuilder().build(trial, budget);
+                    var selection = activeRouteSelector.selectWithChoices(graph, resolvedChoices, budget);
+                    var retry = planRoute(
+                            trial, selection, snapshot, amount,
+                            cyclePlanningEnabled, ignorePatternSubstitutions, budget,
+                            failures, externalDemandPlanner, seeds, RouteAttempt.PROBE
+                    );
+                    if (retry.completeCandidate()) {
+                        return retry;
+                    }
+                }
+            } catch (ECOPlanningBudget.Exhausted unknown) {
+                // Keep the complete material report when only the optional retry exhausted its slice.
+                parent.checkpoint();
+            }
+        }
+
         var provenance = acyclic.state().executionProvenance();
         if (!cycleInputs.isEmpty()) {
             for (MaterialDemand demand : provenance.demands().values()) {
@@ -716,6 +741,38 @@ public final class ComponentPlanner {
         return new Outcome(status, acyclic.state(), trace, cycleDiagnostics,
                 componentResults, activeCondensation.executionOrder().stream()
                 .map(c -> c.componentId()).toList());
+    }
+
+    private static @Nullable CompiledNetwork withEmitterLeaves(
+            CompiledNetwork network,
+            CondensationGraph condensation,
+            List<ComponentPlanningResult> components,
+            ECOCancellation cancellation
+    ) throws InterruptedException {
+        var leaves = new LinkedHashSet<AEKey>();
+        for (var component : components) {
+            if (component.cycleStatus() != CyclePlanningStatus.INSUFFICIENT_EXTERNAL_INPUT
+                    && component.cycleStatus() != CyclePlanningStatus.DISABLED) {
+                continue;
+            }
+            for (var key : condensation.components().get(component.componentId()).members()) {
+                cancellation.checkpoint();
+                if (network.emittable().contains(key) && !network.producersOf(key).isEmpty()) {
+                    leaves.add(key);
+                }
+            }
+        }
+        if (leaves.isEmpty()) {
+            return null;
+        }
+
+        var producers = new LinkedHashMap<>(network.producers());
+        for (var key : leaves) {
+            producers.put(key, List.of());
+        }
+        return new CompiledNetwork(
+                network.goal(), producers, network.emittable(), network.reachablePatternCount(), network.edgeCount()
+        );
     }
 
     private static void addCycleInputs(
@@ -888,6 +945,12 @@ public final class ComponentPlanner {
             PlannerAmount demand = state.demandAmountFor(selected.getKey());
             if (demand.signum() > 0) required.put(selected.getKey(), demand);
         }
+        // The DAG settles emittable keys from stock, co-products and emitter requests.
+        // Do not ask the cycle to supply them again. Delegated demands are still outstanding.
+        required.keySet().removeIf(key -> network.emittable().contains(key)
+                && !state.deferredSuppliers.containsKey(key)
+                && state.provenance.pendingAmount(key).isZero());
+
         delegatedDemands.forEach((key, demand) -> {
             if (demand.signum() > 0) required.merge(key, demand, PlannerAmount::add);
         });
