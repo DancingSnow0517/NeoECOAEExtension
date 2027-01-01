@@ -110,10 +110,15 @@ public abstract class MEInventoryHandlerListingMixin extends DelegatingMEInvento
         return neoecoae$configuration;
     }
 
-    @Override public long neoecoae$listingVersion() {
-        if(!neoecoae$knownView() || gettingAvailableContent) return UNKNOWN;
-        if(filterAvailableContents && !allowExtraction) return -1;
-        return getDelegate() instanceof StorageListingVersion source ? source.neoecoae$listingVersion() : UNKNOWN;
+    @Override
+    public long neoecoae$listingVersion() {
+        if (!neoecoae$knownView() || gettingAvailableContent) {
+            return UNKNOWN;
+        }
+        if (filterAvailableContents && !allowExtraction) {
+            return -1;
+        }
+        return StorageListingVersion.revision(getDelegate());
     }
 
     @Override public boolean neoecoae$visitListingChanges(long since,long current,ObjLongConsumer<AEKey> visitor) {
