@@ -6,6 +6,7 @@ import appeng.menu.me.crafting.CraftAmountMenu;
 import cn.dancingsnow.neoecoae.api.me.network.ECOCraftingNetworkSettings;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlannerOptions;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.ECOCraftingPlannerService;
+import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
 import org.spongepowered.asm.mixin.Mixin;
@@ -19,12 +20,17 @@ public abstract class CraftAmountMenuMixin extends AEBaseMenu {
         super(type, id, inventory, host);
     }
 
-    @Inject(method = "setWhatToCraft(Lappeng/api/stacks/AEKey;I)V", at = @At("TAIL"))
-    private void neoecoae$warmStructure(AEKey goal, int initialAmount, CallbackInfo ci) {
-        if (!isServerSide()) return;
+    // The initial amount is int in AE2 and long in Cosmolite. Prewarming only needs the key.
+    @Inject(method = "setWhatToCraft", at = @At("TAIL"))
+    private void neoecoae$warmStructure(CallbackInfo ci, @Local(argsOnly = true) AEKey goal) {
+        if (!isServerSide()) {
+            return;
+        }
         var host = getActionHost();
         var node = host == null ? null : host.getActionableNode();
-        if (node == null || !node.isActive()) return;
+        if (node == null || !node.isActive()) {
+            return;
+        }
         var service = node.getGrid().getCraftingService();
         if (service instanceof ECOCraftingNetworkSettings settings && settings.neoecoae$isFastPlannerEnabled()
                 && settings.neoecoae$hasComputationHost(getActionSource())) {

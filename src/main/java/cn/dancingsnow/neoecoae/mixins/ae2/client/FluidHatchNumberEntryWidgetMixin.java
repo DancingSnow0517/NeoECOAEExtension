@@ -1,5 +1,6 @@
 package cn.dancingsnow.neoecoae.mixins.ae2.client;
 
+import appeng.client.gui.MathExpressionParser;
 import appeng.client.gui.NumberEntryType;
 import appeng.client.gui.widgets.ConfirmableTextField;
 import appeng.client.gui.widgets.NumberEntryWidget;
@@ -7,11 +8,13 @@ import appeng.client.gui.widgets.ValidationIcon;
 import appeng.core.localization.GuiText;
 import cn.dancingsnow.neoecoae.gui.common.FluidHatchLongAmountWidget;
 import cn.dancingsnow.neoecoae.gui.common.FluidHatchStockAmounts;
+import com.google.common.primitives.Longs;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Local;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.text.DecimalFormat;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import net.minecraft.network.chat.Component;
@@ -35,9 +38,7 @@ public abstract class FluidHatchNumberEntryWidgetMixin implements FluidHatchLong
     @Shadow private long minValue;
     @Shadow private long maxValue;
     @Shadow private ValidationIcon validationIcon;
-    @Shadow protected abstract Optional<BigDecimal> getValueInternal();
     @Shadow protected abstract boolean isNumber();
-    @Shadow protected abstract void setValueInternal(BigDecimal value);
     @Unique private boolean neoecoae$longFluidAmount;
 
     @Override public void neoecoae$enableLongFluidAmount() {
@@ -45,10 +46,36 @@ public abstract class FluidHatchNumberEntryWidgetMixin implements FluidHatchLong
         textField.setMaxLength(64);
     }
 
+    // Both versions expose this parser, but Cosmolite's private widget accessors use double.
+    @Unique
+    private Optional<BigDecimal> neoecoae$parseFluidAmount() {
+        String text = textField.getValue();
+        return MathExpressionParser.parse(text.startsWith("=") ? text.substring(1) : text, decimalFormat);
+    }
+
+    @Unique
+    private BigDecimal neoecoae$displayAmount(long amount) {
+        return BigDecimal.valueOf(amount).divide(BigDecimal.valueOf(type.amountPerUnit()), MathContext.DECIMAL128);
+    }
+
+    // Only Cosmolite formats a double here. Preserve the original mB before the first edit.
+    @ModifyExpressionValue(
+            method = "setLongValue",
+            at = @At(value = "INVOKE", target = "Ljava/text/DecimalFormat;format(D)Ljava/lang/String;"),
+            require = 0
+    )
+    private String neoecoae$formatInitialAmount(String formatted, @Local(argsOnly = true) long amount) {
+        if (!neoecoae$longFluidAmount) {
+            return formatted;
+        }
+        long clamped = Longs.constrainToRange(amount, minValue, maxValue);
+        return decimalFormat.format(neoecoae$displayAmount(clamped));
+    }
+
     @Inject(method = "getLongValue", at = @At("HEAD"), cancellable = true)
     private void neoecoae$checkedLongValue(CallbackInfoReturnable<OptionalLong> cir) {
         if (neoecoae$longFluidAmount) {
-            cir.setReturnValue(getValueInternal().map(value ->
+            cir.setReturnValue(neoecoae$parseFluidAmount().map(value ->
                 FluidHatchStockAmounts.checkedValue(value, type.amountPerUnit(), minValue, maxValue))
                 .orElseGet(OptionalLong::empty));
         }
@@ -56,23 +83,22 @@ public abstract class FluidHatchNumberEntryWidgetMixin implements FluidHatchLong
 
     @Inject(method = "validate", at = @At("HEAD"), cancellable = true)
     private void neoecoae$validateExactRange(CallbackInfo ci) {
-        if (!neoecoae$longFluidAmount) return;
-        List<Component> errors = new ArrayList<>();
-        List<Component> information = new ArrayList<>();
-        var possible = getValueInternal();
+        if (!neoecoae$longFluidAmount) {
+            return;
+        }
+        var errors = new ArrayList<Component>();
+        var information = new ArrayList<Component>();
+        var possible = neoecoae$parseFluidAmount();
         if (possible.isEmpty()) {
             errors.add(GuiText.InvalidNumber.text());
         } else if (type.amountPerUnit() == 1 && possible.get().scale() > 0) {
             errors.add(GuiText.NumberNonInteger.text());
         } else {
             var external = FluidHatchStockAmounts.externalValue(possible.get(), type.amountPerUnit());
-            var divisor = BigDecimal.valueOf(type.amountPerUnit());
             if (possible.get().signum() < 0 || external.compareTo(BigDecimal.valueOf(minValue)) < 0) {
-                errors.add(GuiText.NumberLessThanMinValue.text(decimalFormat.format(
-                    BigDecimal.valueOf(minValue).divide(divisor, MathContext.DECIMAL128))));
+                errors.add(GuiText.NumberLessThanMinValue.text(decimalFormat.format(neoecoae$displayAmount(minValue))));
             } else if (external.compareTo(BigDecimal.valueOf(maxValue)) > 0) {
-                errors.add(GuiText.NumberGreaterThanMaxValue.text(decimalFormat.format(
-                    BigDecimal.valueOf(maxValue).divide(divisor, MathContext.DECIMAL128))));
+                errors.add(GuiText.NumberGreaterThanMaxValue.text(decimalFormat.format(neoecoae$displayAmount(maxValue))));
             } else if (!isNumber()) {
                 information.add(Component.literal("= " + decimalFormat.format(possible.get())));
             }
@@ -90,16 +116,21 @@ public abstract class FluidHatchNumberEntryWidgetMixin implements FluidHatchLong
 
     @Inject(method = "addQty", at = @At("HEAD"), cancellable = true)
     private void neoecoae$clampWithoutLosingMillibuckets(long delta, CallbackInfo ci) {
-        if (!neoecoae$longFluidAmount) return;
-        var current = getValueInternal().orElse(BigDecimal.ZERO);
+        if (!neoecoae$longFluidAmount) {
+            return;
+        }
+        var current = neoecoae$parseFluidAmount().orElse(BigDecimal.ZERO);
         var next = current.add(BigDecimal.valueOf(delta));
-        var unit = BigDecimal.valueOf(type.amountPerUnit());
-        var minimum = BigDecimal.valueOf(minValue).divide(unit, MathContext.DECIMAL128);
-        var maximum = BigDecimal.valueOf(maxValue).divide(unit, MathContext.DECIMAL128);
-        if (next.compareTo(minimum) < 0) next = minimum;
-        else if (next.compareTo(maximum) > 0) next = maximum;
-        else if (current.compareTo(BigDecimal.ONE) == 0 && delta > 1) next = next.subtract(BigDecimal.ONE);
-        setValueInternal(next);
+        var minimum = neoecoae$displayAmount(minValue);
+        var maximum = neoecoae$displayAmount(maxValue);
+        if (next.compareTo(minimum) < 0) {
+            next = minimum;
+        } else if (next.compareTo(maximum) > 0) {
+            next = maximum;
+        } else if (current.compareTo(BigDecimal.ONE) == 0 && delta > 1) {
+            next = next.subtract(BigDecimal.ONE);
+        }
+        textField.setValue(decimalFormat.format(next));
         ci.cancel();
     }
 }
