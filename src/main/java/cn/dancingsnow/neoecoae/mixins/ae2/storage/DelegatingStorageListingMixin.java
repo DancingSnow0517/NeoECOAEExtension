@@ -18,9 +18,12 @@ public abstract class DelegatingStorageListingMixin implements StorageListingDel
 
     private MEStorage neoecoae$delegate() { return ((DelegatingMEInventoryAccessor)this).neoecoae$getDelegate(); }
 
-    @Override public long neoecoae$listingVersion() {
-        return ((Object)this).getClass() == DelegatingMEInventory.class && neoecoae$delegate() instanceof StorageListingVersion source
-            ? source.neoecoae$listingVersion() : UNKNOWN;
+    @Override
+    public long neoecoae$listingVersion() {
+        if (((Object) this).getClass() != DelegatingMEInventory.class) {
+            return UNKNOWN;
+        }
+        return StorageListingVersion.revision(neoecoae$delegate());
     }
 
     @Override public Object neoecoae$listingIdentity() {

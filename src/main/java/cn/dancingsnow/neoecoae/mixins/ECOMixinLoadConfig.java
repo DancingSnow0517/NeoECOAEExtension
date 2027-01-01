@@ -57,7 +57,9 @@ public final class ECOMixinLoadConfig implements IMixinConfigPlugin {
             return hasVersion("extendedae_plus", "1.6.4.2");
         }
         if (mixin.equals("extendedae.InfinityCellListingMixin")) return hasVersion("extendedae", "1.21-2.2.36-neoforge");
-        if (mixin.equals("thunderbolt.IndexedCellListingMixin")) return hasVersion("thunderbolt", "2.0.3", "2.0.4");
+        if (mixin.equals("thunderbolt.IndexedCellListingMixin")) {
+            return hasVersion("thunderbolt", "2.0.3", "2.0.4", "2.1.0");
+        }
         if (mixin.startsWith("ae2lt.") && (!hasVersion("ae2lt", "2.1.5") || !isModLoaded("thunderbolt"))) {
             return false;
         }
