@@ -383,6 +383,11 @@ public final class SeedFloors {
                 cancellation.checkpoint();
                 return BUDGET;
             }
+            // The solver can also report an inconclusive probe as a status instead of throwing.
+            if (!probe.status().proven()) {
+                cancellation.checkpoint();
+                return BUDGET;
+            }
             PlannerAmount minimum = UNKNOWN;
             if (probe.status() == CycleSolveStatus.SUCCESS) {
                 PlannerAmount taken = probe.exactRequiredSeed().getOrDefault(member, PlannerAmount.ZERO);
