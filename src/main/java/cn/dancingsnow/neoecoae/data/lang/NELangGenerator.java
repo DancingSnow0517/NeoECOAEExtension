@@ -168,6 +168,7 @@ public class NELangGenerator {
         provider.add("gui.neoecoae.processing.aggregate", "Bar: time-weighted progress of all associated machine cycles.");
         provider.add("gui.neoecoae.processing.progress_unavailable", "Machine cycle progress is not available yet; the progress track remains unfilled.");
         provider.add("gui.neoecoae.processing.awaiting_dispatch", "Waiting for this step to be dispatched; the progress track fills when its machine starts.");
+        provider.add("gui.neoecoae.processing.awaiting_output", "Waiting for output");
         provider.add("gui.neoecoae.processing.page", "Details %s / %s · Shift + wheel to change page");
         provider.add("gui.neoecoae.processing.recipe", "Recipe: %s");
         provider.add("gui.neoecoae.processing.reason", "Reason: %s");

@@ -764,11 +764,7 @@ public class ECOCraftingCPULogic extends cn.dancingsnow.neoecoae.api.me.ECOCraft
 
     public java.util.Map<AEKey, java.math.BigInteger> getExactPendingPreview() {
         if (job != null && job.exactOrder) {
-            var amounts = new java.util.HashMap<AEKey, PlannerAmount>();
-            job.tasks.forEach((pattern, progress) -> java.util.Arrays.stream(pattern.getOutputs()).forEach(output ->
-                amounts.merge(output.what(), progress.remainingQuantity().multiply(output.amount()), PlannerAmount::add)));
-            job.deferredEmitted.forEach((key, amount) -> amounts.merge(key, amount, PlannerAmount::add));
-            return cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory.toBigIntegers(amounts);
+            return cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory.toBigIntegers(job.pendingOutputQuantities());
         }
         return bigOrder.exactPendingPreview();
     }

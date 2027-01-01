@@ -160,7 +160,7 @@ public final class GregTechProcessingStatus implements ECOProcessingStatusReader
             addReason(reasons, access.neoecoae$getWaitingReason());
         }
         if (HAS_GTL) {
-            addReason(reasons, GTLProcessing.recipeFailure(logic));
+            addReason(reasons, GTLProcessing.recipeFailure(logic, duringCycle));
         }
         if (logic.machine instanceof IMultiController controller && !controller.isFormed()) {
             addReason(reasons, Component.translatable("gui.neoecoae.processing.unformed"));

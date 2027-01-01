@@ -13,6 +13,21 @@ import net.minecraft.network.chat.MutableComponent;
 final class ComputationProcessingTooltips {
     private ComputationProcessingTooltips() {}
 
+    /** The CPU can be waiting for output even when the provider exposes no machine cycle. */
+    static Component taskStatus(ComputationCpuItemEntry item) {
+        var progress = item.processing();
+        if (progress.machineCount() == 0 && progress.refreshing()) {
+            return Component.translatable("gui.neoecoae.processing.refreshing");
+        }
+        if (item.active().signum() > 0 && (progress.machineCount() == 0 || progress.state() == State.QUEUED)) {
+            return Component.translatable("gui.neoecoae.processing.awaiting_output");
+        }
+        if (progress.hasProgress() && progress.state() == State.RUNNING) {
+            return Component.literal(Math.round(progress.progress() * 100) + "%");
+        }
+        return Component.translatable("gui.neoecoae.processing.state." + progress.state().name().toLowerCase(Locale.ROOT));
+    }
+
     /** Include admission failures for pending items, even before their first successful dispatch. */
     static List<Row> rows(ComputationCpuItemEntry item) {
         return item.active().signum() > 0 || item.waitingForMachine() ? rows(item.processing()) : List.of();
@@ -26,7 +41,7 @@ final class ComputationProcessingTooltips {
         }
         var lines = describe(item.processing());
         if (!lines.isEmpty()) return lines;
-        return List.of(Component.translatable("gui.neoecoae.processing.progress_unavailable").withStyle(ChatFormatting.GRAY));
+        return List.of(taskStatus(item).copy().withStyle(ChatFormatting.GRAY));
     }
 
     static List<Component> describe(ECOProcessingProgress progress) {

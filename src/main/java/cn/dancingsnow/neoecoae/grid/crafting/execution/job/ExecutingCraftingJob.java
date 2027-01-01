@@ -19,6 +19,7 @@
 package cn.dancingsnow.neoecoae.grid.crafting.execution.job;
 
 import cn.dancingsnow.neoecoae.config.NEConfig;
+import cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory;
 import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 
 import java.util.HashMap;
@@ -75,6 +76,7 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
     private static final String NBT_FINAL_OUTPUT = "finalOutput";
     private static final String NBT_WAITING_FOR = "waitingFor";
     private static final String NBT_TIME_TRACKER = "timeTracker";
+    private static final String NBT_RAW_OUTPUT_WORK = "rawOutputWork";
     private static final String NBT_REMAINING_AMOUNT = "remainingAmount";
     private static final String NBT_TASKS = "tasks";
     private static final String NBT_SUSPENDED = "suspended";
@@ -207,14 +209,14 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
             waitingFor.insert(entry.getKey(), entry.getLongValue(), Actionable.MODULATE);
             timeTracker.addMaxItems(entry.getLongValue(), entry.getKey().getType());
         }
-        // Keep time estimates based on the plan's original output stacks, including scaled wrappers.
+        // Output stacks and delivery receipts already use the same raw units (e.g. mB).
+        // ElapsedTimeTracker converts both sides to display units when computing the ratio.
         for (var entry : plan.patternTimes().entrySet()) {
             if (importedTasks == null) {
                 tasks.computeIfAbsent(entry.getKey(), p -> new TaskProgress()).value += entry.getValue();
             }
             for (var output : entry.getKey().getOutputs()) {
-                var amount = NEMath.saturatingMultiply(output.amount(), entry.getValue());
-                amount = NEMath.saturatingMultiply(amount, output.what().getAmountPerUnit());
+                long amount = NEMath.saturatingMultiply(output.amount(), entry.getValue());
                 timeTracker.addMaxItems(amount, output.what().getType());
             }
         }
@@ -237,9 +239,12 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
             deferredStock.putAll(cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory.fromBigIntegers(exact.deferredStock()));
             deferredEmitted.putAll(cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory.fromBigIntegers(exact.deferredEmitted()));
             timeTracker.startExactWork();
-            exact.exactTasks().forEach((pattern, count) -> java.util.Arrays.stream(pattern.getOutputs()).forEach(output ->
-                timeTracker.addMaxItems(PlannerAmount.of(count).multiply(output.amount())
-                    .multiply(output.what().getAmountPerUnit()), output.what().getType())));
+            exact.exactTasks().forEach((pattern, count) -> {
+                var copies = PlannerAmount.of(count);
+                for (var output : pattern.getOutputs()) {
+                    timeTracker.addMaxItems(copies.multiply(output.amount()), output.what().getType());
+                }
+            });
             for (var entry : plan.emittedItems()) timeTracker.addMaxItems(
                 PlannerAmount.of(entry.getLongValue()), entry.getKey().getType());
             deferredEmitted.forEach((key, amount) -> timeTracker.addMaxItems(amount, key.getType()));
@@ -326,6 +331,18 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
         }
         this.executionPlan = restoredPlan;
         this.executionRuntime = restoredRuntime;
+        if (!data.getBoolean(NBT_RAW_OUTPUT_WORK) && !taskDefinitionLost && !executionMetadataLost) {
+            // Only legacy pattern totals were scaled. Emissions, returns and receipts were already raw,
+            // so dividing the entire saved counter would corrupt mixed orders.
+            var remaining = new ElapsedTimeTracker();
+            remaining.startExactWork();
+            pendingOutputQuantities().forEach((key, amount) -> remaining.addMaxItems(amount, key.getType()));
+            for (var entry : waitingFor.list) {
+                var key = entry.getKey();
+                remaining.addMaxItems(ECOExactInventory.quantity(waitingFor, key), key.getType());
+            }
+            timeTracker.replaceRemainingWork(remaining);
+        }
         if (restoredPlan != null) {
             restoredPlan.phases().forEach(phase -> seedKeys.addAll(phase.plannerInitialSeed().keySet()));
         }
@@ -418,20 +435,24 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
         return graphSuccess != null;
     }
 
+    public Map<AEKey, PlannerAmount> pendingOutputQuantities() {
+        var pending = new HashMap<AEKey, PlannerAmount>();
+        tasks.forEach((pattern, progress) -> {
+            var count = progress.remainingQuantity();
+            for (var output : pattern.getOutputs()) {
+                pending.merge(output.what(), count.multiply(output.amount()), PlannerAmount::add);
+            }
+        });
+        deferredEmitted.forEach((key, count) -> pending.merge(key, count, PlannerAmount::add));
+        return pending;
+    }
+
     public CraftingGraphProgress graphProgress(ListCraftingInventory inventory) {
         var graph = craftingGraph();
         boolean canceled = Boolean.FALSE.equals(graphSuccess) || link.isCanceled();
         boolean done = Boolean.TRUE.equals(graphSuccess) || link.isDone();
         if (canceled) return new CraftingGraphProgress(Set.of(), graphCompleted, graphAmounts, false, true);
-        Map<AEKey, PlannerAmount> pending = new HashMap<>();
-        if (!canceled && !done) {
-            tasks.forEach((pattern, progress) -> {
-                var count = progress.remainingQuantity();
-                for (var output : pattern.getOutputs()) pending.merge(output.what(), count.multiply(output.amount()),
-                    PlannerAmount::add);
-            });
-            deferredEmitted.forEach((key, count) -> pending.merge(key, count, PlannerAmount::add));
-        }
+        Map<AEKey, PlannerAmount> pending = done ? Map.of() : pendingOutputQuantities();
         Set<Integer> running = new HashSet<>();
         Map<Integer, CraftingGraphProgress.Amounts> amounts = new LinkedHashMap<>();
         for (var material : graph.nodes()) {
@@ -500,6 +521,7 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
         seedKeys.forEach(key -> seeds.add(key.toTagGeneric()));
         data.put("optimizationSeeds", seeds);
         data.put(NBT_TIME_TRACKER, timeTracker.writeToNBT());
+        data.putBoolean(NBT_RAW_OUTPUT_WORK, true);
 
         final ListTag list = new ListTag();
         for (var e : this.tasks.entrySet()) {

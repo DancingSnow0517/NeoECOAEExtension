@@ -1015,6 +1015,7 @@
   "gui.neoecoae.processing.association.job": "Matched by crafting job",
   "gui.neoecoae.processing.association.recipe": "Matched by destination and recipe; may be shared with other jobs",
   "gui.neoecoae.processing.awaiting_dispatch": "Waiting for this step to be dispatched; the progress track fills when its machine starts.",
+  "gui.neoecoae.processing.awaiting_output": "Waiting for output",
   "gui.neoecoae.processing.close": "Close",
   "gui.neoecoae.processing.context_hint": "Right-click to locate, highlight, open the machine or the pattern provider, or control this step",
   "gui.neoecoae.processing.coolant": "Insufficient coolant",

@@ -776,7 +776,7 @@ public final class ComputationCpuStatusPanel extends BindableValue<CompoundTag> 
                 DurationFormatUtils.formatDuration(estimatedRemainingMillis, GuiText.ETAFormat.getLocal()))
             : Component.translatable("gui.neoecoae.computation.status.time", elapsed);
         if (selected != null && selected.output() != null && !selected.status().equals("idle")) {
-            time.append(String.format(Locale.ROOT, "  %.1f%%", selected.progress() * 100));
+            time.append("  " + selected.progressText());
         }
         ComputationCpuSelector.fittedText(context, font,
             time.getString(),
@@ -909,12 +909,7 @@ public final class ComputationCpuStatusPanel extends BindableValue<CompoundTag> 
             : GuiText.Scheduled.text(entry.amount(entry.pending(), false));
         ComputationCpuSelector.fittedText(context, font, amount.getString(),
             x + 3, y + 9, ROW_WIDTH - 23, 0.5F, TEXT_LIGHT);
-        Component state = processing.machineCount() == 0
-            ? Component.translatable(processing.refreshing() ? "gui.neoecoae.processing.refreshing"
-                : "gui.neoecoae.processing.state.unavailable")
-            : processing.hasProgress() && processing.state() != ECOProcessingProgress.State.WAITING
-            ? Component.literal(Math.round(processing.progress() * 100) + "%")
-            : Component.translatable("gui.neoecoae.processing.state." + processing.state().name().toLowerCase(Locale.ROOT));
+        Component state = ComputationProcessingTooltips.taskStatus(entry);
         ComputationCpuSelector.fittedText(context, font, state.getString(), x + 3, y + 15, ROW_WIDTH - 23, 0.5F, TEXT_LIGHT);
     }
     /** AE2's status cell: green while crafting, yellow while scheduled, amounts beside the stack, no extra marks. */

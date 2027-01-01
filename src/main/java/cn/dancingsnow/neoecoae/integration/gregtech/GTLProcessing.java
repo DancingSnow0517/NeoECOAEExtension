@@ -58,8 +58,17 @@ final class GTLProcessing {
         return logic instanceof IRecipeStatus status ? failure(status.getWorkingStatus()) : null;
     }
 
-    static @Nullable Component recipeFailure(RecipeLogic logic) {
-        return logic instanceof IRecipeStatus status ? failure(status.getRecipeStatus()) : null;
+    static @Nullable Component recipeFailure(RecipeLogic logic, boolean duringCycle) {
+        if (!(logic instanceof IRecipeStatus status)) {
+            return null;
+        }
+        var result = status.getRecipeStatus();
+        // An idle GTL machine also reports FAIL_FIND after consuming the last batch.
+        // Its empty recipe search says nothing about the next batch of this order.
+        if (!duringCycle && result == RecipeResult.FAIL_FIND) {
+            return null;
+        }
+        return failure(result);
     }
 
     private static @Nullable Component failure(@Nullable RecipeResult result) {

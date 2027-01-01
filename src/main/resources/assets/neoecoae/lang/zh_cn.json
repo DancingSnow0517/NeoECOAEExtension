@@ -1603,6 +1603,7 @@
   "gui.neoecoae.processing.loading_details": "正在读取机器明细……",
   "gui.neoecoae.processing.progress_unavailable": "当前尚无可用的机器周期进度，进度槽暂不填充。",
   "gui.neoecoae.processing.awaiting_dispatch": "等待该步骤投料，机器开始加工后更新进度槽。",
+  "gui.neoecoae.processing.awaiting_output": "等待产物返回",
   "gui.neoecoae.processing.page": "明细 %s / %s 页 · Shift + 滚轮翻页",
   "gui.neoecoae.processing.recipe": "配方：%s",
   "gui.neoecoae.processing.parallel": "实际并行：%s",

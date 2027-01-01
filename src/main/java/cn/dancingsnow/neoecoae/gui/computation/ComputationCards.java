@@ -45,15 +45,16 @@ final class ComputationCards {
                 : ButtonToolTips.CpuSelectionModeAutomationOnly.text(), Component.empty(), CraftingTooltipCard.MUTED);
         }
         if (entry.output() != null) {
+            var percent = Component.literal(entry.progressText());
             card.divider()
                 .row(null, CraftingTooltipCard.MUTED, entry.output().getDisplayName(),
-                    Component.literal(Math.round(entry.progress() * 100.0F) + "%"), CraftingTooltipCard.CYAN)
+                    percent, CraftingTooltipCard.CYAN)
                 .bar(entry.progress(), CraftingTooltipCard.CYAN)
                 .text(Component.translatable("gui.neoecoae.cpu.remaining", entry.amount(entry.remaining(), exact)),
                     Component.empty(), CraftingTooltipCard.PRIMARY)
                 .text(Component.translatable("gui.neoecoae.big_order.requested", entry.amount(entry.requested(), exact)),
                     Component.empty(), CraftingTooltipCard.PRIMARY)
-                .text(ButtonToolTips.CpuStatusCraftedIn.text(Tooltips.ofPercent(entry.progress()),
+                .text(ButtonToolTips.CpuStatusCraftedIn.text(percent,
                     Tooltips.ofDuration(entry.elapsed(), TimeUnit.NANOSECONDS)), Component.empty(), CraftingTooltipCard.MUTED);
         }
         if (!exact) card.divider().hint(Glyph.INFO, Component.translatable(CARD + "hold_shift"));
@@ -99,8 +100,7 @@ final class ComputationCards {
         }
         var machines = ComputationProcessingTooltips.rows(item);
         if (item.active().signum() > 0 && machines.isEmpty()) {
-            card.row(null, CraftingTooltipCard.MUTED, Component.translatable(CARD + "cycle_progress"),
-                Component.translatable(CARD + "unavailable"), CraftingTooltipCard.MUTED);
+            card.text(ComputationProcessingTooltips.taskStatus(item), Component.empty(), CraftingTooltipCard.MUTED);
         } else if (item.active().signum() <= 0 && machines.isEmpty() && item.pending().signum() > 0 && !item.stepStopped()) {
             card.text(Component.translatable("gui.neoecoae.processing.awaiting_dispatch"), Component.empty(),
                 CraftingTooltipCard.MUTED);

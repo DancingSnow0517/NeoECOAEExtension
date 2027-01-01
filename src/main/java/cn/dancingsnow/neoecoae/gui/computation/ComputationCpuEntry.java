@@ -16,6 +16,7 @@ import cn.dancingsnow.neoecoae.gui.common.HostText;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.math.RoundingMode;
+import java.util.Locale;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -25,6 +26,15 @@ import org.jetbrains.annotations.Nullable;
 record ComputationCpuEntry(int serial, String name, @Nullable AEKey output,
         BigInteger requested, BigInteger remaining, float progress, long elapsed,
         long storage, int parallel, CpuSelectionMode mode, @Nullable ResourceLocation overlay, String status) {
+    String progressText() {
+        // A single outstanding output can be smaller than the precision of the progress float.
+        float percent = progress * 100;
+        if (remaining.signum() > 0 && percent >= 99.95F) {
+            return ">99.9%";
+        }
+        return String.format(Locale.ROOT, "%.1f%%", percent);
+    }
+
     String amount(BigInteger value, boolean full) {
         int unit = output == null ? 1 : Math.max(1, output.getAmountPerUnit());
         String number = full ? DisplayNumbers.grouped(new BigDecimal(value)
