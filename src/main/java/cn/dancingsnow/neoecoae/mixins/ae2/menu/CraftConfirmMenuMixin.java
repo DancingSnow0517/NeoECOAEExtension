@@ -28,6 +28,7 @@ import cn.dancingsnow.neoecoae.api.me.planning.ECOPlannerOptions;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationSystemBlockEntity;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.external.ECOExternalCpuSupport;
+import cn.dancingsnow.neoecoae.integration.gregtech.GTLCraftingReservation;
 import cn.dancingsnow.neoecoae.integration.thunderbolt.ThunderboltApi;
 import cn.dancingsnow.neoecoae.command.CraftingPlanExport;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.ECOPlanningService;
@@ -180,8 +181,9 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
         if (displayed != result) {
             result = displayed;
             neoecoae$applyPlannerDiagnostics(result);
-            plan = neoecoae$recheckStoredAmounts(getGrid(), getActionSrc(),
-                CraftingPlanSummary.fromJob(getGrid(), getActionSrc(), result));
+            var grid = getGrid();
+            var source = getActionSrc();
+            plan = neoecoae$recheckStoredAmounts(grid, source, result, CraftingPlanSummary.fromJob(grid, source, result));
         }
         return true;
     }
@@ -438,6 +440,18 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
                 appeng.crafting.execution.CraftingSubmitResult.INCOMPLETE_PLAN);
             return;
         }
+        // Exact orders bypass GTL's redirect of AE2's submitJob, including its reservation scope.
+        GTLCraftingReservation.withOwner(menu, result, getGrid(),
+                () -> neoecoae$submitBigOrder(menu, exact, forced, deferSupply));
+    }
+
+    @Unique
+    private void neoecoae$submitBigOrder(
+            CraftConfirmMenu menu,
+            ECOPlanningResult exact,
+            boolean forced,
+            boolean deferSupply
+    ) {
         var external = cn.dancingsnow.neoecoae.api.me.ECOExternalCrafting.bigOrderAdapter(selectedCpu);
         if (deferSupply && (!forced || exact != neoecoae$supplyRetryPlan || external != null)) {
             neoecoae$rejectPreview("plan_changed");
@@ -1035,7 +1049,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
         }
         // Only an ECO plan may be re-described with AE2 stored/missing semantics. A foreign plan keeps the summary
         // its own planner published, so this wrap operation is order-independent against other projection mixins.
-        return neoecoae$ownsPlan(job) ? neoecoae$recheckStoredAmounts(grid, source, summary) : summary;
+        return neoecoae$ownsPlan(job) ? neoecoae$recheckStoredAmounts(grid, source, job, summary) : summary;
     }
 
     /**
@@ -1044,8 +1058,23 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
      * current availability and must not permanently disable Start when ingredients arrive later.
      */
     @Unique
-    private static CraftingPlanSummary neoecoae$recheckStoredAmounts(
-            IGrid grid, IActionSource source, CraftingPlanSummary summary) {
+    private CraftingPlanSummary neoecoae$recheckStoredAmounts(
+            IGrid grid,
+            IActionSource source,
+            ICraftingPlan checkedPlan,
+            CraftingPlanSummary summary
+    ) {
+        // The ordinary submitJob acquires GTL's owner context later, after this simulation.
+        var menu = (CraftConfirmMenu) (Object) this;
+        GTLCraftingReservation.withOwner(menu, checkedPlan, grid,
+                () -> neoecoae$refreshStoredAmounts(grid, source, summary));
+        return summary;
+    }
+
+    @Unique
+    private static void neoecoae$refreshStoredAmounts(
+            IGrid grid, IActionSource source, CraftingPlanSummary summary
+    ) {
         var storage = grid.getStorageService().getInventory();
         var entries = new ArrayList<CraftingPlanSummaryEntry>(summary.getEntries().size());
 
@@ -1068,7 +1097,6 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
 
         Collections.sort(entries);
         ((CraftingPlanSummaryAccessor) (Object) summary).neoecoae$setEntries(entries);
-        return summary;
     }
 
     @Inject(method = {"broadcastChanges()V", "m_38946_()V"}, at = @At("TAIL"))
@@ -1154,7 +1182,7 @@ public class CraftConfirmMenuMixin implements ECOCraftConfirmMenuMode, CraftConf
         CraftingPlanSummary current = plan != null
             ? plan
             : CraftingPlanSummary.fromJob(grid, source, result);
-        CraftingPlanSummary refreshed = neoecoae$recheckStoredAmounts(grid, source, current);
+        var refreshed = neoecoae$recheckStoredAmounts(grid, source, result, current);
         plan = refreshed;
         var missing = refreshed.getEntries().stream().filter(entry -> entry.getMissingAmount() > 0L)
             .findFirst().orElse(null);
