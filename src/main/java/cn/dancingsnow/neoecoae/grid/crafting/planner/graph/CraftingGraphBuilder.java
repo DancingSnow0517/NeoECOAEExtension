@@ -39,6 +39,6 @@ public final class CraftingGraphBuilder {
                 }
             }
         }
-        return new CraftingDependencyGraph(network.goal(), nodes, edges);
+        return new CraftingDependencyGraph(network.goal(), nodes, edges, network.fastProducers());
     }
 }

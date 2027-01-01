@@ -40,7 +40,6 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolveResul
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolveStatus;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolver;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.proof.MaterialBalanceProof;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.proof.RouteAvailabilityProof;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.proof.RouteQuantityProof;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.proof.SeedFloors;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.route.ActiveRouteSelector;
@@ -108,24 +107,13 @@ public final class ComponentPlanner {
     private final AcyclicCraftingSolver acyclicSolver;
     private final CycleSolver cycleSolver;
     private final ActiveRouteSelector activeRouteSelector;
-    private final int maxRouteAttempts;
     /** Alternative producer routes get at most 1/N of the session's configured work and time. */
     private static final long ALTERNATIVE_ROUTE_SHARE = 5L;
 
     public ComponentPlanner(AcyclicCraftingSolver acyclicSolver, CycleSolver cycleSolver) {
-        this(acyclicSolver, cycleSolver, 0);
-    }
-
-    /** Package-visible budget override for deterministic route-search tests. */
-    ComponentPlanner(AcyclicCraftingSolver acyclicSolver, CycleSolver cycleSolver, int maxRouteAttempts) {
-        if (maxRouteAttempts < 0) {
-            throw new IllegalArgumentException("Route attempt budget must not be negative");
-        }
-
         this.acyclicSolver = acyclicSolver;
         this.cycleSolver = cycleSolver;
         this.activeRouteSelector = new ActiveRouteSelector();
-        this.maxRouteAttempts = maxRouteAttempts;
     }
 
     /** Keep the fixed route unless the alternate passes execution validation. */
@@ -1757,7 +1745,7 @@ public final class ComponentPlanner {
 
             // Keep the preferred fast path and its tie order. Only recover an unaccepted route.
             boolean acyclic = universe.cycles().isEmpty();
-            if (!executable && maxRouteAttempts == 0 && !ignorePatternSubstitutions && seeds == SeedFloors.NONE
+            if (!executable && !ignorePatternSubstitutions && seeds == SeedFloors.NONE
                     && network.multiplePaths() && (acyclic || cyclePlanningEnabled)) {
                 var allocation = new JointRouteOptimizer();
                 var candidate = allocation.firstPlan(
@@ -1775,7 +1763,11 @@ public final class ComponentPlanner {
 
             // Preserve the completed route's material report if this proof itself exhausts the session.
             // It runs before the heavyweight joint model and whole-route alternatives.
-            if (!executable && RouteAvailabilityProof.goalUnreachable(network, owned, cancellation)) {
+            if (!executable && supply == null) {
+                // The presence and quantity proofs share the same network and full stock, including reserved seeds.
+                supply = RouteQuantityProof.prepare(network, owned, cancellation);
+            }
+            if (!executable && supply != null && supply.goalUnreachable(cancellation)) {
                 preferred.trace().addDiagnostic(
                         new PlannerDiagnostic(
                                 PlannerDiagnostic.Code.ROUTE_PROVEN_UNREACHABLE,
@@ -1786,11 +1778,8 @@ public final class ComponentPlanner {
                 return preferred;
             }
 
-            if (!executable && supply == null) {
-                supply = RouteQuantityProof.prepareBounded(network, owned, cancellation);
-                var bound = supply == null
-                        ? null
-                        : supply.insufficientOutput(amount, acyclicOrder(universe), cancellation);
+            if (!executable && supply != null && assessment == null) {
+                var bound = supply.insufficientOutput(amount, acyclicOrder(universe), cancellation);
                 if (bound != null) {
                     reportQuantityBound(preferred, supply, bound, amount);
                     return preferred;
@@ -1859,7 +1848,7 @@ public final class ComponentPlanner {
                 }
             }
 
-            if (maxRouteAttempts == 0 && (!executable || !atFiringMinimum(preferred, minimumFirings))) {
+            if (!executable || !atFiringMinimum(preferred, minimumFirings)) {
                 var joint = new JointRouteOptimizer();
                 // Retain the preferred report for diagnostics. Only an accepted plan can constrain recovery.
                 var incumbent = executable ? preferred : null;
@@ -2002,18 +1991,6 @@ public final class ComponentPlanner {
             Map<AEKey, Integer> choices;
 
             while ((choices = routes.next(cancellation)) != null) {
-                if (maxRouteAttempts > 0 && attempts >= maxRouteAttempts) {
-                    best.trace().addDiagnostic(
-                            new PlannerDiagnostic(
-                                    PlannerDiagnostic.Code.ROUTE_SEARCH_BUDGET_EXHAUSTED,
-                                    "Producer route search stopped after " + attempts
-                                            + " attempts; unvisited combinations may still be feasible"
-                            )
-                    );
-
-                    return incompleteSearch(best);
-                }
-
                 attempts++;
                 long graphStarted = ECOPlanningStageLogger.start();
                 ActiveRouteSelector.Selection candidate = activeRouteSelector.selectWithChoices(
@@ -2306,7 +2283,6 @@ public final class ComponentPlanner {
                 if (accepted
                         || result.completeCandidate()
                         || result.state().orderedProducerShortage
-                        || (maxRouteAttempts > 0 && attempts >= maxRouteAttempts)
                         || !resolver.advanceAfterFailure(trial, result.state(), choices)) {
                     ECOPlanningStageLogger.finish(
                             "material_route",
