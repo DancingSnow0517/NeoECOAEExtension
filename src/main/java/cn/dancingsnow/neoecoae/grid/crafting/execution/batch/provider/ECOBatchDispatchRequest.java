@@ -9,7 +9,6 @@ import net.minecraft.world.level.Level;
 /** Provider-facing request for exactly one materialized batch. */
 public record ECOBatchDispatchRequest(
         ECOPatternIdentity identity,
-        ECOBatchExecutionView executionView,
         KeyCounter[] inputCounters,
         KeyCounter outputCounter,
         KeyCounter remainderCounter,
@@ -18,7 +17,6 @@ public record ECOBatchDispatchRequest(
         UUID jobId) {
     public ECOBatchDispatchRequest {
         Objects.requireNonNull(identity, "identity");
-        Objects.requireNonNull(executionView, "executionView");
         Objects.requireNonNull(inputCounters, "inputCounters");
         Objects.requireNonNull(outputCounter, "outputCounter");
         Objects.requireNonNull(remainderCounter, "remainderCounter");

@@ -39,8 +39,4 @@ public record ECOExecutionContract(UUID planningId, PlanIdentity.Signature planS
         return mode == ExecutionMode.PHASED_DAG || mode == ExecutionMode.ORDERED_CYCLE
             || mode == ExecutionMode.DYNAMIC_CYCLE;
     }
-
-    public static ECOExecutionContract nativeContract(UUID planningId, PlanIdentity.Signature signature) {
-        return new ECOExecutionContract(planningId, signature, ExecutionMode.NATIVE, null, null);
-    }
 }

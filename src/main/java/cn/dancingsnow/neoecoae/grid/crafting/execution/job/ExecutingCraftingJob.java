@@ -25,9 +25,10 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.ae2.ECOExactCraftingPlan;
 import cn.dancingsnow.neoecoae.integration.ae2.keyreuse.ECOKeyFactory;
 import cn.dancingsnow.neoecoae.integration.extendedaeplus.ECOExternalPatternNormalization;
 
+import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.ArrayDeque;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -82,8 +83,6 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
         Map<IPatternDetails, Object> legacyTasks = (Map) tasks;
         super.tasks = legacyTasks;
     }
-    @Nullable
-    ECOExecutionPlan executionPlan;
     @Nullable
     public ECOExecutionRuntime executionRuntime;
     @Nullable
@@ -197,8 +196,9 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
             });
         }
 
-        this.executionPlan = executionPlan;
-        if (executionPlan != null) executionPlan.phases().forEach(phase -> seedKeys.addAll(phase.initialSeed().keySet()));
+        if (executionPlan != null) {
+            executionPlan.phases().forEach(phase -> seedKeys.addAll(phase.plannerInitialSeed().keySet()));
+        }
         if (plan instanceof ECOExactCraftingPlan exact) {
             exactOrder = true;
             exact.exactTasks().forEach((pattern, count) -> tasks.get(pattern).setExact(count, count));
@@ -212,12 +212,9 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
                 PlannerAmount.of(entry.getLongValue()), entry.getKey().getType());
             deferredEmitted.forEach((key, amount) -> timeTracker.addMaxItems(amount, key.getType()));
         }
-        if (executionPlan == null) {
-            this.executionRuntime = null;
-        } else {
-            Map<Integer, IPatternDetails> boundPatterns = bindExecutionPatterns(executionPlan);
-            this.executionRuntime = new ECOExecutionRuntime(executionPlan, boundPatterns,
-                bindExecutionProgress(executionPlan, boundPatterns));
+        if (executionPlan != null) {
+            var bound = bindExecutionTasks(executionPlan, true);
+            this.executionRuntime = new ECOExecutionRuntime(executionPlan, bound.patterns(), bound.progress());
         }
         this.link = link;
         this.playerId = playerId;
@@ -273,28 +270,29 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
         exactOrder = data.getBoolean("exactOrder");
         readDeferred(data, "deferredStock", deferredStock, registries);
         readDeferred(data, "deferredEmitted", deferredEmitted, registries);
-        ECOExecutionRuntime restoredRuntime = null;
         boolean executionMetadataLost = data.getBoolean(NBT_EXECUTION_PERSISTENCE_FAILED)
             || exactOrder && taskDefinitionLost;
         if (data.contains(NBT_EXECUTION_PLAN)) {
             try {
                 restoredPlan = ECOExecutionPlanNbtCodec.decode(
                     data.getCompound(NBT_EXECUTION_PLAN), registries, cpu, this.finalOutput);
-                Map<Integer, IPatternDetails> boundPatterns = bindExecutionPatterns(restoredPlan, false);
-                TaskProgress[] boundProgress = bindExecutionProgress(restoredPlan, boundPatterns);
+                var bound = bindExecutionTasks(restoredPlan, false);
                 if (data.contains(NBT_EXECUTION_RUNTIME)) {
-                    restoredRuntime = ECOExecutionRuntime.fromNBT(restoredPlan, boundPatterns,
-                        boundProgress, data.getCompound(NBT_EXECUTION_RUNTIME), registries);
+                    this.executionRuntime = ECOExecutionRuntime.fromNBT(
+                            restoredPlan, bound.patterns(), bound.progress(),
+                            data.getCompound(NBT_EXECUTION_RUNTIME), registries
+                    );
                 } else {
-                    restoredRuntime = new ECOExecutionRuntime(restoredPlan, boundPatterns, boundProgress);
+                    this.executionRuntime = new ECOExecutionRuntime(restoredPlan, bound.patterns(), bound.progress());
                 }
             } catch (RuntimeException failure) {
                 executionMetadataLost = true;
             }
         }
-        this.executionPlan = restoredPlan;
-        this.executionRuntime = restoredRuntime;
-        if (restoredPlan != null) restoredPlan.phases().forEach(phase -> seedKeys.addAll(phase.initialSeed().keySet()));
+        // Keep the decoded seed keys even if binding or runtime restoration failed.
+        if (restoredPlan != null) {
+            restoredPlan.phases().forEach(phase -> seedKeys.addAll(phase.plannerInitialSeed().keySet()));
+        }
         for (var tag : data.getList("optimizationSeedKeys", Tag.TAG_COMPOUND)) {
             var key = ECOKeyFactory.fromTagGeneric(registries, (CompoundTag) tag);
             if (key != null) seedKeys.add(key);
@@ -307,63 +305,42 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
         }
     }
 
-    private Map<Integer, IPatternDetails> bindExecutionPatterns(ECOExecutionPlan plan) {
-        return bindExecutionPatterns(plan, true);
-    }
+    private record BoundTasks(IPatternDetails[] patterns, TaskProgress[] progress) {}
 
-    private Map<Integer, IPatternDetails> bindExecutionPatterns(ECOExecutionPlan plan, boolean validateTotals) {
-        Map<Integer, IPatternDetails> result = new HashMap<>();
-        // AE2 may reconstruct equivalent pattern-detail wrappers while building the execution
-        // plan. The old implementation searched every live task for every execution task and
-        // recomputed the structural identity on each comparison (O(n^2)). Large cyclic plans
-        // made this synchronous submission step visible to the server tick. Build the identity
-        // index once and consume one live pattern per execution task instead.
-        Map<PlanIdentity.PatternIdentity, ArrayDeque<IPatternDetails>> candidates = new HashMap<>();
-        Map<IPatternDetails, ArrayDeque<IPatternDetails>> objectCandidates = new java.util.IdentityHashMap<>();
-        for (IPatternDetails candidate : tasks.keySet()) {
+    private BoundTasks bindExecutionTasks(ECOExecutionPlan plan, boolean validateTotals) {
+        // AE2 can rebuild wrappers. Match equivalent candidates in task-map order before checking counts.
+        var candidates = new HashMap<PlanIdentity.PatternIdentity, ArrayDeque<IPatternDetails>>();
+        var objectCandidates = new IdentityHashMap<IPatternDetails, ArrayDeque<IPatternDetails>>();
+        for (var candidate : tasks.keySet()) {
             var identity = PlanIdentity.patternIdentityFor(candidate);
             if (identity != null) {
-                candidates.computeIfAbsent(identity, ignored -> new ArrayDeque<>()).addLast(candidate);
+                candidates.computeIfAbsent(identity, ignored -> new ArrayDeque<>(1)).addLast(candidate);
             } else {
-                objectCandidates.computeIfAbsent(candidate, ignored -> new ArrayDeque<>()).addLast(candidate);
+                objectCandidates.computeIfAbsent(candidate, ignored -> new ArrayDeque<>(1)).addLast(candidate);
             }
         }
+
+        var patterns = new IPatternDetails[plan.tasks().size()];
+        var progress = new TaskProgress[patterns.length];
         for (var task : plan.tasks()) {
-            IPatternDetails match = null;
             var identity = PlanIdentity.patternIdentityFor(task.pattern());
-            if (identity != null) {
-                var matches = candidates.get(identity);
-                if (matches != null) match = matches.pollFirst();
-            } else {
-                var matches = objectCandidates.get(task.pattern());
-                if (matches != null) match = matches.pollFirst();
-            }
+            var matches = identity != null ? candidates.get(identity) : objectCandidates.get(task.pattern());
+            var match = matches == null ? null : matches.pollFirst();
             if (match == null) {
                 throw new IllegalArgumentException("Execution plan task is absent from submitted plan: " + task.id());
             }
-            TaskProgress progress = tasks.get(match);
-            if (progress == null || progress.remainingQuantity().signum() < 0
-                    || progress.remainingQuantity().compareTo(task.plannerTotalCount()) > 0
-                    || (validateTotals && !progress.remainingQuantity().equals(task.plannerTotalCount()))) {
+
+            var liveProgress = tasks.get(match);
+            PlannerAmount remaining = liveProgress == null ? null : liveProgress.remainingQuantity();
+            if (remaining == null || remaining.signum() < 0
+                    || remaining.compareTo(task.plannerTotalCount()) > 0
+                    || (validateTotals && !remaining.equals(task.plannerTotalCount()))) {
                 throw new IllegalArgumentException("Execution plan count does not match submitted task: " + task.id());
             }
-            result.put(task.id(), match);
+            patterns[task.id()] = match;
+            progress[task.id()] = liveProgress;
         }
-        return result;
-    }
-
-    private TaskProgress[] bindExecutionProgress(ECOExecutionPlan plan,
-            Map<Integer, IPatternDetails> boundPatterns) {
-        TaskProgress[] result = new TaskProgress[plan.tasks().size()];
-        for (var task : plan.tasks()) {
-            IPatternDetails pattern = boundPatterns.get(task.id());
-            TaskProgress progress = tasks.get(pattern);
-            if (progress == null) {
-                throw new IllegalArgumentException("Execution plan task has no live progress: " + task.id());
-            }
-            result[task.id()] = progress;
-        }
-        return result;
+        return new BoundTasks(patterns, progress);
     }
 
     /** The original graph stays stable as tasks dispatch, finish and disappear from the execution ledger. */
@@ -502,12 +479,13 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
         } else {
             data.putString(NBT_PERMANENT_EXECUTION_ERROR, permanentExecutionError);
         }
-        if (executionPlan != null && executionRuntime != null) {
+        var runtime = executionRuntime;
+        if (runtime != null) {
             try {
-                data.put(NBT_EXECUTION_PLAN, ECOExecutionPlanNbtCodec.encode(executionPlan, registries));
-                CompoundTag runtime = new CompoundTag();
-                executionRuntime.writeToNBT(runtime, registries);
-                data.put(NBT_EXECUTION_RUNTIME, runtime);
+                data.put(NBT_EXECUTION_PLAN, ECOExecutionPlanNbtCodec.encode(runtime.plan(), registries));
+                var runtimeTag = new CompoundTag();
+                runtime.writeToNBT(runtimeTag, registries);
+                data.put(NBT_EXECUTION_RUNTIME, runtimeTag);
             } catch (RuntimeException failure) {
                 // A phased job must never be restored as a native unordered job when a pattern definition cannot
                 // be encoded. The read path turns this marker into a suspended job instead.
@@ -533,7 +511,6 @@ public class ExecutingCraftingJob extends cn.dancingsnow.neoecoae.api.me.Executi
         timeTracker.replaceRemainingWork(prepared.timeTracker);
         tasks.clear();
         tasks.putAll(prepared.tasks);
-        executionPlan = prepared.executionPlan;
         executionRuntime = prepared.executionRuntime;
         growthBarrier = null;
         seedKeys.addAll(prepared.seedKeys);

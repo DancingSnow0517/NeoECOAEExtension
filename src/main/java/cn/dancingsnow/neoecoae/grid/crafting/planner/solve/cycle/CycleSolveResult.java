@@ -53,14 +53,6 @@ public record CycleSolveResult(
         executionCountKnowledge = executionCountKnowledge == null ? ExecutionCountKnowledge.UNKNOWN
             : executionCountKnowledge;
 
-
-
-
-
-
-
-
-
         RepeatLayout.plannerMultipliers(executionPlan);
 
         exactStartupCandidates = exactStartupCandidates == null ? List.of() : exactStartupCandidates;
@@ -162,15 +154,6 @@ public record CycleSolveResult(
         return failure(status, List.of(new CycleSolveDiagnostic(code, message)), CycleSolveMetrics.NONE);
     }
 
-    public static CycleSolveResult cancelled() {
-        return failure(CycleSolveStatus.CANCELLED, CycleSolveDiagnostic.Code.CANCELLED,
-            "Cycle solving was cancelled");
-    }
-
-    public static CycleSolveResult notImplemented(String message) {
-        return failure(CycleSolveStatus.NOT_IMPLEMENTED, CycleSolveDiagnostic.Code.NOT_IMPLEMENTED, message);
-    }
-
     /** Pure annotation: same answer, extra explanation. Used to record why a fast path stepped aside. */
     public CycleSolveResult withAdditionalDiagnostics(List<CycleSolveDiagnostic> extra) {
         if (extra.isEmpty()) return this;
@@ -237,6 +220,10 @@ public record CycleSolveResult(
         Map<K, PlannerAmount> result = new LinkedHashMap<>();
         values.forEach((key, amount) -> result.put(key, PlannerAmount.of(amount)));
         return result;
+    }
+
+    public boolean hasPositiveFirings() {
+        return exactPatternTimes.values().stream().anyMatch(count -> count.signum() > 0);
     }
 
     public boolean hasExactExecutionCounts() {

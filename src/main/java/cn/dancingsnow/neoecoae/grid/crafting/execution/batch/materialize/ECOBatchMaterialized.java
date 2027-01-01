@@ -1,44 +1,23 @@
 package cn.dancingsnow.neoecoae.grid.crafting.execution.batch.materialize;
 
-import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.ECOPatternIdentity;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.provider.ECOBatchExecutionView;
-import appeng.api.crafting.IPatternDetails;
-import appeng.api.stacks.KeyCounter;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.provider.ECOBatchDispatchRequest;
 import java.util.Objects;
 
 /** One-shot materialized dispatch attempt. It cannot be reused after commit or rollback. */
 public final class ECOBatchMaterialized {
-    private final ECOPatternIdentity identity;
-    private final IPatternDetails originalPattern;
-    private final long craftCount;
-    private final KeyCounter[] inputCounters;
-    private final KeyCounter outputCounter;
-    private final KeyCounter remainderCounter;
+    private final ECOBatchDispatchRequest request;
     private final ECOBatchInputLease inputLease;
-    private final ECOBatchExecutionView executionView;
     private boolean settled;
 
-    public ECOBatchMaterialized(ECOPatternIdentity identity, long craftCount, KeyCounter[] inputCounters,
-            KeyCounter outputCounter, KeyCounter remainderCounter, ECOBatchInputLease inputLease,
-            ECOBatchExecutionView executionView) {
-        this.identity = Objects.requireNonNull(identity, "identity");
-        this.originalPattern = identity.originalPattern();
-        this.craftCount = craftCount;
-        this.inputCounters = inputCounters;
-        this.outputCounter = outputCounter;
-        this.remainderCounter = remainderCounter;
+    ECOBatchMaterialized(ECOBatchDispatchRequest request, ECOBatchInputLease inputLease) {
+        this.request = Objects.requireNonNull(request, "request");
         this.inputLease = Objects.requireNonNull(inputLease, "inputLease");
-        this.executionView = Objects.requireNonNull(executionView, "executionView");
     }
 
-    public ECOPatternIdentity identity() { return identity; }
-    public IPatternDetails originalPattern() { return originalPattern; }
-    public long craftCount() { return craftCount; }
-    public KeyCounter[] inputCounters() { ensureOpen(); return inputCounters; }
-    public KeyCounter outputCounter() { ensureOpen(); return outputCounter; }
-    public KeyCounter remainderCounter() { ensureOpen(); return remainderCounter; }
-    public ECOBatchInputLease inputLease() { ensureOpen(); return inputLease; }
-    public ECOBatchExecutionView executionView() { ensureOpen(); return executionView; }
+    public ECOBatchDispatchRequest request() {
+        ensureOpen();
+        return request;
+    }
 
     public void commit() {
         ensureOpen();
@@ -48,17 +27,21 @@ public final class ECOBatchMaterialized {
 
     public void commitLinear(long accepted) {
         ensureOpen();
-        inputLease.commitLinear(accepted, craftCount);
+        inputLease.commitLinear(accepted, request.craftCount());
         settled = true;
     }
 
     public void rollback() {
-        if (settled) return;
+        if (settled) {
+            return;
+        }
         inputLease.rollback();
         settled = true;
     }
 
     private void ensureOpen() {
-        if (settled) throw new IllegalStateException("Materialized batch is already settled");
+        if (settled) {
+            throw new IllegalStateException("Materialized batch is already settled");
+        }
     }
 }

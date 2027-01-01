@@ -8,11 +8,9 @@ import com.y271727uy.computatio.api.amount.PlannerAmount;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
-import appeng.api.stacks.KeyCounter;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOCancellation;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledNetwork;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.graph.component.CycleComponent;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleSolveResult;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.graph.CraftingGraphBuilder;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CycleExternalDemandStatus;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.PlanningStatus;
@@ -89,38 +87,6 @@ public final class ExternalDemandPlanner {
     };
 
     public ExternalDemandPlanner(AcyclicCraftingSolver acyclicSolver) { this.acyclicSolver = acyclicSolver; }
-
-    Outcome solve(CompiledNetwork network, CycleComponent cycle, CycleSolveResult cycleResult,
-            KeyCounter inventory, SolveState base, Map<AEKey, Long> additionalCycleReservations,
-            Set<AEKey> delegatedCycleInputs, ECOCancellation cancellation) throws InterruptedException {
-        return solve(network, cycle, cycleResult, inventory, base, additionalCycleReservations,
-            delegatedCycleInputs, false, cancellation);
-    }
-
-    Outcome solve(CompiledNetwork network, CycleComponent cycle, CycleSolveResult cycleResult,
-            KeyCounter inventory, SolveState base, Map<AEKey, Long> additionalCycleReservations,
-            Set<AEKey> delegatedCycleInputs, boolean ignorePatternSubstitutions,
-            ECOCancellation cancellation) throws InterruptedException {
-        return solveExactDemands(network, cycle, cycleResult.positiveExactExternalDemand(),
-            PlannerInventorySnapshot.of(inventory, base.stored.unboundedKeys()), base,
-            exact(additionalCycleReservations), delegatedCycleInputs, ignorePatternSubstitutions, cancellation);
-    }
-
-    Outcome solveDemands(CompiledNetwork network, CycleComponent cycle, Map<AEKey, Long> demands,
-            KeyCounter inventory, SolveState base, Map<AEKey, Long> additionalCycleReservations,
-            Set<AEKey> delegatedCycleInputs, ECOCancellation cancellation) throws InterruptedException {
-        return solveDemands(network, cycle, demands, inventory, base, additionalCycleReservations,
-            delegatedCycleInputs, false, cancellation);
-    }
-
-    Outcome solveDemands(CompiledNetwork network, CycleComponent cycle, Map<AEKey, Long> demands,
-            KeyCounter inventory, SolveState base, Map<AEKey, Long> additionalCycleReservations,
-            Set<AEKey> delegatedCycleInputs, boolean ignorePatternSubstitutions,
-            ECOCancellation cancellation) throws InterruptedException {
-        return solveExactDemands(network, cycle, exact(demands),
-            PlannerInventorySnapshot.of(inventory, base.stored.unboundedKeys()), base,
-            exact(additionalCycleReservations), delegatedCycleInputs, ignorePatternSubstitutions, cancellation);
-    }
 
     public Outcome solveExactDemands(CompiledNetwork network, CycleComponent cycle, Map<AEKey, PlannerAmount> demands,
             PlannerInventorySnapshot inventory, SolveState base, Map<AEKey, PlannerAmount> additionalCycleReservations,
@@ -228,12 +194,6 @@ public final class ExternalDemandPlanner {
             selected, delegated, delegated.isEmpty()
                 ? "External demand solved through inventory and acyclic routes"
                 : "External demand solved through inventory, acyclic routes, and delegated cycle components");
-    }
-
-    private static Map<AEKey, PlannerAmount> exact(Map<AEKey, Long> source) {
-        Map<AEKey, PlannerAmount> result = new LinkedHashMap<>();
-        source.forEach((key, amount) -> result.put(key, PlannerAmount.of(amount)));
-        return result;
     }
 
     private record BoundaryDemand(AEKey key, PlannerAmount amount) {}
@@ -356,7 +316,7 @@ public final class ExternalDemandPlanner {
         // producer filter depends on the component alone, so only the goal-reachable graph is rebuilt per root.
         CompiledNetwork base = filteredNetworks.computeIfAbsent(
             new FilteredNetworkKey(key.members(), key.excluded()),
-            ignored -> filterNetwork(network, goal, forbiddenMembers, forbiddenPatterns));
+            ignored -> filterNetwork(network, goal, forbiddenPatterns));
         CompiledNetwork filtered = base.withGoal(goal);
         var graph = graphBuilder.build(filtered, cancellation);
         var selection = filtered.materialRoute() ? routeSelector.selectMaterialRoute(graph, cancellation)
@@ -379,8 +339,11 @@ public final class ExternalDemandPlanner {
         return result;
     }
 
-    private static CompiledNetwork filterNetwork(CompiledNetwork network, AEKey goal, Set<AEKey> forbiddenMembers,
-            Set<IPatternDetails> forbiddenPatterns) {
+    private static CompiledNetwork filterNetwork(
+            CompiledNetwork network,
+            AEKey goal,
+            Set<IPatternDetails> forbiddenPatterns
+    ) {
         Map<AEKey, List<cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledPattern>> producers =
             new LinkedHashMap<>();
         // Exclude only physical patterns owned by this component, retaining independent seed producers.
@@ -388,9 +351,11 @@ public final class ExternalDemandPlanner {
             .filter(pattern -> !forbiddenPatterns.contains(pattern.details())).toList()));
         int patterns = producers.values().stream().mapToInt(List::size).sum();
         int edges = producers.values().stream().flatMap(List::stream).mapToInt(p -> p.inputs().size()).sum();
-        return new CompiledNetwork(goal, producers,
-            network.emittable().stream().filter(material -> !forbiddenMembers.contains(material))
-                .collect(java.util.stream.Collectors.toSet()), patterns, edges, Map.of(), false, network.materialRoute(), Map.of());
+        // An emitter can supply a startup deficit without running any of the excluded cycle patterns.
+        return new CompiledNetwork(
+                goal, producers, network.emittable(), patterns, edges,
+                Map.of(), false, network.materialRoute(), Map.of()
+        );
     }
 
     private static Outcome failure(CycleExternalDemandStatus status, Map<AEKey, PlannerAmount> missing, String diagnostic) {

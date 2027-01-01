@@ -70,11 +70,6 @@ public final class CompiledStructureCache {
     }
 
     public static synchronized void put(ICraftingService service, long revision, long contractGeneration, AEKey goal,
-            boolean cycles, Set<ResourceLocation> fuzzyItems, Structure structure) {
-        put(service, revision, contractGeneration, goal, cycles, false, fuzzyItems, structure);
-    }
-
-    public static synchronized void put(ICraftingService service, long revision, long contractGeneration, AEKey goal,
             boolean cycles, boolean liteCrafting, Set<ResourceLocation> fuzzyItems, Structure structure) {
         if (revision < 0 || revision(service) != revision
                 || AE2PatternIntrospection.reloadGeneration() != contractGeneration) return;

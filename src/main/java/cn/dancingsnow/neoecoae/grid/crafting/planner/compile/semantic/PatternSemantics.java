@@ -64,12 +64,6 @@ public record PatternSemantics(
         return keys;
     }
 
-    public Set<AEKey> producedKeys() {
-        Set<AEKey> keys = new LinkedHashSet<>();
-        for (GenericStack output : producedOutputs) if (output != null && output.what() != null) keys.add(output.what());
-        return keys;
-    }
-
     public Set<AEKey> returnedKeys() {
         Set<AEKey> keys = new LinkedHashSet<>();
         for (GenericStack output : returnedOutputs) if (output != null && output.what() != null) keys.add(output.what());

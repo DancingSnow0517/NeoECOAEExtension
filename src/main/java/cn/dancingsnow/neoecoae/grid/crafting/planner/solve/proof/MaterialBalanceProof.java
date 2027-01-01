@@ -36,27 +36,6 @@ public final class MaterialBalanceProof {
         }
     }
 
-    public static boolean infeasible(
-            CompiledNetwork network,
-            PlannerInventorySnapshot inventory,
-            long amount,
-            Map<AEKey, PlannerAmount> floors,
-            boolean ignorePatternSubstitutions,
-            ECOCancellation cancellation
-    ) throws InterruptedException {
-        return assess(
-                network,
-                inventory,
-                amount,
-                floors,
-                ignorePatternSubstitutions,
-                null,
-                inventory,
-                cancellation
-        )
-                .materialInfeasible();
-    }
-
     /** A non-null universe requests the optional byte proof. Never use a selected-route condensation here. */
     public static Result assess(
             CompiledNetwork network,
@@ -338,8 +317,8 @@ public final class MaterialBalanceProof {
         return true;
     }
 
-    /** The byte objective may only price a complete, fixed physical firing, not a normalized recipe guess. */
-    private static boolean fixedPhysicalContract(CompiledPattern pattern) {
+    /** A bound on bytes or firing count requires the complete, fixed physical recipe. */
+    public static boolean fixedPhysicalContract(CompiledPattern pattern) {
         var raw = PatternContractReader.read(pattern.details());
         if (!raw.wellFormed()
                 || !raw.outputs().equals(pattern.outputs())

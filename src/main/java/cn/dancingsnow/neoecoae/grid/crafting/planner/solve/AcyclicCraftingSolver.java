@@ -9,7 +9,6 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.PlannerInvento
 import com.y271727uy.computatio.api.amount.PlannerAmount;
 
 import appeng.api.stacks.AEKey;
-import appeng.api.stacks.KeyCounter;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.crafting.IPatternDetails;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOCancellation;
@@ -205,39 +204,24 @@ public final class AcyclicCraftingSolver {
         }
     }
 
-    public Outcome solve(CompiledNetwork network, AcyclicRoutePlan route, KeyCounter inventory, long amount,
-            ECOCancellation cancellation) throws InterruptedException {
-        return solve(network, route, inventory, amount, Map.of(), Set.of(), false, cancellation);
-    }
-
-    public Outcome solve(CompiledNetwork network, AcyclicRoutePlan route, KeyCounter inventory, long amount,
-            Map<AEKey, Integer> initialChoices, Set<IPatternDetails> deferredPatterns,
-            boolean ignorePatternSubstitutions, ECOCancellation cancellation) throws InterruptedException {
-        return solve(network, route, PlannerInventorySnapshot.of(inventory), amount, initialChoices,
-            deferredPatterns, ignorePatternSubstitutions, cancellation);
-    }
-
     /**
      * Patterns owned by a cyclic component retain route identity, but their arithmetic is deferred to that
      * component so feedback and acyclic byproducts cannot charge the same firing twice.
      */
-    public Outcome solve(CompiledNetwork network, AcyclicRoutePlan route, PlannerInventorySnapshot inventory,
-            long amount, Map<AEKey, Integer> initialChoices, Set<IPatternDetails> deferredPatterns,
-            boolean ignorePatternSubstitutions, ECOCancellation cancellation) throws InterruptedException {
+    Outcome solve(
+            CompiledNetwork network,
+            PlannerInventorySnapshot inventory,
+            long amount,
+            Map<AEKey, Integer> initialChoices,
+            Set<IPatternDetails> deferredPatterns,
+            boolean ignorePatternSubstitutions,
+            ECOCancellation cancellation
+    ) throws InterruptedException {
         return solveGoals(network, inventory, Map.of(network.goal(), PlannerAmount.of(amount)), true,
             initialChoices, deferredPatterns, ignorePatternSubstitutions, cancellation);
     }
 
     /** Boundary goals share one inventory and output-credit ledger; none is a player's newly crafted goal. */
-    Outcome solveDemands(CompiledNetwork network, PlannerInventorySnapshot inventory, Map<AEKey, Long> demands,
-            Map<AEKey, Integer> initialChoices, Set<IPatternDetails> deferredPatterns,
-            boolean ignorePatternSubstitutions, ECOCancellation cancellation) throws InterruptedException {
-        Map<AEKey, PlannerAmount> goals = new LinkedHashMap<>();
-        demands.forEach((key, amount) -> { if (amount > 0) goals.put(key, PlannerAmount.of(amount)); });
-        return solveExactDemands(network, inventory, goals, initialChoices, deferredPatterns,
-            ignorePatternSubstitutions, cancellation);
-    }
-
     public Outcome solveExactDemands(CompiledNetwork network, PlannerInventorySnapshot inventory,
             Map<AEKey, PlannerAmount> demands, Map<AEKey, Integer> initialChoices,
             Set<IPatternDetails> deferredPatterns, boolean ignorePatternSubstitutions,
@@ -335,7 +319,7 @@ public final class AcyclicCraftingSolver {
             }
             if (attempt == 0 && currentRoute != null && deferredPatterns.isEmpty() && !ignorePatternSubstitutions
                     && network.multiplePaths() && !state.missing.isEmpty()
-                    && candidates.advanceAfterFailure(network, state, new HashMap<>(choices))) {
+                    && candidates.findRetryParent(network, state, choices) != null) {
                 // This snapshot may exclude cycle seeds. ComponentPlanner checks the full inventory
                 // before ruling out other routes. The single-firing limit belongs inside the retry.
                 var supply = additionalGoal && network.fastProducersOf(network.goal()).size() <= 1

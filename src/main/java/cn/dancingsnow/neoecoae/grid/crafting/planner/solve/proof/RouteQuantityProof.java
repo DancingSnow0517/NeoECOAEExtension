@@ -7,6 +7,8 @@ import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOCancellation;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOPlanningBudget;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledNetwork;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.graph.component.CycleComponent;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.cycle.CycleStateEquation;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
@@ -24,16 +26,13 @@ public final class RouteQuantityProof {
 
     private RouteQuantityProof() {}
 
-    public static @Nullable PlannerAmount insufficientOutput(CompiledNetwork network, PlannerInventorySnapshot inventory,
-            long requested, ECOCancellation cancellation) throws InterruptedException {
-        Prepared prepared = prepare(network, inventory, cancellation);
-        return prepared == null ? null : prepared.insufficientOutput(requested, Map.of(), Set.of(), cancellation);
-    }
-
-    static @Nullable Prepared prepare(CompiledNetwork network, PlannerInventorySnapshot inventory,
-            ECOCancellation cancellation) throws InterruptedException {
+    public static @Nullable Prepared prepare(
+            CompiledNetwork network,
+            PlannerInventorySnapshot inventory,
+            ECOCancellation cancellation
+    ) throws InterruptedException {
         OptimisticSupplyModel model = OptimisticSupplyModel.compile(network, cancellation);
-        return model == null ? null : new Prepared(model, inventory, cancellation);
+        return model == null ? null : new Prepared(model, inventory);
     }
 
     public static @Nullable Prepared prepareBounded(CompiledNetwork network, PlannerInventorySnapshot inventory,
@@ -71,8 +70,7 @@ public final class RouteQuantityProof {
         private record Branch(long requested, Map<AEKey, Integer> choices) {}
         private final OptimisticSupplyModel model;
         private final PlannerInventorySnapshot inventory;
-        private final Map<AEKey, PlannerAmount> stock;
-        private final Map<Branch, Boolean> branchProofs = new Object2ObjectOpenHashMap<>(MAX_BRANCH_PROOFS);
+        private final Map<Branch, Boolean> branchProofs = new Object2ObjectOpenHashMap<>();
         private long proofNanos;
         private long checkpoints;
         private int calls;
@@ -87,15 +85,28 @@ public final class RouteQuantityProof {
 
         public String explanation() { return explanation; }
 
-        private Prepared(OptimisticSupplyModel model, PlannerInventorySnapshot inventory, ECOCancellation cancellation)
-                throws InterruptedException {
+        private Prepared(OptimisticSupplyModel model, PlannerInventorySnapshot inventory) {
             this.model = model;
             this.inventory = inventory;
-            this.stock = new Object2ObjectOpenHashMap<>(inventory.amounts().size());
-            for (var entry : inventory.amounts().entrySet()) {
-                cancellation.checkpoint();
-                if (entry.getValue().signum() > 0) stock.put(entry.getKey(), entry.getValue());
+        }
+
+        public boolean goalUnreachable(ECOCancellation cancellation) throws InterruptedException {
+            return RouteAvailabilityProof.goalUnreachable(model, inventory, cancellation);
+        }
+
+        /** Even with free inputs, each firing can supply at most the largest gross yield of the goal. */
+        public PlannerAmount minimumGoalFirings(long requested, ECOCancellation cancellation)
+                throws InterruptedException {
+            if (model.emitted.contains(model.goal) || inventory.isUnbounded(model.goal)) {
+                return PlannerAmount.ZERO;
             }
+            var largest = PlannerAmount.ZERO;
+            for (var producer : model.producers.getOrDefault(model.goal, List.of())) {
+                cancellation.checkpoint();
+                largest = largest.max(producer.amount());
+            }
+            var needed = PlannerAmount.of(requested).subtract(inventory.amountOf(model.goal));
+            return largest.isZero() || needed.signum() <= 0 ? PlannerAmount.ZERO : needed.ceilDiv(largest);
         }
 
         public boolean rejectsBranch(long requested, Map<AEKey, Integer> choices, Set<AEKey> fixed,
@@ -121,6 +132,105 @@ public final class RouteQuantityProof {
             return insufficientOutput(requested, Map.of(), Set.of(), dagOrder, cancellation);
         }
 
+        /** Both lists must come from the full producer graph, before selecting a route. */
+        public @Nullable PlannerAmount mandatoryCycleBound(
+                long requested,
+                List<AEKey> dagOrder,
+                List<CycleComponent> cycles,
+                ECOCancellation cancellation
+        ) throws InterruptedException {
+            if (requested <= 0) {
+                return null;
+            }
+            var budget = allowance(cancellation, 200_000L, 50_000_000L);
+            try {
+                var required = new Object2ObjectOpenHashMap<AEKey, PlannerAmount>();
+                var bound = mandatoryInputBound(requested, dagOrder, required, budget);
+                if (bound != null || required.isEmpty()) {
+                    return bound;
+                }
+                for (var cycle : cycles) {
+                    for (var key : cycle.members()) {
+                        budget.checkpoint();
+                        var demand = required.get(key);
+                        if (demand == null) {
+                            continue;
+                        }
+                        var available = inventory.amountOf(key).max(PlannerAmount.ZERO);
+                        if (demand.compareTo(available) <= 0) {
+                            continue;
+                        }
+                        // One balance covers all demanded forms of this material together.
+                        if (insufficientCycleStock(cycle.members(), required, budget)) {
+                            explanation = "no material balance for mandatory inputs of cycle " + cycle.componentId()
+                                    + " including " + key + ">=" + demand + ", stock=" + available;
+                            return PlannerAmount.of(requested - 1);
+                        }
+                        break;
+                    }
+                }
+            } catch (ECOPlanningBudget.Exhausted unknown) {
+                cancellation.checkpoint();
+            }
+            return null;
+        }
+
+        /**
+         * External ingredients and flexible inputs are free. A co-product could satisfy
+         * both a downstream demand and a conversion, so skip that component entirely.
+         */
+        private boolean insufficientCycleStock(
+                List<AEKey> members,
+                Map<AEKey, PlannerAmount> required,
+                ECOCancellation cancellation
+        ) throws InterruptedException {
+            int size = members.size();
+            var index = new Object2IntOpenHashMap<AEKey>(size);
+            index.defaultReturnValue(-1);
+            var available = new PlannerAmount[size];
+            var target = new PlannerAmount[size];
+            for (int i = 0; i < size; i++) {
+                cancellation.checkpoint();
+                var key = members.get(i);
+                if (inventory.isUnbounded(key) || model.emitted.contains(key)) {
+                    return false;
+                }
+                index.put(key, i);
+                available[i] = inventory.amountOf(key).max(PlannerAmount.ZERO);
+                target[i] = required.getOrDefault(key, PlannerAmount.ZERO);
+            }
+
+            var columns = new ArrayList<Map<Integer, PlannerAmount>>(size);
+            for (var key : members) {
+                for (var producer : model.producers.getOrDefault(key, List.of())) {
+                    cancellation.checkpoint();
+                    var recipe = producer.recipe();
+                    if (recipe.outputs().size() != 1) {
+                        return false;
+                    }
+                    var column = new Object2ObjectOpenHashMap<Integer, PlannerAmount>();
+                    column.put(index.getInt(key), producer.amount().negate());
+                    for (var input : recipe.inputs()) {
+                        cancellation.checkpoint();
+                        if (input.alternatives().size() != 1) {
+                            continue;
+                        }
+                        var fixed = input.alternatives().getFirst();
+                        int slot = index.getInt(fixed.key());
+                        if (slot >= 0) {
+                            column.merge(slot, input.multiplier().multiply(fixed.units()), PlannerAmount::add);
+                        }
+                    }
+                    column.values().removeIf(PlannerAmount::isZero);
+                    columns.add(column);
+                }
+            }
+            var balance = CycleStateEquation.solveSparseAmounts(
+                    columns, new boolean[size], available, target, true, cancellation
+            );
+            return balance.status() == CycleStateEquation.Status.INFEASIBLE;
+        }
+
         /**
          * The forward bound lets sibling recipes each spend the whole stock. Walk the DAG
          * goal-first to sum unavoidable demand before consuming stock and rounding up batches.
@@ -129,9 +239,9 @@ public final class RouteQuantityProof {
         private @Nullable PlannerAmount mandatoryInputBound(
                 long requested,
                 List<AEKey> dagOrder,
+                Map<AEKey, PlannerAmount> required,
                 ECOCancellation cancellation
         ) throws InterruptedException {
-            var required = new Object2ObjectOpenHashMap<AEKey, PlannerAmount>();
             required.put(model.goal, PlannerAmount.of(requested));
             for (var key : dagOrder) {
                 cancellation.checkpoint();
@@ -139,7 +249,7 @@ public final class RouteQuantityProof {
                 if (demand == null || model.emitted.contains(key) || inventory.isUnbounded(key)) {
                     continue;
                 }
-                var available = stock.getOrDefault(key, PlannerAmount.ZERO);
+                var available = inventory.amountOf(key).max(PlannerAmount.ZERO);
                 if (demand.compareTo(available) <= 0) {
                     continue;
                 }
@@ -189,7 +299,7 @@ public final class RouteQuantityProof {
             calls++;
             try {
                 if (dagOrder != null && requested > 0) {
-                    var bound = mandatoryInputBound(requested, dagOrder, budget);
+                    var bound = mandatoryInputBound(requested, dagOrder, new Object2ObjectOpenHashMap<>(), budget);
                     if (bound != null) {
                         return bound;
                     }
@@ -220,7 +330,7 @@ public final class RouteQuantityProof {
                 AEKey key = queue.removeFirst();
                 queued.remove(key);
                 if (model.emitted.contains(key) || inventory.isUnbounded(key)) continue;
-                PlannerAmount bound = stock.getOrDefault(key, PlannerAmount.ZERO);
+                PlannerAmount bound = inventory.amountOf(key).max(PlannerAmount.ZERO);
                 List<Limit> limits = reasons == null ? null : new ArrayList<>();
                 boolean infinite = false;
                 for (var production : model.producers.getOrDefault(key, java.util.List.of())) {
@@ -269,7 +379,7 @@ public final class RouteQuantityProof {
                 if (!visited.add(key)) continue;
                 if (visited.size() > 1) text.append("; ");
                 text.append(key).append(" <= ").append(finite.get(key))
-                    .append(" stock=").append(stock.getOrDefault(key, PlannerAmount.ZERO));
+                    .append(" stock=").append(inventory.amountOf(key).max(PlannerAmount.ZERO));
                 for (Limit limit : reasons.getOrDefault(key, List.of())) {
                     text.append(" + firings<=").append(limit.firings()).append(" * ").append(limit.output())
                         .append(" limitedBy=").append(limit.input().alternatives())

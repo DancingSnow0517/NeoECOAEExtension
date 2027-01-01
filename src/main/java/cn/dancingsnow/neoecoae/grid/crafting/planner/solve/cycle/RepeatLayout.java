@@ -5,7 +5,6 @@ import com.y271727uy.computatio.api.cycle.CycleSolving;
 import com.y271727uy.computatio.api.cycle.RepeatRun;
 import java.math.BigInteger;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 /** Flat, non-nested recipe circuits. The last run carries the width and total lap count. */
@@ -16,10 +15,6 @@ public final class RepeatLayout {
         int repeatWidth();
         long repetitions();
         default PlannerAmount plannerRepetitions() { return PlannerAmount.of(repetitions()); }
-    }
-
-    public static long[] multipliers(List<? extends Run> runs) {
-        return Arrays.stream(plannerMultipliers(runs)).mapToLong(PlannerAmount::longValueSaturated).toArray();
     }
 
     /** Computatio's {@link CycleSolving#lapMultipliers}; rejects invalid and overlapping circuits. */

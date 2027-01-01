@@ -4,7 +4,6 @@ import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.OptimisticSupp
 import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.PlannerInventorySnapshot;
 import appeng.api.stacks.AEKey;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOCancellation;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledNetwork;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -12,10 +11,11 @@ import java.util.Set;
 public final class RouteAvailabilityProof {
     private RouteAvailabilityProof() {}
 
-    public static boolean goalUnreachable(CompiledNetwork network, PlannerInventorySnapshot stock,
-            ECOCancellation cancellation) throws InterruptedException {
-        OptimisticSupplyModel model = OptimisticSupplyModel.compile(network, cancellation);
-        if (model == null) return false;
+    static boolean goalUnreachable(
+            OptimisticSupplyModel model,
+            PlannerInventorySnapshot stock,
+            ECOCancellation cancellation
+    ) throws InterruptedException {
         Set<AEKey> available = new HashSet<>(model.emitted);
         stock.visitAmounts(cancellation, (key, amount) -> {
             if (amount.signum() > 0) available.add(key);
@@ -24,7 +24,7 @@ public final class RouteAvailabilityProof {
             cancellation.checkpoint();
             available.add(key);
         }
-        if (available.contains(network.goal())) return false;
+        if (available.contains(model.goal)) return false;
         record Slot(int recipe, int input) {}
         int[] missing = new int[model.recipes.size()];
         boolean[][] satisfied = new boolean[model.recipes.size()][];
@@ -49,7 +49,7 @@ public final class RouteAvailabilityProof {
             cancellation.checkpoint();
             for (AEKey output : model.recipes.get(ready.removeFirst()).outputs().keySet()) {
                 if (!available.add(output)) continue;
-                if (output.equals(network.goal())) return false;
+                if (output.equals(model.goal)) return false;
                 for (Slot slot : waiting.getOrDefault(output, java.util.List.of())) {
                     if (satisfied[slot.recipe()][slot.input()]) continue;
                     satisfied[slot.recipe()][slot.input()] = true;

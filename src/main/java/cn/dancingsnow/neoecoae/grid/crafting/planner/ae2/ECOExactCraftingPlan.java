@@ -2,13 +2,13 @@ package cn.dancingsnow.neoecoae.grid.crafting.planner.ae2;
 
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecutionPlan;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ECOPlanningResult;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.PlanningStatus;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
+import appeng.crafting.CraftingPlan;
 
 import com.y271727uy.computatio.api.amount.PlannerAmount;
 import java.math.BigInteger;
@@ -59,14 +59,14 @@ public final class ECOExactCraftingPlan implements ICraftingPlan {
             stock.merge(key, amount, PlannerAmount::add));
         deferredStock = cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory.toBigIntegers(stock);
         deferredEmitted = cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory.toBigIntegers(emitted);
-        projection = new appeng.crafting.CraftingPlan(result.plan().finalOutput(), 0,
-            false, result.plan().multiplePaths(), initial, initialEmitted, new KeyCounter(), counts);
+        var boundedPlan = new CraftingPlan(
+                result.plan().finalOutput(), 0, false, result.plan().multiplePaths(),
+                initial, initialEmitted, new KeyCounter(), counts
+        );
+        projection = boundedPlan;
+
         // Interpret the full selected graph once. Cycle witnesses and seed protections remain mandatory.
-        var interpreted = new ECOPlanningResult(PlanningStatus.SUCCESS,
-            (appeng.crafting.CraftingPlan) projection, result.trace(), result.cycles(), result.components(),
-            result.executionComponentOrder(), result.calculationNanos(), result.planningId(), result.provenance());
-        interpreted.setExactPatternTimes(result.exactPatternTimes());
-        interpreted.setExactMaterials(stockAmounts, result.exactEmittedItems(), Map.of());
+        var interpreted = result.forExactExecution(boundedPlan, stockAmounts);
         var contract = interpreted.executionContract();
         if (interpreted.executionPlanError() != null)
             throw new IllegalArgumentException(interpreted.executionPlanError());

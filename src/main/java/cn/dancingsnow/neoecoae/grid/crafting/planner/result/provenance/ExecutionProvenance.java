@@ -1,6 +1,7 @@
 package cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance;
 
 import appeng.api.stacks.AEKey;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.PlannedInputAllocation;
 import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.control.ECOCancellation;
 import java.util.LinkedHashMap;
@@ -12,13 +13,25 @@ import appeng.api.crafting.IPatternDetails;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.PlanIdentity;
 
 /** Material attribution passed from numeric planning to phase construction. */
-public record ExecutionProvenance(Map<AEKey, Map<MaterialSource, PlannerAmount>> suppliers,
-        Map<UUID, MaterialDemand> demands, List<SupplyAllocation> allocations) {
+public record ExecutionProvenance(
+        Map<AEKey, Map<MaterialSource, PlannerAmount>> suppliers,
+        Map<UUID, MaterialDemand> demands,
+        List<SupplyAllocation> allocations,
+        Map<IPatternDetails, List<PlannedInputAllocation>> fixedInputs
+) {
     public static final ExecutionProvenance ABSENT = new ExecutionProvenance(Map.of());
 
     /** Compatibility representation; it cannot establish demand-level completeness. */
     public ExecutionProvenance(Map<AEKey, Map<MaterialSource, PlannerAmount>> suppliers) {
         this(suppliers, Map.of(), List.of());
+    }
+
+    public ExecutionProvenance(
+            Map<AEKey, Map<MaterialSource, PlannerAmount>> suppliers,
+            Map<UUID, MaterialDemand> demands,
+            List<SupplyAllocation> allocations
+    ) {
+        this(suppliers, demands, allocations, Map.of());
     }
 
     public ExecutionProvenance {

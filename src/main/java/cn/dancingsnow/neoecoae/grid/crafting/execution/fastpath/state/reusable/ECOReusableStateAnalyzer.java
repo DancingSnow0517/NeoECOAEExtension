@@ -19,10 +19,6 @@ public final class ECOReusableStateAnalyzer {
         }
     }
 
-    public static Analysis analyze(List<ItemStack> before, List<ItemStack> after) {
-        return analyze(before, after, false);
-    }
-
     public static Analysis analyze(
         List<ItemStack> before,
         List<ItemStack> after,
