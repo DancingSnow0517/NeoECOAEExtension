@@ -1336,4 +1336,201 @@ class ExecutionEngineSimulationTest {
         assertEquals(4, acceptedByProvider.getOrDefault("low", 0),
             "Low-priority provider must receive only the remaining overflow");
     }
+
+    @Test
+    void nonCyclicFinalOutputFlushesImmediatelyWithoutHoardingInCpu() {
+        ProcessSpec<String, String> craftFurnace = new ProcessSpec<>(
+            "furnace", 100L,
+            List.of(new InputSpec<>(bi(8), List.of("cobblestone"))),
+            Map.of("furnace", bi(1)),
+            false
+        );
+        PlanGraph<String, String> graph = new PlanGraph<>(
+            Map.of("cobblestone", bi(8_000)),
+            List.of(craftFurnace),
+            Set.of(),
+            false
+        );
+        PlanResult<String, String> plan = ComputatioPlanner.plan(
+            graph, "furnace", bi(1_000), PlannerOptions.defaults(false, true, false)
+        );
+        assertEquals(PlanResult.Status.SOLVED, plan.status());
+        CompiledExecutionPlan<String, String> compiled = CompiledExecutionPlan.compile(plan);
+
+        Map<String, Map<String, Long>> outMap = Map.of("furnace", Map.of("furnace", 1L));
+        AtomicLong tick = new AtomicLong(0L);
+        DelayedMachine machine = new DelayedMachine("fx-64", true, 64, 2, 1, outMap, tick);
+        MapInventory inv = new MapInventory();
+        plan.requiredInitialStock().forEach((k, v) -> inv.insertStored(k, v.longValueExact()));
+
+        ExecutionEngine<String, String> engine = new ExecutionEngine<>(k -> 1);
+        engine.start(compiled, inv, 0L);
+        DispatchPort<String, String> port = p -> List.of(machine);
+
+        long flushedToMe = 0L;
+        long flushedMidJob = 0L;
+        for (long t = 0L; t < 200L && !engine.isJobComplete(); t++) {
+            tick.set(t);
+            machine.deliverReady(t, engine, inv);
+            engine.tick(t, t * 50_000_000L, 64, inv, port);
+
+            long releasable = engine.computeReleasableFinalOutput("furnace", inv, port);
+            if (releasable > 0L) {
+                inv.extractStored("furnace", releasable);
+                flushedToMe += releasable;
+                if (!engine.isJobComplete()) {
+                    flushedMidJob += releasable;
+                }
+            }
+            assertEquals(0L, inv.getStored("furnace"),
+                "Finished non-cyclic final output must never remain hoarded in CPU inventory after tick " + t);
+        }
+
+        assertTrue(engine.isJobComplete());
+        assertEquals(1_000L, flushedToMe, "All 1,000 furnaces must flush directly to ME storage");
+        assertTrue(flushedMidJob >= 900L,
+            "Furnaces must stream back to ME storage continuously while job is still running (flushedMidJob=" + flushedMidJob + ")");
+        assertEquals(0L, inv.getStored("cobblestone"));
+        assertEquals(0L, inv.getStored("furnace"));
+    }
+
+    @Test
+    void cyclicFinalOutputRetainsParallelSeedsAndStreamsSurplusToMeStorage() {
+        ProcessSpec<String, String> dup = new ProcessSpec<>(
+            "dup_template", 100L,
+            List.of(
+                new InputSpec<>(bi(1), List.of("template")),
+                new InputSpec<>(bi(7), List.of("diamond"))
+            ),
+            Map.of("template", bi(2)),
+            false
+        );
+        PlanGraph<String, String> graph = new PlanGraph<>(
+            Map.of("template", bi(1), "diamond", bi(700)),
+            List.of(dup),
+            Set.of(),
+            false
+        );
+        PlanResult<String, String> plan = ComputatioPlanner.plan(
+            graph, "template", bi(100), PlannerOptions.defaults(false, true, false)
+        );
+        assertEquals(PlanResult.Status.SOLVED, plan.status());
+        CompiledExecutionPlan<String, String> compiled = CompiledExecutionPlan.compile(plan);
+
+        Map<String, Map<String, Long>> outMap = Map.of("dup_template", Map.of("template", 2L));
+        AtomicLong tick = new AtomicLong(0L);
+        // Provider parallel capacity = 16 -> must ramp 1 -> 2 -> 4 -> 8 -> 16 before streaming surplus out.
+        DelayedMachine machine = new DelayedMachine("dup-16", true, 16, 2, 1, outMap, tick);
+        MapInventory inv = new MapInventory();
+        plan.requiredInitialStock().forEach((k, v) -> inv.insertStored(k, v.longValueExact()));
+
+        ExecutionEngine<String, String> engine = new ExecutionEngine<>(k -> 1);
+        engine.start(compiled, inv, 0L);
+        DispatchPort<String, String> port = p -> List.of(machine);
+
+        long flushedToMe = 0L;
+        long flushedBeforeSaturation = 0L;
+        long flushedMidJobAfterSaturation = 0L;
+        long peakInFlightBatch = 0L;
+        for (long t = 0L; t < 200L && !engine.isJobComplete(); t++) {
+            tick.set(t);
+            machine.deliverReady(t, engine, inv);
+            long dispatched = engine.tick(t, t * 50_000_000L, 64, inv, port);
+            peakInFlightBatch = Math.max(peakInFlightBatch, dispatched);
+
+            long releasable = engine.computeReleasableFinalOutput("template", inv, port);
+            if (releasable > 0L) {
+                if (peakInFlightBatch < 16L) {
+                    flushedBeforeSaturation += releasable;
+                }
+                inv.extractStored("template", releasable);
+                flushedToMe += releasable;
+                if (!engine.isJobComplete()) {
+                    flushedMidJobAfterSaturation += releasable;
+                }
+            }
+        }
+
+        long leftover = inv.getStored("template");
+        assertTrue(engine.isJobComplete());
+        assertEquals(16L, peakInFlightBatch, "Cyclic final-output craft must still saturate full 16x parallelism");
+        assertEquals(0L, flushedBeforeSaturation,
+            "Must NOT flush cyclic final-output seeds before reaching full 16x parallel capacity");
+        assertTrue(flushedMidJobAfterSaturation > 50L,
+            "Once saturated at 16x parallelism, surplus templates must stream to ME storage mid-job (got "
+                + flushedMidJobAfterSaturation + ")");
+        assertEquals(101L, flushedToMe + leftover,
+            "Exact conservation: 100 ordered templates + 1 initial seed = 101 total");
+        assertEquals(0L, inv.getStored("diamond"));
+    }
+
+    @Test
+    void multiStepCyclicFinalOutputRetainsParallelSeedsBeforeStreamingSurplus() {
+        ProcessSpec<String, String> step1 = new ProcessSpec<>(
+            "a_to_b", 100L,
+            List.of(new InputSpec<>(bi(1), List.of("a")), new InputSpec<>(bi(1), List.of("fuel"))),
+            Map.of("b", bi(1)),
+            false
+        );
+        ProcessSpec<String, String> step2 = new ProcessSpec<>(
+            "b_to_2a", 100L,
+            List.of(new InputSpec<>(bi(1), List.of("b"))),
+            Map.of("a", bi(2)),
+            false
+        );
+        PlanGraph<String, String> graph = new PlanGraph<>(
+            Map.of("a", bi(1), "fuel", bi(64)),
+            List.of(step1, step2),
+            Set.of(),
+            false
+        );
+        PlanResult<String, String> plan = ComputatioPlanner.plan(
+            graph, "a", bi(64), PlannerOptions.defaults(false, true, false)
+        );
+        assertEquals(PlanResult.Status.SOLVED, plan.status());
+        CompiledExecutionPlan<String, String> compiled = CompiledExecutionPlan.compile(plan);
+
+        Map<String, Map<String, Long>> outMap = Map.of(
+            "a_to_b", Map.of("b", 1L),
+            "b_to_2a", Map.of("a", 2L)
+        );
+        AtomicLong tick = new AtomicLong(0L);
+        DelayedMachine m1 = new DelayedMachine("m1-8", true, 8, 2, 1, outMap, tick);
+        DelayedMachine m2 = new DelayedMachine("m2-8", true, 8, 2, 1, outMap, tick);
+        MapInventory inv = new MapInventory();
+        plan.requiredInitialStock().forEach((k, v) -> inv.insertStored(k, v.longValueExact()));
+
+        ExecutionEngine<String, String> engine = new ExecutionEngine<>(k -> 1);
+        engine.start(compiled, inv, 0L);
+        DispatchPort<String, String> port = p -> "a_to_b".equals(p) ? List.of(m1) : List.of(m2);
+
+        long flushedToMe = 0L;
+        long flushedMidJob = 0L;
+        long peakStep1 = 0L;
+        for (long t = 0L; t < 300L && !engine.isJobComplete(); t++) {
+            tick.set(t);
+            m1.deliverReady(t, engine, inv);
+            m2.deliverReady(t, engine, inv);
+            long prevM1 = m1.totalCraftsAccepted;
+            engine.tick(t, t * 50_000_000L, 64, inv, port);
+            peakStep1 = Math.max(peakStep1, m1.totalCraftsAccepted - prevM1);
+
+            long releasable = engine.computeReleasableFinalOutput("a", inv, port);
+            if (releasable > 0L) {
+                inv.extractStored("a", releasable);
+                flushedToMe += releasable;
+                if (!engine.isJobComplete()) {
+                    flushedMidJob += releasable;
+                }
+            }
+        }
+
+        long leftover = inv.getStored("a");
+        assertTrue(engine.isJobComplete());
+        assertEquals(8L, peakStep1, "Multi-step cycle A->B->2A must reach full 8x parallelism");
+        assertTrue(flushedMidJob > 30L,
+            "Multi-step cycle must stream surplus final output A to ME storage once saturated (flushedMidJob=" + flushedMidJob + ")");
+        assertEquals(65L, flushedToMe + leftover, "Exact conservation: 64 ordered + 1 initial seed = 65 total");
+        assertEquals(0L, inv.getStored("fuel"));
+    }
 }

@@ -74,6 +74,11 @@ import org.jspecify.annotations.Nullable;
  */
 public final class EcoCraftingCpuLogic {
     private static final int MAX_REMAINING_ACTIONS_CAP = 1_000_000;
+    private static final ThreadLocal<Boolean> BYPASS_CPU_INTERCEPT = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
+    public static boolean isBypassingCpuInterception() {
+        return Boolean.TRUE.equals(BYPASS_CPU_INTERCEPT.get());
+    }
 
     private record DispatchKey(AEItemKey patternDef, Object machineKey) {
     }
@@ -163,6 +168,7 @@ public final class EcoCraftingCpuLogic {
 
     private @Nullable GenericStack finalOutput;
     private @Nullable CraftingLink link;
+    private long deliveredFinalOutput;
     private boolean cantStoreItems;
     private long lastModifiedOnTick;
 
@@ -955,6 +961,7 @@ public final class EcoCraftingCpuLogic {
         CraftingLink cpuLink = new CraftingLink(craftId, standalone, cpu);
         this.link = cpuLink;
         this.finalOutput = plan.finalOutput();
+        this.deliveredFinalOutput = 0L;
         this.cantStoreItems = false;
         this.trackedDispatches.clear();
         this.patternLedgers.clear();
@@ -1010,12 +1017,13 @@ public final class EcoCraftingCpuLogic {
         Level level = cpu.level();
         long gameTick = level != null ? level.getGameTime() : 0L;
         int maxActions = Math.min(MAX_REMAINING_ACTIONS_CAP, Math.max(1, 1 + cpu.getCoProcessors()));
+        Ae2DispatchPort dispatchPort = new Ae2DispatchPort(craftingService, energyService, level);
         long dispatched = engine.tick(
             gameTick,
             System.nanoTime(),
             maxActions,
             inventoryPort,
-            new Ae2DispatchPort(craftingService, energyService, level)
+            dispatchPort
         );
         if (dispatched > 0L) {
             touchModifiedTick();
@@ -1023,6 +1031,7 @@ public final class EcoCraftingCpuLogic {
         }
 
         releaseEarlySeeds();
+        flushFinalOutputs(dispatchPort);
         tryFinishJob();
     }
 
@@ -1074,9 +1083,15 @@ public final class EcoCraftingCpuLogic {
             && finalOutput != null
             && finalOutput.what().equals(what)
             && !engine.hasRemainingTasks()
-            && link != null) {
-            long delivered = link.insert(what, craftAccept, Actionable.MODULATE);
-            toInventory -= delivered;
+            && link != null
+            && !link.isStandalone()) {
+            long remainingForRequester = Math.max(0L, finalOutput.amount() - deliveredFinalOutput);
+            long forRequester = Math.min(craftAccept, remainingForRequester);
+            if (forRequester > 0L) {
+                long delivered = link.insert(what, forRequester, Actionable.MODULATE);
+                deliveredFinalOutput = CompiledExecutionPlan.saturatingAdd(deliveredFinalOutput, delivered);
+                toInventory -= delivered;
+            }
         }
         toInventory += seedAccept;
         if (toInventory > 0L) {
@@ -1091,17 +1106,99 @@ public final class EcoCraftingCpuLogic {
         return totalAccept;
     }
 
+    private void flushFinalOutputs(DispatchPort<AEKey, IPatternDetails> dispatchPort) {
+        if (!hasJob() || finalOutput == null) {
+            return;
+        }
+        AEKey finalKey = finalOutput.what();
+        long stored = inventory.list.get(finalKey);
+        if (stored <= 0L) {
+            return;
+        }
+        long releasable = engine.computeReleasableFinalOutput(finalKey, inventoryPort, dispatchPort);
+        long reservedEarlySeed = engine.earlyReturnQuotaView().getOrDefault(finalKey, 0L);
+        long canFlush = Math.min(releasable, Math.max(0L, stored - reservedEarlySeed));
+        if (canFlush <= 0L) {
+            return;
+        }
+
+        long deliveredTotal = 0L;
+        long remaining = canFlush;
+
+        if (link != null && !link.isStandalone()) {
+            long remainingForRequester = Math.max(0L, finalOutput.amount() - deliveredFinalOutput);
+            long forRequester = Math.min(remaining, remainingForRequester);
+            if (forRequester > 0L) {
+                long accepted = link.insert(finalKey, forRequester, Actionable.MODULATE);
+                if (accepted > 0L) {
+                    deliveredFinalOutput = CompiledExecutionPlan.saturatingAdd(deliveredFinalOutput, accepted);
+                    deliveredTotal += accepted;
+                    remaining -= accepted;
+                }
+            }
+        }
+
+        boolean storageBlocked = false;
+        if (remaining > 0L) {
+            IGrid grid = cpu.grid();
+            if (grid != null) {
+                long handedOff = handoffToWaitingCpus(grid, finalKey, remaining);
+                if (handedOff > 0L) {
+                    deliveredTotal += handedOff;
+                    remaining -= handedOff;
+                }
+                if (remaining > 0L) {
+                    MEStorage storage = grid.getStorageService().getInventory();
+                    IActionSource src = cpu.actionSource();
+                    long inserted = insertDirectlyIntoStorage(storage, finalKey, remaining, src);
+                    if (inserted > 0L) {
+                        deliveredTotal += inserted;
+                        remaining -= inserted;
+                    }
+                    if (remaining > 0L) {
+                        storageBlocked = true;
+                    }
+                }
+            }
+        }
+
+        if (deliveredTotal > 0L) {
+            inventory.extract(finalKey, deliveredTotal, Actionable.MODULATE);
+            postChange(finalKey);
+            touchModifiedTick();
+            cpu.markDirty();
+        }
+        if (storageBlocked) {
+            cantStoreItems = true;
+        }
+    }
+
+    private long insertDirectlyIntoStorage(MEStorage storage, AEKey key, long amount, IActionSource src) {
+        if (amount <= 0L) {
+            return 0L;
+        }
+        boolean prev = isBypassingCpuInterception();
+        BYPASS_CPU_INTERCEPT.set(Boolean.TRUE);
+        try {
+            return storage.insert(key, amount, Actionable.MODULATE, src);
+        } finally {
+            BYPASS_CPU_INTERCEPT.set(prev);
+        }
+    }
+
     private void tryFinishJob() {
         if (!hasJob() || !engine.isJobComplete()) {
             return;
         }
-        if (finalOutput != null && link != null) {
+        if (finalOutput != null && link != null && !link.isStandalone()) {
             long storedFinal = inventory.list.get(finalOutput.what());
-            if (storedFinal > 0L) {
-                long toDeliver = Math.min(storedFinal, finalOutput.amount());
+            long remainingForRequester = Math.max(0L, finalOutput.amount() - deliveredFinalOutput);
+            long toDeliver = Math.min(storedFinal, remainingForRequester);
+            if (toDeliver > 0L) {
                 long extracted = inventory.extract(finalOutput.what(), toDeliver, Actionable.MODULATE);
                 if (extracted > 0L) {
                     long accepted = link.insert(finalOutput.what(), extracted, Actionable.MODULATE);
+                    deliveredFinalOutput = CompiledExecutionPlan.saturatingAdd(deliveredFinalOutput, accepted);
                     long leftover = extracted - accepted;
                     if (leftover > 0L) {
                         inventory.insert(finalOutput.what(), leftover, Actionable.MODULATE);
@@ -1130,6 +1227,7 @@ public final class EcoCraftingCpuLogic {
         nextDispatchSeq = 1L;
         nextActiveOrderSeq = 1L;
         finalOutput = null;
+        deliveredFinalOutput = 0L;
 
         for (AEKey key : toNotify) {
             postChange(key);
@@ -1172,7 +1270,7 @@ public final class EcoCraftingCpuLogic {
             if (held <= 0L) {
                 continue;
             }
-            long inserted = storage.insert(key, held, Actionable.MODULATE, src);
+            long inserted = insertDirectlyIntoStorage(storage, key, held, src);
             if (inserted > 0L) {
                 inventory.extract(key, inserted, Actionable.MODULATE);
                 postChange(key);
@@ -1298,7 +1396,7 @@ public final class EcoCraftingCpuLogic {
             long delivered = handoffToWaitingCpus(grid, key, toRelease);
             long rem = toRelease - delivered;
             if (rem > 0L) {
-                delivered += storage.insert(key, rem, Actionable.MODULATE, src);
+                delivered += insertDirectlyIntoStorage(storage, key, rem, src);
             }
             if (delivered > 0L) {
                 inventory.extract(key, delivered, Actionable.MODULATE);
@@ -1342,6 +1440,9 @@ public final class EcoCraftingCpuLogic {
 
         if (finalOutput != null) {
             out.store("finalOutput", GenericStack.CODEC, finalOutput);
+        }
+        if (deliveredFinalOutput > 0L) {
+            out.putLong("deliveredFinalOutput", deliveredFinalOutput);
         }
         if (link != null) {
             link.writeToNBT(out.child("link"));
@@ -1407,6 +1508,7 @@ public final class EcoCraftingCpuLogic {
         boolean suspended = in.getBooleanOr("suspended", false);
         long elapsedNanos = in.getLongOr("elapsedNanos", 0L);
         finalOutput = in.read("finalOutput", GenericStack.CODEC).orElse(null);
+        deliveredFinalOutput = Math.max(0L, in.getLongOr("deliveredFinalOutput", 0L));
 
         in.child("link").ifPresent(linkIn -> this.link = new CraftingLink(linkIn, cpu));
         in.childrenList("inventory").ifPresent(inventory::deserialize);

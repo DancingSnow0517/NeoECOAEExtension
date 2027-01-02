@@ -855,6 +855,83 @@ public final class ExecutionEngine<N, P> {
     }
 
     /**
+     * Computes how many units of {@code finalTarget} currently held in {@code inventory} can be
+     * immediately delivered to the crafting requester or returned to ME storage without starving
+     * remaining tasks or reducing cyclic seed-amplification parallelism.
+     *
+     * <p>For cyclic tasks consuming {@code finalTarget} as a cycle seed, this mirrors the exact
+     * parallel-capacity reserve ({@code min(remainingRuns, max(1, providerCap)) * unitIn - inFlight})
+     * used in {@link #tick}, keeping enough seeds on hand to saturate all provider lanes while
+     * streaming true surplus final outputs out immediately.</p>
+     */
+    public long computeReleasableFinalOutput(
+        N finalTarget,
+        InventoryPort<N> inventory,
+        @Nullable DispatchPort<N, P> dispatchPort
+    ) {
+        if (!active || finalTarget == null) {
+            return 0L;
+        }
+        long stored = inventory.getStored(finalTarget);
+        if (stored <= 0L) {
+            return 0L;
+        }
+
+        long remainingDemand = 0L;
+        long nonCyclicDemand = 0L;
+        long cyclicParallelReserve = 0L;
+        Map<P, List<ProviderHandle<N, P>>> providerCache = null;
+
+        for (TaskRuntime<N, P> rt : runtimes) {
+            if (rt.remainingRuns <= 0L) {
+                continue;
+            }
+            if (rt.isDynamicLegacy()) {
+                return 0L;
+            }
+            long unitIn = rt.task.unitInputAmount(finalTarget);
+            if (unitIn <= 0L) {
+                continue;
+            }
+            long taskDemand = CompiledExecutionPlan.saturatingMul(rt.remainingRuns, unitIn);
+            remainingDemand = CompiledExecutionPlan.saturatingAdd(remainingDemand, taskDemand);
+            if (rt.task.inCycle() && rt.task.cycleSeedKeys().contains(finalTarget)) {
+                long providerCap = 1L;
+                if (dispatchPort != null) {
+                    if (providerCache == null) {
+                        providerCache = new HashMap<>();
+                    }
+                    providerCap = Math.max(1L, totalProviderParallelCapacity(rt.task.process(), dispatchPort, providerCache));
+                }
+                long capRuns = Math.min(rt.remainingRuns, providerCap);
+                long want = CompiledExecutionPlan.saturatingMul(capRuns, unitIn);
+                cyclicParallelReserve = CompiledExecutionPlan.saturatingAdd(cyclicParallelReserve, want);
+            } else {
+                nonCyclicDemand = CompiledExecutionPlan.saturatingAdd(nonCyclicDemand, taskDemand);
+            }
+        }
+
+        if (remainingDemand == 0L) {
+            return stored;
+        }
+
+        long returning = inFlight.getOrDefault(finalTarget, 0L);
+        long effectiveCyclicKeep = Math.max(0L, cyclicParallelReserve - returning);
+        long requiredKeep = CompiledExecutionPlan.saturatingAdd(nonCyclicDemand, effectiveCyclicKeep);
+        if (stored <= requiredKeep) {
+            return 0L;
+        }
+
+        long futureSupply = CompiledExecutionPlan.saturatingAdd(
+            pendingOutputs.getOrDefault(finalTarget, 0L),
+            returning
+        );
+        long totalSupply = CompiledExecutionPlan.saturatingAdd(stored, futureSupply);
+        long conservationExcess = Math.max(0L, totalSupply - remainingDemand);
+        return Math.min(stored - requiredKeep, conservationExcess);
+    }
+
+    /**
      * Clears all provider backoffs (e.g. when ME network crafting providers change).
      */
     public void wakeAllProviders() {

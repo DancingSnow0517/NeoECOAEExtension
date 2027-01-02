@@ -20,6 +20,7 @@ import appeng.me.service.CraftingService;
 import cn.dancingsnow.neoecoae.block.entity.computation.EcoComputationSystemBlockEntity;
 import cn.dancingsnow.neoecoae.computation.ComputationCapabilitySnapshot;
 import cn.dancingsnow.neoecoae.computation.EcoCraftingCpu;
+import cn.dancingsnow.neoecoae.computation.EcoCraftingCpuLogic;
 import cn.dancingsnow.neoecoae.computation.engine.plan.Ae2CraftingPlannerBridge;
 import com.google.common.collect.ImmutableSet;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
@@ -164,6 +165,9 @@ public abstract class CraftingServiceMixin {
 
     @WrapMethod(method = "insertIntoCpus")
     private long neoecoae$insertIntoEcoCpus(AEKey what, long amount, Actionable type, Operation<Long> original) {
+        if (EcoCraftingCpuLogic.isBypassingCpuInterception()) {
+            return 0L;
+        }
         long inserted = original.call(what, amount, type);
         if (neoecoae$computationHosts.isEmpty() || inserted >= amount) {
             return inserted;
