@@ -263,6 +263,11 @@ public final class LargeWorkstationInterfaceBlockEntity extends EcoNetworkedBloc
     }
 
     @Override
+    public long getTerminalSortOrder() {
+        return getBlockPos().asLong();
+    }
+
+    @Override
     public PatternContainerGroup getTerminalGroup() {
         return new PatternContainerGroup(
             AEItemKey.of(WorkstationContent.INTEGRATED_WORKING_STATION.get()),

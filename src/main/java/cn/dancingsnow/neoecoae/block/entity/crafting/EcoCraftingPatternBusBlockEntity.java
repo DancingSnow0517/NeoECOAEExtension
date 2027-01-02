@@ -460,6 +460,11 @@ public final class EcoCraftingPatternBusBlockEntity extends CraftingMemberBlockE
     }
 
     @Override
+    public long getTerminalSortOrder() {
+        return getBlockPos().asLong();
+    }
+
+    @Override
     public PatternContainerGroup getTerminalGroup() {
         EcoCraftingSystemBlockEntity controller = findController();
         if (controller != null) {

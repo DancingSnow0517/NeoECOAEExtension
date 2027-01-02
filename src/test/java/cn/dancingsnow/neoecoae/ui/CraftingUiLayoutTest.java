@@ -2,16 +2,19 @@ package cn.dancingsnow.neoecoae.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import appeng.api.config.YesNo;
 import cn.dancingsnow.neoecoae.block.entity.crafting.EcoCraftingPatternBusBlockEntity;
+import cn.dancingsnow.neoecoae.block.entity.workstation.LargeWorkstationInterfaceBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.crafting.EcoCraftingSystemBlockEntity.CoolantMetrics;
 import cn.dancingsnow.neoecoae.block.entity.crafting.EcoCraftingSystemBlockEntity.CoreMetrics;
 import cn.dancingsnow.neoecoae.block.entity.crafting.EcoCraftingSystemBlockEntity.HostSnapshot;
 import cn.dancingsnow.neoecoae.block.entity.crafting.EcoCraftingSystemBlockEntity.ThroughputMetrics;
 import cn.dancingsnow.neoecoae.block.entity.crafting.EcoCraftingSystemBlockEntity.WorkerCellInfo;
 import cn.dancingsnow.neoecoae.content.crafting.CraftingContent;
+import cn.dancingsnow.neoecoae.content.workstation.WorkstationContent;
 import cn.dancingsnow.neoecoae.ui.crafting.CraftingFluidHatchPanel;
 import cn.dancingsnow.neoecoae.ui.crafting.CraftingHostPanel;
 import cn.dancingsnow.neoecoae.ui.crafting.CraftingPatternManagerPanel;
@@ -220,5 +223,39 @@ final class CraftingUiLayoutTest {
         assertEquals(90, restored.getPatternPriority());
         assertEquals(YesNo.NO, restored.getShowInAccessTerminal());
         assertFalse(restored.isVisibleInTerminal());
+    }
+
+    @Test
+    void patternContainersExposeDeterministicUniqueSortOrder() {
+        BlockPos posA = new BlockPos(40, 56, -12);
+        BlockPos posB = new BlockPos(40, 56, -11);
+
+        EcoCraftingPatternBusBlockEntity busA = new EcoCraftingPatternBusBlockEntity(
+            CraftingContent.CRAFTING_PATTERN_BUS_BE.get(),
+            posA,
+            CraftingContent.CRAFTING_PATTERN_BUS.getDefaultState()
+        );
+        EcoCraftingPatternBusBlockEntity busB = new EcoCraftingPatternBusBlockEntity(
+            CraftingContent.CRAFTING_PATTERN_BUS_BE.get(),
+            posB,
+            CraftingContent.CRAFTING_PATTERN_BUS.getDefaultState()
+        );
+        assertEquals(posA.asLong(), busA.getTerminalSortOrder());
+        assertEquals(posB.asLong(), busB.getTerminalSortOrder());
+        assertNotEquals(busA.getTerminalSortOrder(), busB.getTerminalSortOrder());
+
+        LargeWorkstationInterfaceBlockEntity wsA = new LargeWorkstationInterfaceBlockEntity(
+            WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_INTERFACE_BE.get(),
+            posA,
+            WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_INTERFACE.getDefaultState()
+        );
+        LargeWorkstationInterfaceBlockEntity wsB = new LargeWorkstationInterfaceBlockEntity(
+            WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_INTERFACE_BE.get(),
+            posB,
+            WorkstationContent.LARGE_INTEGRATED_WORKING_STATION_INTERFACE.getDefaultState()
+        );
+        assertEquals(posA.asLong(), wsA.getTerminalSortOrder());
+        assertEquals(posB.asLong(), wsB.getTerminalSortOrder());
+        assertNotEquals(wsA.getTerminalSortOrder(), wsB.getTerminalSortOrder());
     }
 }
