@@ -1,13 +1,17 @@
 package cn.dancingsnow.neoecoae.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import appeng.api.config.YesNo;
+import cn.dancingsnow.neoecoae.block.entity.crafting.EcoCraftingPatternBusBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.crafting.EcoCraftingSystemBlockEntity.CoolantMetrics;
 import cn.dancingsnow.neoecoae.block.entity.crafting.EcoCraftingSystemBlockEntity.CoreMetrics;
 import cn.dancingsnow.neoecoae.block.entity.crafting.EcoCraftingSystemBlockEntity.HostSnapshot;
 import cn.dancingsnow.neoecoae.block.entity.crafting.EcoCraftingSystemBlockEntity.ThroughputMetrics;
 import cn.dancingsnow.neoecoae.block.entity.crafting.EcoCraftingSystemBlockEntity.WorkerCellInfo;
+import cn.dancingsnow.neoecoae.content.crafting.CraftingContent;
 import cn.dancingsnow.neoecoae.ui.crafting.CraftingFluidHatchPanel;
 import cn.dancingsnow.neoecoae.ui.crafting.CraftingHostPanel;
 import cn.dancingsnow.neoecoae.ui.crafting.CraftingPatternManagerPanel;
@@ -21,10 +25,15 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.testframework.junit.EphemeralTestServerProvider;
 import org.junit.jupiter.api.Test;
@@ -170,5 +179,46 @@ final class CraftingUiLayoutTest {
         assertEquals(1, decoded.cells().size());
         assertEquals(64L, decoded.cells().getFirst().outputAmount());
         assertTrue(ItemStack.isSameItemSameComponents(snapshot.cells().getFirst().outputItem(), decoded.cells().getFirst().outputItem()));
+    }
+
+    @Test
+    void patternBusPriorityAndTerminalVisibilityRoundTrip(MinecraftServer server) {
+        EcoCraftingPatternBusBlockEntity bus = new EcoCraftingPatternBusBlockEntity(
+            CraftingContent.CRAFTING_PATTERN_BUS_BE.get(),
+            new BlockPos(0, 64, 0),
+            CraftingContent.CRAFTING_PATTERN_BUS.getDefaultState()
+        );
+        bus.setLevel(server.overworld());
+
+        assertEquals(0, bus.getPriority());
+        assertEquals(0, bus.getPatternPriority());
+        assertEquals(YesNo.YES, bus.getShowInAccessTerminal());
+        assertTrue(bus.isVisibleInTerminal());
+
+        bus.changePriority(100);
+        bus.changePriority(-10);
+        assertEquals(90, bus.getPriority());
+        assertEquals(90, bus.getPatternPriority());
+
+        bus.togglePatternAccessTerminal();
+        assertEquals(YesNo.NO, bus.getShowInAccessTerminal());
+        assertFalse(bus.isVisibleInTerminal());
+
+        TagValueOutput out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, server.registryAccess());
+        bus.saveWithFullMetadata(out);
+        CompoundTag saved = out.buildResult();
+
+        EcoCraftingPatternBusBlockEntity restored = new EcoCraftingPatternBusBlockEntity(
+            CraftingContent.CRAFTING_PATTERN_BUS_BE.get(),
+            new BlockPos(0, 64, 0),
+            CraftingContent.CRAFTING_PATTERN_BUS.getDefaultState()
+        );
+        restored.setLevel(server.overworld());
+        restored.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, server.registryAccess(), saved));
+
+        assertEquals(90, restored.getPriority());
+        assertEquals(90, restored.getPatternPriority());
+        assertEquals(YesNo.NO, restored.getShowInAccessTerminal());
+        assertFalse(restored.isVisibleInTerminal());
     }
 }

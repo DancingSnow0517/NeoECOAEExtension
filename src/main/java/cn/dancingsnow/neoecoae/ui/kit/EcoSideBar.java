@@ -120,6 +120,32 @@ public final class EcoSideBar {
     }
 
     /**
+     * AE2-style {@code 18x20} Priority button docked half-protruding across the top-right border
+     * ({@code right: 5, top: -7}) of a panel, matching AE2's Pattern Provider / Interface header.
+     */
+    public static Button createTopRightPriorityButton(IntSupplier prioritySupplier, Runnable onClick) {
+        Button button = createIconButton("eco-icon-priority");
+        button.layout(l -> l
+            .positionType(TaffyPosition.ABSOLUTE)
+            .right(5)
+            .top(-7)
+            .width(BUTTON_WIDTH)
+            .height(BUTTON_HEIGHT)
+            .paddingAll(0));
+        button.setOnClick(e -> {
+            if (e.button == 0) {
+                onClick.run();
+            }
+        });
+        button.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
+            Component.translatable("gui.ae2.Priority").withStyle(ChatFormatting.WHITE),
+            Component.translatable("tooltip.neoecoae.cell.priority", prioritySupplier.getAsInt())
+                .withStyle(ChatFormatting.GRAY)
+        ));
+        return button;
+    }
+
+    /**
      * AE2-style {@code 18x20} Back button docked half-protruding across the top-right border
      * ({@code right: 5, top: -7}) of a panel or floating modal window.
      */

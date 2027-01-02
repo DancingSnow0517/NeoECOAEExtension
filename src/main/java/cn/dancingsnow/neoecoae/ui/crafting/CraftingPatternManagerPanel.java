@@ -1,22 +1,27 @@
 package cn.dancingsnow.neoecoae.ui.crafting;
 
+import appeng.api.config.YesNo;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.inventories.InternalInventory;
 import appeng.api.stacks.GenericStack;
+import appeng.core.localization.GuiText;
 import cn.dancingsnow.neoecoae.block.entity.crafting.EcoCraftingInterfaceBlockEntity;
 import cn.dancingsnow.neoecoae.block.entity.crafting.EcoCraftingPatternBusBlockEntity;
 import cn.dancingsnow.neoecoae.ui.kit.EcoLayout;
 import cn.dancingsnow.neoecoae.ui.kit.EcoModularUI;
 import cn.dancingsnow.neoecoae.ui.kit.EcoPatternGrid;
 import cn.dancingsnow.neoecoae.ui.kit.EcoPlayerInventory;
+import cn.dancingsnow.neoecoae.ui.kit.EcoPriorityWindow;
 import cn.dancingsnow.neoecoae.ui.kit.EcoScrollContainer;
+import cn.dancingsnow.neoecoae.ui.kit.EcoSideBar;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
 import com.lowdragmc.lowdraglib2.gui.sync.rpc.RPCEmitter;
 import com.lowdragmc.lowdraglib2.gui.sync.rpc.RPCEventBuilder;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.BindableValue;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.inventory.InventorySlots;
@@ -27,6 +32,7 @@ import dev.vfyjxf.taffy.style.AlignItems;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -89,8 +95,9 @@ public final class CraftingPatternManagerPanel {
         int contentWidth = scrollable ? SCROLL_CONTENT_WIDTH : GRID_WIDTH;
 
         AtomicInteger scrollRow = new AtomicInteger(0);
-        AtomicInteger filledState = new AtomicInteger(0);
         AtomicInteger totalState = new AtomicInteger(initialTotal);
+        AtomicInteger priorityState = new AtomicInteger(bus.getPriority());
+        AtomicBoolean showInTerminalState = new AtomicBoolean(bus.getShowInAccessTerminal() == YesNo.YES);
 
         UIElement root = EcoLayout.column()
             .addClass("panel_bg")
@@ -101,16 +108,8 @@ public final class CraftingPatternManagerPanel {
         TextElement title = new TextElement();
         title.setText("gui.neoecoae.crafting.pattern_bus.title", true);
         title.addClass("eco-title");
-        title.layout(l -> l.width(contentWidth - 52).height(10));
-
-        TextElement countLabel = new TextElement();
-        countLabel.addClass("eco-label-xs-right");
-        countLabel.layout(l -> l.width(50).height(10));
-
-        UIElement headerRow = EcoLayout.row(title, countLabel)
-            .layout(l -> l.width(contentWidth).height(10)
-                .justifyContent(AlignContent.SPACE_BETWEEN).alignItems(AlignItems.CENTER));
-        root.addChild(headerRow);
+        title.layout(l -> l.width(contentWidth - 20).height(10));
+        root.addChild(title);
 
         RPCEmitter scrollRpc = scrollable
             ? root.addRPCEvent(RPCEventBuilder.simple(Integer.class, row -> {
@@ -153,35 +152,10 @@ public final class CraftingPatternManagerPanel {
         }
 
         applyClientUiRef[0] = () -> {
-            int limit = totalState.get();
-            countLabel.setText(Component.literal(filledState.get() + " / " + limit));
             if (smoothGrid != null) {
-                smoothGrid.updateRangeAndLocks(limit);
+                smoothGrid.updateRangeAndLocks(totalState.get());
             }
         };
-
-        Supplier<Integer> serverFilledSupplier = () -> {
-            int limit = bus.activeSlotCount();
-            InternalInventory inv = bus.patternInventory();
-            int filled = 0;
-            for (int i = 0; i < limit; i++) {
-                if (!inv.getStackInSlot(i).isEmpty()) {
-                    filled++;
-                }
-            }
-            return filled;
-        };
-
-        BindableValue<Integer> filledBind = new BindableValue<>(clientSide ? 0 : serverFilledSupplier.get());
-        filledBind.setDisplay(false);
-        filledBind.bind(DataBindingBuilder.intValS2C(serverFilledSupplier).build());
-        filledBind.registerValueListener(v -> {
-            if (v != null) {
-                filledState.set(v);
-                applyClientUiRef[0].run();
-            }
-        });
-        root.addChild(filledBind);
 
         BindableValue<Integer> totalBind = new BindableValue<>(initialTotal);
         totalBind.setDisplay(false);
@@ -199,6 +173,72 @@ public final class CraftingPatternManagerPanel {
         UIElement invRow = EcoLayout.row(playerInv)
             .layout(l -> l.width(contentWidth).height(76).marginTop(4));
         root.addChild(invRow);
+
+        // Floating priority editor centered over the pattern bus panel + top-right docked priority button
+        EcoPriorityWindow priorityWindow = EcoPriorityWindow.create(
+            Component.translatable("gui.ae2.Priority"),
+            (panelWidth - EcoPriorityWindow.WIDTH) / 2,
+            36,
+            bus::getPriority,
+            bus::setPriority,
+            bus::changePriority
+        );
+        Button priorityBtn = EcoSideBar.createTopRightPriorityButton(
+            priorityState::get,
+            () -> {
+                if (priorityWindow.isOpen()) {
+                    priorityWindow.close();
+                } else {
+                    priorityWindow.open();
+                }
+            }
+        );
+        root.addChild(priorityBtn);
+
+        BindableValue<Integer> priorityBind = new BindableValue<>(bus.getPriority());
+        priorityBind.setDisplay(false);
+        priorityBind.bind(DataBindingBuilder.intValS2C(bus::getPriority).build());
+        priorityBind.registerValueListener(v -> {
+            if (v != null) {
+                priorityState.set(v);
+            }
+        });
+        root.addChild(priorityBind);
+
+        // Left AE2 Pattern Provider-style toolbar: Open Guide (?) + Show in Pattern Access Terminal
+        Button guideBtn = EcoSideBar.createGuideButton(player, "neoecoae:neoecoae_intro/crafting_system.md");
+        Button terminalBtn = EcoSideBar.createIconButton(
+            showInTerminalState.get() ? "eco-icon-pattern-access-show" : "eco-icon-pattern-access-hide"
+        );
+        RPCEmitter toggleTerminalRpc = root.addRPCEvent(RPCEventBuilder.simple(bus::togglePatternAccessTerminal));
+        terminalBtn.setOnClick(e -> {
+            if (e.button == 0) {
+                toggleTerminalRpc.send();
+            }
+        });
+        terminalBtn.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> event.hoverTooltips = HoverTooltips.create(
+            GuiText.PatternAccessTerminal.text().withStyle(ChatFormatting.WHITE),
+            GuiText.PatternAccessTerminalHint.text().withStyle(ChatFormatting.GRAY)
+        ));
+        root.addChild(EcoSideBar.leftButtons(List.of(guideBtn, terminalBtn)));
+
+        BindableValue<Boolean> terminalBind = new BindableValue<>(showInTerminalState.get());
+        terminalBind.setDisplay(false);
+        terminalBind.bind(DataBindingBuilder.boolS2C(() -> bus.getShowInAccessTerminal() == YesNo.YES).build());
+        terminalBind.registerValueListener(v -> {
+            if (v != null) {
+                showInTerminalState.set(v);
+                EcoLayout.toggleClass(
+                    EcoSideBar.iconChild(terminalBtn),
+                    v,
+                    "eco-icon-pattern-access-show",
+                    "eco-icon-pattern-access-hide"
+                );
+            }
+        });
+        root.addChild(terminalBind);
+
+        root.addChild(priorityWindow.element());
 
         applyClientUiRef[0].run();
         return root;

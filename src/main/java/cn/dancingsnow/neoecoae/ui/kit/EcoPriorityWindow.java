@@ -49,9 +49,20 @@ public final class EcoPriorityWindow {
         IntConsumer setPriorityServer,
         IntConsumer changePriorityServer
     ) {
+        return create(initialTitle, 38, 46, priorityGetter, setPriorityServer, changePriorityServer);
+    }
+
+    public static EcoPriorityWindow create(
+        Component initialTitle,
+        int left,
+        int top,
+        IntSupplier priorityGetter,
+        IntConsumer setPriorityServer,
+        IntConsumer changePriorityServer
+    ) {
         EcoFloatingWindow window = EcoFloatingWindow.builder(initialTitle)
             .windowClass("eco-priority-window")
-            .position(38, 46)
+            .position(left, top)
             .size(WIDTH, HEIGHT)
             .titleLayout(142, 0)
             .headerSize(142, 10)

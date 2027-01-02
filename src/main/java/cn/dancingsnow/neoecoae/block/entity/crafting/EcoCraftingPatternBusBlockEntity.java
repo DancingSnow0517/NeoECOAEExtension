@@ -1,5 +1,8 @@
 package cn.dancingsnow.neoecoae.block.entity.crafting;
 
+import appeng.api.config.Setting;
+import appeng.api.config.Settings;
+import appeng.api.config.YesNo;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.implementations.blockentities.PatternContainerGroup;
@@ -10,6 +13,8 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
+import appeng.api.util.IConfigManager;
+import appeng.api.util.IConfigurableObject;
 import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 import appeng.helpers.patternprovider.PatternContainer;
 import appeng.menu.AutoCraftingMenu;
@@ -26,6 +31,8 @@ import cn.dancingsnow.neoecoae.content.crafting.CraftingContent;
 import cn.dancingsnow.neoecoae.crafting.EcoCraftingCoolingController;
 import cn.dancingsnow.neoecoae.ui.crafting.CraftingPatternManagerPanel;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.syncdata.annotation.DescSynced;
+import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -53,7 +60,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class EcoCraftingPatternBusBlockEntity extends CraftingMemberBlockEntity
     implements InternalInventoryHost, IEcoBatchCraftingProvider, IEcoCraftingProgressProvider,
-        IEcoPatternStorage, PatternContainer {
+        IEcoPatternStorage, IConfigurableObject, PatternContainer {
     public static final int ROW_SIZE = 9;
     public static final int COL_SIZE = 7;
     public static final int SLOTS_PER_PAGE = NEServerConfig.PATTERN_BUS_SLOTS_PER_PAGE;
@@ -61,11 +68,22 @@ public final class EcoCraftingPatternBusBlockEntity extends CraftingMemberBlockE
 
     private final AppEngInternalInventory backingInventory = new AppEngInternalInventory(this, MAX_SLOTS);
     private final InternalInventory activeView = new ActiveSliceInventory();
+    private final IConfigManager configManager;
     private final List<IPatternDetails> cachedPatterns = new ArrayList<>();
     private boolean patternsDirty = true;
 
+    @Persisted(key = "priority")
+    @DescSynced
+    private int priority = 0;
+
+    @DescSynced
+    private YesNo syncedShowInTerminal = YesNo.YES;
+
     public EcoCraftingPatternBusBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
+        this.configManager = IConfigManager.builder(this::onConfigChanged)
+            .registerSetting(Settings.PATTERN_ACCESS_TERMINAL, YesNo.YES)
+            .build();
         this.backingInventory.setFilter(new IAEItemFilter() {
             @Override
             public boolean allowInsert(InternalInventory inv, int slot, ItemStack stack) {
@@ -84,6 +102,62 @@ public final class EcoCraftingPatternBusBlockEntity extends CraftingMemberBlockE
 
     public InternalInventory patternInventory() {
         return activeView;
+    }
+
+    @Override
+    public IConfigManager getConfigManager() {
+        return configManager;
+    }
+
+    public int getPriority() {
+        return priority;
+    }
+
+    public void setPriority(int newValue) {
+        if (this.priority == newValue) {
+            return;
+        }
+        this.priority = newValue;
+        saveChanges();
+        markForUpdate();
+        if (level != null && !level.isClientSide()) {
+            ICraftingProvider.requestUpdate(getMainNode());
+        }
+    }
+
+    public void changePriority(int delta) {
+        long next = Math.clamp((long) this.priority + delta, Integer.MIN_VALUE, Integer.MAX_VALUE);
+        setPriority((int) next);
+    }
+
+    @Override
+    public int getPatternPriority() {
+        return priority;
+    }
+
+    public YesNo getShowInAccessTerminal() {
+        if (level != null && level.isClientSide()) {
+            return syncedShowInTerminal;
+        }
+        return configManager.getSetting(Settings.PATTERN_ACCESS_TERMINAL);
+    }
+
+    public void togglePatternAccessTerminal() {
+        configManager.putSetting(
+            Settings.PATTERN_ACCESS_TERMINAL,
+            getShowInAccessTerminal() == YesNo.YES ? YesNo.NO : YesNo.YES
+        );
+    }
+
+    private void onConfigChanged(IConfigManager manager, Setting<?> setting) {
+        syncedShowInTerminal = configManager.getSetting(Settings.PATTERN_ACCESS_TERMINAL);
+        saveChanges();
+        markForUpdate();
+    }
+
+    @Override
+    public boolean isVisibleInTerminal() {
+        return getShowInAccessTerminal() == YesNo.YES;
     }
 
     public boolean isSupportedPattern(ItemStack stack) {
@@ -454,6 +528,7 @@ public final class EcoCraftingPatternBusBlockEntity extends CraftingMemberBlockE
     @Override
     public void saveCustomPersistedData(ValueOutput out, boolean forDrop) {
         super.saveCustomPersistedData(out, forDrop);
+        configManager.writeToNBT(out);
         if (!forDrop) {
             backingInventory.writeToNBT(out, "patterns");
         }
@@ -462,6 +537,8 @@ public final class EcoCraftingPatternBusBlockEntity extends CraftingMemberBlockE
     @Override
     public void loadCustomPersistedData(ValueInput in) {
         super.loadCustomPersistedData(in);
+        configManager.readFromNBT(in);
+        syncedShowInTerminal = configManager.getSetting(Settings.PATTERN_ACCESS_TERMINAL);
         backingInventory.readFromNBT(in, "patterns");
         patternsDirty = true;
     }
